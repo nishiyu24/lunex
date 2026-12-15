@@ -1,9 +1,7 @@
 package com.nishiyu.lunex.lua;
 
-import com.nishiyu.lunex.common.Lunex;
-import com.nishiyu.lunex.lua.BaseLuaVM;
-import com.nishiyu.lunex.lua.LuaFunction;
-import com.nishiyu.lunex.lua.ServerProgramData;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -160,7 +158,7 @@ public class ServerLuaVM extends BaseLuaVM {
                     if (currentPlayer instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
                         net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
                                 serverPlayer,
-                                new com.nishiyu.lunex.network.packet.s2c.ErrorToastS2CPacket(cleanError)
+                                new com.nishiyu.lunex.network.packet.s2c.S2CPackets.ErrorToastS2CPacket(cleanError)
                         );
                     }
                     return LuaValue.NIL;
@@ -282,7 +280,7 @@ public class ServerLuaVM extends BaseLuaVM {
                     if (currentPlayer instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
                         net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
                                 serverPlayer,
-                                new com.nishiyu.lunex.network.packet.s2c.ErrorToastS2CPacket(cleanError)
+                                new com.nishiyu.lunex.network.packet.s2c.S2CPackets.ErrorToastS2CPacket(cleanError)
                         );
                     }
 

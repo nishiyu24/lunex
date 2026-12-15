@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.machine.frame;
 
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.network.mcnet.VirtualStorage;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.network.mcnet.VirtualStorage;
 import net.minecraft.nbt.CompoundTag;
 
 import java.util.*;
@@ -129,5 +129,31 @@ public class MainframeCore {
                 this.boundEntity.sync();
             }
         }
+    }
+
+    // ------------------------------------------------------------------
+    // VM キャッシュ（旧 CoreMachineVMCache）: machineId ごとに 1 つの VM を共有する
+    // ------------------------------------------------------------------
+
+    private static final Map<UUID, CoreMachineServerLuaVM> VM_CACHE = new ConcurrentHashMap<>();
+
+    public static CoreMachineServerLuaVM getOrCreateVM(UUID machineId, SimpleMachineBlockEntity entity) {
+        return VM_CACHE.computeIfAbsent(machineId, id -> {
+            // シンプルマシン用のVMを作成して返す
+            return new CoreMachineServerLuaVM(entity);
+        });
+    }
+
+    public static void removeVM(UUID machineId) {
+        CoreMachineServerLuaVM vm = VM_CACHE.remove(machineId);
+        if (vm != null) {
+            vm.stopProgram();
+        }
+    }
+
+    /** 容量・使用量を提供するメインフレーム部品（リソース集計用）。 */
+    public interface IResourceProvider {
+        long getAmount();
+        long getCapacity();
     }
 }

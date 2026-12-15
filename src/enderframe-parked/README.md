@@ -15,5 +15,5 @@ Enderframe の API が固まったら、ここを参照して UI 連携を再実
 | `machine/menu/PortableScreenScreen.java` | `machine/menu/PortableScreenScreen`（仮置き） |
 | `network/mcnet/ScreenSessionManager.java` | `network/mcnet/ScreenSessionManager`（内容保持のみ） |
 | `lua/client/ClientAPIRegistry.java` | `lua/client/ClientAPIRegistry` |
-| `api/lua/client/ClientDOMAPI.java` | （本体側なし） |
-| `api/lua/machine/ScreenAPI.java` | `api/lua/machine/ScreenAPI`（仮置き） |
+| `api/client/ClientDOMAPI.java` | （本体側なし） |
+| `api/machine/ScreenAPI.java` | `api/machine/ScreenAPI`（仮置き） |

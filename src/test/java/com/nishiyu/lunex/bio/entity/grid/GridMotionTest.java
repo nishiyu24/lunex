@@ -4,6 +4,7 @@ import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
+import com.nishiyu.lunex.bio.entity.grid.GridMath.GridMotion;
 
 class GridMotionTest {
 

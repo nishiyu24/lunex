@@ -1,13 +1,14 @@
 package com.nishiyu.lunex.machine.menu;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.Lunex;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import org.jetbrains.annotations.NotNull;
+import com.nishiyu.lunex.machine.menu.MachineMenus.PrinterMenu;
 
 public class PrinterScreen extends AbstractContainerScreen<PrinterMenu> {
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(Lunex.MODID, "textures/gui/container/printer.png");

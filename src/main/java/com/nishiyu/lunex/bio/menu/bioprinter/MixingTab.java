@@ -10,6 +10,7 @@ import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import com.nishiyu.lunex.bio.menu.bioprinter.BioPrinterScreen.AbstractPrinterTab;
 
 public class MixingTab extends AbstractPrinterTab {
 

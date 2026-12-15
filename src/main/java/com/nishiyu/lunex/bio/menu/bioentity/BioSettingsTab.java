@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
+import com.nishiyu.lunex.bio.menu.bioentity.BioEntitySettingsScreen.IMachineTab;
 
 public class BioSettingsTab implements IMachineTab {
     private final BioEntitySettingsScreen screen;

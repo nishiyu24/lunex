@@ -1,0 +1,310 @@
+package com.nishiyu.lunex.common.registry;
+
+import com.mojang.serialization.Codec;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.block.BioPrinterBlock;
+import com.nishiyu.lunex.common.block.BioPrinterBlockEntity;
+import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
+import com.nishiyu.lunex.bio.menu.bioentity.BioEntitySettingsMenu;
+import com.nishiyu.lunex.bio.menu.bioprinter.BioPrinterMenu;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
+import com.nishiyu.lunex.common.item.ARGlassesItem;
+import com.nishiyu.lunex.common.item.InactiveBookItem;
+import com.nishiyu.lunex.common.item.PortableScreenItem;
+import com.nishiyu.lunex.common.item.ProgramDiskItem;
+import com.nishiyu.lunex.common.item.TabletItem;
+import com.nishiyu.lunex.common.item.WrenchItem;
+import com.nishiyu.lunex.common.block.CameraBlock;
+import com.nishiyu.lunex.common.block.CameraBlockEntity;
+import com.nishiyu.lunex.common.block.DatabaseBlock;
+import com.nishiyu.lunex.common.block.DatabaseBlockEntity;
+import com.nishiyu.lunex.common.block.LANCableBlock;
+import com.nishiyu.lunex.common.block.MachineFrameBlock;
+import com.nishiyu.lunex.common.block.MachineFrameBlockEntity;
+import com.nishiyu.lunex.common.block.MainframeAdapterBlock;
+import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
+import com.nishiyu.lunex.common.block.PrinterBlock;
+import com.nishiyu.lunex.common.block.PrinterBlockEntity;
+import com.nishiyu.lunex.common.block.ProbeBlock;
+import com.nishiyu.lunex.common.block.ProbeBlockEntity;
+import com.nishiyu.lunex.common.block.RouterBlock;
+import com.nishiyu.lunex.common.block.RouterBlockEntity;
+import com.nishiyu.lunex.common.block.ScreenBlock;
+import com.nishiyu.lunex.common.block.ScreenBlockEntity;
+import com.nishiyu.lunex.common.block.SimpleMachineBlock;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.SpeakerBlock;
+import com.nishiyu.lunex.common.block.SpeakerBlockEntity;
+import com.nishiyu.lunex.machine.frame.MainframeCapabilityHandler;
+import com.nishiyu.lunex.machine.menu.MachineMenus.MainframeOverviewMenu;
+import com.nishiyu.lunex.machine.menu.MachineMenus.PortableScreenMenu;
+import com.nishiyu.lunex.machine.menu.MachineMenus.PrinterMenu;
+import com.nishiyu.lunex.machine.menu.MachineMenus.ProbeMenu;
+import com.nishiyu.lunex.machine.menu.MachineMenus.SimpleMachineMenu;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+
+/**
+ * MOD の全登録（ブロック・アイテム・BlockEntity・Menu・クリエイティブタブ・エンティティ・データコンポーネント・
+ * アタッチメント・Capability・エンティティ属性）。{@code Lunex} のコンストラクタから {@link #register} を 1 度だけ呼ぶ。
+ * <p>
+ * 新しい登録はこのクラスの該当セクションへ追加し、{@code Lunex.java} へは戻さない（COMPILATION_SPEC §10.7）。
+ * {@code @Translatable} 付きのホルダーはデータ生成で翻訳キーが自動収集される。
+ */
+public final class ModRegistries {
+
+    // ---- ブロック ----
+
+    public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(BuiltInRegistries.BLOCK, Lunex.MODID);
+
+    @Translatable(en = "Simple Machine", ja = "シンプルマシン")
+    public static final DeferredHolder<Block, SimpleMachineBlock> SIMPLE_MACHINE = BLOCKS.register("simple_machine",
+            () -> new SimpleMachineBlock(Block.Properties.of().strength(5.0F, 6.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+
+    @Translatable(en = "Screen", ja = "スクリーン")
+    public static final DeferredHolder<Block, ScreenBlock> SCREEN_BLOCK = BLOCKS.register("screen_block",
+            () -> new ScreenBlock(Block.Properties.of().strength(3.0F).sound(SoundType.GLASS).noOcclusion()));
+
+    @Translatable(en = "Probe", ja = "プローブ")
+    public static final DeferredHolder<Block, ProbeBlock> PROBE_BLOCK = BLOCKS.register("probe_block",
+            () -> new ProbeBlock(Block.Properties.of().strength(3.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+
+    @Translatable(en = "LAN Cable", ja = "LANケーブル")
+    public static final DeferredHolder<Block, LANCableBlock> LAN_CABLE_BLOCK = BLOCKS.register("lan_cable_block",
+            () -> new LANCableBlock(Block.Properties.of().strength(1.5F).sound(SoundType.METAL).noOcclusion()));
+
+    @Translatable(en = "Speaker", ja = "スピーカー")
+    public static final DeferredHolder<Block, SpeakerBlock> SPEAKER_BLOCK = BLOCKS.register("speaker_block",
+            () -> new SpeakerBlock(Block.Properties.of().strength(3.0F).sound(SoundType.WOOD).noOcclusion()));
+
+    @Translatable(en = "Machine Frame", ja = "マシンフレーム")
+    public static final DeferredHolder<Block, MachineFrameBlock> MACHINE_FRAME = BLOCKS.register("machine_frame",
+            () -> new MachineFrameBlock(Block.Properties.of().strength(5.0F, 6.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+
+    @Translatable(en = "Router", ja = "ルーター")
+    public static final DeferredHolder<Block, RouterBlock> ROUTER_BLOCK = BLOCKS.register("router_block",
+            () -> new RouterBlock(Block.Properties.of().strength(5.0F, 6.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+
+    @Translatable(en = "Printer", ja = "プリンター")
+    public static final DeferredHolder<Block, PrinterBlock> PRINTER = BLOCKS.register("printer",
+            () -> new PrinterBlock(Block.Properties.of().strength(5.0F, 6.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+
+    @Translatable(en = "Bio Printer", ja = "バイオプリンター")
+    public static final DeferredHolder<Block, BioPrinterBlock> BIO_PRINTER_BLOCK = BLOCKS.register("bio_printer_block",
+            () -> new BioPrinterBlock(Block.Properties.of().strength(3.0F).sound(SoundType.METAL).noOcclusion()));
+
+    @Translatable(en = "Camera", ja = "カメラ")
+    public static final DeferredHolder<Block, CameraBlock> CAMERA_BLOCK = BLOCKS.register("camera_block",
+            () -> new CameraBlock(Block.Properties.of().strength(1.5F).sound(SoundType.METAL).noOcclusion()));
+
+    public static final DeferredHolder<Block, MainframeAdapterBlock> MAINFRAME_ADAPTER_BLOCK = BLOCKS.register("mainframe_adapter_block",
+            () -> new MainframeAdapterBlock(Block.Properties.of().strength(1.5F).sound(SoundType.METAL).noOcclusion().noLootTable()));
+
+    @Translatable(en = "Database", ja = "データベース")
+    public static final DeferredHolder<Block, DatabaseBlock> DATABASE_BLOCK = BLOCKS.register("database_block",
+            () -> new DatabaseBlock(Block.Properties.of().strength(5.0F, 6.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+
+    // ---- アイテム（BlockItem を含む） ----
+
+    public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(BuiltInRegistries.ITEM, Lunex.MODID);
+
+    @Translatable(en = "Simple Machine", ja = "シンプルマシン")
+    public static final DeferredHolder<Item, BlockItem> SIMPLE_MACHINE_ITEM = ITEMS.register("simple_machine", () -> new BlockItem(SIMPLE_MACHINE.get(), new Item.Properties()));
+
+    @Translatable(en = "Screen", ja = "スクリーン")
+    public static final DeferredHolder<Item, BlockItem> SCREEN_BLOCK_ITEM = ITEMS.register("screen_block", () -> new BlockItem(SCREEN_BLOCK.get(), new Item.Properties()));
+
+    @Translatable(en = "Probe", ja = "プローブ")
+    public static final DeferredHolder<Item, BlockItem> PROBE_BLOCK_ITEM = ITEMS.register("probe_block", () -> new BlockItem(PROBE_BLOCK.get(), new Item.Properties()));
+
+    @Translatable(en = "LAN Cable", ja = "LANケーブル")
+    public static final DeferredHolder<Item, BlockItem> LAN_CABLE_BLOCK_ITEM = ITEMS.register("lan_cable_block", () -> new BlockItem(LAN_CABLE_BLOCK.get(), new Item.Properties()));
+
+    @Translatable(en = "Speaker", ja = "スピーカー")
+    public static final DeferredHolder<Item, BlockItem> SPEAKER_BLOCK_ITEM = ITEMS.register("speaker_block", () -> new BlockItem(SPEAKER_BLOCK.get(), new Item.Properties()));
+
+    @Translatable(en = "Machine Frame", ja = "マシンフレーム")
+    public static final DeferredHolder<Item, BlockItem> MACHINE_FRAME_ITEM = ITEMS.register("machine_frame", () -> new BlockItem(MACHINE_FRAME.get(), new Item.Properties()));
+
+    @Translatable(en = "Portable Screen", ja = "携帯スクリーン")
+    public static final DeferredHolder<Item, PortableScreenItem> PORTABLE_SCREEN = ITEMS.register("portable_screen", () -> new PortableScreenItem(new Item.Properties().stacksTo(1)));
+
+    @Translatable(en = "AR Glasses", ja = "ARグラス")
+    public static final DeferredHolder<Item, ARGlassesItem> AR_GLASSES = ITEMS.register("ar_glasses", () -> new ARGlassesItem(new Item.Properties().stacksTo(1)));
+
+    @Translatable(en = "Printer", ja = "プリンター")
+    public static final DeferredHolder<Item, BlockItem> PRINTER_ITEM = ITEMS.register("printer", () -> new BlockItem(PRINTER.get(), new Item.Properties()));
+
+    @Translatable(en = "Bio Printer", ja = "バイオプリンター")
+    public static final DeferredHolder<Item, BlockItem> BIO_PRINTER_BLOCK_ITEM = ITEMS.register("bio_printer_block", () -> new BlockItem(BIO_PRINTER_BLOCK.get(), new Item.Properties()));
+
+    @Translatable(en = "Screwdriver", ja = "ドライバー", descEn = "Used for configuring machines.", descJa = "マシンの設定に使用します。")
+    public static final DeferredHolder<Item, WrenchItem> WRENCH = ITEMS.register("wrench", () -> new WrenchItem(new Item.Properties().stacksTo(1)));
+
+    @Translatable(en = "Programmer Tablet", ja = "プログラム登録タブレット")
+    public static final DeferredHolder<Item, TabletItem> PROGRAMMER_TABLET = ITEMS.register("programmer_tablet", () -> new TabletItem(new Item.Properties().stacksTo(1)));
+
+    @Translatable(en = "Program Disk", ja = "プログラムディスク")
+    public static final DeferredHolder<Item, ProgramDiskItem> PROGRAM_DISK = ITEMS.register("program_disk", () -> new ProgramDiskItem(new Item.Properties().stacksTo(1)));
+
+    @Translatable(en = "Router", ja = "ルーター")
+    public static final DeferredHolder<Item, BlockItem> ROUTER_BLOCK_ITEM = ITEMS.register("router_block", () -> new BlockItem(ROUTER_BLOCK.get(), new Item.Properties()));
+
+    @Translatable(en = "Camera", ja = "カメラ")
+    public static final DeferredHolder<Item, BlockItem> CAMERA_BLOCK_ITEM = ITEMS.register("camera_block", () -> new BlockItem(CAMERA_BLOCK.get(), new Item.Properties()));
+
+    @Translatable(en = "Inactive Book", ja = "未活性の本")
+    public static final DeferredHolder<Item, InactiveBookItem> INACTIVE_BOOK = ITEMS.register("inactive_book", () -> new InactiveBookItem(new Item.Properties().stacksTo(1)));
+
+    @Translatable(en = "Database", ja = "データベース")
+    public static final DeferredHolder<Item, BlockItem> DATABASE_BLOCK_ITEM = ITEMS.register("database_block", () -> new BlockItem(DATABASE_BLOCK.get(), new Item.Properties()));
+
+    // ---- BlockEntityType ----
+
+    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(BuiltInRegistries.BLOCK_ENTITY_TYPE, Lunex.MODID);
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SimpleMachineBlockEntity>> SIMPLE_MACHINE_BE = BLOCK_ENTITIES.register("simple_machine", () -> BlockEntityType.Builder.of(SimpleMachineBlockEntity::new, SIMPLE_MACHINE.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ScreenBlockEntity>> SCREEN_BE = BLOCK_ENTITIES.register("screen_block", () -> BlockEntityType.Builder.of(ScreenBlockEntity::new, SCREEN_BLOCK.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ProbeBlockEntity>> PROBE_BE = BLOCK_ENTITIES.register("probe_block", () -> BlockEntityType.Builder.of(ProbeBlockEntity::new, PROBE_BLOCK.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SpeakerBlockEntity>> SPEAKER_BE = BLOCK_ENTITIES.register("speaker_block", () -> BlockEntityType.Builder.of(SpeakerBlockEntity::new, SPEAKER_BLOCK.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachineFrameBlockEntity>> MACHINE_FRAME_BE = BLOCK_ENTITIES.register("machine_frame", () -> BlockEntityType.Builder.of(MachineFrameBlockEntity::new, MACHINE_FRAME.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RouterBlockEntity>> ROUTER_BE = BLOCK_ENTITIES.register("router_block", () -> BlockEntityType.Builder.of(RouterBlockEntity::new, ROUTER_BLOCK.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PrinterBlockEntity>> PRINTER_BE = BLOCK_ENTITIES.register("printer", () -> BlockEntityType.Builder.of(PrinterBlockEntity::new, PRINTER.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BioPrinterBlockEntity>> BIO_PRINTER_BE = BLOCK_ENTITIES.register("bio_printer_block", () -> BlockEntityType.Builder.of(BioPrinterBlockEntity::new, BIO_PRINTER_BLOCK.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CameraBlockEntity>> CAMERA_BE = BLOCK_ENTITIES.register("camera_block", () -> BlockEntityType.Builder.of(CameraBlockEntity::new, CAMERA_BLOCK.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MainframeAdapterBlockEntity>> MAINFRAME_ADAPTER_BE = BLOCK_ENTITIES.register("mainframe_adapter_block", () -> BlockEntityType.Builder.of(MainframeAdapterBlockEntity::new, MAINFRAME_ADAPTER_BLOCK.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DatabaseBlockEntity>> DATABASE_BE = BLOCK_ENTITIES.register("database_block", () -> BlockEntityType.Builder.of(DatabaseBlockEntity::new, DATABASE_BLOCK.get()).build(null));
+
+    // ---- MenuType ----
+
+    public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(BuiltInRegistries.MENU, Lunex.MODID);
+
+    public static final DeferredHolder<MenuType<?>, MenuType<SimpleMachineMenu>> SIMPLE_MACHINE_MENU = MENUS.register("simple_machine", () -> IMenuTypeExtension.create((windowId, inv, data) -> new SimpleMachineMenu(windowId, inv, data.readBlockPos())));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<ProbeMenu>> PROBE_MENU = MENUS.register("probe_menu", () -> IMenuTypeExtension.create((windowId, inv, data) -> new ProbeMenu(windowId, inv, data.readBlockPos())));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<PortableScreenMenu>> PORTABLE_SCREEN_MENU = MENUS.register("portable_screen", () -> IMenuTypeExtension.create((windowId, inv, data) -> new PortableScreenMenu(windowId, inv, data.readUtf())));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<PrinterMenu>> PRINTER_MENU = MENUS.register("printer", () -> IMenuTypeExtension.create((windowId, inv, data) -> new PrinterMenu(windowId, inv, data.readBlockPos())));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<BioPrinterMenu>> BIO_PRINTER_MENU = MENUS.register("bio_printer", () -> IMenuTypeExtension.create(BioPrinterMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<BioEntitySettingsMenu>> BIO_MOB_SETTINGS_MENU = MENUS.register("bio_mob_settings", () -> IMenuTypeExtension.create(BioEntitySettingsMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<MainframeOverviewMenu>> MAINFRAME_OVERVIEW_MENU = MENUS.register("mainframe_overview", () -> IMenuTypeExtension.create((windowId, inv, data) -> new MainframeOverviewMenu(windowId, inv, data.readBlockPos())));
+
+    // ---- クリエイティブタブ ----
+
+    public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(BuiltInRegistries.CREATIVE_MODE_TAB, Lunex.MODID);
+
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> LUNEX_TAB = CREATIVE_MODE_TABS.register("lunex_tab", () -> CreativeModeTab.builder()
+            .title(Component.translatable("itemGroup.lunex"))
+            .withTabsBefore(CreativeModeTabs.COMBAT)
+            .icon(() -> SIMPLE_MACHINE_ITEM.get().getDefaultInstance())
+            .displayItems((parameters, output) -> {
+                output.accept(MACHINE_FRAME_ITEM.get());
+                output.accept(SIMPLE_MACHINE_ITEM.get());
+                output.accept(ROUTER_BLOCK_ITEM.get());
+                output.accept(DATABASE_BLOCK_ITEM.get());
+                output.accept(PRINTER_ITEM.get());
+                output.accept(SCREEN_BLOCK.get());
+                output.accept(SPEAKER_BLOCK_ITEM.get());
+                output.accept(PROBE_BLOCK_ITEM.get());
+                output.accept(LAN_CABLE_BLOCK_ITEM.get());
+                output.accept(BIO_PRINTER_BLOCK_ITEM.get());
+                output.accept(CAMERA_BLOCK_ITEM.get());
+
+                output.accept(WRENCH.get());
+                output.accept(PROGRAMMER_TABLET.get());
+                output.accept(PORTABLE_SCREEN.get());
+                output.accept(AR_GLASSES.get());
+
+                output.accept(PROGRAM_DISK.get());
+                output.accept(INACTIVE_BOOK.get());
+            }).build());
+
+    // ---- エンティティ種別 ----
+
+    public static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(BuiltInRegistries.ENTITY_TYPE, Lunex.MODID);
+
+    @Translatable(en = "Custom Bio Mob", ja = "カスタムバイオモブ")
+    public static final DeferredHolder<EntityType<?>, EntityType<CustomBioMobEntity>> CUSTOM_BIO_MOB = ENTITY_TYPES.register("custom_bio_mob",
+            () -> EntityType.Builder.of(CustomBioMobEntity::new, MobCategory.CREATURE).sized(0.6F, 1.8F).build("custom_bio_mob"));
+
+    // ---- データコンポーネント（現状なし。P2 以降の受け皿） ----
+
+    public static final DeferredRegister<DataComponentType<?>> DATA_COMPONENTS = DeferredRegister.create(BuiltInRegistries.DATA_COMPONENT_TYPE, Lunex.MODID);
+
+    // ---- データアタッチメント ----
+
+    public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS = DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Lunex.MODID);
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> HAS_CAMERA_ATTACHMENT = ATTACHMENTS.register("has_camera",
+            () -> AttachmentType.builder(() -> false).serialize(Codec.BOOL).build());
+
+    private ModRegistries() {
+    }
+
+    public static void register(IEventBus modEventBus) {
+        BLOCKS.register(modEventBus);
+        ITEMS.register(modEventBus);
+        BLOCK_ENTITIES.register(modEventBus);
+        MENUS.register(modEventBus);
+        CREATIVE_MODE_TABS.register(modEventBus);
+        ENTITY_TYPES.register(modEventBus);
+        DATA_COMPONENTS.register(modEventBus);
+        ATTACHMENTS.register(modEventBus);
+
+        modEventBus.addListener(ModRegistries::registerCapabilities);
+        modEventBus.addListener(ModRegistries::registerAttributes);
+    }
+
+    private static void registerAttributes(EntityAttributeCreationEvent event) {
+        event.put(CUSTOM_BIO_MOB.get(), CustomBioMobEntity.createBaseAttributes().build());
+    }
+
+    /** Capability の登録（旧 {@code Lunex#registerCapabilities}・{@code event/ModCapabilitiesEvent} から集約）。 */
+    private static void registerCapabilities(RegisterCapabilitiesEvent event) {
+        // Lua 制御 BioMob の稼働エネルギー（旧タートルの FE 受電口を移植）
+        event.registerEntity(Capabilities.EnergyStorage.ENTITY, CUSTOM_BIO_MOB.get(), (mob, side) -> mob.isMechanical() ? mob.energy : null);
+
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, PRINTER_BE.get(), (be, side) -> be.itemHandler);
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, PRINTER_BE.get(), (be, side) -> be.energyStorage);
+
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BIO_PRINTER_BE.get(), (be, side) -> be.itemHandler);
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, BIO_PRINTER_BE.get(), (be, side) -> be.energyStorage);
+
+        // マルチブロック部品（Probe）はマスターの在庫・エネルギーを中継する
+        MainframeCapabilityHandler.registerCapabilities(event);
+    }
+}

@@ -1,9 +1,9 @@
 package com.nishiyu.lunex.bio.menu.bioprinter;
 
-import com.nishiyu.lunex.common.registry.ModMenus;
+import com.nishiyu.lunex.common.registry.ModRegistries;
 
-import com.nishiyu.lunex.common.Lunex;
-import com.nishiyu.lunex.bio.block.BioPrinterBlockEntity;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.block.BioPrinterBlockEntity;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -27,7 +27,7 @@ public class BioPrinterMenu extends AbstractContainerMenu {
     }
 
     public BioPrinterMenu(int id, Inventory playerInventory, BlockEntity entity, ContainerData data) {
-        super(ModMenus.BIO_PRINTER_MENU.get(), id);
+        super(ModRegistries.BIO_PRINTER_MENU.get(), id);
         this.blockEntity = (BioPrinterBlockEntity) entity;
         this.data = data;
 

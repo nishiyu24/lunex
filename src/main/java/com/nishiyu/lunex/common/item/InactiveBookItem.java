@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.common.item;
 
-import com.nishiyu.lunex.common.datagen.AutoLanguageProvider;
-import com.nishiyu.lunex.common.datagen.ITranslationGatherer;
-import com.nishiyu.lunex.common.datagen.Translatable;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGatherer;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -119,7 +119,7 @@ public class InactiveBookItem extends Item {
 
     public static class Translations implements ITranslationGatherer {
         @Override
-        public void gatherTranslations(AutoLanguageProvider provider, String locale) {
+        public void gatherTranslations(LunexLanguageProvider provider, String locale) {
             provider.addTranslation(MSG_NOT_ENOUGH_XP, "Not enough experience. Required: %s XP", "経験値が足りません。必要: %s XP");
             provider.addTranslation(TOOLTIP_REQUIRED_XP, "Required XP for activation: %s XP", "活性化に必要な経験値: %s XP");
             provider.addTranslation(TOOLTIP_ACTIVATE, "Right-click to consume XP and activate", "右クリックで経験値を消費して活性化");

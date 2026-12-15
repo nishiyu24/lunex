@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.common.client;
 
-import com.nishiyu.lunex.common.registry.ModItems;
+import com.nishiyu.lunex.common.registry.ModRegistries;
 
 import com.nishiyu.enderframelib.client.ClientScreenInteractionManager;
 import com.nishiyu.enderframelib.client.ClientWebManager;
@@ -12,11 +12,11 @@ import com.nishiyu.enderframelib.core.dom.HtmlNode;
 import com.nishiyu.enderframelib.network.EnderFrameNetwork;
 import com.nishiyu.enderframelib.network.c2s.SubscribeC2SPacket;
 import com.nishiyu.lunex.common.Config;
-import com.nishiyu.lunex.common.Lunex;
-import com.nishiyu.lunex.api.MainframeConstants;
-import com.nishiyu.lunex.machine.block.ScreenBlockEntity;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.machine.block.SpeakerBlockEntity;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
+import com.nishiyu.lunex.common.block.ScreenBlockEntity;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.SpeakerBlockEntity;
 import com.nishiyu.lunex.lua.client.ClientScriptManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -76,7 +76,7 @@ public class EnderFrameIntegration {
         WebHudRenderer.activeHudSessionResolver = (mc) -> {
             if (mc.player == null || mc.options.hideGui) return null;
             ItemStack headItem = mc.player.getItemBySlot(EquipmentSlot.HEAD);
-            if (headItem.getItem() != ModItems.AR_GLASSES.get()) return null;
+            if (headItem.getItem() != ModRegistries.AR_GLASSES.get()) return null;
             return WebHudRenderer.defaultResolveActiveHudSession(mc);
         };
 

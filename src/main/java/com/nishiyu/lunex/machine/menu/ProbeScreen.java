@@ -3,10 +3,10 @@ package com.nishiyu.lunex.machine.menu;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.nishiyu.lunex.common.Lunex;
-import com.nishiyu.lunex.machine.block.ProbeBlock;
-import com.nishiyu.lunex.machine.block.ProbeBlockEntity;
-import com.nishiyu.lunex.network.packet.c2s.ProbeUpdateC2SPacket;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.block.ProbeBlock;
+import com.nishiyu.lunex.common.block.ProbeBlockEntity;
+import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.ProbeUpdateC2SPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -33,6 +33,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import com.nishiyu.lunex.machine.menu.MachineMenus.ProbeMenu;
 
 public class ProbeScreen extends AbstractContainerScreen<ProbeMenu> {
 

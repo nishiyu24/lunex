@@ -1,13 +1,13 @@
 package com.nishiyu.lunex.network.packet.c2s;
 
-import com.nishiyu.lunex.common.Lunex;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.network.mcnet.ScreenSessionManager;
 import com.nishiyu.lunex.lua.ServerProgramData;
-import com.nishiyu.lunex.network.packet.s2c.AppMessageS2CPacket;
+import com.nishiyu.lunex.network.packet.s2c.S2CPackets.AppMessageS2CPacket;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
-import com.nishiyu.lunex.network.packet.s2c.ErrorToastS2CPacket;
-import com.nishiyu.lunex.api.MainframeConstants;
+import com.nishiyu.lunex.network.packet.s2c.S2CPackets.ErrorToastS2CPacket;
+import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -297,10 +297,10 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     break;
                 case "create_grid_sample":
                     if (bioMob.isMechanical()) {
-                        String samplePath = dat + com.nishiyu.lunex.bio.entity.grid.MobGridTemplates.SAMPLE_FILE_NAME;
+                        String samplePath = dat + com.nishiyu.lunex.bio.entity.grid.MobGridController.MobGridTemplates.SAMPLE_FILE_NAME;
                         if (isHiddenFile(samplePath)) break;
                         ServerProgramData.load(wsId);
-                        ServerProgramData.getPrograms(wsId).putIfAbsent(samplePath, com.nishiyu.lunex.bio.entity.grid.MobGridTemplates.SAMPLE_PROGRAM);
+                        ServerProgramData.getPrograms(wsId).putIfAbsent(samplePath, com.nishiyu.lunex.bio.entity.grid.MobGridController.MobGridTemplates.SAMPLE_PROGRAM);
                         ServerProgramData.save(wsId);
                     }
                     break;

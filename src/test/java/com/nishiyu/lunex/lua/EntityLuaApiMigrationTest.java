@@ -1,12 +1,11 @@
 package com.nishiyu.lunex.lua;
 
-import com.nishiyu.lunex.bio.entity.grid.GridDirection;
-import com.nishiyu.lunex.lua.APIRegistry;
-import com.nishiyu.lunex.lua.LuaFunction;
-import com.nishiyu.lunex.lua.SuggestionDef;
-import com.nishiyu.lunex.lua.EntityAPIRegistry;
-import com.nishiyu.lunex.api.lua.bio.MobEntityAPI;
-import com.nishiyu.lunex.lua.MachineAPIRegistry;
+import com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection;
+import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.APIRegistry.SuggestionDef;
+import com.nishiyu.lunex.lua.APIRegistry.EntityAPIRegistry;
+import com.nishiyu.lunex.api.bio.MobEntityAPI;
+import com.nishiyu.lunex.lua.APIRegistry.MachineAPIRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;

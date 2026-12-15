@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.GoalConditionDef;
 
 public class GoalConditions {
 

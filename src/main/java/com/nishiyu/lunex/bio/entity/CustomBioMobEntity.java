@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.bio.entity;
 
-import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.grid.GridMath;
 import com.nishiyu.lunex.bio.entity.grid.MobEnergyBuffer;
 import com.nishiyu.lunex.bio.entity.grid.MobGridController;

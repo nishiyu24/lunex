@@ -1,11 +1,13 @@
 package com.nishiyu.lunex.bio.entity.traits;
 
-import com.nishiyu.lunex.common.datagen.AutoLanguageProvider;
-import com.nishiyu.lunex.common.datagen.ITranslationGatherer;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGatherer;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.nishiyu.lunex.bio.entity.traits.TraitRegistry.TraitCategory;
+import com.nishiyu.lunex.bio.entity.traits.TraitRegistry.TraitDef;
 
 public class ModTraits implements ITranslationGatherer {
 
@@ -770,7 +772,7 @@ public class ModTraits implements ITranslationGatherer {
     }
 
     @Override
-    public void gatherTranslations(AutoLanguageProvider provider, String locale) {
+    public void gatherTranslations(LunexLanguageProvider provider, String locale) {
         // DataGen実行時にTRAITSリストが空の場合は、登録メソッドを呼び出してリストを生成する
         if (TRAITS.isEmpty()) {
             register();

@@ -1,12 +1,11 @@
 package com.nishiyu.lunex.lua;
 
-import com.nishiyu.lunex.common.Lunex;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.network.mcnet.DeviceAPIRegistry;
-import com.nishiyu.lunex.lua.LuaFunction;
-import com.nishiyu.lunex.lua.ServerLuaVM;
-import com.nishiyu.lunex.api.mainframe.IMainframeAPI;
-import com.nishiyu.lunex.api.mainframe.LuaAPIRegistry;
+import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.api.IMainframeAPI;
+import com.nishiyu.lunex.api.IMainframeAPI.LuaAPIRegistry;
 import net.minecraft.server.MinecraftServer;
 import org.luaj.vm2.LuaTable;
 import org.luaj.vm2.LuaValue;
@@ -65,9 +64,9 @@ public class CoreMachineServerLuaVM extends ServerLuaVM {
         globals.set("DEVICE", deviceTable);
 
         // ★ SystemAPI を明示的に初期化して 'system' テーブルとして登録
-        com.nishiyu.lunex.api.lua.SystemAPI systemApiObj = this.getOrCreateAPI(
-                com.nishiyu.lunex.api.lua.SystemAPI.class,
-                com.nishiyu.lunex.api.lua.SystemAPI::new
+        com.nishiyu.lunex.api.SystemAPI systemApiObj = this.getOrCreateAPI(
+                com.nishiyu.lunex.api.SystemAPI.class,
+                com.nishiyu.lunex.api.SystemAPI::new
         );
         this.registerAPI("system", systemApiObj);
 

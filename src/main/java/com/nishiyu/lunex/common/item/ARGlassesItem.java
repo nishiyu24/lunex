@@ -1,11 +1,11 @@
 package com.nishiyu.lunex.common.item;
 
-import com.nishiyu.lunex.api.MainframeConstants;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.common.datagen.AutoLanguageProvider;
-import com.nishiyu.lunex.common.datagen.ITranslationGatherer;
-import com.nishiyu.lunex.common.datagen.Translatable;
-import com.nishiyu.lunex.machine.menu.PortableScreenMenu;
+import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGatherer;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
+import com.nishiyu.lunex.machine.menu.MachineMenus.PortableScreenMenu;
 import com.nishiyu.lunex.network.mcnet.IMCNetDevice;
 import com.nishiyu.lunex.network.mcnet.MCNetUtil;
 import net.minecraft.ChatFormatting;
@@ -128,7 +128,7 @@ public class ARGlassesItem extends Item implements net.minecraft.world.item.Equi
 
     public static class Translations implements ITranslationGatherer {
         @Override
-        public void gatherTranslations(AutoLanguageProvider provider, String locale) {
+        public void gatherTranslations(LunexLanguageProvider provider, String locale) {
             provider.addTranslation(MSG_REGISTERED, "[ARGlasses] Registration complete - IP: %s", "[ARGlasses] 登録完了 - IP: %s");
             provider.addTranslation(MSG_FAILED_IP, "[ARGlasses] Registration failed due to IP address depletion.", "[ARGlasses] IPアドレスの完全枯渇により登録に失敗しました。");
             provider.addTranslation(MSG_DHCP_DISABLED, "[ARGlasses] Target router's DHCP server is disabled.", "[ARGlasses] 対象ルーターのDHCPサーバーが無効です。");

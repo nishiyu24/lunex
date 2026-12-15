@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.common.client;
 
-import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.Lunex;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;

@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.common.item;
 
-import com.nishiyu.lunex.common.datagen.AutoLanguageProvider;
-import com.nishiyu.lunex.common.datagen.ITranslationGatherer;
-import com.nishiyu.lunex.common.datagen.Translatable;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGatherer;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
@@ -29,7 +29,7 @@ public class TabletItem extends Item {
 
     public static class Translations implements ITranslationGatherer {
         @Override
-        public void gatherTranslations(AutoLanguageProvider provider, String locale) {
+        public void gatherTranslations(LunexLanguageProvider provider, String locale) {
             provider.addTranslation(TOOLTIP_RIGHT_CLICK, "Right-click Target Machine: Open BIOS (Settings Menu)", "対象のマシンを右クリック: BIOS(設定メニュー)を開く");
         }
     }

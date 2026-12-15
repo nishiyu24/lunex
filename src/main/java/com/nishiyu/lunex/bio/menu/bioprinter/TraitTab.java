@@ -2,8 +2,8 @@ package com.nishiyu.lunex.bio.menu.bioprinter;
 
 import com.nishiyu.lunex.common.Config;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
-import com.nishiyu.lunex.bio.entity.traits.TraitCategory;
-import com.nishiyu.lunex.bio.entity.traits.TraitDef;
+import com.nishiyu.lunex.bio.entity.traits.TraitRegistry.TraitCategory;
+import com.nishiyu.lunex.bio.entity.traits.TraitRegistry.TraitDef;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 import java.util.*;
+import com.nishiyu.lunex.bio.menu.bioprinter.BioPrinterScreen.AbstractPrinterTab;
 
 public class TraitTab extends AbstractPrinterTab {
     private final Map<String, Float> nodeX = new HashMap<>();

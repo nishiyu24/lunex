@@ -2,8 +2,8 @@ package com.nishiyu.lunex.machine.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.nishiyu.lunex.machine.block.PrinterBlock;
-import com.nishiyu.lunex.machine.block.PrinterBlockEntity;
+import com.nishiyu.lunex.common.block.PrinterBlock;
+import com.nishiyu.lunex.common.block.PrinterBlockEntity;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;

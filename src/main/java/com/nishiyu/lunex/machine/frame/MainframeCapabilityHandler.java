@@ -1,10 +1,10 @@
 package com.nishiyu.lunex.machine.frame;
 
-import com.nishiyu.lunex.common.registry.ModBlockEntities;
+import com.nishiyu.lunex.common.registry.ModRegistries;
 
-import com.nishiyu.lunex.common.Lunex;
-import com.nishiyu.lunex.machine.block.ProbeBlockEntity;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.block.ProbeBlockEntity;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.core.component.DataComponents;
@@ -20,7 +20,7 @@ import org.jetbrains.annotations.NotNull;
 public class MainframeCapabilityHandler {
 
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-        BlockEntityType<?>[] validPartTypes = new BlockEntityType<?>[]{ ModBlockEntities.PROBE_BE.get() };
+        BlockEntityType<?>[] validPartTypes = new BlockEntityType<?>[]{ ModRegistries.PROBE_BE.get() };
         for (BlockEntityType<?> type : validPartTypes) {
             registerForType(event, type);
         }

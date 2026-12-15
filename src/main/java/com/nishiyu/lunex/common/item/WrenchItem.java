@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.common.item;
 
-import com.nishiyu.lunex.common.registry.ModBlocks;
+import com.nishiyu.lunex.common.registry.ModRegistries;
 
-import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.Lunex;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
@@ -15,7 +15,7 @@ public class WrenchItem extends Item {
     @Override
     public float getDestroySpeed(ItemStack stack, BlockState state) {
         // ★ シンプルマシン、データベースブロックの場合
-        if (state.is(ModBlocks.SIMPLE_MACHINE.get()) || state.is(ModBlocks.DATABASE_BLOCK.get())) {
+        if (state.is(ModRegistries.SIMPLE_MACHINE.get()) || state.is(ModRegistries.DATABASE_BLOCK.get())) {
             // 誤破壊を防ぐため、15.0F（一瞬）から 2.0F（適度な遅さ）に変更
             return 2.0F;
         }
@@ -25,7 +25,7 @@ public class WrenchItem extends Item {
     @Override
     public boolean isCorrectToolForDrops(ItemStack stack, BlockState state) {
         // ★ 該当のブロックであればドロップを許可する
-        if (state.is(ModBlocks.SIMPLE_MACHINE.get()) || state.is(ModBlocks.DATABASE_BLOCK.get())) {
+        if (state.is(ModRegistries.SIMPLE_MACHINE.get()) || state.is(ModRegistries.DATABASE_BLOCK.get())) {
             return true;
         }
         return super.isCorrectToolForDrops(stack, state);

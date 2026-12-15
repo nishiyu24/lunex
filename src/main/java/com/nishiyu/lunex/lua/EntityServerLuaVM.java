@@ -1,12 +1,11 @@
 package com.nishiyu.lunex.lua;
 
-import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.lua.BaseLuaVM;
-import com.nishiyu.lunex.lua.LuaFunction;
-import com.nishiyu.lunex.api.lua.bio.CustomGoalAPI;
-import com.nishiyu.lunex.api.lua.bio.EntitySystemAPI;
-import com.nishiyu.lunex.api.lua.bio.MobEntityAPI;
+import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.api.bio.CustomGoalAPI;
+import com.nishiyu.lunex.api.bio.EntitySystemAPI;
+import com.nishiyu.lunex.api.bio.MobEntityAPI;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -122,7 +121,7 @@ public class EntityServerLuaVM extends BaseLuaVM {
         globals.set("GoalAction", CustomGoalAPI.buildComponentFactories(com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.getActionKeys(), com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry::getActionArgs));
 
         // グリッド動作（mob.dig / mob.place）用の方向定数
-        globals.load(com.nishiyu.lunex.bio.entity.grid.GridDirection.luaEnumDefinition(), "Direction").call();
+        globals.load(com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection.luaEnumDefinition(), "Direction").call();
 
         globals.set("print", new org.luaj.vm2.lib.VarArgFunction() {
             @Override
@@ -145,7 +144,7 @@ public class EntityServerLuaVM extends BaseLuaVM {
                     if (currentPlayer instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
                         net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
                                 serverPlayer,
-                                new com.nishiyu.lunex.network.packet.s2c.ErrorToastS2CPacket(cleanError)
+                                new com.nishiyu.lunex.network.packet.s2c.S2CPackets.ErrorToastS2CPacket(cleanError)
                         );
                     }
 
@@ -305,7 +304,7 @@ public class EntityServerLuaVM extends BaseLuaVM {
                     if (currentPlayer instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
                         net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
                                 serverPlayer,
-                                new com.nishiyu.lunex.network.packet.s2c.ErrorToastS2CPacket(cleanError)
+                                new com.nishiyu.lunex.network.packet.s2c.S2CPackets.ErrorToastS2CPacket(cleanError)
                         );
                     }
 

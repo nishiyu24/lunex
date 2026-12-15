@@ -3,6 +3,7 @@ package com.nishiyu.lunex.common.recipe;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.nishiyu.lunex.common.recipe.PrinterRecipe.PrinterRecipeInput;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -10,7 +11,9 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.*;
+import net.minecraft.world.item.crafting.RecipeInput;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -120,5 +123,17 @@ public record PrinterRecipe(NonNullList<Ingredient> ingredients, ItemStack resul
     public static class Type implements RecipeType<PrinterRecipe> {
         public static final Type INSTANCE = new Type();
         public static final String ID = "printer";
+    }
+
+    public record PrinterRecipeInput(IItemHandler itemHandler) implements RecipeInput {
+        @Override
+        public @NotNull ItemStack getItem(int index) {
+            return itemHandler.getStackInSlot(index);
+        }
+
+        @Override
+        public int size() {
+            return 3; // 入力スロットは3つ
+        }
     }
 }

@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.network.mcnet;
 
-import com.nishiyu.lunex.api.lua.machine.DeviceAPI;
+import com.nishiyu.lunex.api.machine.DeviceAPI;
 import org.luaj.vm2.LuaTable;
 
 import java.util.HashMap;

@@ -1,10 +1,12 @@
 package com.nishiyu.lunex.network.mcnet;
 
-import com.nishiyu.lunex.machine.block.LANCableBlock;
-import com.nishiyu.lunex.machine.block.ScreenBlockEntity;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
+import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
+import com.nishiyu.lunex.lua.ServerLuaVM;
+import com.nishiyu.lunex.common.block.LANCableBlock;
+import com.nishiyu.lunex.common.block.ScreenBlockEntity;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
-import com.nishiyu.lunex.api.MainframeConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -18,7 +20,11 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * MCNet（LAN ケーブルで繋がる仮想ネットワーク）のユーティリティ: 接続探索・IP アドレス計算・WAN ノード表。
+ */
 public class MCNetUtil {
 
     public static List<BlockPos> getConnectedDevices(Level level, BlockPos startPos) {
@@ -141,7 +147,7 @@ public class MCNetUtil {
                 String ip = "";
 
                 // ★修正: SimpleMachineBlockEntity の場合は getCore() からデータを読む
-                if (be instanceof com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity sm) {
+                if (be instanceof com.nishiyu.lunex.common.block.SimpleMachineBlockEntity sm) {
                     CompoundTag data = sm.getCore().persistentData;
                     tag = data.getString("NetworkTag");
                     if (sm.isMainframeMaster && data.contains("MainframeNetworkTag") && !data.getString("MainframeNetworkTag").isEmpty()) {
@@ -268,5 +274,96 @@ public class MCNetUtil {
 
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         return true;
+    }
+
+    // ------------------------------------------------------------------
+    // IP アドレス計算（旧 IPUtils）
+    // ------------------------------------------------------------------
+
+    // IP文字列("192.64.1.10")を32bit整数のlong値に変換する
+    public static long ipToLong(String ipAddress) {
+        if (ipAddress == null || ipAddress.isEmpty()) return 0;
+        String[] octets = ipAddress.split("\\.");
+        if (octets.length != 4) return 0;
+
+        long result = 0;
+        try {
+            for (int i = 0; i < 4; i++) {
+                long octet = Long.parseLong(octets[i]);
+                if (octet < 0 || octet > 255) return 0;
+                result |= octet << (24 - (8 * i));
+            }
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+        return result;
+    }
+
+    // 32bit整数をIP文字列に戻す
+    public static String longToIp(long ip) {
+        return ((ip >> 24) & 0xFF) + "." +
+                ((ip >> 16) & 0xFF) + "." +
+                ((ip >> 8) & 0xFF) + "." +
+                (ip & 0xFF);
+    }
+
+    // 2つのIPアドレスが、指定されたサブネットマスク上で同じネットワークに属しているか判定する
+    public static boolean isSameSubnet(String ip1, String ip2, String subnetMask) {
+        long addr1 = ipToLong(ip1);
+        long addr2 = ipToLong(ip2);
+        long mask = ipToLong(subnetMask);
+
+        if (addr1 == 0 || addr2 == 0 || mask == 0) return false;
+
+        // 論理積(AND演算)によるネットワークアドレスの一致判定
+        return (addr1 & mask) == (addr2 & mask);
+    }
+
+    // IPアドレス形式として正しいかバリデーション
+    public static boolean isValidIp(String ip) {
+        return ipToLong(ip) != 0 || "0.0.0.0".equals(ip);
+    }
+
+    // ------------------------------------------------------------------
+    // WAN ノード表（旧 McNetManager）
+    // ------------------------------------------------------------------
+
+    // WAN(グローバルIP)のルーティングテーブルのみを残す
+    private static final Map<String, ServerLuaVM> ACTIVE_WAN_NODES = new ConcurrentHashMap<>();
+
+    public static void registerWanNode(String ip, ServerLuaVM vm) {
+        if (ip != null && !ip.isEmpty() && !"0.0.0.0".equals(ip)) {
+            ACTIVE_WAN_NODES.put(ip, vm);
+        }
+    }
+
+    public static void unregisterWanNode(String ip) {
+        if (ip != null && !ip.isEmpty()) {
+            ACTIVE_WAN_NODES.remove(ip);
+        }
+    }
+
+    public static ServerLuaVM getWanNode(String ip) {
+        return ACTIVE_WAN_NODES.get(ip);
+    }
+
+    public static Map<String, ServerLuaVM> getAllWanNodes() {
+        return ACTIVE_WAN_NODES;
+    }
+
+    public static boolean canCommunicateWAN(String srcIp, String destIp) {
+        ServerLuaVM srcVm = ACTIVE_WAN_NODES.get(srcIp);
+        ServerLuaVM destVm = ACTIVE_WAN_NODES.get(destIp);
+
+        if (srcVm == null || destVm == null) return false;
+
+        // ★修正: getCore() を経由してルーター機能が有効か判定
+        if (srcVm instanceof CoreMachineServerLuaVM cvmSrc && destVm instanceof CoreMachineServerLuaVM cvmDest) {
+            if (cvmSrc.simpleMachine != null && cvmDest.simpleMachine != null) {
+                return cvmSrc.simpleMachine.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)
+                        && cvmDest.simpleMachine.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER);
+            }
+        }
+        return false;
     }
 }

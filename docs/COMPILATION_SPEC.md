@@ -20,8 +20,8 @@
 
 - [MainframeScanner.java](src/main/java/com/nishiyu/lunex/machine/frame/MainframeScanner.java): 最大 `9x9x9` のマルチブロック探索と構成検証
 - [MainframeCore.java](src/main/java/com/nishiyu/lunex/machine/frame/MainframeCore.java): `activeFeatures` / `activeApis` / `resourceProviders` / `CoreMachineServerLuaVM` の集約コア
-- [MainframeComponentRegistry.java](src/main/java/com/nishiyu/lunex/api/MainframeComponentRegistry.java): ブロックごとの機能・API・容量・拡張（`IMainframeExtension`）定義
-- [MainframeAdapterBlockEntity.java](src/main/java/com/nishiyu/lunex/machine/block/MainframeAdapterBlockEntity.java): 外部ブロック（`Blocks.CRAFTER`, `Blocks.FURNACE` 等）の保持・変換機構
+- [MainframeComponentRegistry.java](src/main/java/com/nishiyu/lunex/machine/frame/MainframeComponentRegistry.java): ブロックごとの機能・API・容量・拡張（`IMainframeExtension`）定義
+- [MainframeAdapterBlockEntity.java](src/main/java/com/nishiyu/lunex/common/block/MainframeAdapterBlockEntity.java): 外部ブロック（`Blocks.CRAFTER`, `Blocks.FURNACE` 等）の保持・変換機構
 
 新設計では、**「ワールド上に常時マルチブロックを展開したまま維持する」方式を廃止し、「設計時のみ 16×16×16 を扱い、稼働時は 1 ブロックのコンパイル済みマシンとして動かす」方式へ移行**します。
 
@@ -389,31 +389,36 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 
 ##### P1 確定パッケージ構成（`com.nishiyu.lunex` 配下）
 
+[P1 追補](#p1-consolidation)（小クラス統合）後の現在の構成。エントリポイント `Lunex` だけはパッケージ直下（`com.nishiyu.lunex`）に置く。
+
 | 大枠 | サブパッケージ | 内容 |
 | :--- | :--- | :--- |
-| **`common`** | （直下） | `Lunex`（エントリポイント。登録処理なし）・`Config` |
-| | `registry/` | `LunexRegistries`（登録窓口・翻訳収集対象一覧 `HOLDER_CLASSES`）・`ModBlocks`・`ModItems`・`ModBlockEntities`・`ModMenus`・`ModCreativeTabs`・`ModEntities`（属性登録を含む）・`ModDataComponents`（現状空）・`ModAttachments`・`ModCapabilities` |
-| | `item/`・`recipe/`・`datagen/`・`jei/` | 旧同名パッケージ |
-| | `util/` | 旧 `util/` ＋ 旧 `menu/utiles/`（`GuiRenderUtils`・`EditorLauncher`・`PlaceholderUi`） |
-| | `client/` | `ClientModEvents`・`ClientCameraManager`・`ClientToastHelper` |
-| **`bio`** | `entity/`（`goals/`・`traits/`・`grid/`） | 旧 `entity/` 一式（P0 の `grid/` を含む） |
-| | `block/` | `BioPrinterBlock`・`BioPrinterBlockEntity` |
+| **`common`** | （直下） | `Config` |
+| | `registry/` | `ModRegistries`（全登録・Capability・エンティティ属性。データ生成の翻訳収集対象） |
+| | `block/` | 全 Block と BlockEntity（マシン系 Simple/Screen/Probe/LANCable/Speaker/MachineFrame/Router/Printer/Camera/MainframeAdapter/Database と `BioPrinter`） |
+| | `item/` | 全アイテム |
+| | `jei/` | `LunexJeiPlugin`（メインフレーム画面へのレシピ転送ヘルパーをネスト） |
+| | `recipe/` | `PrinterRecipe`（入力 `PrinterRecipeInput` をネスト） |
+| | `datagen/` | `LunexLanguageProvider`（データ生成の入口・言語プロバイダ・`@Translatable`・`ITranslationGatherer`） |
+| | `util/` | 旧 `util/` ＋ 旧 `menu/utiles/`（`GuiRenderUtils`・`PlaceholderUi`・`SkinLoader`・`TargetUtil`・`WorkspaceManager`） |
+| | `client/` | `ClientModEvents`・`ClientCameraManager`・`ClientUtil`（エラートースト・Web エディタ起動） |
+| **`bio`** | `entity/`（`goals/`・`traits/`・`grid/`） | 旧 `entity/` 一式（P0 の `grid/` を含む）。`grid/` のワールド非依存ロジック（方向・コスト・インベントリ・補間）は `GridMath` に、サンプルプログラムは `MobGridController` にネスト |
 | | `menu/bioentity/`・`menu/bioprinter/` | 旧 `menu/BioEntity/`（小文字化）・旧 `menu/bioprinter/` |
-| | `client/` | `CustomBioMobRenderer`・`GeckoRendererHelper` |
-| **`machine`** | `block/` | マシン系 Block と BlockEntity（Simple/Screen/Probe/LANCable/Speaker/MachineFrame/Router/Printer/Camera/MainframeAdapter/Database） |
-| | `menu/` | Simple/Probe/Printer/MainframeOverview/PortableScreen の Menu・Screen |
-| | `frame/` | 旧 `machine/frame/`（不変） |
+| | `client/` | `CustomBioMobRenderer`（`GeckoRendererHelper` をネスト） |
+| **`machine`** | `menu/` | Simple/Probe/Printer/MainframeOverview/PortableScreen の Screen、5 つの Menu をまとめた `MachineMenus`、メインフレーム画面の UI 部品（`IdeScreenFramework`・`MainframeUIRegistry`・`MainframePanels`・`MainframeBottomTabs`。公開 API ではない） |
+| | `frame/` | マルチブロック基盤（`MainframeCore` に VM キャッシュと `IResourceProvider` を統合）と部品定義（`MainframeComponentRegistry`・`MainframeActionProviders`・`MainframeExtensions`） |
 | | `client/` | `MachineFrameRenderer`・`PrinterBlockEntityRenderer`・`ChunkLoadRenderer`・`PortableScreenItemRenderer` |
-| **`lua`** | （直下） | `BaseLuaVM`・`ServerLuaVM`・`CoreMachineServerLuaVM`・`EntityServerLuaVM`・`APIRegistry`・`MachineAPIRegistry`・`EntityAPIRegistry`・`ServerProgramData`・`LuaFunction`・`SuggestionDef`・`LuaJHardening` |
+| **`lua`** | （直下） | `BaseLuaVM`・`ServerLuaVM`・`CoreMachineServerLuaVM`・`EntityServerLuaVM`・`APIRegistry`（`MachineAPIRegistry`・`EntityAPIRegistry`・`LuaFunction`・`SuggestionDef` をネスト）・`ServerProgramData`・`LuaJHardening` |
 | | `client/` | `ClientLuaVM`・`ClientScriptManager`・`ClientAPIRegistry` |
-| **`api`** | 既存（`mainframe/`・`client/` ほか） | 旧 `api/`（不変） |
-| | `lua/`（`machine/`・`bio/`・`client/`） | Lua 公開関数群。旧 `program/server/machine/api/`・`program/server/entity/api/`・`program/client/api/`、`SystemAPI` は `api/lua/` 直下 |
-| **`network`** | （直下）・`packet/c2s/`・`packet/s2c/` | `NetworkHandler` とパケット（不変） |
-| | `mcnet/` | 旧 `mcnet/` |
+| **`api`** | （直下） | Lua 公開 API のみを置く。`IMainframeAPI`（Lua API の雛形。登録窓口 `LuaAPIRegistry` をネスト）・`SystemAPI` |
+| | `machine/`・`bio/`・`client/` | Lua 公開関数群（マシン VM・BioMob VM・クライアント VM 向け） |
+| **`network`** | （直下）・`packet/c2s/`・`packet/s2c/` | `NetworkHandler` とパケット（`c2s/` は `AppMessageC2SPacket` とマシン画面用 3 種をまとめた `MachineC2SPackets`、`s2c/` は 3 種をまとめた `S2CPackets`） |
+| | `mcnet/` | 旧 `mcnet/`（`MCNetUtil` に旧 `IPUtils`・`McNetManager` を統合、`IMCNetBlock` は `IMCNetDevice` にネスト） |
 | | `web/` | `LocalWebServer`・`LocalWebSocketServer` |
 
-- **P2 以降の配置**: `MachineBlueprint` / `CompiledMachineSpec` / Basic・Advanced コンパイラ / スキャナは `machine/compile/`、`CompiledMachineBlock` とその BE は `machine/block/`、Sealed ランナーは `lua/`、検証サンドボックス（`lunex:sandbox`）は `machine/sandbox/` に置く（必要になった段で作成する）。
-- **Block と BlockEntity は同じ `block/` に置く**（細分化を避けるため。`blockentity/` は作らない）。
+- **P2 以降の配置**: `MachineBlueprint` / `CompiledMachineSpec` / Basic・Advanced コンパイラ / スキャナは `machine/compile/`、`CompiledMachineBlock` とその BE は `common/block/`、Sealed ランナーは `lua/`、検証サンドボックス（`lunex:sandbox`）は `machine/sandbox/` に置く（必要になった段で作成する）。
+- **Block と BlockEntity はドメインを問わず `common/block/` に置く**（細分化を避けるため。`blockentity/` は作らない）。アイテムも同様に `common/item/`。
+- **`api/` は Lua 公開 API 専用**。画面 UI・部品登録など Lua 以外の拡張点は公開 API とせず、使う側のドメイン（`machine/` など）に置く（`PackageLayoutTest` が検出）。
 - `src/test` のテストは対象クラスと同じパッケージへ追従させた（`bio/entity/grid/`・`lua/`）。`src/enderframe-parked` も同じ規則でパッケージを付け替え、再統合時に参照先が一致するようにした（ビルド対象外のまま）。
 
 ##### 挙動不変の検証（P1 で追加したゲート）
@@ -423,14 +428,30 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 | `RegistrySnapshotTest`（単体） | lunex の全登録（ブロック 12・アイテム 17・BE 11・Menu 7・エンティティ 1・アタッチメント 1・クリエイティブタブ並び）と、硬度・耐性・音・ツール要否・ルートテーブル・スタック数・BE 対象ブロック・エンティティ寸法を `src/test/resources/snapshots/registry.txt` と比較 | 一致 |
 | `CapabilitySnapshotGameTests`（GameTest） | BE を持つ全ブロックを単独設置し、ItemHandler / EnergyStorage / FluidHandler の有無と値を 7 面分 `src/gametest/resources/snapshots/capabilities.txt` と比較 | 一致 |
 | `runData` 出力 | 言語ファイルを削除して再生成し、再編前の `src/generated` とバイト一致を確認（311 キー） | 一致 |
-| `PackageLayoutTest`（単体） | 全クラスが 6 大枠内・パッケージ名小文字・宣言とディレクトリ一致・旧パッケージ不在・`DeferredRegister` は `common/registry/` のみ・`Lunex` に登録ホルダーなし・全レジストリクラスが翻訳収集対象 | 合格（意図的な違反 2 種で失敗することも確認） |
+| `PackageLayoutTest`（単体） | 全クラスが 6 大枠内（パッケージ直下は `Lunex` のみ）・パッケージ名小文字・宣言とディレクトリ一致・旧パッケージ不在・`DeferredRegister` は `ModRegistries` のみ・`Lunex` に登録ホルダーなし | 合格（意図的な違反 2 種で失敗することも確認） |
 
 スナップショットは登録を**意図的に**変える段（P2 以降で新ブロック追加時など）に、環境変数 `LUNEX_UPDATE_SNAPSHOTS=true` を付けて `./gradlew test` / `./gradlew runGameTestServer` を実行して再生成し、差分をレビューしてから採用する。
 
 ##### P1 で併せて整理した点
 
 - `Capabilities` の登録が `Lunex#registerCapabilities`・`event/ModCapabilitiesEvent`（GAME バス宣言の `@EventBusSubscriber`）・`MainframeCapabilityHandler` の 3 箇所に分散し、`BioPrinter` の EnergyStorage は二重登録だった。`ModCapabilities` へ集約し重複を除いた（提供値は同一で、公開面はスナップショットで不変を確認）。`event/` パッケージは消滅。
-- データ生成の翻訳収集が `Lunex.class` のみを走査していたため、`LunexRegistries.HOLDER_CLASSES` を走査する形へ変更（新しいレジストリクラス追加時の取りこぼしは `PackageLayoutTest` が検出）。
+- データ生成の翻訳収集が `Lunex.class` のみを走査していたため、レジストリクラスを走査する形へ変更（[P1 追補](#p1-consolidation)で `ModRegistries` 1 クラスの走査に一本化）。
+
+<a id="p1-consolidation"></a>
+
+##### P1 追補　小クラスの統合（挙動不変・2026-12-16）
+
+P1 の分割で細かく分かれすぎたクラスを、役割の近いもの同士で統合した。パッケージ（サブパッケージ）構成は維持し、統合対象は数十行規模の小クラスと重複クラスに限った（Lua API や Block / BlockEntity など主要クラスは 1 クラス 1 ファイルのまま）。main のソースファイルは 209 → 144。
+
+| 方式 | 対象 |
+| :--- | :--- |
+| 1 クラスへ統合（旧クラスは廃止） | `registry/` 10 クラス → `ModRegistries`、`datagen/` 7 クラス（EnUs / JaJp の重複プロバイダを含む）→ `LunexLanguageProvider`、`IPUtils`・`McNetManager` → `MCNetUtil`、`CoreMachineVMCache` → `MainframeCore`、`MainframeBottomTabRegistry` → `MainframeUIRegistry`、`ClientToastHelper`・`EditorLauncher` → `ClientUtil` |
+| 関連先へネスト（参照は import の変更のみ） | 定義・インターフェース・アノテーション類（`MainframeComponentData`・`MainframeConstants`・`LuaAPIRegistry`・`MainframeExtensionRegistry`・`SuggestionDef`・`LuaFunction`・`MachineAPIRegistry`・`EntityAPIRegistry`・`TraitDef`・`TraitCategory`・`GoalActionDef`・`GoalConditionDef`・`IMachineTab`・`AbstractPrinterTab`・`IResourceProvider`・`IMCNetBlock`・`PrinterRecipeInput`・`GeckoRendererHelper`・グリッド系ロジック）と、同種の小クラス群（Action Provider 7・Extension 2・右パネル 7・下部タブ 2・Menu 5・パケット 6） |
+| 対象外 | Enderframe 再統合で差し替える予定の仮置きクラス（`src/enderframe-parked` に対応物がある `PortableScreenScreen`・`PortableScreenItemRenderer`・`ScreenSessionManager`・`ClientAPIRegistry`・`ScreenAPI` と `PlaceholderUi`） |
+
+続けて、Block / BlockEntity（旧 `machine/block/`・`bio/block/`）を `common/block/` へ集約し、`api/` を Lua 公開 API だけに絞った（旧 `api/client/`（UI）は `machine/menu/`、旧 `api/MainframeComponentRegistry`・`api/mainframe/` は `machine/frame/`、JEI 転送ヘルパーは `LunexJeiPlugin`、旧 `api/lua/*` は `api/*` へ）。`AbstractRightPanel`・`AbstractBottomTab`・`IMainframeActionProvider`・`IMainframeExtension` は各実装の集約クラスへネストした。main のソースファイルは最終的に 139。
+
+検証: `./gradlew test`（82 件。翻訳収集対象の検査 2 件を `ModRegistries` 集約の検査 1 件へ置換し、`api/` が Lua API 専用であることの検査を追加）・`./gradlew runGameTestServer`（19 件、Capability スナップショット一致）・`./gradlew runData`（言語ファイル書き込み 0 件＝バイト一致）が通過。`src/enderframe-parked` の import も追従させた。
 
 ---
 
@@ -442,7 +463,7 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 
 1. **`machine/` へのデータモデル追加**: `MachineBlueprint`（16×16×16 パレット＋ブロック状態、向き、一部保持 NBT、メタ情報、Codec/NBT シリアライズ）と `CompiledMachineSpec`（`specId` ハッシュ、`activeFeatures`/`activeApis`、畳み込み値、6面 I/O マップ、露出面メッシュ）を実装。
 2. **Basic Compiler と `16×16×16` スキャン**: `MainframeScanner`（`9×9×9`・未登録拒否）を置き換え、BFS・バウンディング検証（最大 `16×16×16`）を実装。未登録ブロックを **Layer B（外装・装飾・静的特性）** として受理する。
-3. **Layer A 静的畳み込み & デコンパイル**: `api/` の `MainframeComponentRegistry` 登録ブロックから能力値・並列度を算出して個別 `BlockEntity` を破棄し `CompiledMachineBlock` を生成。空き `16×16×16` 空間への再展開（デコンパイル）を実装。
+3. **Layer A 静的畳み込み & デコンパイル**: `machine/frame/` の `MainframeComponentRegistry` 登録ブロックから能力値・並列度を算出して個別 `BlockEntity` を破棄し `CompiledMachineBlock` を生成。空き `16×16×16` 空間への再展開（デコンパイル）を実装。
 4. **1/16 ミニチュア描画キャッシュ**: コンパイル時の露出面カリングと、`specId` 単位のクライアント側メッシュ/モデルキャッシュを実装し、毎フレームの再走査をゼロにする。
 
 **完了条件**　Layer A＋Layer B 混在の `16×16×16` 構造を 1 ブロックへ Basic コンパイルでき、元の外観の 1/16 ミニチュアとして描画され、デコンパイルで元通りに復元できること。
@@ -534,6 +555,6 @@ Layer A 未登録の他 MOD 独自機械を「コンパイル時のみ一時検�
 1. 実装順と進捗の正本は [§10.3](#plan-roadmap) とする。
 2. パッケージ構成は `§10.5 P1` の大枠（`common` / `bio` / `machine` / `lua` / `api` / `network`）を維持し、必要が生じるまで無闇にサブパッケージを乱立させない。
 3. 新経路への切替と旧経路の削除は同一の段で完結させ、消す予定のクラス（`§10.4`）へ恒久的な機能追加を行わない。
-4. `Lunex.java` へ登録処理を戻さず、新規ブロック・アイテム・BE・Menu・Capability は `common/registry/` の担当レジストリ（`Mod*`）へ追加する。新しいレジストリクラスを作った場合は `LunexRegistries.register` と `HOLDER_CLASSES` の両方へ加える。
+4. `Lunex.java` へ登録処理を戻さず、新規ブロック・アイテム・BE・Menu・Capability は `common/registry/ModRegistries` の該当セクションへ追加する（別のレジストリクラスは作らない。`PackageLayoutTest` が検出する）。
 5. 各段の完了時は [§10.0](#plan-status)・[§10.3](#plan-roadmap) の状態・該当段の **到達点** 欄を更新し、設計契約の変更があれば [§10.1](#plan-audit) も同期する。
 6. コミット・Pull Request には AI ツール（Claude 等）の共同作者表記（`Co-Authored-By:` トレーラー）や「Generated with …」等の生成表記を入れない。GitHub のコントリビューター／コラボレーターに AI ツールが表示されないようにするため。作者はリポジトリ所有者の Git 設定のみとする。

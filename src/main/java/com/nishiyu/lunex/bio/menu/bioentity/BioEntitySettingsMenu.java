@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.bio.menu.bioentity;
 
-import com.nishiyu.lunex.common.registry.ModMenus;
+import com.nishiyu.lunex.common.registry.ModRegistries;
 
-import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
@@ -26,7 +26,7 @@ public class BioEntitySettingsMenu extends AbstractContainerMenu {
     }
 
     public BioEntitySettingsMenu(int containerId, Inventory playerInventory, int entityId) {
-        super(ModMenus.BIO_MOB_SETTINGS_MENU.get(), containerId);
+        super(ModRegistries.BIO_MOB_SETTINGS_MENU.get(), containerId);
         this.entityId = entityId;
         this.level = playerInventory.player.level();
 

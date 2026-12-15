@@ -1,10 +1,10 @@
 package com.nishiyu.lunex.common.item;
 
-import com.nishiyu.lunex.api.MainframeConstants;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.common.datagen.AutoLanguageProvider;
-import com.nishiyu.lunex.common.datagen.ITranslationGatherer;
-import com.nishiyu.lunex.common.datagen.Translatable;
+import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGatherer;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
 import com.nishiyu.lunex.lua.ServerProgramData;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
 import net.minecraft.ChatFormatting;
@@ -146,7 +146,7 @@ public class ProgramDiskItem extends Item {
 
     public static class Translations implements ITranslationGatherer {
         @Override
-        public void gatherTranslations(AutoLanguageProvider provider, String locale) {
+        public void gatherTranslations(LunexLanguageProvider provider, String locale) {
             provider.addTranslation(TOOLTIP_PROGRAM, "Program: %s", "プログラム: %s");
             provider.addTranslation(TOOLTIP_INSTALL_HINT, "Shift+Right-click to install into Machine or Router", "Shift+右クリックでマシンやルーターにインストール");
             provider.addTranslation(TOOLTIP_EMPTY_DISK, "Empty Disk", "空のディスク");

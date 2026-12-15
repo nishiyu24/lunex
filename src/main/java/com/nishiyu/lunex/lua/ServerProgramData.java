@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.lua;
 
-import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.Lunex;
 import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.IOException;

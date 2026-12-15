@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.network.mcnet;
 
-import com.nishiyu.lunex.machine.block.ScreenBlockEntity;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ScreenBlockEntity;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 import com.nishiyu.lunex.common.util.TargetUtil;
@@ -208,8 +208,8 @@ public class ScreenSessionManager {
             master.sync();
 
             Level level = master.getLevel();
-            if (level != null && master.getBlockState().getBlock() instanceof com.nishiyu.lunex.machine.block.ScreenBlock) {
-                Direction facing = master.getBlockState().getValue(com.nishiyu.lunex.machine.block.ScreenBlock.FACING);
+            if (level != null && master.getBlockState().getBlock() instanceof com.nishiyu.lunex.common.block.ScreenBlock) {
+                Direction facing = master.getBlockState().getValue(com.nishiyu.lunex.common.block.ScreenBlock.FACING);
                 Direction screenRight = facing.getCounterClockWise();
 
                 for (int x = 0; x < master.screenWidth; x++) {

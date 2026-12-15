@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.machine.menu;
 
-import com.nishiyu.lunex.machine.block.PrinterBlockEntity;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.network.packet.c2s.SimpleMachineActionC2SPacket;
+import com.nishiyu.lunex.common.block.PrinterBlockEntity;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.SimpleMachineActionC2SPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import com.nishiyu.lunex.machine.menu.MachineMenus.SimpleMachineMenu;
 
 public class SimpleMachineScreen extends AbstractContainerScreen<SimpleMachineMenu> {
 

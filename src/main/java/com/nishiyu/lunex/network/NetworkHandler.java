@@ -1,13 +1,13 @@
 package com.nishiyu.lunex.network;
 
-import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
-import com.nishiyu.lunex.network.packet.c2s.MainframeOverviewActionC2SPacket;
-import com.nishiyu.lunex.network.packet.c2s.ProbeUpdateC2SPacket;
-import com.nishiyu.lunex.network.packet.c2s.SimpleMachineActionC2SPacket;
-import com.nishiyu.lunex.network.packet.s2c.AppMessageS2CPacket;
-import com.nishiyu.lunex.network.packet.s2c.ErrorToastS2CPacket;
-import com.nishiyu.lunex.network.packet.s2c.FileContentS2CPacket;
+import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.MainframeOverviewActionC2SPacket;
+import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.ProbeUpdateC2SPacket;
+import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.SimpleMachineActionC2SPacket;
+import com.nishiyu.lunex.network.packet.s2c.S2CPackets.AppMessageS2CPacket;
+import com.nishiyu.lunex.network.packet.s2c.S2CPackets.ErrorToastS2CPacket;
+import com.nishiyu.lunex.network.packet.s2c.S2CPackets.FileContentS2CPacket;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 

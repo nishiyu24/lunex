@@ -1,12 +1,12 @@
 package com.nishiyu.lunex.gametest;
 
-import com.nishiyu.lunex.common.registry.ModEntities;
+import com.nishiyu.lunex.common.registry.ModRegistries;
 
-import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.bio.entity.grid.GridActionCost;
-import com.nishiyu.lunex.bio.entity.grid.GridDirection;
+import com.nishiyu.lunex.bio.entity.grid.GridMath.GridActionCost;
+import com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -45,7 +45,7 @@ public class BioMobGridGameTests {
     // ==========================================
 
     private static CustomBioMobEntity spawnMechanical(GameTestHelper helper, Direction facing, int energy) {
-        CustomBioMobEntity mob = helper.spawn(ModEntities.CUSTOM_BIO_MOB.get(), new Vec3(START.getX() + 0.5, START.getY(), START.getZ() + 0.5));
+        CustomBioMobEntity mob = helper.spawn(ModRegistries.CUSTOM_BIO_MOB.get(), new Vec3(START.getX() + 0.5, START.getY(), START.getZ() + 0.5));
         mob.initializeMob(List.of(), List.of(), List.of("mechanical"), 0, BioMobGenerator.calculateStatus(Map.of(), new ArrayList<>()));
         float yaw = GridDirection.toYaw(facing);
         mob.setYRot(yaw);
@@ -303,7 +303,7 @@ public class BioMobGridGameTests {
         mob.grid.lock();
         CompoundTag tag = mob.saveWithoutId(new CompoundTag());
 
-        CustomBioMobEntity copy = ModEntities.CUSTOM_BIO_MOB.get().create(helper.getLevel());
+        CustomBioMobEntity copy = ModRegistries.CUSTOM_BIO_MOB.get().create(helper.getLevel());
         helper.assertTrue(copy != null, "エンティティ生成");
         copy.load(tag);
         helper.assertTrue(copy.isGridLocked() && copy.grid.isLocked(), "ロック状態を復元");

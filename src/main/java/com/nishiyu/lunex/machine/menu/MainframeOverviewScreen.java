@@ -1,12 +1,10 @@
 package com.nishiyu.lunex.machine.menu;
 
-import com.nishiyu.lunex.api.MainframeComponentData;
-import com.nishiyu.lunex.api.MainframeComponentRegistry;
-import com.nishiyu.lunex.api.client.IdeScreenFramework;
-import com.nishiyu.lunex.api.client.MainframeUIRegistry;
-import com.nishiyu.lunex.api.client.ui.panel.AbstractRightPanel;
-import com.nishiyu.lunex.machine.block.MainframeAdapterBlockEntity;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeComponentData;
+import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry;
+import com.nishiyu.lunex.machine.menu.MainframePanels.AbstractRightPanel;
+import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -34,6 +32,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import com.nishiyu.lunex.machine.menu.MachineMenus.MainframeOverviewMenu;
 
 /**
  * マルチブロック（メインフレーム）の概要および構成パーツ一覧を表示・操作するシンプルなリスト形式スクリーン。

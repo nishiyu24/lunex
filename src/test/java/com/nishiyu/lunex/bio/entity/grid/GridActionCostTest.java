@@ -3,6 +3,7 @@ package com.nishiyu.lunex.bio.entity.grid;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import com.nishiyu.lunex.bio.entity.grid.GridMath.GridActionCost;
 
 class GridActionCostTest {
 

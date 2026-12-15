@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.network.mcnet;
 
-import com.nishiyu.lunex.machine.block.DatabaseBlockEntity;
-import com.nishiyu.lunex.machine.block.ProbeBlockEntity;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.DatabaseBlockEntity;
+import com.nishiyu.lunex.common.block.ProbeBlockEntity;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -98,7 +98,7 @@ public class VirtualStorage {
             case ProbeBlockEntity probeBlockEntity -> {
                 BlockState state = level.getBlockState(devicePos);
                 for (Direction dir : Direction.values()) {
-                    if (state.getBlock() instanceof com.nishiyu.lunex.machine.block.ProbeBlock && state.getValue(com.nishiyu.lunex.machine.block.ProbeBlock.getPropertyByDirection(dir))) {
+                    if (state.getBlock() instanceof com.nishiyu.lunex.common.block.ProbeBlock && state.getValue(com.nishiyu.lunex.common.block.ProbeBlock.getPropertyByDirection(dir))) {
                         BlockPos targetPos = devicePos.relative(dir);
                         IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, targetPos, dir.getOpposite());
                         if (handler != null) {
@@ -114,7 +114,7 @@ public class VirtualStorage {
                     }
                 }
             }
-            case com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity sm when sm.isMainframeMaster -> {
+            case com.nishiyu.lunex.common.block.SimpleMachineBlockEntity sm when sm.isMainframeMaster -> {
                 String mTag = tag;
                 if (data.contains("MainframeNetworkTag") && !data.getString("MainframeNetworkTag").isEmpty()) {
                     mTag = data.getString("MainframeNetworkTag");

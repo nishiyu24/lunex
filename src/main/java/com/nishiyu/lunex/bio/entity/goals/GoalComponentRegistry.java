@@ -1,9 +1,13 @@
 package com.nishiyu.lunex.bio.entity.goals;
 
-import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import org.luaj.vm2.LuaTable;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
@@ -107,5 +111,33 @@ public class GoalComponentRegistry {
     @FunctionalInterface
     public interface ActionComponent {
         void execute(CustomBioMobEntity mob, Map<String, Object> blackboard, LuaTable args);
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.FIELD)
+    public @interface GoalActionDef {
+        String value();
+
+        String desc() default "";
+
+        String descEn() default ""; // 英語用の説明文を追加
+
+        String[] args() default {};
+
+        String[] requiredTraits() default {};
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.FIELD)
+    public @interface GoalConditionDef {
+        String value();
+
+        String desc() default "";
+
+        String descEn() default ""; // 英語用の説明文を追加
+
+        String[] args() default {};
+
+        String[] requiredTraits() default {};
     }
 }

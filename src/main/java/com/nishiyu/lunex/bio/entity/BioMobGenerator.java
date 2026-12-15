@@ -1,10 +1,9 @@
 package com.nishiyu.lunex.bio.entity;
 
-import com.nishiyu.lunex.common.registry.ModEntities;
-import com.nishiyu.lunex.common.registry.ModItems;
+import com.nishiyu.lunex.common.registry.ModRegistries;
 
-import com.nishiyu.lunex.common.Lunex;
-import com.nishiyu.lunex.bio.block.BioPrinterBlock;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.block.BioPrinterBlock;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,7 +28,7 @@ public class BioMobGenerator {
             Items.IRON_SWORD, Items.BONE, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD,
             Items.PORKCHOP, Items.CHICKEN, Items.MUTTON, Items.RABBIT,
             Items.NETHER_STAR, Items.EXPERIENCE_BOTTLE, Items.BOOK, Items.GOLD_INGOT,
-            Items.CHEST, Items.REDSTONE, ModItems.SIMPLE_MACHINE_ITEM.get()
+            Items.CHEST, Items.REDSTONE, ModRegistries.SIMPLE_MACHINE_ITEM.get()
     );
 
     public static MobStatus calculateStatus(Map<String, Integer> materialCounts, List<String> traits) {
@@ -119,7 +118,7 @@ public class BioMobGenerator {
         MobStatus status = calculateStatus(materialCounts, traits);
         int inventorySize = status.inventorySize();
 
-        CustomBioMobEntity mob = ModEntities.CUSTOM_BIO_MOB.get().create(level);
+        CustomBioMobEntity mob = ModRegistries.CUSTOM_BIO_MOB.get().create(level);
 
         if (mob != null) {
             mob.moveTo(spawnX, spawnY, spawnZ, yRot, 0.0F);
@@ -135,7 +134,7 @@ public class BioMobGenerator {
         List<String> traits = new ArrayList<>();
         for (int i = 0; i < TraitRegistry.TRAITS.size(); i++) {
             if (selectedTraits.contains(i)) {
-                com.nishiyu.lunex.bio.entity.traits.TraitDef def = TraitRegistry.TRAITS.get(i);
+                com.nishiyu.lunex.bio.entity.traits.TraitRegistry.TraitDef def = TraitRegistry.TRAITS.get(i);
                 traits.add(def.key());
             }
         }

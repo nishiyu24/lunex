@@ -1,23 +1,18 @@
 package com.nishiyu.lunex.common.client;
 
-import com.nishiyu.lunex.common.registry.ModBlockEntities;
-import com.nishiyu.lunex.common.registry.ModBlocks;
-import com.nishiyu.lunex.common.registry.ModEntities;
-import com.nishiyu.lunex.common.registry.ModItems;
-import com.nishiyu.lunex.common.registry.ModMenus;
+import com.nishiyu.lunex.common.registry.ModRegistries;
 
 import com.nishiyu.lunex.common.Config;
-import com.nishiyu.lunex.common.Lunex;
-import com.nishiyu.lunex.api.client.MainframeBottomTabRegistry;
-import com.nishiyu.lunex.api.client.MainframeUIRegistry;
-import com.nishiyu.lunex.api.client.ui.panel.CrafterUIExtension;
-import com.nishiyu.lunex.api.client.ui.panel.DatabaseUIExtension;
-import com.nishiyu.lunex.api.client.ui.panel.FurnaceUIExtension;
-import com.nishiyu.lunex.api.client.ui.panel.MachineUIExtension;
-import com.nishiyu.lunex.api.client.ui.panel.ProbeUIExtension;
-import com.nishiyu.lunex.api.client.ui.panel.ScreenUIExtension;
-import com.nishiyu.lunex.api.client.ui.tabs.NetworkStatusBottomTab;
-import com.nishiyu.lunex.api.client.ui.tabs.SystemStorageBottomTab;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.machine.menu.MainframeUIRegistry;
+import com.nishiyu.lunex.machine.menu.MainframePanels.CrafterUIExtension;
+import com.nishiyu.lunex.machine.menu.MainframePanels.DatabaseUIExtension;
+import com.nishiyu.lunex.machine.menu.MainframePanels.FurnaceUIExtension;
+import com.nishiyu.lunex.machine.menu.MainframePanels.MachineUIExtension;
+import com.nishiyu.lunex.machine.menu.MainframePanels.ProbeUIExtension;
+import com.nishiyu.lunex.machine.menu.MainframePanels.ScreenUIExtension;
+import com.nishiyu.lunex.machine.menu.MainframeBottomTabs.NetworkStatusBottomTab;
+import com.nishiyu.lunex.machine.menu.MainframeBottomTabs.SystemStorageBottomTab;
 import com.nishiyu.lunex.bio.client.CustomBioMobRenderer;
 import com.nishiyu.lunex.machine.client.MachineFrameRenderer;
 import com.nishiyu.lunex.machine.client.PortableScreenItemRenderer;
@@ -54,17 +49,17 @@ public class ClientModEvents {
         LocalWebServer.start(isWebServerEnabled);
 
         event.enqueueWork(() -> {
-            MainframeBottomTabRegistry.registerGlobal(
+            MainframeUIRegistry.registerGlobal(
                     SystemStorageBottomTab::new,
                     (master, level) -> master.getCore() != null && !master.getCore().resourceCapacities.isEmpty()
             );
 
-            MainframeBottomTabRegistry.registerBlockTab(ModBlocks.ROUTER_BLOCK.get(), NetworkStatusBottomTab::new);
+            MainframeUIRegistry.registerBlockTab(ModRegistries.ROUTER_BLOCK.get(), NetworkStatusBottomTab::new);
 
-            MainframeUIRegistry.register(ModBlocks.PROBE_BLOCK.get(), ProbeUIExtension::new);
-            MainframeUIRegistry.register(ModBlocks.SCREEN_BLOCK.get(), ScreenUIExtension::new);
-            MainframeUIRegistry.register(ModBlocks.DATABASE_BLOCK.get(), DatabaseUIExtension::new);
-            MainframeUIRegistry.register(ModBlocks.SIMPLE_MACHINE.get(), MachineUIExtension::new);
+            MainframeUIRegistry.register(ModRegistries.PROBE_BLOCK.get(), ProbeUIExtension::new);
+            MainframeUIRegistry.register(ModRegistries.SCREEN_BLOCK.get(), ScreenUIExtension::new);
+            MainframeUIRegistry.register(ModRegistries.DATABASE_BLOCK.get(), DatabaseUIExtension::new);
+            MainframeUIRegistry.register(ModRegistries.SIMPLE_MACHINE.get(), MachineUIExtension::new);
             MainframeUIRegistry.register(net.minecraft.world.level.block.Blocks.CRAFTER, CrafterUIExtension::new);
             MainframeUIRegistry.register(net.minecraft.world.level.block.Blocks.FURNACE, FurnaceUIExtension::new);
         });
@@ -72,28 +67,28 @@ public class ClientModEvents {
 
     @SubscribeEvent
     public static void registerScreens(RegisterMenuScreensEvent event) {
-        event.register(ModMenus.SIMPLE_MACHINE_MENU.get(), SimpleMachineScreen::new);
-        event.register(ModMenus.PROBE_MENU.get(), ProbeScreen::new);
-        event.register(ModMenus.PORTABLE_SCREEN_MENU.get(), PortableScreenScreen::new);
-        event.register(ModMenus.PRINTER_MENU.get(), PrinterScreen::new);
-        event.register(ModMenus.BIO_PRINTER_MENU.get(), BioPrinterScreen::new);
-        event.register(ModMenus.BIO_MOB_SETTINGS_MENU.get(), BioEntitySettingsScreen::new);
-        event.register(ModMenus.MAINFRAME_OVERVIEW_MENU.get(), MainframeOverviewScreen::new);
+        event.register(ModRegistries.SIMPLE_MACHINE_MENU.get(), SimpleMachineScreen::new);
+        event.register(ModRegistries.PROBE_MENU.get(), ProbeScreen::new);
+        event.register(ModRegistries.PORTABLE_SCREEN_MENU.get(), PortableScreenScreen::new);
+        event.register(ModRegistries.PRINTER_MENU.get(), PrinterScreen::new);
+        event.register(ModRegistries.BIO_PRINTER_MENU.get(), BioPrinterScreen::new);
+        event.register(ModRegistries.BIO_MOB_SETTINGS_MENU.get(), BioEntitySettingsScreen::new);
+        event.register(ModRegistries.MAINFRAME_OVERVIEW_MENU.get(), MainframeOverviewScreen::new);
     }
 
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         // SCREEN_BE: UI フレームワーク再統合まではブロックモデルのみ表示（Web描画なし）
-        event.registerBlockEntityRenderer(ModBlockEntities.PRINTER_BE.get(), PrinterBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistries.PRINTER_BE.get(), PrinterBlockEntityRenderer::new);
 
-        event.registerBlockEntityRenderer(ModBlockEntities.PROBE_BE.get(), MachineFrameRenderer::new);
-        event.registerBlockEntityRenderer(ModBlockEntities.DATABASE_BE.get(), MachineFrameRenderer::new);
-        event.registerBlockEntityRenderer(ModBlockEntities.ROUTER_BE.get(), MachineFrameRenderer::new);
-        event.registerBlockEntityRenderer(ModBlockEntities.MACHINE_FRAME_BE.get(), MachineFrameRenderer::new);
-        event.registerBlockEntityRenderer(ModBlockEntities.MAINFRAME_ADAPTER_BE.get(), MachineFrameRenderer::new);
-        event.registerBlockEntityRenderer(ModBlockEntities.SIMPLE_MACHINE_BE.get(), MachineFrameRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistries.PROBE_BE.get(), MachineFrameRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistries.DATABASE_BE.get(), MachineFrameRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistries.ROUTER_BE.get(), MachineFrameRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistries.MACHINE_FRAME_BE.get(), MachineFrameRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistries.MAINFRAME_ADAPTER_BE.get(), MachineFrameRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistries.SIMPLE_MACHINE_BE.get(), MachineFrameRenderer::new);
 
-        event.registerEntityRenderer(ModEntities.CUSTOM_BIO_MOB.get(), CustomBioMobRenderer::new);
+        event.registerEntityRenderer(ModRegistries.CUSTOM_BIO_MOB.get(), CustomBioMobRenderer::new);
     }
 
     @SubscribeEvent
@@ -112,6 +107,6 @@ public class ClientModEvents {
                         Minecraft.getInstance().getEntityModels()
                 );
             }
-        }, ModItems.PORTABLE_SCREEN.get());
+        }, ModRegistries.PORTABLE_SCREEN.get());
     }
 }

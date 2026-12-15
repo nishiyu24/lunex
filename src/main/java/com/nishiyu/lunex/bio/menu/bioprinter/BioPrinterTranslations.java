@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.bio.menu.bioprinter;
 
-import com.nishiyu.lunex.common.datagen.AutoLanguageProvider;
-import com.nishiyu.lunex.common.datagen.ITranslationGatherer;
-import com.nishiyu.lunex.common.datagen.Translatable;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGatherer;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
 
 import java.lang.reflect.Field;
 
@@ -96,7 +96,7 @@ public class BioPrinterTranslations implements ITranslationGatherer {
     public static final String TRAIT_LOCKED = "gui.lunex.trait.locked";
 
     @Override
-    public void gatherTranslations(AutoLanguageProvider provider, String locale) {
+    public void gatherTranslations(LunexLanguageProvider provider, String locale) {
         // ITranslationGathererとしての実装。自身のリフレクションを利用して翻訳を登録します。
         for (Field field : this.getClass().getDeclaredFields()) {
             if (field.isAnnotationPresent(Translatable.class)) {

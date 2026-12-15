@@ -6,6 +6,7 @@ import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
+import com.nishiyu.lunex.bio.entity.grid.GridMath.GridInventory;
 
 class GridInventoryTest {
 

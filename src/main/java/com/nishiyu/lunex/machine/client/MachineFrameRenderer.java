@@ -2,12 +2,12 @@ package com.nishiyu.lunex.machine.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.nishiyu.lunex.common.Lunex;
-import com.nishiyu.lunex.machine.block.ScreenBlock;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlock;
-import com.nishiyu.lunex.machine.block.MainframeAdapterBlockEntity;
-import com.nishiyu.lunex.machine.block.ProbeBlockEntity;
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.block.ScreenBlock;
+import com.nishiyu.lunex.common.block.SimpleMachineBlock;
+import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
+import com.nishiyu.lunex.common.block.ProbeBlockEntity;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;

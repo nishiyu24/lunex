@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.lua.client;
 
-import com.nishiyu.lunex.api.lua.client.ClientFetchAPI;
+import com.nishiyu.lunex.api.client.ClientFetchAPI;
 import com.nishiyu.lunex.lua.APIRegistry;
 
 public class ClientAPIRegistry extends APIRegistry {

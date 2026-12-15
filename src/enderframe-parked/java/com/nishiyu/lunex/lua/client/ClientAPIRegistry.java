@@ -1,9 +1,9 @@
 package com.nishiyu.lunex.lua.client;
 
-import com.nishiyu.lunex.api.lua.client.ClientDOMAPI;
-import com.nishiyu.lunex.api.lua.client.ClientFetchAPI;
+import com.nishiyu.lunex.api.client.ClientDOMAPI;
+import com.nishiyu.lunex.api.client.ClientFetchAPI;
 import com.nishiyu.lunex.lua.APIRegistry;
-import com.nishiyu.lunex.lua.SuggestionDef;
+import com.nishiyu.lunex.lua.APIRegistry.SuggestionDef;
 
 import java.util.ArrayList;
 import java.util.List;

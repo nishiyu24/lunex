@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.bio.entity.goals;
 
-import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import org.luaj.vm2.LuaTable;

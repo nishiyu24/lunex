@@ -1,10 +1,10 @@
 package com.nishiyu.lunex.bio.entity;
 
-import com.nishiyu.lunex.common.registry.ModItems;
+import com.nishiyu.lunex.common.registry.ModRegistries;
 
-import com.nishiyu.lunex.common.Lunex;
-import com.nishiyu.lunex.common.datagen.AutoLanguageProvider;
-import com.nishiyu.lunex.common.datagen.ITranslationGatherer;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGatherer;
 import com.nishiyu.lunex.bio.entity.goals.MobGoalRegistry;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.*;
@@ -96,8 +96,8 @@ public class CustomBehaviorRegistry implements ITranslationGatherer {
                 mob.goalSelector.addGoal(prio, Objects.requireNonNull(MobGoalRegistry.createGoal("Fisher", mob, 1.0D, null, null)));
             }),
             // ★ 表記を "Lua Control" に変更
-            new BehaviorDef(19, "mechanical", "Lua Control", false, List.of(ModItems.SIMPLE_MACHINE_ITEM.get()), counts -> {
-                Item machineItem = ModItems.SIMPLE_MACHINE_ITEM.get();
+            new BehaviorDef(19, "mechanical", "Lua Control", false, List.of(ModRegistries.SIMPLE_MACHINE_ITEM.get()), counts -> {
+                Item machineItem = ModRegistries.SIMPLE_MACHINE_ITEM.get();
                 int machineBlocks = BioMobGenerator.getCount(counts, machineItem);
                 if (machineBlocks < 1) return false;
                 int machinePoints = BioMobGenerator.getMachinePoints(counts);
@@ -146,7 +146,7 @@ public class CustomBehaviorRegistry implements ITranslationGatherer {
     }
 
     @Override
-    public void gatherTranslations(AutoLanguageProvider provider, String locale) {
+    public void gatherTranslations(LunexLanguageProvider provider, String locale) {
         provider.addTranslation("behavior.lunex.follower.name", "Follow Player", "Follow Player");
         provider.addTranslation("behavior.lunex.follower.desc", "Follows the player.", "プレイヤーに追従します。");
 

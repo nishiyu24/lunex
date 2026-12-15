@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.common.util;
 
-import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.network.mcnet.MCNetUtil;
-import com.nishiyu.lunex.api.MainframeConstants;
+import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;

@@ -19,6 +19,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.GoalActionDef;
 
 public class GoalActions {
 

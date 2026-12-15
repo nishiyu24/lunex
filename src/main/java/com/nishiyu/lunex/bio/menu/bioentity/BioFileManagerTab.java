@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.bio.menu.bioentity;
 
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.common.util.EditorLauncher;
+import com.nishiyu.lunex.common.client.ClientUtil;
 import com.nishiyu.lunex.common.util.GuiRenderUtils;
 import com.nishiyu.lunex.network.web.LocalWebSocketServer;
 import net.minecraft.client.Minecraft;
@@ -15,6 +15,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import com.nishiyu.lunex.bio.menu.bioentity.BioEntitySettingsScreen.IMachineTab;
 
 public class BioFileManagerTab implements IMachineTab {
     private final BioEntitySettingsScreen screen;
@@ -265,7 +266,7 @@ public class BioFileManagerTab implements IMachineTab {
         }
 
         LocalWebSocketServer.setActiveVm(vmId, workspaceId, "", targetFile);
-        EditorLauncher.launchEditor("entity.html");
+        ClientUtil.launchEditor("entity.html");
     }
 
     @Override

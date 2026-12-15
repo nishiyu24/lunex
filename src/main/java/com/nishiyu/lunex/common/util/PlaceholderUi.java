@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.common.util;
 
-import com.nishiyu.lunex.common.datagen.Translatable;
+import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;

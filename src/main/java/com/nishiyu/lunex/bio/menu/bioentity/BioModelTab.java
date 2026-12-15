@@ -8,6 +8,7 @@ import net.neoforged.fml.ModList;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.nishiyu.lunex.bio.menu.bioentity.BioEntitySettingsScreen.IMachineTab;
 
 public class BioModelTab implements IMachineTab {
     private static final int MAX_VISIBLE = 9;

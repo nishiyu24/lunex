@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.nishiyu.lunex.bio.menu.bioprinter.BioPrinterScreen.AbstractPrinterTab;
 
 public class AITab extends AbstractPrinterTab {
     private int scrollIndex = 0;

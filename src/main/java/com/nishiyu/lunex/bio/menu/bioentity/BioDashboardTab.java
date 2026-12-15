@@ -5,6 +5,7 @@ import com.nishiyu.lunex.common.util.GuiRenderUtils;
 import net.minecraft.client.gui.GuiGraphics;
 
 import java.util.Objects;
+import com.nishiyu.lunex.bio.menu.bioentity.BioEntitySettingsScreen.IMachineTab;
 
 public class BioDashboardTab implements IMachineTab {
     private final BioEntitySettingsScreen screen;

@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.bio.menu.bioentity;
 
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.bio.entity.traits.TraitDef;
+import com.nishiyu.lunex.bio.entity.traits.TraitRegistry.TraitDef;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import com.nishiyu.lunex.common.util.GuiRenderUtils;
 import net.minecraft.client.Minecraft;
@@ -14,6 +14,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.nishiyu.lunex.bio.menu.bioentity.BioEntitySettingsScreen.IMachineTab;
 
 public class BioStatusTab implements IMachineTab {
     private static final int MAX_VISIBLE = 8;
