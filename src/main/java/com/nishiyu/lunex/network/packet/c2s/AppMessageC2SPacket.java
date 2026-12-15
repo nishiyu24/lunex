@@ -1,13 +1,11 @@
 package com.nishiyu.lunex.network.packet.c2s;
 
-import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.blockentity.TurtleBotBlockEntity;
-import com.nishiyu.lunex.mcnet.ScreenSessionManager;
-import com.nishiyu.lunex.server.ServerProgramData;
+import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.network.mcnet.ScreenSessionManager;
+import com.nishiyu.lunex.lua.ServerProgramData;
 import com.nishiyu.lunex.network.packet.s2c.AppMessageS2CPacket;
-import com.nishiyu.lunex.network.packet.s2c.ItemFileListS2CPacket;
-import com.nishiyu.lunex.util.WorkspaceManager;
+import com.nishiyu.lunex.common.util.WorkspaceManager;
 import com.nishiyu.lunex.network.packet.s2c.ErrorToastS2CPacket;
 import com.nishiyu.lunex.api.MainframeConstants;
 import net.minecraft.core.BlockPos;
@@ -67,10 +65,6 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     case "editor_request_program":
                         handleEditorRequest(player, payload, "file_content");
                         break;
-                    case "ide_request_file":
-                        // ★追加: ゲーム内フルスクリーンIDEからのファイル読み込み要求
-                        handleEditorRequest(player, payload, "ide_file_content");
-                        break;
                     case "sync_program":
                         handleSyncProgram(player, payload);
                         break;
@@ -92,9 +86,6 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         if (tag.contains("pos")) {
             BlockPos pos = BlockPos.of(tag.getLong("pos"));
             BlockEntity be = player.level().getBlockEntity(pos);
-            if (be instanceof TurtleBotBlockEntity turtle) {
-                return turtle.getCore().workspaceId != null && !turtle.getCore().workspaceId.isEmpty() ? turtle.getCore().workspaceId : "default";
-            }
             if (be instanceof SimpleMachineBlockEntity sm) {
                 if (sm.getCore().persistentData != null && sm.getCore().persistentData.contains("WorkspaceId")) {
                     return sm.getCore().persistentData.getString("WorkspaceId");
@@ -105,7 +96,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             int entityId = tag.getInt("entityId");
             if (player.level() instanceof net.minecraft.server.level.ServerLevel sl) {
                 net.minecraft.world.entity.Entity e = sl.getEntity(entityId);
-                if (e instanceof com.nishiyu.lunex.entity.CustomBioMobEntity bio) {
+                if (e instanceof com.nishiyu.lunex.bio.entity.CustomBioMobEntity bio) {
                     return bio.workspaceId != null && !bio.workspaceId.isEmpty() ? bio.workspaceId : "default";
                 }
             }
@@ -121,218 +112,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         Level level = player.level();
         BlockEntity be = level.getBlockEntity(pos);
 
-        if (be instanceof TurtleBotBlockEntity machine) {
-            if (machine.getCore().isPrivateMode && machine.getCore().ownerUUID != null && !machine.getCore().ownerUUID.equals(player.getUUID())) {
-                player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] You do not have permission to modify this machine.§r"), true);
-                return;
-            }
-
-            String wsId = (machine.getCore().workspaceId == null || machine.getCore().workspaceId.isEmpty()) ? "default" : machine.getCore().workspaceId;
-
-            switch (cmd) {
-                case "setup":
-                    machine.getCore().workspaceId = arg;
-                    machine.setChanged();
-                    machine.sync();
-                    ServerProgramData.load(arg);
-                    break;
-                case "sync_files":
-                    ServerProgramData.load(wsId);
-                    machine.getCore().installedPrograms.clear();
-                    machine.getCore().installedPrograms.addAll(ServerProgramData.getPrograms(wsId).keySet());
-                    machine.setChanged();
-                    machine.sync();
-                    break;
-                case "touch":
-                    if (!arg.isEmpty()) {
-                        arg = enforceValidExtension(arg);
-                        if (isHiddenFile(arg)) {
-                            player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] Cannot create files starting with '.'§r"), true);
-                            break;
-                        }
-                        ServerProgramData.load(wsId);
-                        ServerProgramData.getPrograms(wsId).putIfAbsent(arg, "-- " + arg + "\n\n");
-                        ServerProgramData.save(wsId);
-                        if (!machine.getCore().installedPrograms.contains(arg)) {
-                            machine.getCore().installedPrograms.add(arg);
-                            machine.setChanged();
-                            machine.sync();
-                        }
-                    }
-                    break;
-                case "mkdir":
-                    if (!arg.isEmpty()) {
-                        if (isHiddenFile(arg)) {
-                            player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] Cannot create folders starting with '.'§r"), true);
-                            break;
-                        }
-                        ServerProgramData.load(wsId);
-                        ServerProgramData.getPrograms(wsId).putIfAbsent(arg, "");
-                        ServerProgramData.save(wsId);
-                        if (!machine.getCore().installedPrograms.contains(arg)) {
-                            machine.getCore().installedPrograms.add(arg);
-                            machine.setChanged();
-                            machine.sync();
-                        }
-                    }
-                    break;
-                case "rm":
-                    if (!arg.isEmpty()) {
-                        ServerProgramData.load(wsId);
-                        boolean removed = false;
-
-                        if (ServerProgramData.getPrograms(wsId).remove(arg) != null) {
-                            machine.getCore().installedPrograms.remove(arg);
-                            removed = true;
-                        }
-
-                        String dirPrefix = arg + "/";
-                        List<String> keysToRemove = new ArrayList<>();
-                        for (String key : ServerProgramData.getPrograms(wsId).keySet()) {
-                            if (key.equals(dirPrefix) || key.startsWith(dirPrefix)) {
-                                keysToRemove.add(key);
-                            }
-                        }
-                        for (String key : keysToRemove) {
-                            ServerProgramData.getPrograms(wsId).remove(key);
-                            machine.getCore().installedPrograms.remove(key);
-                            removed = true;
-                        }
-
-                        if (removed) {
-                            ServerProgramData.save(wsId);
-                            machine.setChanged();
-                            machine.sync();
-                        }
-                    }
-                    break;
-                case "rename":
-                    String[] parts = arg.split(" ");
-                    if (parts.length == 2) {
-                        String oldName = parts[0];
-                        String rawNewName = parts[1];
-                        ServerProgramData.load(wsId);
-
-                        boolean isFolder = false;
-                        for (String key : ServerProgramData.getPrograms(wsId).keySet()) {
-                            if (key.equals(oldName + "/") || key.startsWith(oldName + "/")) {
-                                isFolder = true;
-                                break;
-                            }
-                        }
-                        String newName = isFolder ? rawNewName : enforceValidExtension(rawNewName);
-                        if (isHiddenFile(newName)) {
-                            player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] Cannot create files starting with '.'§r"), true);
-                            break;
-                        }
-                        boolean renamed = false;
-
-                        if (ServerProgramData.getPrograms(wsId).containsKey(oldName)) {
-                            String content = ServerProgramData.getPrograms(wsId).remove(oldName);
-                            ServerProgramData.getPrograms(wsId).put(newName, content);
-                            machine.getCore().installedPrograms.remove(oldName);
-                            machine.getCore().installedPrograms.add(newName);
-                            renamed = true;
-                        }
-
-                        String oldDirPrefix = oldName + "/";
-                        String newDirPrefix = newName + "/";
-                        List<String> keysToRename = new ArrayList<>();
-                        for (String key : ServerProgramData.getPrograms(wsId).keySet()) {
-                            if (key.equals(oldDirPrefix) || key.startsWith(oldDirPrefix)) {
-                                keysToRename.add(key);
-                            }
-                        }
-                        for (String key : keysToRename) {
-                            String content = ServerProgramData.getPrograms(wsId).remove(key);
-                            String newKey = newDirPrefix + key.substring(oldDirPrefix.length());
-                            ServerProgramData.getPrograms(wsId).put(newKey, content);
-                            machine.getCore().installedPrograms.remove(key);
-                            machine.getCore().installedPrograms.add(newKey);
-                            renamed = true;
-                        }
-
-                        if (renamed) {
-                            ServerProgramData.save(wsId);
-                            machine.setChanged();
-                            machine.sync();
-                        }
-                    }
-                    break;
-                case "boot":
-                case "reboot":
-                    ServerProgramData.load(wsId);
-                    if (cmd.equals("boot") && !machine.getCore().installedPrograms.contains(arg) && !ServerProgramData.getPrograms(wsId).containsKey(arg)) break;
-                    String pName = cmd.equals("boot") ? arg : machine.getCore().programName;
-                    if (pName != null && !pName.isEmpty()) {
-                        if (cmd.equals("boot")) machine.setProgramName(arg);
-                        machine.getCore().vm.currentPlayer = player;
-                        machine.getCore().vm.workspaceId = wsId;
-                        machine.getCore().vm.restartProgram(pName);
-                    } else if (machine.getCore().vm.isRunning) {
-                        machine.getCore().vm.stopProgram();
-                    }
-                    break;
-                case "stop":
-                case "kill":
-                    if (machine.getCore().vm.isRunning) machine.getCore().vm.stopProgram();
-                    break;
-                case "label":
-                    machine.setMachineLabel(arg.startsWith("set ") ? arg.substring(4).trim() : (arg.equals("clear") ? "" : machine.getMachineLabel()));
-                    break;
-                case "set_startup":
-                    machine.setProgramName(arg);
-                    machine.setChanged();
-                    machine.sync();
-                    break;
-                case "clear_startup":
-                    machine.setProgramName("");
-                    machine.setChanged();
-                    machine.sync();
-                    break;
-                case "wipe_memory":
-                    machine.getCore().persistentData.remove("AutoMemory");
-                    machine.setChanged();
-                    player.displayClientMessage(net.minecraft.network.chat.Component.literal("§e[System] Memory wiped successfully.§r"), true);
-                    break;
-                case "toggle_private":
-                    machine.getCore().isPrivateMode = Boolean.parseBoolean(arg);
-                    machine.setChanged();
-                    machine.sync();
-                    break;
-                case "toggle_wake":
-                    machine.getCore().wakeOnRedstone = Boolean.parseBoolean(arg);
-                    machine.setChanged();
-                    machine.sync();
-                    break;
-                case "toggle_debug":
-                    machine.getCore().debugChat = Boolean.parseBoolean(arg);
-                    machine.setChanged();
-                    machine.sync();
-                    break;
-                case "show_error":
-                    if (machine.getCore().persistentData.contains("LastError")) {
-                        String errMsg = machine.getCore().persistentData.getString("LastError");
-                        PacketDistributor.sendToPlayer(player, new ErrorToastS2CPacket(errMsg));
-                    } else {
-                        player.displayClientMessage(net.minecraft.network.chat.Component.literal("§a[System] No recent errors found.§r"), true);
-                    }
-                    break;
-                case "clear_error":
-                    machine.getCore().persistentData.remove("LastError");
-                    machine.setChanged();
-                    player.displayClientMessage(net.minecraft.network.chat.Component.literal("§e[System] Error history cleared.§r"), true);
-                    break;
-            }
-
-            // ★追加: ファイル関連コマンド実行時に即座にクライアントのIDEへ最新ファイルリストを送信
-            if (cmd.equals("sync_files") || cmd.equals("touch") || cmd.equals("mkdir") || cmd.equals("rm") || cmd.equals("rename") || cmd.equals("setup")) {
-                ServerProgramData.load(wsId);
-                List<String> files = new ArrayList<>(ServerProgramData.getPrograms(wsId).keySet());
-                PacketDistributor.sendToPlayer(player, new ItemFileListS2CPacket(files));
-            }
-
-        } else if (be instanceof SimpleMachineBlockEntity master) {
+        if (be instanceof SimpleMachineBlockEntity master) {
             if (master.getCore().persistentData.getBoolean("IsPrivateMode")) {
                 if (master.getCore().persistentData.contains("OwnerUUID")) {
                     if (!master.getCore().persistentData.getUUID("OwnerUUID").equals(player.getUUID())) {
@@ -451,7 +231,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             entity = serverLevel.getEntity(entityId);
         }
 
-        if (entity instanceof com.nishiyu.lunex.entity.CustomBioMobEntity bioMob) {
+        if (entity instanceof com.nishiyu.lunex.bio.entity.CustomBioMobEntity bioMob) {
             String wsId = bioMob.workspaceId != null && !bioMob.workspaceId.isEmpty() ? bioMob.workspaceId : "biomob_" + bioMob.getUUID().toString().substring(0, 8);
 
             switch (act) {
@@ -498,9 +278,31 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     }
                     break;
                 case "appearance":
-                    String safeAppearance = dat.toLowerCase().trim();
+                    String safeAppearance = com.nishiyu.lunex.bio.entity.grid.AppearancePresets.normalize(dat);
+                    if (!com.nishiyu.lunex.bio.entity.grid.AppearancePresets.isAllowed(safeAppearance, bioMob.traits.contains("shapeshifter"), bioMob.isMechanical())) {
+                        player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] This mob cannot use appearance: " + safeAppearance + "§r"), true);
+                        break;
+                    }
                     bioMob.setAppearance(safeAppearance);
                     player.displayClientMessage(net.minecraft.network.chat.Component.literal("§a[System] Appearance updated to: " + safeAppearance + "§r"), true);
+                    break;
+                case "open_inventory":
+                    if (bioMob.isMechanical() && bioMob.inventorySize > 0) {
+                        com.nishiyu.lunex.bio.entity.MobInteractHandler.openInventory(bioMob, player);
+                    }
+                    break;
+                case "release_grid":
+                    bioMob.grid.release();
+                    player.displayClientMessage(net.minecraft.network.chat.Component.literal("§e[System] Grid mode released.§r"), true);
+                    break;
+                case "create_grid_sample":
+                    if (bioMob.isMechanical()) {
+                        String samplePath = dat + com.nishiyu.lunex.bio.entity.grid.MobGridTemplates.SAMPLE_FILE_NAME;
+                        if (isHiddenFile(samplePath)) break;
+                        ServerProgramData.load(wsId);
+                        ServerProgramData.getPrograms(wsId).putIfAbsent(samplePath, com.nishiyu.lunex.bio.entity.grid.MobGridTemplates.SAMPLE_PROGRAM);
+                        ServerProgramData.save(wsId);
+                    }
                     break;
                 case "wipe_memory":
                     if (bioMob.vm != null) {
@@ -628,7 +430,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     break;
             }
 
-            if (act.equals("sync_files") || act.equals("touch") || act.equals("rm") || act.equals("rename") || act.equals("mkdir")) {
+            if (act.equals("sync_files") || act.equals("touch") || act.equals("rm") || act.equals("rename") || act.equals("mkdir") || act.equals("create_grid_sample")) {
                 ServerProgramData.load(wsId);
                 List<String> fileList = new ArrayList<>(ServerProgramData.getPrograms(wsId).keySet());
                 CompoundTag listTag = new CompoundTag();
@@ -693,17 +495,6 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         ServerProgramData.load(wsId);
         ServerProgramData.getPrograms(wsId).put(pName, code);
         ServerProgramData.save(wsId);
-
-        if (tag.contains("pos")) {
-            BlockEntity be = player.level().getBlockEntity(BlockPos.of(tag.getLong("pos")));
-            if (be instanceof TurtleBotBlockEntity machine) {
-                if (!machine.getCore().installedPrograms.contains(pName)) {
-                    machine.getCore().installedPrograms.add(pName);
-                }
-                machine.setChanged();
-                machine.sync();
-            }
-        }
 
         MinecraftServer server = player.getServer();
         if (server != null) {

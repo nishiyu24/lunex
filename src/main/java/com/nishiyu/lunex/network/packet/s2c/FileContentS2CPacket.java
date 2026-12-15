@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.network.packet.s2c;
 
-import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.network.LocalWebSocketServer;
+import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.network.web.LocalWebSocketServer;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;

@@ -1,10 +1,8 @@
 package com.nishiyu.lunex.network.packet.s2c;
 
-import com.nishiyu.lunex.Lunex;
-import com.nishiyu.enderframelib.client.ClientWebManager;
-import com.nishiyu.lunex.menu.BioEntity.BioEntitySettingsScreen;
-import com.nishiyu.lunex.menu.turtle.TurtleSettingsScreen;
-import com.nishiyu.lunex.program.client.ClientScriptManager;
+import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.bio.menu.bioentity.BioEntitySettingsScreen;
+import com.nishiyu.lunex.lua.client.ClientScriptManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -31,9 +29,7 @@ public record AppMessageS2CPacket(String sessionId, String action, CompoundTag p
 
     public void handle(IPayloadContext context) {
         context.enqueueWork(() -> {
-            if ("dom_sync".equals(action)) {
-                ClientWebManager.handleSyncPacket(sessionId, payload);
-            } else if ("fetch_response".equals(action)) {
+            if ("fetch_response".equals(action)) {
                 ClientScriptManager.handleFetchResponse(payload.getString("requestId"), payload.getString("json"));
             } else if ("server_event".equals(action)) {
                 ClientScriptManager.handleServerEvent(sessionId, payload.getString("eventName"), payload.getString("json"));
@@ -42,18 +38,10 @@ public record AppMessageS2CPacket(String sessionId, String action, CompoundTag p
                 String content = payload.getString("content");
 
                 if (programName == null || programName.isEmpty()) {
-                    programName = com.nishiyu.lunex.network.LocalWebSocketServer.currentLoadedProgramName;
+                    programName = com.nishiyu.lunex.network.web.LocalWebSocketServer.currentLoadedProgramName;
                 }
 
-                com.nishiyu.lunex.network.LocalWebSocketServer.handleProgramResponse(programName, content);
-
-            } else if ("ide_file_content".equals(action)) {
-                // ★追加: ゲーム内フルスクリーンIDEへのファイル内容反映
-                String programName = payload.getString("programName");
-                String content = payload.getString("content");
-                if (Minecraft.getInstance().screen instanceof TurtleSettingsScreen turtleScreen) {
-                    turtleScreen.receiveFileContent(programName, content);
-                }
+                com.nishiyu.lunex.network.web.LocalWebSocketServer.handleProgramResponse(programName, content);
 
             } else if ("file_list".equals(action)) {
                 java.util.List<String> list = new java.util.ArrayList<>();
@@ -64,8 +52,6 @@ public record AppMessageS2CPacket(String sessionId, String action, CompoundTag p
 
                 if (Minecraft.getInstance().screen instanceof BioEntitySettingsScreen bioScreen) {
                     bioScreen.receiveItemFiles(list);
-                } else if (Minecraft.getInstance().screen instanceof TurtleSettingsScreen turtleScreen) {
-                    turtleScreen.receiveItemFiles(list);
                 }
 
             } else if ("bio_info_sync".equals(action)) {

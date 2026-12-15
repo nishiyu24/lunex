@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.network.packet.c2s;
 
-import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.block.ProbeBlock;
-import com.nishiyu.lunex.blockentity.ProbeBlockEntity;
+import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.machine.block.ProbeBlock;
+import com.nishiyu.lunex.machine.block.ProbeBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;

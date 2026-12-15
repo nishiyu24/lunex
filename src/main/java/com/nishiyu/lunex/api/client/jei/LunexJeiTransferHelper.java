@@ -2,8 +2,8 @@ package com.nishiyu.lunex.api.client.jei;
 
 import com.nishiyu.lunex.api.client.MainframeUIRegistry;
 import com.nishiyu.lunex.api.client.ui.panel.AbstractRightPanel;
-import com.nishiyu.lunex.menu.MainframeOverviewMenu;
-import com.nishiyu.lunex.menu.MainframeOverviewScreen;
+import com.nishiyu.lunex.machine.menu.MainframeOverviewMenu;
+import com.nishiyu.lunex.machine.menu.MainframeOverviewScreen;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.transfer.IRecipeTransferError;
 import mezz.jei.api.recipe.transfer.IRecipeTransferHandler;

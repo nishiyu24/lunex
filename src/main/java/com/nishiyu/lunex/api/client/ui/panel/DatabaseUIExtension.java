@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.api.client.ui.panel;
 
 import com.nishiyu.lunex.api.client.MainframeUIRegistry;
-import com.nishiyu.lunex.blockentity.DatabaseBlockEntity;
-import com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.machine.block.DatabaseBlockEntity;
+import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.network.packet.c2s.MainframeOverviewActionC2SPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;

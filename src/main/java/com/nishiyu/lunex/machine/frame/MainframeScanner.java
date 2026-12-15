@@ -1,12 +1,14 @@
 package com.nishiyu.lunex.machine.frame;
 
-import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.registry.ModBlocks;
+
+import com.nishiyu.lunex.common.Lunex;
 import com.nishiyu.lunex.api.MainframeComponentData;
 import com.nishiyu.lunex.api.MainframeComponentRegistry;
 import com.nishiyu.lunex.api.MainframeConstants;
-import com.nishiyu.lunex.blockentity.MainframeAdapterBlockEntity;
-import com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.program.server.machine.CoreMachineServerLuaVM;
+import com.nishiyu.lunex.machine.block.MainframeAdapterBlockEntity;
+import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -187,7 +189,7 @@ public class MainframeScanner {
                 }
 
                 // アダプターブロックへ強制置換 (BlockStateごと置き換える)
-                level.setBlock(partPos, Lunex.MAINFRAME_ADAPTER_BLOCK.get().defaultBlockState(), 3);
+                level.setBlock(partPos, ModBlocks.MAINFRAME_ADAPTER_BLOCK.get().defaultBlockState(), 3);
                 partBe = level.getBlockEntity(partPos);
 
                 if (partBe instanceof MainframeAdapterBlockEntity adapter) {

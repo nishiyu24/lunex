@@ -1,0 +1,45 @@
+package com.nishiyu.lunex.common;
+
+import com.mojang.logging.LogUtils;
+import com.nishiyu.lunex.api.MainframeComponentRegistry;
+import com.nishiyu.lunex.common.datagen.DataGenerators;
+import com.nishiyu.lunex.common.registry.LunexRegistries;
+import com.nishiyu.lunex.network.NetworkHandler;
+import com.nishiyu.lunex.network.web.LocalWebServer;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import org.slf4j.Logger;
+
+/**
+ * MOD エントリポイント。登録処理は {@code common/registry/}（{@link LunexRegistries}）が担い、ここには置かない。
+ */
+@Mod(Lunex.MODID)
+public class Lunex {
+    public static final String MODID = "lunex";
+    public static final Logger LOGGER = LogUtils.getLogger();
+
+    public Lunex(IEventBus modEventBus, ModContainer modContainer) {
+        modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+
+        LunexRegistries.register(modEventBus);
+
+        modEventBus.addListener(this::setup);
+        modEventBus.addListener(NetworkHandler::register);
+        modEventBus.addListener(DataGenerators::gatherData);
+
+        NeoForge.EVENT_BUS.addListener(this::onServerStopping);
+    }
+
+    private void setup(final FMLCommonSetupEvent event) {
+        event.enqueueWork(MainframeComponentRegistry::registerCoreComponents);
+    }
+
+    private void onServerStopping(ServerStoppingEvent event) {
+        LocalWebServer.stop();
+    }
+}

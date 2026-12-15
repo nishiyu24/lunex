@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.api.mainframe;
 
-import com.nishiyu.lunex.program.server.ServerLuaVM;
+import com.nishiyu.lunex.lua.ServerLuaVM;
 
 /**
  * LUNEXのLua VMに登録されるAPIのひな型インターフェース。

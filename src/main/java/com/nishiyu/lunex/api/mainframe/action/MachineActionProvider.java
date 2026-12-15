@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.api.mainframe.action;
 
 import com.nishiyu.lunex.api.mainframe.IMainframeActionProvider;
-import com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 

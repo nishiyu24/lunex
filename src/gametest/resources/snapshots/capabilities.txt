@@ -1,0 +1,44 @@
+[bio_printer_block]
+  item: null=slots=1, down=slots=1, up=slots=1, north=slots=1, south=slots=1, west=slots=1, east=slots=1
+  energy: null=capacity=100000 receive=true extract=true, down=capacity=100000 receive=true extract=true, up=capacity=100000 receive=true extract=true, north=capacity=100000 receive=true extract=true, south=capacity=100000 receive=true extract=true, west=capacity=100000 receive=true extract=true, east=capacity=100000 receive=true extract=true
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+[camera_block]
+  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+[database_block]
+  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+[machine_frame]
+  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+[mainframe_adapter_block]
+  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+[printer]
+  item: null=slots=4, down=slots=4, up=slots=4, north=slots=4, south=slots=4, west=slots=4, east=slots=4
+  energy: null=capacity=10000 receive=true extract=true, down=capacity=10000 receive=true extract=true, up=capacity=10000 receive=true extract=true, north=capacity=10000 receive=true extract=true, south=capacity=10000 receive=true extract=true, west=capacity=10000 receive=true extract=true, east=capacity=10000 receive=true extract=true
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+[probe_block]
+  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+[router_block]
+  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+[screen_block]
+  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+[simple_machine]
+  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+[speaker_block]
+  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-

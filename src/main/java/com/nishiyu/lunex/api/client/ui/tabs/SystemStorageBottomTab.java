@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.api.client.ui.tabs;
 
-import com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.menu.MainframeOverviewScreen;
+import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.machine.menu.MainframeOverviewScreen;
 import com.nishiyu.lunex.network.packet.c2s.MainframeOverviewActionC2SPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;

@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.api.mainframe;
 
-import com.nishiyu.lunex.program.server.ServerLuaVM;
+import com.nishiyu.lunex.lua.ServerLuaVM;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 

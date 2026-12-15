@@ -1,11 +1,11 @@
 package com.nishiyu.lunex.network.packet.c2s;
 
-import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.blockentity.PrinterBlockEntity;
-import com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.machine.block.PrinterBlockEntity;
+import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.machine.frame.MainframeScanner;
 import com.nishiyu.lunex.machine.frame.CoreMachineVMCache;
-import com.nishiyu.lunex.program.server.machine.CoreMachineServerLuaVM;
+import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;

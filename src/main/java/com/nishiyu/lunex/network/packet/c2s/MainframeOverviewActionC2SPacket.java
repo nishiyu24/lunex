@@ -1,13 +1,13 @@
 // MainframeOverviewActionC2SPacket.java
 package com.nishiyu.lunex.network.packet.c2s;
 
-import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.Lunex;
 import com.nishiyu.lunex.api.mainframe.IMainframeActionProvider;
 import com.nishiyu.lunex.api.MainframeComponentData;
 import com.nishiyu.lunex.api.MainframeComponentRegistry;
 import com.nishiyu.lunex.api.mainframe.IMainframeExtension;
-import com.nishiyu.lunex.blockentity.MainframeAdapterBlockEntity;
-import com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.machine.block.MainframeAdapterBlockEntity;
+import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;

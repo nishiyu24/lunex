@@ -28,6 +28,14 @@ sourceSets.main.resources {
     exclude("src/generated/**/.cache") // datagen cache files
 }
 
+// GameTest 専用ソースセット（src/gametest）。配布 jar には含めず、gameTestServer 実行時のみ MOD に同梱する。
+sourceSets {
+    gametest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
 repositories {
     mavenCentral()
     maven {
@@ -52,6 +60,17 @@ base {
 // Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+// =========================================
+// IntelliJ 起動前準備: MDG の prepare<Run>Run は neoForge.runs の評価後に登録されるため、名前で遅延依存させる
+// =========================================
+['client', 'server', 'gameTestServer', 'data'].each { runName ->
+    tasks.register("intellijPrepare${runName.capitalize()}Run") {
+        group = 'mod development/internal'
+        description = "Regenerates the launch argument files for the ${runName} run before IntelliJ starts it."
+        dependsOn "prepare${runName.capitalize()}Run"
+    }
+}
+
 neoForge {
     // Specify the version of NeoForge to use.
     version = project.neo_version
@@ -61,17 +80,32 @@ neoForge {
         minecraftVersion = project.parchment_minecraft_version
     }
 
+    mods {
+        // define mod <-> source bindings
+        // these are used to tell the game which sources are for which mod
+        // multi mod projects should define one per mod
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+        // src/gametest の GameTest 専用 MOD（lunex_gametest）。配布 jar には含めず、gameTestServer でのみ読み込む
+        "${mod_id}_gametest" {
+            sourceSet(sourceSets.gametest)
+        }
+    }
+
     // Default run configurations.
     // These can be tweaked, removed, or duplicated as needed.
     runs {
         client {
             client()
+            loadedMods = [mods."${mod_id}"]
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
         server {
             server()
+            loadedMods = [mods."${mod_id}"]
             programArgument '--nogui'
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
@@ -80,11 +114,14 @@ neoForge {
         // The gametest system is also enabled by default for other run configs under the /test command.
         gameTestServer {
             type = "gameTestServer"
+            sourceSet = sourceSets.gametest
+            loadedMods = [mods."${mod_id}", mods."${mod_id}_gametest"]
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
         data {
             data()
+            loadedMods = [mods."${mod_id}"]
             // example of overriding the workingDirectory set in configureEach above, uncomment if you want to use it
             // gameDirectory = project.file('run-data')
 
@@ -105,16 +142,18 @@ neoForge {
             // You can set various levels here.
             // Please read: https://stackoverflow.com/questions/2031163/when-to-use-the-different-log-levels
             logLevel = org.slf4j.event.Level.DEBUG
+
+            // IntelliJ の実行構成は build/moddev/<run>Run*Args.txt を読む。これらは Gradle 同期時にしか作られないため、
+            // `gradlew clean` 等で build/ が消えると IntelliJ から起動できなくなる。起動前に毎回 prepare タスクで再生成する。
+            def runName = name
+            tasksBefore.add(project.tasks.named("intellijPrepare${runName.capitalize()}Run"))
         }
     }
 
-    mods {
-        // define mod <-> source bindings
-        // these are used to tell the game which sources are for which mod
-        // multi mod projects should define one per mod
-        "${mod_id}" {
-            sourceSet(sourceSets.main)
-        }
+    // JUnit 単体テスト: FML を起動した状態で Minecraft / NeoForge クラスを利用できるようにする
+    unitTest {
+        enable()
+        testedMod = mods."${mod_id}"
     }
 }
 
@@ -124,10 +163,18 @@ neoForge {
 // "optional", meaning it will not be pulled by dependents of this mod.
 configurations {
     runtimeClasspath.extendsFrom localRuntime
+    gametestImplementation.extendsFrom implementation
+    gametestCompileOnly.extendsFrom compileOnly
+    gametestRuntimeOnly.extendsFrom runtimeOnly
+    gametestRuntimeClasspath.extendsFrom localRuntime
 }
+
+neoForge.addModdingDependenciesTo(sourceSets.gametest)
 
 dependencies {
     testImplementation 'org.jetbrains.kotlin:kotlin-test'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
     // ==== 変更: 超軽量で拡張性抜群の LuaJ エンジン ====
     jarJar(implementation('org.luaj:luaj-jse:3.0.1'))
@@ -142,8 +189,6 @@ dependencies {
     // あなたの開発環境でのテストプレイ時のみ読み込む用
     localRuntime "software.bernie.geckolib:geckolib-neoforge-1.21.1:4.6.6"
     // ==============================================
-
-    implementation files('../enderframelib-1.21.1/build/libs/enderframelib-1.0.2.jar')
 
     // Example optional mod dependency with JEI
     // (以下、既存のコメント類が続きます...)
@@ -208,4 +253,14 @@ kotlin {
 tasks.withType(ProcessResources).configureEach {
     // 重複するファイルがあった場合、エラーを出さずに上書き(INCLUDE)する
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+// =========================================
+// テスト設定 (JUnit 5)
+// =========================================
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat 'full'
+    }
 }

@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.api.mainframe.action;
 
 import com.nishiyu.lunex.api.mainframe.IMainframeActionProvider;
-import com.nishiyu.lunex.blockentity.MainframeAdapterBlockEntity;
+import com.nishiyu.lunex.machine.block.MainframeAdapterBlockEntity;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -40,7 +40,7 @@ public class CrafterActionProvider implements IMainframeActionProvider<BlockEnti
             case "force_craft":
                 if (be instanceof MainframeAdapterBlockEntity adapter && adapter.getMasterPos() != null) {
                     BlockEntity masterBe = level.getBlockEntity(adapter.getMasterPos());
-                    if (masterBe instanceof com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity master) {
+                    if (masterBe instanceof com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity master) {
                         com.nishiyu.lunex.api.mainframe.IMainframeExtension ext = master.getExtension(ResourceLocation.parse("lunex:crafter"));
                         if (ext instanceof com.nishiyu.lunex.api.mainframe.extension.CrafterExtension crafterExt) {
                             crafterExt.forceCraft(master, adapter, level);

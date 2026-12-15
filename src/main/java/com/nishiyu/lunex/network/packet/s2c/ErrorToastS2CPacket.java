@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.network.packet.s2c;
 
-import com.nishiyu.lunex.client.ClientToastHelper;
+import com.nishiyu.lunex.common.client.ClientToastHelper;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;

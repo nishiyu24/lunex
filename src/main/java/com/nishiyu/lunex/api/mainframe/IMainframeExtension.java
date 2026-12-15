@@ -3,7 +3,7 @@ package com.nishiyu.lunex.api.mainframe;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
-import com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
 import java.util.Map;
 
 /**

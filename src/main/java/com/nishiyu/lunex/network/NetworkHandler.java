@@ -1,8 +1,13 @@
 package com.nishiyu.lunex.network;
 
-import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.network.packet.c2s.*;
-import com.nishiyu.lunex.network.packet.s2c.*;
+import com.nishiyu.lunex.common.Lunex;
+import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
+import com.nishiyu.lunex.network.packet.c2s.MainframeOverviewActionC2SPacket;
+import com.nishiyu.lunex.network.packet.c2s.ProbeUpdateC2SPacket;
+import com.nishiyu.lunex.network.packet.c2s.SimpleMachineActionC2SPacket;
+import com.nishiyu.lunex.network.packet.s2c.AppMessageS2CPacket;
+import com.nishiyu.lunex.network.packet.s2c.ErrorToastS2CPacket;
+import com.nishiyu.lunex.network.packet.s2c.FileContentS2CPacket;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
@@ -20,6 +25,5 @@ public class NetworkHandler {
         registrar.playToClient(ErrorToastS2CPacket.TYPE, ErrorToastS2CPacket.STREAM_CODEC, ErrorToastS2CPacket::handle);
         registrar.playToClient(AppMessageS2CPacket.TYPE, AppMessageS2CPacket.STREAM_CODEC, AppMessageS2CPacket::handle);
         registrar.playToClient(FileContentS2CPacket.TYPE, FileContentS2CPacket.STREAM_CODEC, FileContentS2CPacket::handle);
-        registrar.playToClient(ItemFileListS2CPacket.TYPE, ItemFileListS2CPacket.STREAM_CODEC, ItemFileListS2CPacket::handle);
     }
 }

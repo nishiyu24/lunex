@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.api.mainframe.extension;
 
 import com.nishiyu.lunex.api.mainframe.IMainframeExtension;
-import com.nishiyu.lunex.blockentity.MainframeAdapterBlockEntity;
-import com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.machine.block.MainframeAdapterBlockEntity;
+import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;

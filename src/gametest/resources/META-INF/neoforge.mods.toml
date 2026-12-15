@@ -1,0 +1,17 @@
+# 開発用 GameTest MOD（配布物には含まれない）。./gradlew runGameTestServer で lunex 本体と一緒に読み込まれる。
+modLoader="javafml"
+loaderVersion="[1,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="lunex_gametest"
+version="0.0.0"
+displayName="Lunex GameTests"
+description='''In-world tests for Lunex (development only).'''
+
+[[dependencies.lunex_gametest]]
+modId="lunex"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"

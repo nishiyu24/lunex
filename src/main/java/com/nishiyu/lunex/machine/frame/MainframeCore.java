@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.machine.frame;
 
-import com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.mcnet.VirtualStorage;
-import com.nishiyu.lunex.program.server.machine.CoreMachineServerLuaVM;
+import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.network.mcnet.VirtualStorage;
+import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 import net.minecraft.nbt.CompoundTag;
 
 import java.util.*;

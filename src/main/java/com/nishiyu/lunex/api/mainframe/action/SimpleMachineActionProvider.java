@@ -2,7 +2,7 @@
 package com.nishiyu.lunex.api.mainframe.action;
 
 import com.nishiyu.lunex.api.mainframe.IMainframeActionProvider;
-import com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.machine.frame.MainframeItemHandler;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -72,7 +72,7 @@ public class SimpleMachineActionProvider implements IMainframeActionProvider<Sim
             machine.getCore().persistentData.putString("MainframeNetworkTag", payload);
             machine.setChanged();
             level.sendBlockUpdated(machine.getBlockPos(), machine.getBlockState(), machine.getBlockState(), 3);
-            com.nishiyu.lunex.mcnet.MCNetUtil.triggerNetworkUpdate(level, machine.getBlockPos());
+            com.nishiyu.lunex.network.mcnet.MCNetUtil.triggerNetworkUpdate(level, machine.getBlockPos());
             return true;
         }
 

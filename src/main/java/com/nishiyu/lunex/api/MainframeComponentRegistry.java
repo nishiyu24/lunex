@@ -1,9 +1,16 @@
 package com.nishiyu.lunex.api;
 
-import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.registry.ModBlocks;
+
+import com.nishiyu.lunex.common.Lunex;
 import com.nishiyu.lunex.api.mainframe.LuaAPIRegistry;
 import com.nishiyu.lunex.api.mainframe.MainframeExtensionRegistry;
-import com.nishiyu.lunex.api.mainframe.action.*;
+import com.nishiyu.lunex.api.mainframe.action.CrafterActionProvider;
+import com.nishiyu.lunex.api.mainframe.action.DatabaseActionProvider;
+import com.nishiyu.lunex.api.mainframe.action.FurnaceActionProvider;
+import com.nishiyu.lunex.api.mainframe.action.MachineActionProvider;
+import com.nishiyu.lunex.api.mainframe.action.ProbeActionProvider;
+import com.nishiyu.lunex.api.mainframe.action.ScreenActionProvider;
 import com.nishiyu.lunex.api.mainframe.extension.FurnaceExtension; // ★追加
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
@@ -27,7 +34,7 @@ public class MainframeComponentRegistry {
 
     public static void registerCoreComponents() {
 
-        register(Lunex.ROUTER_BLOCK.get(), MainframeComponentData.builder()
+        register(ModBlocks.ROUTER_BLOCK.get(), MainframeComponentData.builder()
                 .maxCount(1)
                 .addFeature(MainframeConstants.FEATURE_ROUTER)
                 .addApi(MainframeConstants.API_NET)
@@ -36,7 +43,7 @@ public class MainframeComponentRegistry {
                 .addPlacement(MainframeConstants.PLACEMENT_INSIDE)
                 .build());
 
-        register(Lunex.DATABASE_BLOCK.get(), MainframeComponentData.builder()
+        register(ModBlocks.DATABASE_BLOCK.get(), MainframeComponentData.builder()
                 .maxCount(16)
                 .addFeature(MainframeConstants.FEATURE_DATABASE)
                 .addApi(MainframeConstants.API_DATABASE)
@@ -46,7 +53,7 @@ public class MainframeComponentRegistry {
                 .setActionProvider(new DatabaseActionProvider())
                 .build());
 
-        register(Lunex.SPEAKER_BLOCK.get(), MainframeComponentData.builder()
+        register(ModBlocks.SPEAKER_BLOCK.get(), MainframeComponentData.builder()
                 .maxCount(8)
                 .addFeature(MainframeConstants.FEATURE_SPEAKER)
                 .addApi(MainframeConstants.API_SPEAKER)
@@ -54,7 +61,7 @@ public class MainframeComponentRegistry {
                 .addPlacement(MainframeConstants.PLACEMENT_EDGE)
                 .build());
 
-        register(Lunex.PROBE_BLOCK.get(), MainframeComponentData.builder()
+        register(ModBlocks.PROBE_BLOCK.get(), MainframeComponentData.builder()
                 .maxCount(32)
                 .addFeature(MainframeConstants.FEATURE_PROBE)
                 .addFeature("IO_PORT")
@@ -66,7 +73,7 @@ public class MainframeComponentRegistry {
                 .setActionProvider(new ProbeActionProvider())
                 .build());
 
-        register(Lunex.SCREEN_BLOCK.get(), MainframeComponentData.builder()
+        register(ModBlocks.SCREEN_BLOCK.get(), MainframeComponentData.builder()
                 .maxCount(9999)
                 .addFeature(MainframeConstants.FEATURE_SCREEN)
                 .addApi(MainframeConstants.API_SCREEN)
@@ -96,7 +103,7 @@ public class MainframeComponentRegistry {
                 .addExtension(ResourceLocation.fromNamespaceAndPath(Lunex.MODID, "furnace"), FurnaceExtension::new)
                 .build());
 
-        register(Lunex.MACHINE_FRAME.get(), MainframeComponentData.builder()
+        register(ModBlocks.MACHINE_FRAME.get(), MainframeComponentData.builder()
                 .maxCount(9999)
                 .addFeature("CPU_CORE")
                 .addPlacement(MainframeConstants.PLACEMENT_EDGE)
@@ -104,7 +111,7 @@ public class MainframeComponentRegistry {
                 .addPlacement(MainframeConstants.PLACEMENT_INSIDE)
                 .build());
 
-        register(Lunex.SIMPLE_MACHINE.get(), MainframeComponentData.builder()
+        register(ModBlocks.SIMPLE_MACHINE.get(), MainframeComponentData.builder()
                 .maxCount(10)
                 .addPlacement(MainframeConstants.PLACEMENT_EDGE)
                 .addPlacement(MainframeConstants.PLACEMENT_FACE)
@@ -112,7 +119,7 @@ public class MainframeComponentRegistry {
                 .setActionProvider(new MachineActionProvider())
                 .build());
 
-        register(Lunex.MAINFRAME_ADAPTER_BLOCK.get(), MainframeComponentData.builder()
+        register(ModBlocks.MAINFRAME_ADAPTER_BLOCK.get(), MainframeComponentData.builder()
                 .maxCount(9999)
                 .addPlacement(MainframeConstants.PLACEMENT_EDGE)
                 .addPlacement(MainframeConstants.PLACEMENT_FACE)

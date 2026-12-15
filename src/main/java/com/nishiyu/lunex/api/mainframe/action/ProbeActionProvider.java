@@ -11,13 +11,13 @@ public class ProbeActionProvider implements IMainframeActionProvider<BlockEntity
     public boolean handleAction(String action, String payload, BlockEntity be, Level level, ServerPlayer player) {
         switch (action) {
             case "toggle_active":
-                if (be instanceof com.nishiyu.lunex.blockentity.ProbeBlockEntity probe) {
+                if (be instanceof com.nishiyu.lunex.machine.block.ProbeBlockEntity probe) {
                     probe.isDetected = !probe.isDetected;
                     probe.getPersistentData().putBoolean("IsDetected", probe.isDetected);
 
                     BlockState state = probe.getBlockState();
-                    if (state.hasProperty(com.nishiyu.lunex.block.ProbeBlock.ACTIVE)) {
-                        state = state.setValue(com.nishiyu.lunex.block.ProbeBlock.ACTIVE, probe.isDetected);
+                    if (state.hasProperty(com.nishiyu.lunex.machine.block.ProbeBlock.ACTIVE)) {
+                        state = state.setValue(com.nishiyu.lunex.machine.block.ProbeBlock.ACTIVE, probe.isDetected);
                         level.setBlock(probe.getBlockPos(), state, 3);
                     }
                 } else {

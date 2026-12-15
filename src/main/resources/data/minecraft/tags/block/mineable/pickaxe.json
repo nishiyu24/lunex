@@ -1,6 +1,9 @@
 {
   "replace": false,
   "values": [
-    "lunex:advanced_machine"
+    {
+      "id": "lunex:advanced_machine",
+      "required": false
+    }
   ]
 }

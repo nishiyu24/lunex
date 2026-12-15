@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.machine.frame;
 
-import com.nishiyu.lunex.blockentity.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.program.server.machine.CoreMachineServerLuaVM;
+import com.nishiyu.lunex.machine.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 
 import java.util.Map;
 import java.util.UUID;

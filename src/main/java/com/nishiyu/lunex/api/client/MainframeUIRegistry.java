@@ -2,7 +2,7 @@
 package com.nishiyu.lunex.api.client;
 
 import com.nishiyu.lunex.api.client.ui.panel.AbstractRightPanel;
-import com.nishiyu.lunex.blockentity.MainframeAdapterBlockEntity; // ★追加
+import com.nishiyu.lunex.machine.block.MainframeAdapterBlockEntity; // ★追加
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Block;
