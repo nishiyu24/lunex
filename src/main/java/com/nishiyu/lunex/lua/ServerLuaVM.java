@@ -1,7 +1,6 @@
 package com.nishiyu.lunex.lua;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -16,24 +15,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.*;
 
-public class ServerLuaVM extends BaseLuaVM {
-
-    protected static final Set<String> BASE_SYSTEM_GLOBALS = new HashSet<>(Set.of(
-            "_G", "_VERSION", "assert", "error", "getmetatable", "next", "pcall", "print", "rawequal", "rawget", "rawlen", "rawset",
-            "select", "setmetatable", "tonumber", "tostring", "type", "xpcall", "coroutine", "math", "string", "table", "io", "os",
-            "package", "collectgarbage", "dofile", "load", "loadfile", "require",
-            "system", "machine", "screen", "mcLAN", "craft", "tool", "http", "fs", "device", "rs", "commands", "mcNet",
-            "net", "lan", "router", "machine_control", "mob", "goal",
-            "storage", "pubsub", "inventory", "printer", "speaker",
-            "on_init", "on_tick", "on_click", "on_redstone", "on_item_in",
-            "on_right_click", "on_left_click_block", "on_attack_entity",
-            "on_block_break", "on_projectile_hit_entity", "on_projectile_hit_block", "on_projectile_shoot"
-    ));
+/**
+ * マシン系の Lua VM の基盤。API の注入は Lua モジュール台帳（{@link LuaBinder}）、イベントは {@link LuaEventSpec} 経由で受ける。
+ */
+public class ServerLuaVM extends BaseLuaVM implements LuaEventSpec.Target {
 
     private static final ExecutorService SCRIPT_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
     public final Map<Class<?>, Object> apiCache = new ConcurrentHashMap<>();
-
-    protected final Set<String> dynamicSystemGlobals = ConcurrentHashMap.newKeySet();
 
     public CompoundTag memoryBuffer;
     public Player currentPlayer;
@@ -50,12 +38,19 @@ public class ServerLuaVM extends BaseLuaVM {
         super();
     }
 
-    protected Set<String> getSystemGlobals() {
-        return BASE_SYSTEM_GLOBALS;
+    @Override
+    public VmKind vmKind() {
+        return VmKind.MACHINE;
     }
 
-    public boolean isSystemGlobal(String name) {
-        return getSystemGlobals().contains(name) || dynamicSystemGlobals.contains(name);
+    /** モジュールが使えるか（必要なマシン機能を満たすか）。メインフレームは構成された機能で判定する。 */
+    protected boolean isModuleAvailable(LuaModuleSpec spec) {
+        return spec.requiredFeature().isEmpty();
+    }
+
+    /** 無効なモジュールの関数が呼ばれたときの通知。 */
+    protected void onMissingApi(String message) {
+        Lunex.LOGGER.info("[Lua] {}", message);
     }
 
     public void takeOverFrom(ServerLuaVM oldVm) {
@@ -67,7 +62,6 @@ public class ServerLuaVM extends BaseLuaVM {
         this.currentExecutingThread = oldVm.currentExecutingThread;
         this.globals = oldVm.globals;
         this.apiCache.putAll(oldVm.apiCache);
-        this.dynamicSystemGlobals.addAll(oldVm.dynamicSystemGlobals);
         this.workspaceId = oldVm.workspaceId;
     }
 
@@ -84,56 +78,6 @@ public class ServerLuaVM extends BaseLuaVM {
             }
         }
         return instance;
-    }
-
-    protected void registerAPI(String namespace, Object apiInstance) {
-        String rootName = namespace.split("\\.")[0];
-        dynamicSystemGlobals.add(rootName);
-
-        LuaValue coercedInstance = CoerceJavaToLua.coerce(apiInstance);
-        LuaTable apiTable = new LuaTable();
-
-        for (java.lang.reflect.Method m : apiInstance.getClass().getDeclaredMethods()) {
-            if (m.isAnnotationPresent(LuaFunction.class)) {
-                String methodName = m.getName();
-                LuaValue methodVal = coercedInstance.get(methodName);
-
-                apiTable.set(methodName, new org.luaj.vm2.lib.VarArgFunction() {
-                    @Override
-                    public org.luaj.vm2.Varargs invoke(org.luaj.vm2.Varargs args) {
-                        int n = args.narg();
-                        LuaValue[] combined = new LuaValue[n + 1];
-                        combined[0] = coercedInstance;
-                        for (int i = 0; i < n; i++) {
-                            combined[i + 1] = args.arg(i + 1);
-                        }
-                        return methodVal.invoke(org.luaj.vm2.LuaValue.varargsOf(combined));
-                    }
-                });
-            }
-        }
-
-        String[] parts = namespace.split("\\.");
-        LuaValue current = globals;
-
-        for (int i = 0; i < parts.length - 1; i++) {
-            LuaValue next = current.get(parts[i]);
-            if (next.isnil()) {
-                next = new LuaTable();
-                current.set(parts[i], next);
-            }
-            current = next;
-        }
-
-        LuaValue existing = current.get(parts[parts.length - 1]);
-        if (existing.istable()) {
-            LuaTable exTable = (LuaTable) existing;
-            for (LuaValue key : apiTable.keys()) {
-                exTable.set(key, apiTable.get(key));
-            }
-        } else {
-            current.set(parts[parts.length - 1], apiTable);
-        }
     }
 
     protected void initSandboxAndAPIs() {
@@ -189,16 +133,7 @@ public class ServerLuaVM extends BaseLuaVM {
                         return LuaValue.NIL;
                     }
 
-                    LuaTable t = new LuaTable();
-                    t.set("name", LuaValue.valueOf(ev.name()));
-                    LuaTable args = new LuaTable();
-                    if (ev.args() != null) {
-                        for (int i = 0; i < ev.args().length; i++) {
-                            args.set(i + 1, CoerceJavaToLua.coerce(ev.args()[i]));
-                        }
-                    }
-                    t.set("args", args);
-                    return t;
+                    return toLuaTable(ev);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     throw new org.luaj.vm2.LuaError("VM Stopped");
@@ -212,6 +147,9 @@ public class ServerLuaVM extends BaseLuaVM {
                 return LuaValue.valueOf(isValidRun(currentExecId));
             }
         });
+
+        // API・定数は Lua モジュール台帳から注入する（必要機能を満たさないモジュールは無効化テーブル）
+        LuaBinder.install(globals, vmKind(), new LuaModuleSpec.Context(this, null), this::isModuleAvailable, this::onMissingApi);
     }
 
     @Override
@@ -232,16 +170,8 @@ public class ServerLuaVM extends BaseLuaVM {
             try {
                 initSandboxAndAPIs();
 
-                try (java.io.InputStream is = Lunex.class.getResourceAsStream("/assets/lunex/lua/scheduler.lua")) {
-                    if (is != null) {
-                        String schedulerScript = new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-                        globals.load(schedulerScript, "scheduler.lua").call();
-                    } else {
-                        Lunex.LOGGER.error("[Lunex] scheduler.lua が見つかりません。");
-                    }
-                } catch (Exception e) {
-                    Lunex.LOGGER.error("[Lunex] scheduler.lua の読み込みに失敗しました: ", e);
-                }
+                // スケジューラ・モジュールの前処理スクリプト（台帳の宣言順）
+                LuaBinder.runPreludes(globals, vmKind(), this::isModuleAvailable);
 
                 if (isWipingMemory) {
                     memoryBuffer = null;
@@ -284,8 +214,7 @@ public class ServerLuaVM extends BaseLuaVM {
                         );
                     }
 
-                    String vmId = "vm_" + workspaceId;
-                    com.nishiyu.lunex.network.web.LocalWebSocketServer.sendVmError(vmId, cleanError);
+                    com.nishiyu.lunex.network.web.LocalWebSocketServer.sendVmError(vmKind(), "vm_" + workspaceId, cleanError);
                 }
             } finally {
                 if (this.executionId.get() == currentExecId) {
@@ -369,12 +298,17 @@ public class ServerLuaVM extends BaseLuaVM {
         }
     }
 
-    public void triggerEvent(String eventName, Object... args) {
-        if (isRunning) pendingEvents.add(new LuaEvent(eventName, args));
+    @Override
+    public void enqueueEvent(String listenerName, String handlerName, Object[] args, boolean evenIfStopped) {
+        if (evenIfStopped || isRunning) pendingEvents.add(new LuaEvent(listenerName, handlerName, args));
     }
 
-    public void forceTriggerEvent(String eventName, Object... args) {
-        pendingEvents.add(new LuaEvent(eventName, args));
+    /**
+     * Lua が指定したコールバック名（タイマー・非同期 API の完了通知）でイベントを積む。
+     * 宣言済みイベントの発火には使わない（{@link LuaEventSpec#fire} を使う）。
+     */
+    public void postCallback(String callbackName, Object... args) {
+        if (isRunning) pendingEvents.add(new LuaEvent(callbackName, callbackName, args));
     }
 
     public void tick() {
@@ -494,8 +428,5 @@ public class ServerLuaVM extends BaseLuaVM {
     public void saveMemoryToNBT() {
         if (isWipingMemory) return;
         this.memoryBuffer = extractMemoryToTag();
-    }
-
-    protected record LuaEvent(String name, Object[] args) {
     }
 }

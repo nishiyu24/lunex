@@ -39,10 +39,10 @@ public class BioModelTab implements IMachineTab {
         CustomBioMobEntity mob = this.screen.getMenu().getBioMob();
 
         // Appearance(モデル)のロード
-        boolean shapeshifter = mob != null && mob.traits.contains("shapeshifter");
+        boolean shapeshifter = mob != null && mob.isShapeshifter();
         boolean mechanical = mob != null && mob.isMechanical();
         this.availableAppearances.clear();
-        this.availableAppearances.addAll(com.nishiyu.lunex.bio.entity.grid.AppearancePresets.available(shapeshifter, mechanical));
+        this.availableAppearances.addAll(com.nishiyu.lunex.bio.AppearanceSpec.available(shapeshifter, mechanical));
 
         if (shapeshifter && ModList.get().isLoaded("geckolib")) {
             net.minecraft.client.Minecraft.getInstance().getResourceManager()

@@ -1,12 +1,11 @@
 package com.nishiyu.lunex.api.machine;
 
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
-import com.nishiyu.lunex.api.IMainframeAPI;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 import com.nishiyu.lunex.network.mcnet.DeviceAPIRegistry;
 import com.nishiyu.lunex.network.mcnet.ScreenSessionManager;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import com.nishiyu.lunex.common.util.TargetUtil;
 import net.minecraft.core.BlockPos;
@@ -20,22 +19,13 @@ import org.luaj.vm2.lib.OneArgFunction;
 import org.luaj.vm2.lib.TwoArgFunction;
 import org.luaj.vm2.lib.ZeroArgFunction;
 
-public class DeviceAPI implements IMainframeAPI {
+public class DeviceAPI {
     private ServerLuaVM vm;
 
-    public DeviceAPI() {}
     public DeviceAPI(ServerLuaVM vm) { this.vm = vm; }
 
-    @Override
-    public String getNamespace() { return "device"; }
 
-    @Override
-    public String getRequiredFeature() { return ""; }
 
-    @Override
-    public Object createInstance(ServerLuaVM vm) {
-        return new DeviceAPI(vm);
-    }
 
     private Direction parseDirection(String str) {
         if (str == null) return null;

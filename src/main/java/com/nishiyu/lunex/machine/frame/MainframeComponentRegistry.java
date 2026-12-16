@@ -1,8 +1,6 @@
 package com.nishiyu.lunex.machine.frame;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.api.IMainframeAPI;
-import com.nishiyu.lunex.api.IMainframeAPI.LuaAPIRegistry;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.machine.frame.MainframeActionProviders.CrafterActionProvider;
 import com.nishiyu.lunex.machine.frame.MainframeActionProviders.DatabaseActionProvider;
@@ -32,7 +30,6 @@ public class MainframeComponentRegistry {
     public static void register(Block block, MainframeComponentData data) {
         REGISTRY.put(block, data);
         data.getExtensions().forEach(MainframeExtensionRegistry::register);
-        data.getLuaAPIs().forEach(LuaAPIRegistry::register);
     }
 
     public static MainframeComponentData get(Block block) { return REGISTRY.get(block); }
@@ -44,17 +41,12 @@ public class MainframeComponentRegistry {
         register(ModRegistries.ROUTER_BLOCK.get(), MainframeComponentData.builder()
                 .maxCount(1)
                 .addFeature(MainframeConstants.FEATURE_ROUTER)
-                .addApi(MainframeConstants.API_NET)
-                .addApi(MainframeConstants.API_ROUTER)
-                .addApi(MainframeConstants.API_STORAGE)
                 .addPlacement(MainframeConstants.PLACEMENT_INSIDE)
                 .build());
 
         register(ModRegistries.DATABASE_BLOCK.get(), MainframeComponentData.builder()
                 .maxCount(16)
                 .addFeature(MainframeConstants.FEATURE_DATABASE)
-                .addApi(MainframeConstants.API_DATABASE)
-                .addApi(MainframeConstants.API_FS)
                 .addPlacement(MainframeConstants.PLACEMENT_INSIDE)
                 .addResourceCapacity("item", 3000)
                 .setActionProvider(new DatabaseActionProvider())
@@ -63,7 +55,6 @@ public class MainframeComponentRegistry {
         register(ModRegistries.SPEAKER_BLOCK.get(), MainframeComponentData.builder()
                 .maxCount(8)
                 .addFeature(MainframeConstants.FEATURE_SPEAKER)
-                .addApi(MainframeConstants.API_SPEAKER)
                 .addPlacement(MainframeConstants.PLACEMENT_FACE)
                 .addPlacement(MainframeConstants.PLACEMENT_EDGE)
                 .build());
@@ -72,9 +63,6 @@ public class MainframeComponentRegistry {
                 .maxCount(32)
                 .addFeature(MainframeConstants.FEATURE_PROBE)
                 .addFeature("IO_PORT")
-                .addApi(MainframeConstants.API_RS)
-                .addApi(MainframeConstants.API_INVENTORY)
-                .addApi("net")
                 .addPlacement(MainframeConstants.PLACEMENT_EDGE)
                 .addPlacement(MainframeConstants.PLACEMENT_FACE)
                 .setActionProvider(new ProbeActionProvider())
@@ -83,7 +71,6 @@ public class MainframeComponentRegistry {
         register(ModRegistries.SCREEN_BLOCK.get(), MainframeComponentData.builder()
                 .maxCount(9999)
                 .addFeature(MainframeConstants.FEATURE_SCREEN)
-                .addApi(MainframeConstants.API_SCREEN)
                 .addPlacement(MainframeConstants.PLACEMENT_FACE)
                 .addPlacement(MainframeConstants.PLACEMENT_EDGE)
                 .setActionProvider(new ScreenActionProvider())
@@ -92,7 +79,6 @@ public class MainframeComponentRegistry {
         register(Blocks.CRAFTER, MainframeComponentData.builder()
                 .maxCount(4)
                 .addFeature("lunex:crafter")
-                .addApi("crafter")
                 .addPlacement(MainframeConstants.PLACEMENT_FACE)
                 .addPlacement(MainframeConstants.PLACEMENT_INSIDE)
                 .setActionProvider(new CrafterActionProvider())
@@ -103,7 +89,6 @@ public class MainframeComponentRegistry {
         register(Blocks.FURNACE, MainframeComponentData.builder()
                 .maxCount(4)
                 .addFeature("lunex:furnace")
-                .addApi("furnace")
                 .addPlacement(MainframeConstants.PLACEMENT_FACE)
                 .addPlacement(MainframeConstants.PLACEMENT_INSIDE)
                 .setActionProvider(new FurnaceActionProvider())
@@ -137,33 +122,27 @@ public class MainframeComponentRegistry {
     public static class MainframeComponentData {
         private final int maxCount;
         private final Set<String> features;
-        private final Set<String> apis;
         private final Set<String> placements;
         private final Map<String, Long> resourceCapacities;
 
         private final IMainframeActionProvider<?> actionProvider;
         private final Map<ResourceLocation, Supplier<IMainframeExtension>> extensions;
-        private final List<IMainframeAPI> luaAPIs;
 
-        private MainframeComponentData(int maxCount, Set<String> features, Set<String> apis, Set<String> placements, Map<String, Long> resourceCapacities, IMainframeActionProvider<?> actionProvider, Map<ResourceLocation, Supplier<IMainframeExtension>> extensions, List<IMainframeAPI> luaAPIs) {
+        private MainframeComponentData(int maxCount, Set<String> features, Set<String> placements, Map<String, Long> resourceCapacities, IMainframeActionProvider<?> actionProvider, Map<ResourceLocation, Supplier<IMainframeExtension>> extensions) {
             this.maxCount = maxCount;
             this.features = features;
-            this.apis = apis;
             this.placements = placements;
             this.resourceCapacities = resourceCapacities;
             this.actionProvider = actionProvider;
             this.extensions = extensions;
-            this.luaAPIs = luaAPIs;
         }
 
         public int getMaxCount() { return maxCount; }
         public Set<String> getFeatures() { return features; }
-        public Set<String> getApis() { return apis; }
         public Set<String> getPlacements() { return placements; }
         public Map<String, Long> getResourceCapacities() { return resourceCapacities; }
         public IMainframeActionProvider<?> getActionProvider() { return actionProvider; }
         public Map<ResourceLocation, Supplier<IMainframeExtension>> getExtensions() { return extensions; }
-        public List<IMainframeAPI> getLuaAPIs() { return luaAPIs; }
 
         public static Builder builder() {
             return new Builder();
@@ -172,54 +151,33 @@ public class MainframeComponentRegistry {
         public static class Builder {
             private int maxCount = -1;
             private final Set<String> features = new HashSet<>();
-            private final Set<String> apis = new HashSet<>();
             private final Set<String> placements = new HashSet<>();
             private final Map<String, Long> resourceCapacities = new HashMap<>();
             private IMainframeActionProvider<?> actionProvider = null;
             private final Map<ResourceLocation, Supplier<IMainframeExtension>> extensions = new HashMap<>();
-            private final List<IMainframeAPI> luaAPIs = new ArrayList<>();
 
             public Builder maxCount(int count) { this.maxCount = count; return this; }
             public Builder addFeature(String feature) { this.features.add(feature); return this; }
-            public Builder addApi(String api) { this.apis.add(api); return this; }
             public Builder addPlacement(String placement) { this.placements.add(placement); return this; }
             public Builder addResourceCapacity(String type, long amount) { this.resourceCapacities.put(type, amount); return this; }
 
             public Builder setActionProvider(IMainframeActionProvider<?> provider) { this.actionProvider = provider; return this; }
             public Builder addExtension(ResourceLocation id, Supplier<IMainframeExtension> factory) { this.extensions.put(id, factory); return this; }
-            public Builder addLuaAPI(IMainframeAPI api) { this.luaAPIs.add(api); return this; }
 
             public MainframeComponentData build() {
-                return new MainframeComponentData(maxCount, features, apis, placements, resourceCapacities, actionProvider, extensions, luaAPIs);
+                return new MainframeComponentData(maxCount, features, placements, resourceCapacities, actionProvider, extensions);
             }
         }
     }
 
     public static final class MainframeConstants {
-        // 既存の FEATURE_, API_ 定数はそのまま残してください
+        // 機能（feature）: 構成パーツが提供し、Lua モジュール台帳（LuaModuleSpec#requiredFeature）が要求する。
+        // Lua API の名前空間は台帳（api/LuaModules）が持つため、ここには置かない。
         public static final String FEATURE_DATABASE = "lunex:database";
         public static final String FEATURE_ROUTER   = "lunex:router";
-        public static final String FEATURE_PRINTER  = "lunex:printer";
         public static final String FEATURE_PROBE    = "lunex:probe";
         public static final String FEATURE_SCREEN   = "lunex:screen";
         public static final String FEATURE_SPEAKER  = "lunex:speaker";
-        public static final String FEATURE_COMMAND  = "lunex:command";
-
-        public static final String API_FS        = "fs";
-        public static final String API_NET       = "net";
-        public static final String API_ROUTER    = "router";
-        public static final String API_PRINTER   = "printer";
-        public static final String API_DATABASE  = "database";
-        public static final String API_SCREEN    = "screen";
-        public static final String API_SPEAKER   = "speaker";
-        public static final String API_INVENTORY = "inventory";
-        public static final String API_STORAGE   = "storage";
-        public static final String API_RS        = "rs";
-        public static final String API_DEVICE    = "device";
-        public static final String API_MACHINE   = "machine";
-        public static final String API_COMMANDS  = "commands";
-        public static final String API_HTTP      = "http";
-        public static final String API_LAN       = "lan";
 
         // =========================================
         // ★追加: 構成パーツ配置ルール (Placements)

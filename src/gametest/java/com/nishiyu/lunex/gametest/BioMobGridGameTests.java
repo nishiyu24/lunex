@@ -46,7 +46,8 @@ public class BioMobGridGameTests {
 
     private static CustomBioMobEntity spawnMechanical(GameTestHelper helper, Direction facing, int energy) {
         CustomBioMobEntity mob = helper.spawn(ModRegistries.CUSTOM_BIO_MOB.get(), new Vec3(START.getX() + 0.5, START.getY(), START.getZ() + 0.5));
-        mob.initializeMob(List.of(), List.of(), List.of("mechanical"), 0, BioMobGenerator.calculateStatus(Map.of(), new ArrayList<>()));
+        mob.initializeMob(List.of(), List.of(), List.of(com.nishiyu.lunex.bio.entity.ModBehaviors.MECHANICAL.getId()), 0,
+                BioMobGenerator.calculateStatus(Map.of(), List.of()));
         float yaw = GridDirection.toYaw(facing);
         mob.setYRot(yaw);
         mob.setYBodyRot(yaw);

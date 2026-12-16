@@ -1,9 +1,15 @@
 package com.nishiyu.lunex.bio.entity.goals;
 
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.ActionComponent;
+import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Action;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Builder;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Context;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Ref;
+import com.nishiyu.lunex.common.registry.ModRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -13,491 +19,523 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
 
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.GoalActionDef;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
 
-public class GoalActions {
+import static com.nishiyu.lunex.lua.LuaSchema.LuaType.NUM;
+import static com.nishiyu.lunex.lua.LuaSchema.LuaType.STR;
+
+/**
+ * Lunex 本体の Goal アクション部品の宣言（レジストリ {@code lunex:goal_component}。COMPILATION_SPEC §10.5 PX-4）。
+ * <p>
+ * 実行間隔・移動の詰まり検出などの状態は部品インスタンスのフィールドに持つ（旧 {@code aiBlackboard} の
+ * {@code last_attack_time} / {@code ent_fail_count} 等を置き換える）。移動・採掘中にステート遷移を待たせる印は、
+ * 部品をまたぐためモブの {@link CustomBioMobEntity#aiBusyUntil} に持つ。
+ */
+public final class GoalActions {
+
+    private GoalActions() {
+    }
+
+    /** {@code ModRegistries#register} から呼ばれ、このクラスの宣言を DeferredRegister へ載せる。 */
+    public static void bootstrap() {
+    }
+
+    private static Ref<Action> action(Builder<Action> builder) {
+        return GoalComponentSpec.register(ModRegistries.GOAL_COMPONENTS, builder);
+    }
+
+    private static Builder<Action> a(String name) {
+        return GoalComponentSpec.action(name);
+    }
+
+    private static final Action NOTHING = ctx -> {
+    };
+
+    /** 一定間隔でだけ動くアクション。{@code body} が true を返した（動いた）ときだけ間隔を消費する。 */
+    private static Action every(int interval, Predicate<Context> body) {
+        return new Action() {
+            private int last = Integer.MIN_VALUE / 2;
+
+            @Override
+            public void run(Context ctx) {
+                if (ctx.mob().tickCount - last < interval) return;
+                if (body.test(ctx)) last = ctx.mob().tickCount;
+            }
+        };
+    }
 
     // ==========================================
     // 1. ターゲット設定 (Targeting)
     // ==========================================
-    @GoalActionDef(value = "TargetEntity.FindAndTarget", args = {"str:entityId", "num:radius"}, defaults = {"radius=0"}, desc = "視界内の指定モブを探してターゲットにする(半径0で感知範囲)", descEn = "Find & Target near Entity")
-    public static final ActionComponent TARGET_ENTITY_FIND_AND_TARGET = (mob, blackboard, args) -> {
-        if (mob.targetEntity != null) {
-            if (!mob.targetEntity.isAlive()) {
-                mob.targetEntity = null;
-            } else {
-                return;
-            }
-        }
+    public static final Ref<Action> TARGET_ENTITY_FIND_AND_TARGET = action(a("TargetEntity.FindAndTarget")
+            .param("entityId", STR).param("radius", NUM, 0.0)
+            .describe("視界内の指定モブを探してターゲットにする(半径0で感知範囲。別の種類をターゲット中なら乗り換える)", "Find & Target near Entity (switches from a target of another type)")
+            .compile(p -> {
+                EntityType<?> type = p.entityType("entityId");
+                double requested = p.num("radius");
+                if (type == null) return NOTHING;
+                return new Action() {
+                    private int nextCheck;
 
-        EntityType<?> type = args.entityType("entityId");
-        if (type == null) return;
-        double radius = GoalConditions.sensingRadius(mob, args.num("radius"));
-        String timeKey = "rem_ent_time_" + args.str("entityId");
-        int nextCheck = blackboard.get(timeKey) instanceof Integer i ? i : 0;
-        if (mob.tickCount < nextCheck) return;
-        blackboard.put(timeKey, mob.tickCount + GoalConditions.SEARCH_INTERVAL);
+                    @Override
+                    public void run(Context ctx) {
+                        CustomBioMobEntity mob = ctx.mob();
+                        // ターゲット欄はモブに 1 つで、Goal どうしで共有する。探している種類を生きたまま捕まえていれば維持し、
+                        // 別の種類（追従中のプレイヤーなど）なら探し直して、見つかったときだけ乗り換える（見つからなければ残す）
+                        if (mob.targetEntity != null) {
+                            if (!mob.targetEntity.isAlive()) mob.targetEntity = null;
+                            else if (mob.targetEntity.getType() == type) return;
+                        }
+                        if (mob.tickCount < nextCheck) return;
+                        nextCheck = mob.tickCount + GoalConditions.SEARCH_INTERVAL;
+                        Entity found = GoalConditions.nearestVisible(mob, type, GoalConditions.sensingRadius(mob, requested));
+                        if (found != null) mob.targetEntity = found;
+                    }
+                };
+            }));
 
-        Entity found = GoalConditions.nearestVisible(mob, type, radius);
-        if (found != null) {
-            mob.targetEntity = found;
-        }
-    };
+    public static final Ref<Action> TARGET_ENTITY_TARGET_ATTACKER = action(a("TargetEntity.TargetAttacker")
+            .describe("攻撃してきた相手をターゲットにする", "Target Attacker")
+            .compile(p -> ctx -> {
+                CustomBioMobEntity mob = ctx.mob();
+                if (mob.getTarget() != null) mob.targetEntity = mob.getTarget();
+                else if (mob.getLastHurtByMob() != null) mob.targetEntity = mob.getLastHurtByMob();
+            }));
 
-    @GoalActionDef(value = "TargetEntity.TargetAttacker", desc = "攻撃してきた相手をターゲットにする", descEn = "Target Attacker")
-    public static final ActionComponent TARGET_ENTITY_TARGET_ATTACKER = (mob, blackboard, args) -> {
-        if (mob.getTarget() != null) {
-            mob.targetEntity = mob.getTarget();
-        } else if (mob.getLastHurtByMob() != null) {
-            mob.targetEntity = mob.getLastHurtByMob();
-        }
-    };
+    public static final Ref<Action> TARGET_ENTITY_CLEAR_TARGET = action(a("TargetEntity.ClearTarget")
+            .describe("モブのターゲットを解除する", "Clear Entity Target")
+            .compile(p -> ctx -> ctx.mob().targetEntity = null));
 
-    @GoalActionDef(value = "TargetEntity.ClearTarget", desc = "モブのターゲットを解除する", descEn = "Clear Entity Target")
-    public static final ActionComponent TARGET_ENTITY_CLEAR_TARGET = (mob, blackboard, args) -> {
-        mob.targetEntity = null;
-    };
+    public static final Ref<Action> TARGET_BLOCK_FIND_AND_TARGET = action(a("TargetBlock.FindAndTarget")
+            .param("blockId", STR).param("radius", NUM, 0.0)
+            .describe("視界内の指定ブロックを探してターゲットにする(半径0で感知範囲・上限16。別のブロックをターゲット中なら乗り換える)", "Find & Target near Block (switches from another target)")
+            .compile(p -> {
+                Block block = p.block("blockId");
+                double requested = p.num("radius");
+                if (block == null) return NOTHING;
+                // 探索は複数 tick に分割して進め、終わってから視線判定を候補の近い順に行う（PB-4）
+                GoalConditions.NearCache cache = new GoalConditions.NearCache();
+                return ctx -> {
+                    CustomBioMobEntity mob = ctx.mob();
+                    // ターゲット位置は Goal どうしで共有する。そこに探しているブロックがあれば維持し、
+                    // 別のもの（他の Goal の目標・mob.moveTo の行き先）なら探し直して、見つかったときだけ乗り換える
+                    if (mob.targetPos != null && mob.level().getBlockState(mob.targetPos).is(block)) return;
+                    if (cache.search == null && mob.tickCount >= cache.nextCheck) {
+                        int radius = (int) Math.min(GoalConditions.sensingRadius(mob, requested), BlockSearch.MAX_RADIUS);
+                        cache.search = BlockSearch.forBlock(mob.blockPosition(), radius, radius, block);
+                    }
+                    if (cache.search != null && cache.search.step(mob.level(), BlockSearch.BLOCKS_PER_STEP)) {
+                        BlockPos target = GoalConditions.nearestVisible(mob, cache.search.results());
+                        cache.search = null;
+                        cache.nextCheck = mob.tickCount + GoalConditions.SEARCH_INTERVAL;
+                        if (target != null) mob.targetPos = target;
+                    }
+                };
+            }));
 
-    @GoalActionDef(value = "TargetBlock.FindAndTarget", args = {"str:blockId", "num:radius"}, defaults = {"radius=0"}, desc = "視界内の指定ブロックを探してターゲットにする(半径0で感知範囲・上限16)", descEn = "Find & Target near Block")
-    public static final ActionComponent TARGET_BLOCK_FIND_AND_TARGET = (mob, blackboard, args) -> {
-        if (mob.targetPos != null) return;
+    public static final Ref<Action> TARGET_BLOCK_CLEAR_TARGET = action(a("TargetBlock.ClearTarget")
+            .describe("ブロックのターゲットを解除する", "Clear Block Target")
+            .compile(p -> ctx -> ctx.mob().targetPos = null));
 
-        Block block = args.block("blockId");
-        if (block == null) return;
-        int radius = (int) Math.min(GoalConditions.sensingRadius(mob, args.num("radius")), BlockSearch.MAX_RADIUS);
-
-        // 探索は複数 tick に分割して進め、終わってから視線判定を候補の近い順に行う（PB-4）
-        GoalConditions.NearCache cache = (GoalConditions.NearCache) blackboard.computeIfAbsent(
-                "rem_blk_" + args.str("blockId") + "@" + radius, k -> new GoalConditions.NearCache());
-        if (cache.search == null && mob.tickCount >= cache.nextCheck) {
-            cache.search = BlockSearch.forBlock(mob.blockPosition(), radius, radius, block);
-        }
-        if (cache.search != null && cache.search.step(mob.level(), BlockSearch.BLOCKS_PER_STEP)) {
-            BlockPos target = GoalConditions.nearestVisible(mob, cache.search.results());
-            cache.search = null;
-            cache.nextCheck = mob.tickCount + GoalConditions.SEARCH_INTERVAL;
-            if (target != null) mob.targetPos = target;
-        }
-    };
-
-    @GoalActionDef(value = "TargetBlock.ClearTarget", desc = "ブロックのターゲットを解除する", descEn = "Clear Block Target")
-    public static final ActionComponent TARGET_BLOCK_CLEAR_TARGET = (mob, blackboard, args) -> {
-        mob.targetPos = null;
-    };
-
-    @GoalActionDef(value = "System.StartTimer", args = {"str:timerId", "num:ticks"}, desc = "Nチック後に発火するタイマーを開始する", descEn = "Start Timer (Ticks)")
-    public static final ActionComponent SYSTEM_START_TIMER = (mob, blackboard, args) -> {
-        blackboard.put("timer_" + args.str("timerId"), args.integer("ticks"));
-    };
-
+    /** ユーザーが見るタイマー（{@code timer_<timerId>} に tick 数を書く）。 */
+    public static final Ref<Action> SYSTEM_START_TIMER = action(a("System.StartTimer")
+            .param("timerId", STR).param("ticks", NUM)
+            .describe("Nチック後に発火するタイマーを開始する", "Start Timer (Ticks)")
+            .compile(p -> {
+                String key = "timer_" + p.str("timerId");
+                int ticks = p.integer("ticks");
+                return ctx -> ctx.blackboard().put(key, ticks);
+            }));
 
     // ==========================================
     // 2. 移動・視点 (Movement & Look)
     // ==========================================
-    @GoalActionDef(value = "Move.ToTargetEntity", args = {"num:distance", "num:speed"}, defaults = {"distance=0", "speed=1.0"}, desc = "ターゲットモブへ近づく(距離0で操作可能距離)", descEn = "Move To Target Entity")
-    public static final ActionComponent MOVE_TO_TARGET_ENTITY = (mob, blackboard, args) -> {
-        if (mob.targetEntity != null) {
-            double stopDist = args.num("distance");
-            if (stopDist <= 0) stopDist = mob.traitManager.getInteractRange();
 
-            double currentDist = mob.distanceTo(mob.targetEntity);
-            if (currentDist > stopDist) {
-                blackboard.put("busy_until", mob.tickCount + 2);
+    /** 目標へ近づく。10 tick ごとに経路を引き直し、距離が 5 回続けて縮まなければ目標を諦める。 */
+    private abstract static class Approach implements Action {
+        private final double requestedStop;
+        private final double speed;
+        private double lastDist = Double.NaN;
+        private int lastCalc = Integer.MIN_VALUE / 2;
+        private int failCount;
 
-                double lastDist = blackboard.containsKey("ent_last_dist") ? (double) blackboard.get("ent_last_dist") : currentDist;
-                long lastMove = blackboard.containsKey("ent_last_calc") ? (long) blackboard.get("ent_last_calc") : 0;
+        Approach(double requestedStop, double speed) {
+            this.requestedStop = requestedStop;
+            this.speed = speed;
+        }
 
-                if ((mob.tickCount - lastMove) >= 10) {
-                    blackboard.put("ent_last_calc", (long) mob.tickCount);
+        abstract boolean hasTarget(CustomBioMobEntity mob);
 
-                    if (Math.abs(lastDist - currentDist) < 0.1) {
-                        int failCount = blackboard.containsKey("ent_fail_count") ? (int) blackboard.get("ent_fail_count") : 0;
-                        failCount++;
-                        if (failCount >= 5) {
-                            mob.targetEntity = null;
-                            mob.getNavigation().stop();
-                            blackboard.put("ent_fail_count", 0);
-                            blackboard.remove("busy_until");
-                            return;
-                        }
-                        blackboard.put("ent_fail_count", failCount);
-                    } else {
-                        blackboard.put("ent_fail_count", 0);
-                    }
-                    blackboard.put("ent_last_dist", currentDist);
-                    mob.getNavigation().moveTo(mob.targetEntity, mob.getSafeSpeed(args.num("speed")));
+        abstract double distanceTo(CustomBioMobEntity mob);
+
+        abstract void moveTo(CustomBioMobEntity mob, double speed);
+
+        abstract void giveUp(CustomBioMobEntity mob);
+
+        @Override
+        public void run(Context ctx) {
+            CustomBioMobEntity mob = ctx.mob();
+            if (!hasTarget(mob)) return;
+            double stopDist = requestedStop <= 0 ? mob.traitManager.getInteractRange() : requestedStop;
+            double currentDist = distanceTo(mob);
+            if (currentDist <= stopDist) {
+                mob.getNavigation().stop();
+                failCount = 0;
+                return;
+            }
+            mob.aiBusyUntil = mob.tickCount + 2;
+            if (mob.tickCount - lastCalc < 10) return;
+            lastCalc = mob.tickCount;
+            double previous = Double.isNaN(lastDist) ? currentDist : lastDist;
+            if (Math.abs(previous - currentDist) < 0.1) {
+                if (++failCount >= 5) {
+                    giveUp(mob);
+                    mob.getNavigation().stop();
+                    failCount = 0;
+                    mob.aiBusyUntil = 0;
+                    return;
                 }
             } else {
-                mob.getNavigation().stop();
-                blackboard.put("ent_fail_count", 0);
+                failCount = 0;
             }
+            lastDist = currentDist;
+            moveTo(mob, mob.getSafeSpeed(speed));
         }
-    };
+    }
 
-    @GoalActionDef(value = "Move.ToTargetBlock", args = {"num:distance", "num:speed"}, defaults = {"distance=0", "speed=1.0"}, desc = "ターゲットブロックへ近づく(距離0で操作可能距離)", descEn = "Move To Target Block")
-    public static final ActionComponent MOVE_TO_TARGET_BLOCK = (mob, blackboard, args) -> {
-        if (mob.targetPos != null) {
-            double stopDist = args.num("distance");
-            if (stopDist <= 0) stopDist = mob.traitManager.getInteractRange();
-
-            double currentDist = Math.sqrt(mob.distanceToSqr(Vec3.atCenterOf(mob.targetPos)));
-            if (currentDist > stopDist) {
-                blackboard.put("busy_until", mob.tickCount + 2);
-
-                double lastDist = blackboard.containsKey("blk_last_dist") ? (double) blackboard.get("blk_last_dist") : currentDist;
-                long lastMove = blackboard.containsKey("blk_last_calc") ? (long) blackboard.get("blk_last_calc") : 0;
-
-                if ((mob.tickCount - lastMove) >= 10) {
-                    blackboard.put("blk_last_calc", (long) mob.tickCount);
-
-                    if (Math.abs(lastDist - currentDist) < 0.1) {
-                        int failCount = blackboard.containsKey("blk_fail_count") ? (int) blackboard.get("blk_fail_count") : 0;
-                        failCount++;
-                        if (failCount >= 5) {
-                            mob.targetPos = null;
-                            mob.getNavigation().stop();
-                            blackboard.put("blk_fail_count", 0);
-                            blackboard.remove("busy_until");
-                            return;
-                        }
-                        blackboard.put("blk_fail_count", failCount);
-                    } else {
-                        blackboard.put("blk_fail_count", 0);
-                    }
-                    blackboard.put("blk_last_dist", currentDist);
-                    mob.getNavigation().moveTo(mob.targetPos.getX() + 0.5D, mob.targetPos.getY(), mob.targetPos.getZ() + 0.5D, mob.getSafeSpeed(args.num("speed")));
+    public static final Ref<Action> MOVE_TO_TARGET_ENTITY = action(a("Move.ToTargetEntity")
+            .param("distance", NUM, 0.0).param("speed", NUM, 1.0)
+            .describe("ターゲットモブへ近づく(距離0で操作可能距離)", "Move To Target Entity")
+            .compile(p -> new Approach(p.num("distance"), p.num("speed")) {
+                @Override
+                boolean hasTarget(CustomBioMobEntity mob) {
+                    return mob.targetEntity != null;
                 }
-            } else {
-                mob.getNavigation().stop();
-                blackboard.put("blk_fail_count", 0);
-            }
-        }
-    };
 
-    @GoalActionDef(value = "Move.Stop", desc = "移動を停止する", descEn = "Stop Moving")
-    public static final ActionComponent MOVE_STOP = (mob, blackboard, args) -> {
-        mob.getNavigation().stop();
-    };
+                @Override
+                double distanceTo(CustomBioMobEntity mob) {
+                    return mob.distanceTo(mob.targetEntity);
+                }
 
-    @GoalActionDef(value = "Look.AtTargetEntity", desc = "ターゲットモブの方を向く", descEn = "Look At Target Entity")
-    public static final ActionComponent LOOK_AT_TARGET_ENTITY = (mob, blackboard, args) -> {
-        if (mob.targetEntity != null) {
-            mob.getLookControl().setLookAt(mob.targetEntity, 10.0F, (float) mob.getMaxHeadXRot());
-        }
-    };
+                @Override
+                void moveTo(CustomBioMobEntity mob, double speed) {
+                    mob.getNavigation().moveTo(mob.targetEntity, speed);
+                }
 
+                @Override
+                void giveUp(CustomBioMobEntity mob) {
+                    mob.targetEntity = null;
+                }
+            }));
+
+    public static final Ref<Action> MOVE_TO_TARGET_BLOCK = action(a("Move.ToTargetBlock")
+            .param("distance", NUM, 0.0).param("speed", NUM, 1.0)
+            .describe("ターゲットブロックへ近づく(距離0で操作可能距離)", "Move To Target Block")
+            .compile(p -> new Approach(p.num("distance"), p.num("speed")) {
+                @Override
+                boolean hasTarget(CustomBioMobEntity mob) {
+                    return mob.targetPos != null;
+                }
+
+                @Override
+                double distanceTo(CustomBioMobEntity mob) {
+                    return Math.sqrt(mob.distanceToSqr(Vec3.atCenterOf(mob.targetPos)));
+                }
+
+                @Override
+                void moveTo(CustomBioMobEntity mob, double speed) {
+                    mob.getNavigation().moveTo(mob.targetPos.getX() + 0.5D, mob.targetPos.getY(), mob.targetPos.getZ() + 0.5D, speed);
+                }
+
+                @Override
+                void giveUp(CustomBioMobEntity mob) {
+                    mob.targetPos = null;
+                }
+            }));
+
+    public static final Ref<Action> MOVE_STOP = action(a("Move.Stop")
+            .describe("移動を停止する", "Stop Moving")
+            .compile(p -> ctx -> ctx.mob().getNavigation().stop()));
+
+    public static final Ref<Action> LOOK_AT_TARGET_ENTITY = action(a("Look.AtTargetEntity")
+            .describe("ターゲットモブの方を向く", "Look At Target Entity")
+            .compile(p -> ctx -> {
+                CustomBioMobEntity mob = ctx.mob();
+                if (mob.targetEntity != null) mob.getLookControl().setLookAt(mob.targetEntity, 10.0F, (float) mob.getMaxHeadXRot());
+            }));
 
     // ==========================================
     // 3. アクション・操作 (Combat & Interact)
     // ==========================================
-    @GoalActionDef(value = "TargetEntity.AttackMelee", desc = "ターゲットに近接攻撃を行う", descEn = "Melee Attack Target")
-    public static final ActionComponent TARGET_ENTITY_ATTACK_MELEE = (mob, blackboard, args) -> {
-        if (mob.targetEntity != null) {
-            long lastAttack = blackboard.containsKey("last_attack_time") ? (long) blackboard.get("last_attack_time") : 0;
-            if (mob.tickCount - lastAttack >= 15) {
-                // ★修正: バニラの swing を削除し、独自のイベントパケットのみを送信
+    public static final Ref<Action> TARGET_ENTITY_ATTACK_MELEE = action(a("TargetEntity.AttackMelee")
+            .describe("ターゲットに近接攻撃を行う", "Melee Attack Target")
+            .compile(p -> every(15, ctx -> {
+                CustomBioMobEntity mob = ctx.mob();
+                if (mob.targetEntity == null) return false;
                 mob.swing(InteractionHand.MAIN_HAND, true);
-
                 mob.doHurtTarget(mob.targetEntity);
-                blackboard.put("last_attack_time", (long) mob.tickCount);
-            }
-        }
-    };
+                return true;
+            })));
 
-    @GoalActionDef(value = "TargetEntity.ShootArrow", desc = "ターゲットに矢を撃つ", descEn = "Shoot Arrow at Target")
-    public static final ActionComponent TARGET_ENTITY_SHOOT_ARROW = (mob, blackboard, args) -> {
-        LivingEntity target = mob.getTarget() != null ? mob.getTarget() : (mob.targetEntity instanceof LivingEntity ? (LivingEntity) mob.targetEntity : null);
-        if (target != null) {
-            long lastShoot = blackboard.containsKey("last_shoot_time") ? (long) blackboard.get("last_shoot_time") : 0;
-            if (mob.tickCount - lastShoot >= 20) {
-                boolean consumed = false;
+    public static final Ref<Action> TARGET_ENTITY_SHOOT_ARROW = action(a("TargetEntity.ShootArrow")
+            .describe("ターゲットに矢を撃つ", "Shoot Arrow at Target")
+            .compile(p -> every(20, ctx -> {
+                CustomBioMobEntity mob = ctx.mob();
+                LivingEntity target = mob.getTarget() != null ? mob.getTarget()
+                        : (mob.targetEntity instanceof LivingEntity le ? le : null);
+                if (target == null) return false;
                 for (int i = 0; i < mob.inventory.getContainerSize(); i++) {
                     ItemStack stack = mob.inventory.getItem(i);
                     if (stack.getItem() instanceof net.minecraft.world.item.ArrowItem && !stack.isEmpty()) {
                         stack.shrink(1);
-                        consumed = true;
-                        break;
+                        BehaviorGoals.shootArrow(mob, target);
+                        return true;
                     }
                 }
-                if (consumed) {
-                    BehaviorGoals.shootArrow(mob, target);
-                    blackboard.put("last_shoot_time", (long) mob.tickCount);
-                }
-            }
-        }
-    };
+                return false;
+            })));
 
-    @GoalActionDef(value = "TargetEntity.PickUpItem", desc = "ターゲットアイテムを拾う", descEn = "Pick up Target Item")
-    public static final ActionComponent TARGET_ENTITY_PICK_UP_ITEM = (mob, blackboard, args) -> {
-        if (mob.targetEntity instanceof net.minecraft.world.entity.item.ItemEntity itemEntity) {
-            double reach = mob.traitManager.getInteractRange();
-            if (mob.distanceToSqr(itemEntity) <= reach * reach) {
-                ItemStack stack = itemEntity.getItem();
-                ItemStack remainder = mob.inventory.addItem(stack);
-                if (remainder.isEmpty()) {
-                    itemEntity.discard();
-                } else {
-                    itemEntity.setItem(remainder);
-                }
+    public static final Ref<Action> TARGET_ENTITY_PICK_UP_ITEM = action(a("TargetEntity.PickUpItem")
+            .describe("ターゲットアイテムを拾う", "Pick up Target Item")
+            .compile(p -> ctx -> {
+                CustomBioMobEntity mob = ctx.mob();
+                if (!(mob.targetEntity instanceof net.minecraft.world.entity.item.ItemEntity itemEntity)) return;
+                double reach = mob.traitManager.getInteractRange();
+                if (mob.distanceToSqr(itemEntity) > reach * reach) return;
+                ItemStack remainder = mob.inventory.addItem(itemEntity.getItem());
+                if (remainder.isEmpty()) itemEntity.discard();
+                else itemEntity.setItem(remainder);
                 mob.onItemPickup(itemEntity);
                 mob.targetEntity = null;
-            }
-        }
-    };
+            }));
 
-    @GoalActionDef(value = "TargetEntity.BreedAnimal", desc = "ターゲットの動物に餌を与えて繁殖させる", descEn = "Breed Target Animal")
-    public static final ActionComponent TARGET_ENTITY_BREED_ANIMAL = (mob, blackboard, args) -> {
-        if (mob.targetEntity instanceof net.minecraft.world.entity.animal.Animal animal) {
-            double reach = mob.traitManager.getInteractRange();
-            if (mob.distanceToSqr(animal) <= reach * reach && animal.getAge() == 0 && animal.canFallInLove()) {
+    public static final Ref<Action> TARGET_ENTITY_BREED_ANIMAL = action(a("TargetEntity.BreedAnimal")
+            .describe("ターゲットの動物に餌を与えて繁殖させる", "Breed Target Animal")
+            .compile(p -> ctx -> {
+                CustomBioMobEntity mob = ctx.mob();
+                if (!(mob.targetEntity instanceof net.minecraft.world.entity.animal.Animal animal)) return;
+                double reach = mob.traitManager.getInteractRange();
+                if (mob.distanceToSqr(animal) > reach * reach || animal.getAge() != 0 || !animal.canFallInLove()) return;
                 for (int i = 0; i < mob.inventory.getContainerSize(); i++) {
                     ItemStack stack = mob.inventory.getItem(i);
                     if (animal.isFood(stack)) {
                         stack.shrink(1);
-                        animal.setInLove(mob.getFakePlayer() != null ? mob.getFakePlayer() : null);
-
-                        // ★修正: バニラの swing を削除し、独自のイベントパケットのみを送信
+                        animal.setInLove(mob.getFakePlayer());
                         mob.swing(InteractionHand.MAIN_HAND, true);
-
                         mob.targetEntity = null;
                         break;
                     }
                 }
-            }
-        }
-    };
+            }));
 
-    @GoalActionDef(value = "TargetBlock.Break", desc = "ターゲットブロックを採掘する", descEn = "Mine Target Block")
-    public static final ActionComponent TARGET_BLOCK_BREAK = (mob, blackboard, args) -> {
-        if (mob.targetPos != null) {
-            boolean broken = mob.tickMining(mob.targetPos);
-            if (broken) {
-                mob.targetPos = null;
-            } else {
-                blackboard.put("busy_until", mob.tickCount + 2);
-            }
-        }
-    };
+    public static final Ref<Action> TARGET_BLOCK_BREAK = action(a("TargetBlock.Break")
+            .describe("ターゲットブロックを採掘する", "Mine Target Block")
+            .compile(p -> ctx -> {
+                CustomBioMobEntity mob = ctx.mob();
+                if (mob.targetPos == null) return;
+                if (mob.tickMining(mob.targetPos)) mob.targetPos = null;
+                else mob.aiBusyUntil = mob.tickCount + 2;
+            }));
 
-    @GoalActionDef(value = "TargetBlock.Place", args = {"str:blockId"}, desc = "ターゲット位置にブロックを置く", descEn = "Place Block at Target Position")
-    public static final ActionComponent TARGET_BLOCK_PLACE = (mob, blackboard, args) -> {
-        if (mob.targetPos != null) {
-            long lastPlace = blackboard.containsKey("last_place_time") ? (long) blackboard.get("last_place_time") : 0;
-            if (mob.tickCount - lastPlace >= 10) {
-                Block block = args.block("blockId");
-                if (block == null) return;
+    public static final Ref<Action> TARGET_BLOCK_PLACE = action(a("TargetBlock.Place")
+            .param("blockId", STR)
+            .describe("ターゲット位置にブロックを置く", "Place Block at Target Position")
+            .compile(p -> {
+                Block block = p.block("blockId");
+                if (block == null) return NOTHING;
                 Item blockItem = block.asItem();
-
-                boolean consumed = false;
-                for (int i = 0; i < mob.inventory.getContainerSize(); i++) {
-                    ItemStack stack = mob.inventory.getItem(i);
-                    if (stack.is(blockItem) && !stack.isEmpty()) {
-                        stack.shrink(1);
-                        consumed = true;
-                        break;
+                return every(10, ctx -> {
+                    CustomBioMobEntity mob = ctx.mob();
+                    if (mob.targetPos == null) return false;
+                    for (int i = 0; i < mob.inventory.getContainerSize(); i++) {
+                        ItemStack stack = mob.inventory.getItem(i);
+                        if (stack.is(blockItem) && !stack.isEmpty()) {
+                            stack.shrink(1);
+                            mob.level().setBlock(mob.targetPos, block.defaultBlockState(), 3);
+                            mob.swing(InteractionHand.MAIN_HAND, true);
+                            return true;
+                        }
                     }
-                }
+                    return false;
+                });
+            }));
 
-                if (consumed) {
-                    mob.level().setBlock(mob.targetPos, block.defaultBlockState(), 3);
-
-                    // ★修正: バニラの swing を削除し、独自のイベントパケットのみを送信
-                    mob.swing(InteractionHand.MAIN_HAND, true);
-
-                    blackboard.put("last_place_time", (long) mob.tickCount);
-                }
-            }
-        }
-    };
-
-    @GoalActionDef(value = "TargetBlock.Interact", desc = "ターゲットブロックを右クリック(操作)する", descEn = "Interact with Target Block")
-    public static final ActionComponent TARGET_BLOCK_INTERACT = (mob, blackboard, args) -> {
-        if (mob.targetPos != null) {
-            long lastInteract = blackboard.containsKey("last_interact_time") ? (long) blackboard.get("last_interact_time") : 0;
-            if (mob.tickCount - lastInteract >= 10) {
+    public static final Ref<Action> TARGET_BLOCK_INTERACT = action(a("TargetBlock.Interact")
+            .describe("ターゲットブロックを右クリック(操作)する", "Interact with Target Block")
+            .compile(p -> every(10, ctx -> {
+                CustomBioMobEntity mob = ctx.mob();
+                if (mob.targetPos == null) return false;
                 if (mob.level() instanceof net.minecraft.server.level.ServerLevel) {
                     var fakePlayer = mob.getFakePlayer();
                     if (fakePlayer != null) {
                         net.minecraft.world.phys.BlockHitResult hitResult = new net.minecraft.world.phys.BlockHitResult(
-                                Vec3.atCenterOf(mob.targetPos), net.minecraft.core.Direction.UP, mob.targetPos, false
-                        );
-                        fakePlayer.gameMode.useItemOn(
-                                fakePlayer, mob.level(), fakePlayer.getItemInHand(InteractionHand.MAIN_HAND), InteractionHand.MAIN_HAND, hitResult
-                        );
+                                Vec3.atCenterOf(mob.targetPos), net.minecraft.core.Direction.UP, mob.targetPos, false);
+                        fakePlayer.gameMode.useItemOn(fakePlayer, mob.level(), fakePlayer.getItemInHand(InteractionHand.MAIN_HAND),
+                                InteractionHand.MAIN_HAND, hitResult);
                     }
                 }
-
-                // ★修正: バニラの swing を削除し、独自のイベントパケットのみを送信
                 mob.swing(InteractionHand.MAIN_HAND, true);
-
-                blackboard.put("last_interact_time", (long) mob.tickCount);
-            }
-        }
-    };
+                return true;
+            })));
 
     // ==========================================
     // 4. マクロ動作 (Complex Actions)
     // ==========================================
-    @GoalActionDef(value = "Self.CraftItem", args = {"str:resultId", "num:resultCount", "str:ingredients"}, desc = "インベントリ内でアイテムをクラフトする", descEn = "Craft Item in Inventory")
-    public static final ActionComponent SELF_CRAFT_ITEM = (mob, blackboard, args) -> {
-        long lastCraft = blackboard.containsKey("last_craft_time") ? (long) blackboard.get("last_craft_time") : 0;
-        if (mob.tickCount - lastCraft >= 20) {
-            String[] parts = args.str("ingredients").split(",");
-            boolean canCraft = true;
 
-            for (String part : parts) {
-                String[] itemAndCount = part.split("\\*");
-                if (itemAndCount.length == 2) {
-                    Item targetItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse(itemAndCount[0]));
-                    int required = Integer.parseInt(itemAndCount[1]);
-                    int current = 0;
-                    for (int i = 0; i < mob.inventory.getContainerSize(); i++) {
-                        ItemStack stack = mob.inventory.getItem(i);
-                        if (stack.is(targetItem)) current += stack.getCount();
-                    }
-                    if (current < required) {
-                        canCraft = false;
-                        break;
-                    }
-                }
+    /** 材料 1 種（{@code "minecraft:stick*2"}）。 */
+    private record Ingredient(Item item, int count) {
+    }
+
+    /** {@code "id*個数,id*個数"} を解析する。書式の誤り・未登録のアイテムがあれば null（クラフトしない）。 */
+    private static List<Ingredient> parseIngredients(String text) {
+        List<Ingredient> out = new ArrayList<>();
+        for (String part : text.split(",")) {
+            String[] itemAndCount = part.trim().split("\\*");
+            if (itemAndCount.length != 2) continue;
+            ResourceLocation id = ResourceLocation.tryParse(itemAndCount[0].trim());
+            if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return null;
+            try {
+                out.add(new Ingredient(BuiltInRegistries.ITEM.get(id), Integer.parseInt(itemAndCount[1].trim())));
+            } catch (NumberFormatException e) {
+                return null;
             }
+        }
+        return out;
+    }
 
-            if (canCraft) {
-                for (String part : parts) {
-                    String[] itemAndCount = part.split("\\*");
-                    if (itemAndCount.length == 2) {
-                        Item targetItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse(itemAndCount[0]));
-                        int required = Integer.parseInt(itemAndCount[1]);
-                        for (int i = 0; i < mob.inventory.getContainerSize(); i++) {
-                            if (required <= 0) break;
+    private static int countInInventory(CustomBioMobEntity mob, Item item) {
+        int current = 0;
+        for (int i = 0; i < mob.inventory.getContainerSize(); i++) {
+            ItemStack stack = mob.inventory.getItem(i);
+            if (stack.is(item)) current += stack.getCount();
+        }
+        return current;
+    }
+
+    public static final Ref<Action> SELF_CRAFT_ITEM = action(a("Self.CraftItem")
+            .param("resultId", STR).param("resultCount", NUM).param("ingredients", STR)
+            .describe("インベントリ内でアイテムをクラフトする", "Craft Item in Inventory")
+            .compile(p -> {
+                // 材料は構築時に 1 度だけ解析する（旧実装は 20 tick ごとに ResourceLocation を解析していた）
+                List<Ingredient> ingredients = parseIngredients(p.str("ingredients"));
+                Item resultItem = p.item("resultId");
+                int resultCount = p.integer("resultCount");
+                if (ingredients == null || resultItem == null) return NOTHING;
+                return every(20, ctx -> {
+                    CustomBioMobEntity mob = ctx.mob();
+                    for (Ingredient ing : ingredients) {
+                        if (countInInventory(mob, ing.item()) < ing.count()) return false;
+                    }
+                    for (Ingredient ing : ingredients) {
+                        int required = ing.count();
+                        for (int i = 0; i < mob.inventory.getContainerSize() && required > 0; i++) {
                             ItemStack stack = mob.inventory.getItem(i);
-                            if (stack.is(targetItem)) {
+                            if (stack.is(ing.item())) {
                                 int take = Math.min(stack.getCount(), required);
                                 stack.shrink(take);
                                 required -= take;
                             }
                         }
                     }
-                }
-                Item resultItem = args.item("resultId");
-                if (resultItem == null) return;
-                ItemStack resultStack = new ItemStack(resultItem, args.integer("resultCount"));
+                    ItemStack remainder = mob.inventory.addItem(new ItemStack(resultItem, resultCount));
+                    if (!remainder.isEmpty()) mob.spawnAtLocation(remainder);
+                    mob.swing(InteractionHand.MAIN_HAND, true);
+                    return true;
+                });
+            }));
 
-                ItemStack remainder = mob.inventory.addItem(resultStack);
-                if (!remainder.isEmpty()) {
-                    mob.spawnAtLocation(remainder);
-                }
-
-                // ★修正: バニラの swing を削除し、独自のイベントパケットのみを送信
-                mob.swing(InteractionHand.MAIN_HAND, true);
-
-                blackboard.put("last_craft_time", (long) mob.tickCount);
-            }
-        }
-    };
-
-    @GoalActionDef(value = "TargetBlock.PutItemInFurnace", args = {"str:slotType", "str:itemId", "num:count"}, desc = "ターゲットのかまどにアイテムを入れる", descEn = "Put Item in Furnace")
-    public static final ActionComponent TARGET_BLOCK_PUT_ITEM_IN_FURNACE = (mob, blackboard, args) -> {
-        if (mob.targetPos != null) {
-            long lastPut = blackboard.containsKey("last_put_time") ? (long) blackboard.get("last_put_time") : 0;
-            if (mob.tickCount - lastPut >= 10) {
-                net.minecraft.world.level.block.entity.BlockEntity be = mob.level().getBlockEntity(mob.targetPos);
-                if (be instanceof net.minecraft.world.Container furnace) {
-                    int targetSlot = args.str("slotType").equals("fuel") ? 1 : 0;
-                    Item targetItem = args.item("itemId");
-                    if (targetItem == null) return;
-                    int required = args.integer("count");
-
-                    for (int i = 0; i < mob.inventory.getContainerSize(); i++) {
-                        if (required <= 0) break;
+    public static final Ref<Action> TARGET_BLOCK_PUT_ITEM_IN_FURNACE = action(a("TargetBlock.PutItemInFurnace")
+            .param("slotType", STR).param("itemId", STR).param("count", NUM)
+            .describe("ターゲットのかまどにアイテムを入れる", "Put Item in Furnace")
+            .compile(p -> {
+                int targetSlot = p.str("slotType").equals("fuel") ? 1 : 0;
+                Item targetItem = p.item("itemId");
+                int count = p.integer("count");
+                if (targetItem == null) return NOTHING;
+                return every(10, ctx -> {
+                    CustomBioMobEntity mob = ctx.mob();
+                    if (mob.targetPos == null) return false;
+                    if (!(mob.level().getBlockEntity(mob.targetPos) instanceof Container f)) return false;
+                    int required = count;
+                    for (int i = 0; i < mob.inventory.getContainerSize() && required > 0; i++) {
                         ItemStack stack = mob.inventory.getItem(i);
-                        if (stack.is(targetItem)) {
-                            ItemStack furnaceStack = furnace.getItem(targetSlot);
-                            if (furnaceStack.isEmpty() || (ItemStack.isSameItemSameComponents(furnaceStack, stack) && furnaceStack.getCount() < furnaceStack.getMaxStackSize())) {
-                                int move = Math.min(stack.getCount(), Math.min(required, furnace.getMaxStackSize() - furnaceStack.getCount()));
-                                if (furnaceStack.isEmpty()) {
-                                    furnace.setItem(targetSlot, stack.split(move));
-                                } else {
-                                    furnaceStack.grow(move);
-                                    stack.shrink(move);
-                                }
-                                required -= move;
+                        if (!stack.is(targetItem)) continue;
+                        ItemStack furnaceStack = f.getItem(targetSlot);
+                        if (furnaceStack.isEmpty() || (ItemStack.isSameItemSameComponents(furnaceStack, stack) && furnaceStack.getCount() < furnaceStack.getMaxStackSize())) {
+                            int move = Math.min(stack.getCount(), Math.min(required, f.getMaxStackSize() - furnaceStack.getCount()));
+                            if (furnaceStack.isEmpty()) {
+                                f.setItem(targetSlot, stack.split(move));
+                            } else {
+                                furnaceStack.grow(move);
+                                stack.shrink(move);
                             }
+                            required -= move;
                         }
                     }
-
-                    // ★修正: バニラの swing を削除し、独自のイベントパケットのみを送信
                     mob.swing(InteractionHand.MAIN_HAND, true);
+                    return true;
+                });
+            }));
 
-                    blackboard.put("last_put_time", (long) mob.tickCount);
-                }
-            }
-        }
-    };
-
-    @GoalActionDef(value = "TargetBlock.TakeItemFromContainer", args = {"str:itemId", "num:count"}, desc = "ターゲットのチェスト等からアイテムを取り出す", descEn = "Take Item From Container")
-    public static final ActionComponent TARGET_BLOCK_TAKE_ITEM_FROM_CONTAINER = (mob, blackboard, args) -> {
-        if (mob.targetPos != null) {
-            long lastTake = blackboard.containsKey("last_take_time") ? (long) blackboard.get("last_take_time") : 0;
-            if (mob.tickCount - lastTake >= 10) {
-                net.minecraft.world.level.block.entity.BlockEntity be = mob.level().getBlockEntity(mob.targetPos);
-                if (be instanceof net.minecraft.world.Container chest) {
-                    Item targetItem = args.item("itemId");
-                    if (targetItem == null) return;
-                    int amountNeeded = args.integer("count");
-                    for (int j = 0; j < chest.getContainerSize(); j++) {
-                        if (amountNeeded <= 0) break;
+    public static final Ref<Action> TARGET_BLOCK_TAKE_ITEM_FROM_CONTAINER = action(a("TargetBlock.TakeItemFromContainer")
+            .param("itemId", STR).param("count", NUM)
+            .describe("ターゲットのチェスト等からアイテムを取り出す", "Take Item From Container")
+            .compile(p -> {
+                Item targetItem = p.item("itemId");
+                int count = p.integer("count");
+                if (targetItem == null) return NOTHING;
+                return every(10, ctx -> {
+                    CustomBioMobEntity mob = ctx.mob();
+                    if (mob.targetPos == null) return false;
+                    if (!(mob.level().getBlockEntity(mob.targetPos) instanceof Container chest)) return false;
+                    int amountNeeded = count;
+                    for (int j = 0; j < chest.getContainerSize() && amountNeeded > 0; j++) {
                         ItemStack chestStack = chest.getItem(j);
-                        if (!chestStack.isEmpty() && chestStack.is(targetItem)) {
-                            int take = Math.min(chestStack.getCount(), amountNeeded);
-                            ItemStack takenStack = chest.removeItem(j, take);
-                            for (int i = 0; i < mob.inventory.getContainerSize(); i++) {
-                                if (takenStack.isEmpty()) break;
-                                ItemStack mobStack = mob.inventory.getItem(i);
-                                if (mobStack.isEmpty()) {
-                                    mob.inventory.setItem(i, takenStack.copy());
-                                    takenStack.setCount(0);
-                                } else if (ItemStack.isSameItemSameComponents(mobStack, takenStack) && mobStack.getCount() < mobStack.getMaxStackSize()) {
-                                    int space = mobStack.getMaxStackSize() - mobStack.getCount();
-                                    int move = Math.min(takenStack.getCount(), space);
-                                    mobStack.grow(move);
-                                    takenStack.shrink(move);
-                                }
+                        if (chestStack.isEmpty() || !chestStack.is(targetItem)) continue;
+                        int take = Math.min(chestStack.getCount(), amountNeeded);
+                        ItemStack takenStack = chest.removeItem(j, take);
+                        for (int i = 0; i < mob.inventory.getContainerSize() && !takenStack.isEmpty(); i++) {
+                            ItemStack mobStack = mob.inventory.getItem(i);
+                            if (mobStack.isEmpty()) {
+                                mob.inventory.setItem(i, takenStack.copy());
+                                takenStack.setCount(0);
+                            } else if (ItemStack.isSameItemSameComponents(mobStack, takenStack) && mobStack.getCount() < mobStack.getMaxStackSize()) {
+                                int move = Math.min(takenStack.getCount(), mobStack.getMaxStackSize() - mobStack.getCount());
+                                mobStack.grow(move);
+                                takenStack.shrink(move);
                             }
-                            if (!takenStack.isEmpty()) {
-                                mob.spawnAtLocation(takenStack);
-                            }
-                            amountNeeded -= take;
                         }
+                        if (!takenStack.isEmpty()) mob.spawnAtLocation(takenStack);
+                        amountNeeded -= take;
                     }
-
-                    // ★修正: バニラの swing を削除し、独自のイベントパケットのみを送信
                     mob.swing(InteractionHand.MAIN_HAND, true);
-
-                    blackboard.put("last_take_time", (long) mob.tickCount);
-                }
-            }
-        }
-    };
+                    return true;
+                });
+            }));
 
     // ==========================================
     // 5. 内部ステート遷移 (Hidden State Transition)
     // ==========================================
-    @GoalActionDef(value = "System.SetStateKey", args = {"str:key"}, desc = "(内部処理用) ステートを移行する", descEn = "(Internal) Set State Key")
-    public static final ActionComponent SYSTEM_SET_STATE_KEY = (mob, blackboard, args) -> {
-        boolean isBusy = blackboard.containsKey("busy_until") && mob.tickCount < (int) blackboard.get("busy_until");
-        if (isBusy) return;
+    public static final Ref<Action> SYSTEM_SET_STATE_KEY = action(a("System.SetStateKey")
+            .param("key", STR)
+            .describe("(内部処理用) ステートを移行する", "(Internal) Set State Key")
+            .internal()
+            .compile(p -> {
+                String targetKey = p.str("key");
+                return ctx -> {
+                    if (ctx.mob().isAiBusy()) return;
+                    ctx.blackboard().keySet().removeIf(k -> k.startsWith(GoalConditions.STATE_PREFIX));
+                    ctx.blackboard().put(targetKey, true);
+                };
+            }));
 
-        String targetKey = args.str("key");
-        blackboard.keySet().removeIf(k -> k.startsWith("state_"));
-        blackboard.put(targetKey, true);
-    };
-
-    @GoalActionDef(value = "System.ClearStateKey", desc = "(内部処理用) ステートを初期状態に戻す", descEn = "(Internal) Clear All States")
-    public static final ActionComponent SYSTEM_CLEAR_STATE_KEY = (mob, blackboard, args) -> {
-        boolean isBusy = blackboard.containsKey("busy_until") && mob.tickCount < (int) blackboard.get("busy_until");
-        if (isBusy) return;
-
-        blackboard.keySet().removeIf(k -> k.startsWith("state_"));
-    };
+    public static final Ref<Action> SYSTEM_CLEAR_STATE_KEY = action(a("System.ClearStateKey")
+            .describe("(内部処理用) ステートを初期状態に戻す", "(Internal) Clear All States")
+            .internal()
+            .compile(p -> ctx -> {
+                if (ctx.mob().isAiBusy()) return;
+                ctx.blackboard().keySet().removeIf(k -> k.startsWith(GoalConditions.STATE_PREFIX));
+            }));
 }

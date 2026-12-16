@@ -1,12 +1,10 @@
 package com.nishiyu.lunex.api.machine;
 
-import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
-import com.nishiyu.lunex.api.IMainframeAPI;
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.network.mcnet.ScreenSession;
 import com.nishiyu.lunex.network.mcnet.ScreenSessionManager;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 import net.minecraft.core.BlockPos;
@@ -21,28 +19,19 @@ import java.util.concurrent.ConcurrentHashMap;
  * Enderframe から切り離している間は描画を行わない仮置き実装で、
  * load された内容はセッションに保持されるだけ（データバインディングは未対応）。
  */
-public class ScreenAPI implements AutoCloseable, IMainframeAPI {
+public class ScreenAPI implements AutoCloseable {
     private ServerLuaVM vm;
     private ScreenSessionManager sessionManager;
 
     private final java.util.Set<BlockPos> linkedScreenPositions = ConcurrentHashMap.newKeySet();
 
-    public ScreenAPI() {}
     public ScreenAPI(ServerLuaVM vm) {
         this.vm = vm;
         this.sessionManager = vm.getOrCreateAPI(ScreenSessionManager.class, ScreenSessionManager::new);
     }
 
-    @Override
-    public String getNamespace() { return MainframeConstants.API_SCREEN; }
 
-    @Override
-    public String getRequiredFeature() { return MainframeConstants.FEATURE_SCREEN; }
 
-    @Override
-    public Object createInstance(ServerLuaVM vm) {
-        return new ScreenAPI(vm);
-    }
 
     @LuaFunction(
             value = "このスクリーンの横幅（ピクセル数）を取得します。",

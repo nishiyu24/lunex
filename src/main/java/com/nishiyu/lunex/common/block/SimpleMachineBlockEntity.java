@@ -186,7 +186,6 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         this.componentCounts.clear();
         this.componentPositions.clear();
         this.core.activeFeatures.clear();
-        this.core.activeApis.clear();
         this.core.resourceCapacities.clear();
 
         Set<ResourceLocation> requiredExtensions = new HashSet<>();
@@ -209,7 +208,6 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
                 MainframeComponentData data = MainframeComponentRegistry.get(block);
                 if (data != null) {
                     this.core.activeFeatures.addAll(data.getFeatures());
-                    this.core.activeApis.addAll(data.getApis());
 
                     for (Map.Entry<String, Long> entry : data.getResourceCapacities().entrySet()) {
                         this.core.resourceCapacities.put(entry.getKey(), this.core.resourceCapacities.getOrDefault(entry.getKey(), 0L) + entry.getValue());
@@ -262,7 +260,7 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         if (this.core.vm instanceof CoreMachineServerLuaVM cvm) {
             cvm.terminalLog.add("[System] Mainframe assembled.");
             cvm.terminalLog.add("[System] CPUs: " + this.mainframeMachines + ", Item Capacity: " + itemCap);
-            cvm.upgradeToMainframe(this.core.activeApis);
+            cvm.upgradeToMainframe(this.core.activeFeatures);
             cvm.syncClient();
         }
 
@@ -353,7 +351,6 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         this.componentCounts.clear();
         this.componentPositions.clear();
         this.core.activeFeatures.clear();
-        this.core.activeApis.clear();
 
         this.setChanged();
         this.sync();
@@ -387,7 +384,7 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         if (entity.core.vm != null) {
             entity.core.vm.tick();
             if (entity.core.vm.isRunning) {
-                entity.core.vm.triggerEvent("on_tick");
+                com.nishiyu.lunex.api.LuaEvents.MACHINE_TICK.get().fire(entity.core.vm);
             }
         }
     }

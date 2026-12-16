@@ -1,11 +1,9 @@
 package com.nishiyu.lunex.lua;
 
 import com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
-import com.nishiyu.lunex.lua.APIRegistry.SuggestionDef;
-import com.nishiyu.lunex.lua.APIRegistry.EntityAPIRegistry;
+import com.nishiyu.lunex.lua.EditorCatalog.SuggestionDef;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.api.bio.MobEntityAPI;
-import com.nishiyu.lunex.lua.APIRegistry.MachineAPIRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -81,31 +79,21 @@ class EntityLuaApiMigrationTest {
 
     @Test
     void editorSuggestionsContainGridApiAndDirectionConstants() {
-        EntityAPIRegistry registry = new EntityAPIRegistry();
-        Set<String> mobApis = registry.getSuggestions().stream()
+        var suggestions = EditorCatalog.suggestions(VmKind.ENTITY);
+        Set<String> mobApis = suggestions.stream()
                 .filter(s -> "api".equals(s.type) && "mob".equals(s.module)).map(s -> s.name).collect(Collectors.toSet());
         assertTrue(mobApis.containsAll(Set.of("forward", "dig", "place", "refuel", "turnLeft")));
 
-        Set<String> dirs = registry.getSuggestions().stream()
+        Set<String> dirs = suggestions.stream()
                 .filter(s -> "enum".equals(s.type) && "Direction".equals(s.module)).map(s -> s.name).collect(Collectors.toSet());
         assertEquals(Set.copyOf(GridDirection.LUA_CONSTANTS), dirs);
     }
 
     @Test
-    void biomobVmIdsResolveToEntityRegistry() {
-        assertInstanceOf(EntityAPIRegistry.class, APIRegistry.getRegistryFor("biomob_1234"));
-        assertInstanceOf(EntityAPIRegistry.class, APIRegistry.getRegistryFor("entity_1234"));
-    }
-
-    @Test
-    void turtleVmIdsNoLongerHaveADedicatedRegistry() {
-        APIRegistry legacy = APIRegistry.getRegistryFor("turtle_123");
-        assertEquals(MachineAPIRegistry.class, legacy.getClass(), "turtle_ は既定のマシンレジストリへフォールバック");
-        assertTrue(legacy.getSuggestions().stream().map((SuggestionDef s) -> s.module).noneMatch("turtle"::equals));
-    }
-
-    @Test
-    void machineVmNoLongerReservesTurtleGlobal() {
-        assertFalse(ServerLuaVM.BASE_SYSTEM_GLOBALS.contains("turtle"));
+    void noVmKindExposesALegacyTurtleModule() {
+        for (VmKind kind : VmKind.values()) {
+            assertTrue(EditorCatalog.suggestions(kind).stream().map((SuggestionDef s) -> s.module).noneMatch("turtle"::equals), kind.name());
+            assertFalse(LuaBinder.reservedGlobals(kind).contains("turtle"), kind.name());
+        }
     }
 }

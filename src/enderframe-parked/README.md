@@ -14,6 +14,14 @@ Enderframe の API が固まったら、ここを参照して UI 連携を再実
 | `machine/client/PortableScreenItemRenderer.java` | `machine/client/PortableScreenItemRenderer`（仮置き描画） |
 | `machine/menu/PortableScreenScreen.java` | `machine/menu/PortableScreenScreen`（仮置き） |
 | `network/mcnet/ScreenSessionManager.java` | `network/mcnet/ScreenSessionManager`（内容保持のみ） |
-| `lua/client/ClientAPIRegistry.java` | `lua/client/ClientAPIRegistry` |
+| `lua/client/ClientAPIRegistry.java` | （PX で本体側を削除。補完は `lua/EditorCatalog` が台帳から作る） |
 | `api/client/ClientDOMAPI.java` | （本体側なし） |
 | `api/machine/ScreenAPI.java` | `api/machine/ScreenAPI`（仮置き） |
+
+## 再統合時の注意（PX 以降）
+
+PX（COMPILATION_SPEC §10.5）で、Lua API の登録経路（`IMainframeAPI`・`APIRegistry`・`ClientAPIRegistry`・`ClientScriptManager#injectAPI`）は削除され、宣言台帳へ一本化されました。退避コードの `ScreenAPI`・`ClientDOMAPI`・`ClientAPIRegistry` はこれらの旧経路を参照しているため、そのままでは戻せません。
+
+- `ClientDOMAPI` などの API は、`LuaModuleSpec.builder(VmKind.CLIENT).api("名前", Api.class, ctx -> …)` として `api/LuaModules` に宣言します（VM への注入・予約名・エディタ補完は自動）。
+- 手書きの補完一覧（`ClientAPIRegistry`）は戻さず、`@LuaFunction` の説明から `EditorCatalog` に生成させます。
+- 手順は COMPILATION_SPEC §10.5 PX の「追加手順（確定）」を参照してください。

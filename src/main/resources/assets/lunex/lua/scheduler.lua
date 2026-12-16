@@ -1,3 +1,6 @@
+-- Lunex Lua スケジューラ（中核）。モジュール台帳 lunex:scheduler の前処理スクリプトとして、
+-- API の注入後・ユーザープログラムの読み込み前に実行される（LuaBinder#runPreludes）。
+-- モジュール固有のラッパー（fs / http）は modules/ 以下の各モジュールの前処理スクリプトにある。
 local _sys = system
 if not _sys then
 	return
@@ -231,116 +234,6 @@ function require(module_path)
 	return res
 end
 
-if http then
-	local native_http = http
-	http = setmetatable({}, { __index = native_http })
-	function http.request(url, method, body, headers)
-		local eventName = "http_response_" .. tostring(tonumber(_sys.getTime()) or 0) .. "_" .. tostring(math.random(10000, 99999))
-		native_http.requestAsync(url, method, body, headers, eventName)
-		local responseUrl, res = system.awaitEvent(eventName)
-		return res
-	end
-	function http.websocket(url, headers)
-		local eventName = "ws_response_" .. tostring(tonumber(_sys.getTime()) or 0) .. "_" .. tostring(math.random(10000, 99999))
-		native_http.websocketAsync(url, headers, eventName)
-		local responseUrl, wsObj, err = system.awaitEvent(eventName)
-		if not wsObj then
-			return false, err
-		end
-
-		local is_open = true
-		wsObj.onMessage = nil
-		wsObj.onClose = nil
-
-		local function onCloseListener(evUrl, reason)
-			if evUrl == url then
-				is_open = false
-				removeEventListener("websocket_closed", onCloseListener)
-				if type(wsObj.onClose) == "string" and _G[wsObj.onClose] then
-					_G[wsObj.onClose](reason)
-				elseif type(wsObj.onClose) == "function" then
-					wsObj.onClose(reason)
-				end
-			end
-		end
-		addEventListener("websocket_closed", onCloseListener)
-
-		local function onMessageListener(evUrl, msg)
-			if evUrl == url then
-				if type(wsObj.onMessage) == "string" and _G[wsObj.onMessage] then
-					_G[wsObj.onMessage](msg)
-				elseif type(wsObj.onMessage) == "function" then
-					wsObj.onMessage(msg)
-				end
-			end
-		end
-		addEventListener("websocket_message", onMessageListener)
-
-		local native_send = wsObj.send
-		wsObj.send = function(msg)
-			if not is_open then
-				error("Attempt to send to closed WebSocket")
-			end
-			native_send(msg)
-		end
-		local native_close = wsObj.close
-		wsObj.close = function()
-			if is_open then
-				is_open = false
-				removeEventListener("websocket_closed", onCloseListener)
-				removeEventListener("websocket_message", onMessageListener)
-				native_close()
-			end
-		end
-		return wsObj
-	end
-end
-
-if fs then
-	local native_fs = fs
-	fs = setmetatable({}, { __index = native_fs })
-	function fs.saveFile(path, data)
-		local content = data
-		if type(data) == "table" then
-			content = system.toJson(data)
-		elseif type(data) ~= "string" then
-			content = tostring(data)
-		end
-		return native_fs.saveFile(path, content)
-	end
-	function fs.readAsync(path)
-		local eventName = "fs_read_" .. tostring(tonumber(_sys.getTime()) or 0) .. "_" .. tostring(math.random(10000, 99999))
-		local success = native_fs.readFileAsync(path, eventName)
-		if not success then
-			return nil, "Invalid path, file not found, or is a directory"
-		end
-		local responsePath, data, err = system.awaitEvent(eventName)
-		return data, err
-	end
-end
-
-if mcNet then
-	local native_mcNet = mcNet
-	mcNet = setmetatable({}, { __index = native_mcNet })
-	function mcNet.onMessage(callback) addEventListener("mcnet_receive", callback)
-	end
-	function mcNet.onWanMessage(callback) addEventListener("mcnet_wan_receive", callback)
-	end
-	function mcNet.removeListener(callback)
-		removeEventListener("mcnet_receive", callback)
-		removeEventListener("mcnet_wan_receive", callback)
-	end
-end
-
-if mcLAN then
-	local native_mcLAN = mcLAN
-	mcLAN = setmetatable({}, { __index = native_mcLAN })
-	function mcLAN.onMessage(callback) addEventListener("mclan_message", callback)
-	end
-	function mcLAN.removeListener(callback) removeEventListener("mclan_message", callback)
-	end
-end
-
 function system.setInterval(callbackOrName, interval)
 	local eventName = "timer_interval_" .. tostring(tonumber(_sys.getTime()) or 0) .. "_" .. tostring(math.random(10000, 99999))
 	local timerId = _sys.startTimer(interval or 1000, eventName)
@@ -414,8 +307,11 @@ function sys_runScheduler(mainChunk)
 				end
 			end
 
-			if _G[ev.name] and type(_G[ev.name]) == "function" then
-				table.insert(_tasks, coroutine.create(function() _G[ev.name](unpack_fn(safeArgs)) end))
+			-- ハンドラ名はイベント宣言（LuaEventSpec）が決める（例: リスナー名 "hurt" → ハンドラ on_hurt）
+			local handlerName = ev.handler or ev.name
+			local handler = _G[handlerName]
+			if handler and type(handler) == "function" then
+				table.insert(_tasks, coroutine.create(function() handler(unpack_fn(safeArgs)) end))
 			end
 
 			local i = 1

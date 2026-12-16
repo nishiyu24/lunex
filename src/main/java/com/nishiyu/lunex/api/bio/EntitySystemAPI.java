@@ -3,7 +3,7 @@ package com.nishiyu.lunex.api.bio;
 import com.google.gson.*;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.EntityServerLuaVM;
 import com.nishiyu.lunex.lua.ServerProgramData;
 import net.minecraft.network.chat.Component;
@@ -62,7 +62,7 @@ public class EntitySystemAPI implements AutoCloseable {
                     try {
                         Thread.sleep(interval);
                         if (vm.isRunning && activeTimers.containsKey(timerId)) {
-                            vm.triggerEvent(callbackName, timerId);
+                            vm.postCallback(callbackName, timerId);
                         }
                     } catch (InterruptedException e) {
                         break; // 割り込まれた場合は安全にループを抜けてスレッドを終了する
@@ -93,7 +93,7 @@ public class EntitySystemAPI implements AutoCloseable {
             try {
                 Thread.sleep(delay);
                 if (vm.isRunning && activeTimers.containsKey(timerId)) {
-                    vm.triggerEvent(callbackName, timerId);
+                    vm.postCallback(callbackName, timerId);
                 }
             } catch (InterruptedException e) {
                 // 割り込み時は実行せずに終了

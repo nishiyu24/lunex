@@ -462,13 +462,13 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
         }
 
         // 有効API
-        guiGraphics.drawString(this.font, "§lLua APIs (" + master.getCore().activeApis.size() + ")", contentX, contentY, 0xFF98C379);
+        guiGraphics.drawString(this.font, "§lLua APIs (" + master.getCore().activeLuaApis().size() + ")", contentX, contentY, 0xFF98C379);
         contentY += 11;
-        if (master.getCore().activeApis.isEmpty()) {
+        if (master.getCore().activeLuaApis().isEmpty()) {
             guiGraphics.drawString(this.font, "§7None", contentX + 6, contentY, 0xFFA6ADC8);
             contentY += 12;
         } else {
-            String apis = String.join(", ", master.getCore().activeApis);
+            String apis = String.join(", ", master.getCore().activeLuaApis());
             if (this.font.width(apis) > contentW) {
                 apis = this.font.plainSubstrByWidth(apis, contentW - 10) + "...";
             }
@@ -538,8 +538,11 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
                 guiGraphics.drawString(this.font, "Features: §a" + String.join(", ", data.getFeatures()), contentX + 6, contentY, 0xFFCDD6F4);
                 contentY += 11;
             }
-            if (!data.getApis().isEmpty()) {
-                guiGraphics.drawString(this.font, "APIs: §b" + String.join(", ", data.getApis()), contentX + 6, contentY, 0xFFCDD6F4);
+            // この部品の機能で有効になる Lua API（Lua モジュール台帳から派生）
+            java.util.List<String> unlockedApis = com.nishiyu.lunex.lua.LuaBinder.apiGlobals(com.nishiyu.lunex.lua.VmKind.MACHINE,
+                    spec -> !spec.requiredFeature().isEmpty() && data.getFeatures().contains(spec.requiredFeature()));
+            if (!unlockedApis.isEmpty()) {
+                guiGraphics.drawString(this.font, "APIs: §b" + String.join(", ", unlockedApis), contentX + 6, contentY, 0xFFCDD6F4);
                 contentY += 11;
             }
             if (!data.getResourceCapacities().isEmpty()) {

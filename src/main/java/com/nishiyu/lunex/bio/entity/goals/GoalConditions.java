@@ -1,8 +1,11 @@
 package com.nishiyu.lunex.bio.entity.goals;
 
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.ConditionComponent;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.GoalConditionDef;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Builder;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Condition;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Context;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Ref;
+import com.nishiyu.lunex.common.registry.ModRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Container;
@@ -19,217 +22,295 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-public class GoalConditions {
+import static com.nishiyu.lunex.lua.LuaSchema.LuaType.NUM;
+import static com.nishiyu.lunex.lua.LuaSchema.LuaType.STR;
+
+/**
+ * Lunex 本体の Goal 条件部品の宣言（レジストリ {@code lunex:goal_component}。COMPILATION_SPEC §10.5 PX-4）。
+ * <p>
+ * 各部品は {@code compile} で引数を 1 度だけ解決し、探索キャッシュなどの状態をインスタンスのフィールドに持つ。
+ */
+public final class GoalConditions {
+
+    private GoalConditions() {
+    }
+
+    /** {@code ModRegistries#register} から呼ばれ、このクラスの宣言を DeferredRegister へ載せる。 */
+    public static void bootstrap() {
+    }
+
+    private static Ref<Condition> condition(Builder<Condition> builder) {
+        return GoalComponentSpec.register(ModRegistries.GOAL_COMPONENTS, builder);
+    }
+
+    private static Builder<Condition> c(String name) {
+        return GoalComponentSpec.condition(name);
+    }
 
     /** 周辺探索の結果を保持する間隔（tick）。 */
     static final int SEARCH_INTERVAL = 20;
     /** 1 回の探索で視線判定を行う候補数の上限。 */
     static final int MAX_SIGHT_CHECKS = 8;
+    /** ユーザーが見るステートキーの接頭辞。 */
+    static final String STATE_PREFIX = "state_";
 
     // ==========================================
     // 1. TargetBlock (ブロック対象) の条件
     // ==========================================
-    @GoalConditionDef(value = "TargetBlock.IsSet", desc = "ターゲットブロックが設定されている", descEn = "Target Block is set")
-    public static final ConditionComponent TARGET_BLOCK_IS_SET = (mob, blackboard, args) -> mob.targetPos != null;
+    public static final Ref<Condition> TARGET_BLOCK_IS_SET = condition(c("TargetBlock.IsSet")
+            .describe("ターゲットブロックが設定されている", "Target Block is set")
+            .compile(p -> ctx -> ctx.mob().targetPos != null));
 
-    @GoalConditionDef(value = "TargetBlock.IsType", args = {"str:blockId"}, desc = "ターゲットブロックが指定の種類である", descEn = "Target Block is Type")
-    public static final ConditionComponent TARGET_BLOCK_IS_TYPE = (mob, blackboard, args) -> {
-        if (mob.targetPos == null) return false;
-        Block block = args.block("blockId");
-        return block != null && mob.level().getBlockState(mob.targetPos).is(block);
-    };
+    public static final Ref<Condition> TARGET_BLOCK_IS_TYPE = condition(c("TargetBlock.IsType")
+            .param("blockId", STR)
+            .describe("ターゲットブロックが指定の種類である", "Target Block is Type")
+            .compile(p -> {
+                Block block = p.block("blockId");
+                if (block == null) return Condition.ALWAYS_FALSE;
+                return ctx -> ctx.mob().targetPos != null && ctx.mob().level().getBlockState(ctx.mob().targetPos).is(block);
+            }));
 
-    @GoalConditionDef(value = "TargetBlock.IsNear", args = {"num:distance"}, defaults = {"distance=0"}, desc = "距離が指定値未満(0で操作可能距離内)", descEn = "Target Block is Near")
-    public static final ConditionComponent TARGET_BLOCK_IS_NEAR = (mob, blackboard, args) -> {
-        if (mob.targetPos == null) return false;
-        double dist = args.num("distance");
-        if (dist <= 0) dist = mob.traitManager.getInteractRange();
+    public static final Ref<Condition> TARGET_BLOCK_IS_NEAR = condition(c("TargetBlock.IsNear")
+            .param("distance", NUM, 0.0)
+            .describe("距離が指定値未満(0で操作可能距離内)", "Target Block is Near")
+            .compile(p -> {
+                double requested = p.num("distance");
+                return ctx -> {
+                    CustomBioMobEntity mob = ctx.mob();
+                    if (mob.targetPos == null) return false;
+                    double dist = requested <= 0 ? mob.traitManager.getInteractRange() : requested;
+                    return mob.distanceToSqr(Vec3.atCenterOf(mob.targetPos)) < dist * dist;
+                };
+            }));
 
-        return mob.distanceToSqr(Vec3.atCenterOf(mob.targetPos)) < dist * dist;
-    };
+    public static final Ref<Condition> TARGET_BLOCK_HAS_ITEM = condition(c("TargetBlock.HasItem")
+            .param("itemId", STR).param("minCount", NUM, 1.0)
+            .describe("ターゲットのチェスト内に指定アイテムがN個以上ある", "Target Container has Item")
+            .compile(p -> {
+                Item targetItem = p.item("itemId");
+                int min = p.integer("minCount");
+                if (targetItem == null) return Condition.ALWAYS_FALSE;
+                return new Condition() {
+                    /** 最後に調べた位置・時刻・結果（同じ位置なら 10 tick 使い回す）。 */
+                    private long checkedPos = Long.MIN_VALUE;
+                    private int checkedAt;
+                    private boolean result;
 
-    @GoalConditionDef(value = "TargetBlock.HasItem", args = {"str:itemId", "num:minCount"}, defaults = {"minCount=1"}, desc = "ターゲットのチェスト内に指定アイテムがN個以上ある", descEn = "Target Container has Item")
-    public static final ConditionComponent TARGET_BLOCK_HAS_ITEM = (mob, blackboard, args) -> {
-        if (mob.targetPos == null) return false;
-
-        String timeKey = "chest_check_time_" + mob.targetPos.asLong();
-        String resKey = "chest_check_res_" + mob.targetPos.asLong();
-        long lastTime = blackboard.containsKey(timeKey) ? (long) blackboard.get(timeKey) : 0;
-        if (mob.tickCount - lastTime < 10) {
-            return blackboard.containsKey(resKey) && (boolean) blackboard.get(resKey);
-        }
-        blackboard.put(timeKey, (long) mob.tickCount);
-
-        BlockEntity be = mob.level().getBlockEntity(mob.targetPos);
-        Item targetItem = args.item("itemId");
-        if (targetItem != null && be instanceof Container chest) {
-            int count = 0;
-            int min = args.integer("minCount");
-            for (int i = 0; i < chest.getContainerSize(); i++) {
-                ItemStack stack = chest.getItem(i);
-                if (stack.is(targetItem)) {
-                    count += stack.getCount();
-                    if (count >= min) {
-                        blackboard.put(resKey, true);
-                        return true;
+                    @Override
+                    public boolean test(Context ctx) {
+                        CustomBioMobEntity mob = ctx.mob();
+                        if (mob.targetPos == null) return false;
+                        long pos = mob.targetPos.asLong();
+                        if (pos == checkedPos && mob.tickCount - checkedAt < 10) return result;
+                        checkedPos = pos;
+                        checkedAt = mob.tickCount;
+                        result = countIn(mob.level().getBlockEntity(mob.targetPos), targetItem, min);
+                        return result;
                     }
-                }
-            }
-        }
-        blackboard.put(resKey, false);
-        return false;
-    };
+                };
+            }));
 
-
-    // ==========================================
-    // 2. TargetEntity (エンティティ対象) の条件
-    // ==========================================
-    @GoalConditionDef(value = "TargetEntity.IsSet", desc = "ターゲットモブが設定されている", descEn = "Target Entity is set")
-    public static final ConditionComponent TARGET_ENTITY_IS_SET = (mob, blackboard, args) -> mob.targetEntity != null;
-
-    @GoalConditionDef(value = "TargetEntity.IsType", args = {"str:entityId"}, desc = "ターゲットモブが指定の種類である", descEn = "Target Entity is Type")
-    public static final ConditionComponent TARGET_ENTITY_IS_TYPE = (mob, blackboard, args) -> {
-        if (mob.targetEntity == null) return false;
-        EntityType<?> type = args.entityType("entityId");
-        return type != null && mob.targetEntity.getType() == type;
-    };
-
-    @GoalConditionDef(value = "TargetEntity.IsNear", args = {"num:distance"}, defaults = {"distance=0"}, desc = "距離が指定値未満(0で操作可能距離内)", descEn = "Target Entity is Near")
-    public static final ConditionComponent TARGET_ENTITY_IS_NEAR = (mob, blackboard, args) -> {
-        if (mob.targetEntity != null) {
-            double dist = args.num("distance");
-            if (dist <= 0) dist = mob.traitManager.getInteractRange();
-
-            return mob.distanceToSqr(mob.targetEntity) < dist * dist;
-        }
-        return false;
-    };
-
-    @GoalConditionDef(value = "TargetEntity.CanSee", desc = "ターゲットモブへの射線が通っている", descEn = "Can see Target Entity")
-    public static final ConditionComponent TARGET_ENTITY_CAN_SEE = (mob, blackboard, args) -> {
-        if (mob.targetEntity != null) {
-            return mob.getSensing().hasLineOfSight(mob.targetEntity);
-        }
-        return false;
-    };
-
-    @GoalConditionDef(value = "TargetEntity.IsAlive", desc = "ターゲットモブが生きている", descEn = "Target Entity is Alive")
-    public static final ConditionComponent TARGET_ENTITY_IS_ALIVE = (mob, blackboard, args) -> {
-        return mob.targetEntity != null && mob.targetEntity.isAlive();
-    };
-
-
-    // ==========================================
-    // 3. Self (自身) の条件
-    // ==========================================
-    @GoalConditionDef(value = "Self.InWater", desc = "自分が水中にいる", descEn = "Is in Water")
-    public static final ConditionComponent SELF_IN_WATER = (mob, blackboard, args) -> mob.isInWater() || mob.level().isWaterAt(mob.blockPosition().below());
-
-    @GoalConditionDef(value = "Self.OnGround", desc = "自分が地面に足がついている", descEn = "Is on Ground")
-    public static final ConditionComponent SELF_ON_GROUND = (mob, blackboard, args) -> mob.onGround();
-
-    @GoalConditionDef(value = "Self.IsBurning", desc = "自分が燃えている", descEn = "Is Burning")
-    public static final ConditionComponent SELF_IS_BURNING = (mob, blackboard, args) -> mob.isOnFire();
-
-    @GoalConditionDef(value = "Self.IsHealthLow", args = {"num:percent"}, desc = "自分の体力がN%未満である", descEn = "Health is Low (%)")
-    public static final ConditionComponent SELF_IS_HEALTH_LOW = (mob, blackboard, args) -> (mob.getHealth() / mob.getMaxHealth()) * 100 <= args.num("percent");
-
-    @GoalConditionDef(value = "Self.HasItem", args = {"str:itemId", "num:minCount"}, defaults = {"minCount=1"}, desc = "インベントリに指定アイテムをN個以上持っている", descEn = "Has Item in Inventory")
-    public static final ConditionComponent SELF_HAS_ITEM = (mob, blackboard, args) -> {
-        if (mob.inventorySize == 0) return false;
-        Item targetItem = args.item("itemId");
-        if (targetItem == null) return false;
+    private static boolean countIn(@Nullable BlockEntity be, Item targetItem, int min) {
+        if (!(be instanceof Container chest)) return false;
         int count = 0;
-        int min = args.integer("minCount");
-        for (int i = 0; i < mob.inventory.getContainerSize(); i++) {
-            ItemStack stack = mob.inventory.getItem(i);
+        for (int i = 0; i < chest.getContainerSize(); i++) {
+            ItemStack stack = chest.getItem(i);
             if (stack.is(targetItem)) {
                 count += stack.getCount();
                 if (count >= min) return true;
             }
         }
         return false;
-    };
+    }
 
-    @GoalConditionDef(value = "Self.HasEffect", args = {"str:effectId"}, desc = "指定のポーション効果を受けている", descEn = "Has Potion Effect")
-    public static final ConditionComponent SELF_HAS_EFFECT = (mob, blackboard, args) -> {
-        ResourceLocation id = args.id("effectId");
-        for (net.minecraft.world.effect.MobEffectInstance instance : mob.getActiveEffects()) {
-            if (instance.getEffect().is(id)) {
-                return true;
-            }
-        }
-        return false;
-    };
+    // ==========================================
+    // 2. TargetEntity (エンティティ対象) の条件
+    // ==========================================
+    public static final Ref<Condition> TARGET_ENTITY_IS_SET = condition(c("TargetEntity.IsSet")
+            .describe("ターゲットモブが設定されている", "Target Entity is set")
+            .compile(p -> ctx -> ctx.mob().targetEntity != null));
 
+    public static final Ref<Condition> TARGET_ENTITY_IS_TYPE = condition(c("TargetEntity.IsType")
+            .param("entityId", STR)
+            .describe("ターゲットモブが指定の種類である", "Target Entity is Type")
+            .compile(p -> {
+                EntityType<?> type = p.entityType("entityId");
+                if (type == null) return Condition.ALWAYS_FALSE;
+                return ctx -> ctx.mob().targetEntity != null && ctx.mob().targetEntity.getType() == type;
+            }));
+
+    public static final Ref<Condition> TARGET_ENTITY_IS_NEAR = condition(c("TargetEntity.IsNear")
+            .param("distance", NUM, 0.0)
+            .describe("距離が指定値未満(0で操作可能距離内)", "Target Entity is Near")
+            .compile(p -> {
+                double requested = p.num("distance");
+                return ctx -> {
+                    CustomBioMobEntity mob = ctx.mob();
+                    if (mob.targetEntity == null) return false;
+                    double dist = requested <= 0 ? mob.traitManager.getInteractRange() : requested;
+                    return mob.distanceToSqr(mob.targetEntity) < dist * dist;
+                };
+            }));
+
+    public static final Ref<Condition> TARGET_ENTITY_CAN_SEE = condition(c("TargetEntity.CanSee")
+            .describe("ターゲットモブへの射線が通っている", "Can see Target Entity")
+            .compile(p -> ctx -> ctx.mob().targetEntity != null && ctx.mob().getSensing().hasLineOfSight(ctx.mob().targetEntity)));
+
+    public static final Ref<Condition> TARGET_ENTITY_IS_ALIVE = condition(c("TargetEntity.IsAlive")
+            .describe("ターゲットモブが生きている", "Target Entity is Alive")
+            .compile(p -> ctx -> ctx.mob().targetEntity != null && ctx.mob().targetEntity.isAlive()));
+
+    // ==========================================
+    // 3. Self (自身) の条件
+    // ==========================================
+    public static final Ref<Condition> SELF_IN_WATER = condition(c("Self.InWater")
+            .describe("自分が水中にいる", "Is in Water")
+            .compile(p -> ctx -> ctx.mob().isInWater() || ctx.mob().level().isWaterAt(ctx.mob().blockPosition().below())));
+
+    public static final Ref<Condition> SELF_ON_GROUND = condition(c("Self.OnGround")
+            .describe("自分が地面に足がついている", "Is on Ground")
+            .compile(p -> ctx -> ctx.mob().onGround()));
+
+    public static final Ref<Condition> SELF_IS_BURNING = condition(c("Self.IsBurning")
+            .describe("自分が燃えている", "Is Burning")
+            .compile(p -> ctx -> ctx.mob().isOnFire()));
+
+    public static final Ref<Condition> SELF_IS_HEALTH_LOW = condition(c("Self.IsHealthLow")
+            .param("percent", NUM)
+            .describe("自分の体力がN%未満である", "Health is Low (%)")
+            .compile(p -> {
+                double percent = p.num("percent");
+                return ctx -> (ctx.mob().getHealth() / ctx.mob().getMaxHealth()) * 100 <= percent;
+            }));
+
+    public static final Ref<Condition> SELF_HAS_ITEM = condition(c("Self.HasItem")
+            .param("itemId", STR).param("minCount", NUM, 1.0)
+            .describe("インベントリに指定アイテムをN個以上持っている", "Has Item in Inventory")
+            .compile(p -> {
+                Item targetItem = p.item("itemId");
+                int min = p.integer("minCount");
+                if (targetItem == null) return Condition.ALWAYS_FALSE;
+                return ctx -> {
+                    CustomBioMobEntity mob = ctx.mob();
+                    if (mob.inventorySize == 0) return false;
+                    int count = 0;
+                    for (int i = 0; i < mob.inventory.getContainerSize(); i++) {
+                        ItemStack stack = mob.inventory.getItem(i);
+                        if (stack.is(targetItem)) {
+                            count += stack.getCount();
+                            if (count >= min) return true;
+                        }
+                    }
+                    return false;
+                };
+            }));
+
+    public static final Ref<Condition> SELF_HAS_EFFECT = condition(c("Self.HasEffect")
+            .param("effectId", STR)
+            .describe("指定のポーション効果を受けている", "Has Potion Effect")
+            .compile(p -> {
+                ResourceLocation id = p.id("effectId");
+                if (id == null) return Condition.ALWAYS_FALSE;
+                return ctx -> {
+                    for (net.minecraft.world.effect.MobEffectInstance instance : ctx.mob().getActiveEffects()) {
+                        if (instance.getEffect().is(id)) return true;
+                    }
+                    return false;
+                };
+            }));
 
     // ==========================================
     // 4. System (システム) の条件
     // ==========================================
-    @GoalConditionDef(value = "System.IsEntityNear", args = {"str:entityId", "num:distance"}, defaults = {"distance=0"}, desc = "指定モブが視界内か指定距離(0で視界)にいる", descEn = "Entity is Near")
-    public static final ConditionComponent SYSTEM_IS_ENTITY_NEAR = (mob, blackboard, args) -> {
-        EntityType<?> type = args.entityType("entityId");
-        if (type == null) return false;
-        double r = sensingRadius(mob, args.num("distance"));
+    public static final Ref<Condition> SYSTEM_IS_ENTITY_NEAR = condition(c("System.IsEntityNear")
+            .param("entityId", STR).param("distance", NUM, 0.0)
+            .describe("指定モブが視界内か指定距離(0で視界)にいる", "Entity is Near")
+            .compile(p -> {
+                EntityType<?> type = p.entityType("entityId");
+                double requested = p.num("distance");
+                if (type == null) return Condition.ALWAYS_FALSE;
+                NearCache cache = new NearCache();
+                return ctx -> {
+                    CustomBioMobEntity mob = ctx.mob();
+                    if (mob.tickCount >= cache.nextCheck) {
+                        cache.nextCheck = mob.tickCount + SEARCH_INTERVAL;
+                        cache.result = nearestVisible(mob, type, sensingRadius(mob, requested)) != null;
+                    }
+                    return cache.result;
+                };
+            }));
 
-        NearCache cache = (NearCache) blackboard.computeIfAbsent("sys_ent_" + args.str("entityId") + "@" + r, k -> new NearCache());
-        if (mob.tickCount >= cache.nextCheck) {
-            cache.nextCheck = mob.tickCount + SEARCH_INTERVAL;
-            cache.result = nearestVisible(mob, type, r) != null;
-        }
-        return cache.result;
-    };
+    public static final Ref<Condition> SYSTEM_IS_BLOCK_NEAR = condition(c("System.IsBlockNear")
+            .param("blockId", STR).param("distance", NUM, 0.0)
+            .describe("指定ブロックが視界内か指定距離(0で視界)にある", "Block is Near")
+            .compile(p -> {
+                Block block = p.block("blockId");
+                double requested = p.num("distance");
+                if (block == null) return Condition.ALWAYS_FALSE;
+                NearCache cache = new NearCache();
+                return ctx -> {
+                    CustomBioMobEntity mob = ctx.mob();
+                    if (cache.search == null && mob.tickCount >= cache.nextCheck) {
+                        int r = (int) Math.min(sensingRadius(mob, requested), BlockSearch.MAX_RADIUS);
+                        cache.search = BlockSearch.forBlock(mob.blockPosition(), r, 2, block);
+                    }
+                    if (cache.search != null && cache.search.step(mob.level(), BlockSearch.BLOCKS_PER_STEP)) {
+                        cache.result = cache.search.foundAny();
+                        cache.search = null;
+                        cache.nextCheck = mob.tickCount + SEARCH_INTERVAL;
+                    }
+                    return cache.result;
+                };
+            }));
 
-    @GoalConditionDef(value = "System.IsBlockNear", args = {"str:blockId", "num:distance"}, defaults = {"distance=0"}, desc = "指定ブロックが視界内か指定距離(0で視界)にある", descEn = "Block is Near")
-    public static final ConditionComponent SYSTEM_IS_BLOCK_NEAR = (mob, blackboard, args) -> {
-        Block block = args.block("blockId");
-        if (block == null) return false;
-        int r = (int) Math.min(sensingRadius(mob, args.num("distance")), BlockSearch.MAX_RADIUS);
+    public static final Ref<Condition> SYSTEM_IS_DAYTIME = condition(c("System.IsDaytime")
+            .describe("昼間である", "Is Daytime")
+            .compile(p -> ctx -> ctx.mob().level().isDay()));
 
-        NearCache cache = (NearCache) blackboard.computeIfAbsent("sys_blk_" + args.str("blockId") + "@" + r, k -> new NearCache());
-        if (cache.search == null && mob.tickCount >= cache.nextCheck) {
-            cache.search = BlockSearch.forBlock(mob.blockPosition(), r, 2, block);
-        }
-        if (cache.search != null && cache.search.step(mob.level(), BlockSearch.BLOCKS_PER_STEP)) {
-            cache.result = cache.search.foundAny();
-            cache.search = null;
-            cache.nextCheck = mob.tickCount + SEARCH_INTERVAL;
-        }
-        return cache.result;
-    };
+    public static final Ref<Condition> SYSTEM_RANDOM_CHANCE = condition(c("System.RandomChance")
+            .param("chance", NUM)
+            .describe("指定確率(0.0~1.0)で真になる", "Random chance to be true")
+            .compile(p -> {
+                double chance = p.num("chance");
+                return ctx -> ctx.mob().getRandom().nextDouble() < chance;
+            }));
 
-    @GoalConditionDef(value = "System.IsDaytime", desc = "昼間である", descEn = "Is Daytime")
-    public static final ConditionComponent SYSTEM_IS_DAYTIME = (mob, blackboard, args) -> mob.level().isDay();
-
-    @GoalConditionDef(value = "System.RandomChance", args = {"num:chance"}, desc = "指定確率(0.0~1.0)で真になる", descEn = "Random chance to be true")
-    public static final ConditionComponent SYSTEM_RANDOM_CHANCE = (mob, blackboard, args) -> mob.getRandom().nextDouble() < args.num("chance");
-
-    // ★追加: ユーザーがUIで指定時間を設けてステートを抜けるためのタイマー条件
-    @GoalConditionDef(value = "System.TimeInState", args = {"num:ticks"}, desc = "このノードに入ってからNチック経過", descEn = "Time in State")
-    public static final ConditionComponent SYSTEM_TIME_IN_STATE = (mob, blackboard, args) -> {
-        if (!blackboard.containsKey("goal_start_time")) return false;
-        int startTime = (int) blackboard.get("goal_start_time");
-        return (mob.tickCount - startTime) >= args.integer("ticks");
-    };
+    /** ユーザーが UI で指定時間を設けてステートを抜けるためのタイマー条件（この Goal が始まってからの経過）。 */
+    public static final Ref<Condition> SYSTEM_TIME_IN_STATE = condition(c("System.TimeInState")
+            .param("ticks", NUM)
+            .describe("このノードに入ってからNチック経過", "Time in State")
+            .compile(p -> {
+                int ticks = p.integer("ticks");
+                return ctx -> ctx.goalStartTick() >= 0 && (ctx.mob().tickCount - ctx.goalStartTick()) >= ticks;
+            }));
 
     // ==========================================
     // 5. 内部ステート遷移用 (Hidden State Hooks)
     // ==========================================
-    @GoalConditionDef(value = "System.HasStateKey", args = {"str:key"}, desc = "(内部処理用) ステートキー判定", descEn = "(Internal) Has State Key")
-    public static final ConditionComponent SYSTEM_HAS_STATE_KEY = (mob, blackboard, args) -> blackboard.containsKey(args.str("key"));
+    public static final Ref<Condition> SYSTEM_HAS_STATE_KEY = condition(c("System.HasStateKey")
+            .param("key", STR)
+            .describe("(内部処理用) ステートキー判定", "(Internal) Has State Key")
+            .internal().evaluatedFirst()
+            .compile(p -> {
+                String key = p.str("key");
+                return ctx -> ctx.blackboard().containsKey(key);
+            }));
 
-    @GoalConditionDef(value = "System.IsInitialState", args = {"str:key"}, desc = "(内部処理用) 初期ステート判定", descEn = "(Internal) Is Initial State")
-    public static final ConditionComponent SYSTEM_IS_INITIAL_STATE = (mob, blackboard, args) -> {
-        String key = args.str("key");
-        if (blackboard.containsKey(key)) return false;
-        return blackboard.keySet().stream().noneMatch(k -> k.startsWith("state_"));
-    };
+    public static final Ref<Condition> SYSTEM_IS_INITIAL_STATE = condition(c("System.IsInitialState")
+            .param("key", STR)
+            .describe("(内部処理用) 初期ステート判定", "(Internal) Is Initial State")
+            .internal().evaluatedFirst()
+            .compile(p -> {
+                String key = p.str("key");
+                return ctx -> !ctx.blackboard().containsKey(key)
+                        && ctx.blackboard().keySet().stream().noneMatch(k -> k.startsWith(STATE_PREFIX));
+            }));
 
     // ==========================================
     // 共通処理
     // ==========================================
 
-    /** 周辺探索の結果キャッシュ（ブラックボード上に 1 つ）。 */
+    /** 周辺探索の結果キャッシュ（部品インスタンスごとに 1 つ）。 */
     static final class NearCache {
         int nextCheck;
         boolean result;
@@ -261,7 +342,9 @@ public class GoalConditions {
     }
 
     private static <T extends Entity> List<? extends Entity> entitiesOf(CustomBioMobEntity mob, EntityType<T> type, double radius) {
-        return mob.level().getEntities(type, mob.getBoundingBox().inflate(radius), e -> e != mob && e.isAlive());
+        // 箱で大まかに集めてから実際の距離（球）で絞る（箱のままだと斜め方向は指定の 1.4 倍まで「以内」になる）
+        double r2 = radius * radius;
+        return mob.level().getEntities(type, mob.getBoundingBox().inflate(radius), e -> e != mob && e.isAlive() && mob.distanceToSqr(e) <= r2);
     }
 
     /** 探索結果のうち、目の位置から見える最も近い位置。 */

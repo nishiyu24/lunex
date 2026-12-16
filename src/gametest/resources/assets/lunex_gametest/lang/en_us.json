@@ -1,0 +1,6 @@
+{
+  "trait.lunex_gametest.sturdy.name": "Sturdy",
+  "trait.lunex_gametest.sturdy.desc": "Halves incoming damage.",
+  "behavior.lunex_gametest.idle_spin.name": "Idle Spin",
+  "behavior.lunex_gametest.idle_spin.desc": "Spins in place."
+}

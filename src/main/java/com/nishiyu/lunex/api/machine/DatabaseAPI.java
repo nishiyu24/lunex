@@ -1,11 +1,10 @@
 package com.nishiyu.lunex.api.machine;
 
-import com.nishiyu.lunex.api.IMainframeAPI;
 import com.nishiyu.lunex.common.block.DatabaseBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.machine.frame.MainframeCore.IResourceProvider;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -14,22 +13,13 @@ import org.luaj.vm2.LuaValue;
 
 import java.util.Map;
 
-public class DatabaseAPI implements IMainframeAPI {
+public class DatabaseAPI {
     private ServerLuaVM vm;
 
-    public DatabaseAPI() {}
     public DatabaseAPI(ServerLuaVM vm) { this.vm = vm; }
 
-    @Override
-    public String getNamespace() { return "database"; }
 
-    @Override
-    public String getRequiredFeature() { return ""; }
 
-    @Override
-    public Object createInstance(ServerLuaVM vm) {
-        return new DatabaseAPI(vm);
-    }
 
     private SimpleMachineBlockEntity getMainframe(String targetStr) {
         SimpleMachineBlockEntity machine = ((CoreMachineServerLuaVM) vm).simpleMachine;

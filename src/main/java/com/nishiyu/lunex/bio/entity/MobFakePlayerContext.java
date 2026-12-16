@@ -37,6 +37,9 @@ public class MobFakePlayerContext {
                 this.fakePlayer = FakePlayerFactory.get(serverLevel, profile);
             }
             this.fakePlayer.setPos(mob.getX(), mob.getY(), mob.getZ());
+            // FakePlayer は tick されないため接地状態が更新されない。空中扱いだと採掘速度が 1/5 になる
+            // （素手の原木 3 秒が 15 秒になり、途中で他の Goal に割り込まれて採掘が終わらなかった）
+            this.fakePlayer.setOnGround(mob.onGround());
             this.fakePlayer.setYRot(mob.getYRot());
             this.fakePlayer.setXRot(mob.getXRot());
             this.fakePlayer.setYHeadRot(mob.getYHeadRot());

@@ -1,12 +1,11 @@
 package com.nishiyu.lunex.api.machine;
 
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
-import com.nishiyu.lunex.api.IMainframeAPI;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 import com.nishiyu.lunex.network.mcnet.DeviceAPIRegistry;
 import com.nishiyu.lunex.network.mcnet.MCNetUtil;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -17,22 +16,13 @@ import org.luaj.vm2.LuaTable;
 
 import java.util.List;
 
-public class NetAPI implements IMainframeAPI {
+public class NetAPI {
     private ServerLuaVM vm;
 
-    public NetAPI() {}
     public NetAPI(ServerLuaVM vm) { this.vm = vm; }
 
-    @Override
-    public String getNamespace() { return "net"; }
 
-    @Override
-    public String getRequiredFeature() { return ""; }
 
-    @Override
-    public Object createInstance(ServerLuaVM vm) {
-        return new NetAPI(vm);
-    }
 
     private CompoundTag getBeData(BlockEntity be) {
         // ★修正: SimpleMachineBlockEntity の場合は getCore() の NBT を返す
@@ -144,14 +134,14 @@ public class NetAPI implements IMainframeAPI {
         if ("0.0.0.0".equals(myIp) || "0.0.0.0".equals(targetIp)) return false;
 
         if ("127.0.0.1".equals(targetIp) || myIp.equals(targetIp)) {
-            vm.triggerEvent("net_receive", "127.0.0.1", port, data);
+            com.nishiyu.lunex.api.LuaEvents.NET_RECEIVE.get().fire(vm, "127.0.0.1", port, data);
             return true;
         }
 
         return vm.executeInMainThreadSync(() -> {
             SimpleMachineBlockEntity router = findConnectedRouter();
             if (router == null) {
-                vm.triggerEvent("print", "Network Error: Gateway unreachable. (No Router found)");
+                com.nishiyu.lunex.api.LuaEvents.SYSTEM_MESSAGE.get().fire(vm, "Network Error: Gateway unreachable. (No Router found)");
                 return false;
             }
 
@@ -176,7 +166,7 @@ public class NetAPI implements IMainframeAPI {
                     BlockEntity targetBe = router.getLevel().getBlockEntity(targetPos);
                     // ★修正: getCore()経由のVMにアクセスする
                     if (targetBe instanceof SimpleMachineBlockEntity targetMachine && targetMachine.getCore() != null && targetMachine.getCore().vm != null && targetMachine.getCore().vm.isRunning) {
-                        targetMachine.getCore().vm.triggerEvent("net_receive", myIp, port, data);
+                        com.nishiyu.lunex.api.LuaEvents.NET_RECEIVE.get().fire(targetMachine.getCore().vm, myIp, port, data);
                         return true;
                     }
                 }
@@ -186,7 +176,7 @@ public class NetAPI implements IMainframeAPI {
                     boolean sent = false;
                     for (ServerLuaVM wanNode : MCNetUtil.getAllWanNodes().values()) {
                         String routerWanIp = router.getCore().persistentData.contains("AssignedWanIP") ? router.getCore().persistentData.getString("AssignedWanIP") : "0.0.0.0";
-                        wanNode.triggerEvent("net_wan_receive", routerWanIp, port, data);
+                        com.nishiyu.lunex.api.LuaEvents.NET_WAN_RECEIVE.get().fire(wanNode, routerWanIp, port, data);
                         sent = true;
                     }
                     return sent;

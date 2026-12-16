@@ -3,10 +3,13 @@ package com.nishiyu.lunex.gametest;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.api.bio.EntitySystemAPI;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
-import com.nishiyu.lunex.bio.entity.CustomBehaviorRegistry;
+import com.nishiyu.lunex.bio.entity.BehaviorSpec;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.bio.entity.goals.BlockSearch;
 import com.nishiyu.lunex.bio.entity.goals.DynamicComponentGoal;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Kind;
+import com.nishiyu.lunex.bio.entity.goals.GoalDefinition;
+import com.nishiyu.lunex.bio.entity.goals.GoalDefinition.Call;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.lua.ServerProgramData;
@@ -16,6 +19,7 @@ import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -28,7 +32,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.*;
 
-import static com.nishiyu.lunex.bio.entity.goals.GoalDefinition.*;
+import static com.nishiyu.lunex.bio.entity.goals.GoalActions.*;
+import static com.nishiyu.lunex.bio.entity.goals.GoalConditions.*;
 
 /**
  * BioMob の安定化（COMPILATION_SPEC.md §10.5 PB）のワールド上テスト。
@@ -52,10 +57,16 @@ public class BioMobBehaviorGameTests {
     // ヘルパー
     // ==========================================
 
+    /** 特性・ビヘイビアは名前空間を省いたキー（{@code "wander"} → {@code lunex:wander}）で指定する。 */
     static CustomBioMobEntity spawn(GameTestHelper helper, BlockPos rel, List<String> traits, List<String> behaviors, int inventorySize) {
         CustomBioMobEntity mob = helper.spawn(ModRegistries.CUSTOM_BIO_MOB.get(), new Vec3(rel.getX() + 0.5, rel.getY(), rel.getZ() + 0.5));
-        mob.initializeMob(traits, List.of(), behaviors, inventorySize, BioMobGenerator.calculateStatus(Map.of(), new ArrayList<>(traits)));
+        List<ResourceLocation> traitIds = ids(traits);
+        mob.initializeMob(traitIds, List.of(), ids(behaviors), inventorySize, BioMobGenerator.calculateStatus(Map.of(), traitIds));
         return mob;
+    }
+
+    static List<ResourceLocation> ids(List<String> keys) {
+        return keys.stream().map(ModRegistries::parseId).toList();
     }
 
     /** 保存して元を除去し、同じ UUID の新しいエンティティとして読み込み直す（チャンクの再読込に相当）。 */
@@ -80,9 +91,11 @@ public class BioMobBehaviorGameTests {
     @GameTestGenerator
     public static Collection<TestFunction> everyBehaviorSurvivesSpawnSaveLoad() {
         List<TestFunction> tests = new ArrayList<>();
-        for (CustomBehaviorRegistry.BehaviorDef def : CustomBehaviorRegistry.BEHAVIORS) {
-            tests.add(new TestFunction("defaultBatch", "biomobbehaviorgametests.lifecycle_" + def.key(), Lunex.MODID + ":" + TEMPLATE,
-                    RUN_TICKS * 2 + 60, 0L, true, helper -> runLifecycle(helper, def.key())));
+        for (BehaviorSpec.Entry def : BehaviorSpec.all()) {
+            if (!def.id().getNamespace().equals(Lunex.MODID)) continue; // アドオンの宣言は LedgerAddonGameTests で扱う
+            String key = def.id().getPath();
+            tests.add(new TestFunction("defaultBatch", "biomobbehaviorgametests.lifecycle_" + key, Lunex.MODID + ":" + TEMPLATE,
+                    RUN_TICKS * 2 + 60, 0L, true, helper -> runLifecycle(helper, key)));
         }
         return tests;
     }
@@ -99,7 +112,7 @@ public class BioMobBehaviorGameTests {
                 return;
             }
             CustomBioMobEntity copy = reload(helper, mob);
-            helper.assertTrue(copy.behaviors.equals(List.of(behavior)), behavior + ": 読込後のビヘイビア " + copy.behaviors);
+            helper.assertTrue(copy.behaviors.equals(ids(List.of(behavior))), behavior + ": 読込後のビヘイビア " + copy.behaviors);
             helper.assertTrue(goalCount(copy) == goals, behavior + ": 読込後の Goal 数 " + goalCount(copy) + " != " + goals);
             helper.runAfterDelay(RUN_TICKS, () -> {
                 helper.assertTrue(copy.aiErrorCount == 0, behavior + ": 読込後の AI 部品エラー " + copy.aiErrorCount);
@@ -115,22 +128,22 @@ public class BioMobBehaviorGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void repeatedLoadDoesNotDuplicateState(GameTestHelper helper) {
-        String trait = TraitRegistry.TRAITS.get(0).key();
-        CustomBioMobEntity mob = spawn(helper, CENTER, List.of(trait), List.of("follower", "wander"), 0);
+        ResourceLocation trait = TraitRegistry.all().get(0).id();
+        CustomBioMobEntity mob = spawn(helper, CENTER, List.of(trait.toString()), List.of("follower", "wander"), 0);
         mob.abilities.add("test_ability");
         CompoundTag tag = mob.saveWithoutId(new CompoundTag());
 
         mob.load(tag);
         mob.load(tag);
         helper.assertTrue(mob.traits.equals(Set.of(trait)), "traits: " + mob.traits);
-        helper.assertTrue(mob.behaviors.equals(List.of("follower", "wander")), "behaviors: " + mob.behaviors);
+        helper.assertTrue(mob.behaviors.equals(ids(List.of("follower", "wander"))), "behaviors: " + mob.behaviors);
         helper.assertTrue(mob.abilities.equals(Set.of("test_ability")), "abilities は保存・復元される: " + mob.abilities);
 
         CustomBioMobEntity copy = ModRegistries.CUSTOM_BIO_MOB.get().create(helper.getLevel());
         helper.assertTrue(copy != null, "エンティティ生成");
         copy.load(mob.saveWithoutId(new CompoundTag()));
         copy.load(copy.saveWithoutId(new CompoundTag()));
-        helper.assertTrue(copy.behaviors.equals(List.of("follower", "wander")), "2 回往復後の behaviors: " + copy.behaviors);
+        helper.assertTrue(copy.behaviors.equals(ids(List.of("follower", "wander"))), "2 回往復後の behaviors: " + copy.behaviors);
         helper.assertTrue(copy.abilities.equals(Set.of("test_ability")), "2 回往復後の abilities: " + copy.abilities);
         helper.succeed();
     }
@@ -154,25 +167,27 @@ public class BioMobBehaviorGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void invalidComponentsFailClosed(GameTestHelper helper) {
+        // Lua からの定義は呼び出し時に LuaError で弾く（PX-4）。ここでは Java から直接組んだ不正な定義でも安全側に倒れることを確かめる
         CustomBioMobEntity mob = spawn(helper, CENTER, List.of(), List.of("wait"), 0);
 
-        DynamicComponentGoal unknownCondition = new DynamicComponentGoal(mob, builder().canUse(cond("Nope.Missing")).tick(act("Move.Stop")).build());
-        helper.assertTrue(!unknownCondition.canUse(), "未登録の条件は常に偽（以前は捨てられて canUse が常に真だった）");
+        DynamicComponentGoal unknownCondition = new DynamicComponentGoal(mob, GoalDefinition.builder()
+                .canUse(new Call(Kind.CONDITION, "Nope.Missing", false, Map.of(), List.of())).tick(MOVE_STOP.with()).build());
+        helper.assertTrue(!unknownCondition.canUse(), "未登録の条件は常に偽（PB 以前は捨てられて canUse が常に真だった）");
 
-        DynamicComponentGoal missingArg = new DynamicComponentGoal(mob, builder().canUse(cond("Self.IsHealthLow")).build());
+        DynamicComponentGoal missingArg = new DynamicComponentGoal(mob, GoalDefinition.builder().canUse(SELF_IS_HEALTH_LOW.with()).build());
         helper.assertTrue(!missingArg.canUse(), "必須引数の欠けた条件は常に偽");
 
         mob.targetPos = helper.absolutePos(CENTER.north());
-        DynamicComponentGoal unknownAction = new DynamicComponentGoal(mob, builder()
-                .tick(act("Nope.Action"))
-                .tick(act("TargetBlock.ClearTarget"), cond("TargetBlock.IsSet"))
+        DynamicComponentGoal unknownAction = new DynamicComponentGoal(mob, GoalDefinition.builder()
+                .tick(new Call(Kind.ACTION, "Nope.Action", false, Map.of(), List.of()))
+                .tick(TARGET_BLOCK_CLEAR_TARGET.with(), TARGET_BLOCK_IS_SET.with())
                 .build());
         unknownAction.tick();
         helper.assertTrue(mob.targetPos == null, "未登録のアクションを除いた残りは実行される");
         helper.assertTrue(mob.aiErrorCount == 0, "構築時に弾くため実行時エラーにならない");
 
         mob.targetPos = helper.absolutePos(CENTER.north());
-        DynamicComponentGoal defaults = new DynamicComponentGoal(mob, builder().canUse(cond("TargetBlock.IsNear")).build());
+        DynamicComponentGoal defaults = new DynamicComponentGoal(mob, GoalDefinition.builder().canUse(TARGET_BLOCK_IS_NEAR.with()).build());
         helper.assertTrue(defaults.canUse(), "IsNear の distance は省略可能（0 = 操作可能距離）");
         helper.succeed();
     }
@@ -209,7 +224,9 @@ public class BioMobBehaviorGameTests {
         return mob;
     }
 
-    @GameTest(template = TEMPLATE, timeoutTicks = 200)
+    // スレッドの終了は実時間（待機の 50ms 周期）で起きる。GameTest サーバーは tick を詰めて進めるため、tick 数に余裕を持たせる
+    // （旧実装の不具合＝永久に待ち続ける、は余裕を持たせても検出できる）
+    @GameTest(template = TEMPLATE, timeoutTicks = 1200)
     public static void discardStopsVmAndTimerThreads(GameTestHelper helper) {
         CustomBioMobEntity mob = spawnLua(helper, "system.startTimer(50, 'ping')\n");
         EntitySystemAPI[] api = new EntitySystemAPI[1];
@@ -226,7 +243,9 @@ public class BioMobBehaviorGameTests {
         });
     }
 
-    @GameTest(template = TEMPLATE, timeoutTicks = 200)
+    // スレッドの終了は実時間（待機の 50ms 周期）で起きる。GameTest サーバーは tick を詰めて進めるため、tick 数に余裕を持たせる
+    // （旧実装の不具合＝永久に待ち続ける、は余裕を持たせても検出できる）
+    @GameTest(template = TEMPLATE, timeoutTicks = 1200)
     public static void discardReleasesThreadWaitingForMainThread(GameTestHelper helper) {
         // メインスレッド呼び出し（getItemCount）を繰り返す。除去後はモブが tick せず要求が処理されないため、
         // 旧実装では future.get() で永久に待っていた。

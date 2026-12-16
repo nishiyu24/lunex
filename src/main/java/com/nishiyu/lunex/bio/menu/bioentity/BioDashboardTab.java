@@ -28,7 +28,7 @@ public class BioDashboardTab implements IMachineTab {
         CustomBioMobEntity mob = this.screen.getMenu().getBioMob();
         if (mob == null) return;
 
-        boolean isMechanical = mob.behaviors.contains("mechanical");
+        boolean isMechanical = mob.isMechanical();
 
         int col1 = this.leftPos + 15;
         int y = this.topPos + 40;
@@ -97,7 +97,7 @@ public class BioDashboardTab implements IMachineTab {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         CustomBioMobEntity mob = this.screen.getMenu().getBioMob();
-        if (mob != null && mob.behaviors.contains("mechanical")) {
+        if (mob != null && mob.isMechanical()) {
             if (button == 0) {
                 int col1 = this.leftPos + 15;
                 int btnY = this.topPos + 180;

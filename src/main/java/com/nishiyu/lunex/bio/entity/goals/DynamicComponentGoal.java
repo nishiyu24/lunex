@@ -2,31 +2,32 @@ package com.nishiyu.lunex.bio.entity.goals;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.ActionComponent;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.ConditionComponent;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.Kind;
-import com.nishiyu.lunex.bio.entity.goals.GoalDefinition.Args;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Action;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Condition;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Context;
 import com.nishiyu.lunex.bio.entity.goals.GoalDefinition.Call;
 import net.minecraft.world.entity.ai.goal.Goal;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 
 /**
  * 部品の組み合わせ（{@link GoalDefinition}）で動く Goal。
  * <p>
- * 定義は構築時に 1 度だけ解決する（決定 LH）。未登録の部品名・必須引数の欠落は WARN を出し、
- * 条件なら「常に偽」、アクションなら「実行しない」として扱う（黙って捨てて canUse が常に真になることはない）。
- * 必要特性を持たない部品は従来どおり無効にする（意図された制限のため DEBUG ログ）。
+ * 定義は構築時に 1 度だけ部品インスタンスへコンパイルする（{@link GoalComponentSpec#compile}）。部品の内部状態
+ * （探索キャッシュ・実行間隔など）はインスタンスが持ち、Goal ごとに独立する。
+ * 定義は呼び出し元（Lua の呼び出し時・プリセットの単体テスト）で検証済みの前提だが、それでも不正な部品があれば WARN を出し、
+ * 条件なら「常に偽」、アクションなら「実行しない」として扱う（決定 LH）。必要特性を持たない部品は無効にする（DEBUG ログ）。
  * 実行時の例外はモブの {@link CustomBioMobEntity#aiErrorCount} に数え、ログは部品ごとに初回だけ出す。
  */
-public class DynamicComponentGoal extends Goal {
-    private static final ConditionComponent ALWAYS_FALSE = (mob, blackboard, args) -> false;
+public class DynamicComponentGoal extends Goal implements Context {
 
     private final CustomBioMobEntity mob;
     private final String name;
     private final List<ConfiguredCondition> conditions = new ArrayList<>();
     private final List<ConfiguredAction> actions = new ArrayList<>();
     private final boolean isTargetGoal;
+    private int startTick = -1;
 
     public DynamicComponentGoal(CustomBioMobEntity mob, GoalDefinition definition) {
         this(mob, definition, "custom");
@@ -38,56 +39,52 @@ public class DynamicComponentGoal extends Goal {
         this.isTargetGoal = definition.isTarget();
         this.setFlags(this.isTargetGoal ? EnumSet.of(Goal.Flag.TARGET) : EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
 
+        List<ConfiguredCondition> first = new ArrayList<>();
         for (Call c : definition.canUse()) {
-            ConfiguredCondition cc = resolveCondition(c.args());
-            if (cc != null) conditions.add(cc);
+            ConfiguredCondition cc = compileCondition(c);
+            if (cc == null) continue;
+            // ステート判定の部品を先に評価する
+            (cc.evaluatedFirst ? first : conditions).add(cc);
         }
-        // ステート遷移用の条件を先に評価する
-        conditions.sort(Comparator.comparingInt(c -> isStateCondition(c.args().type()) ? 0 : 1));
+        conditions.addAll(0, first);
 
         for (Call a : definition.tick()) {
-            if (a.kind() != Kind.ACTION || !GoalComponentRegistry.exists(Kind.ACTION, a.type())) {
-                warn(a.args());
-                continue;
-            }
-            Optional<String> problem = GoalComponentRegistry.problemOf(a.args());
-            if (problem.isPresent()) {
-                warn(a.args());
-                continue;
-            }
-            if (!mob.hasTraits(GoalComponentRegistry.getRequiredTraits(Kind.ACTION, a.type()))) {
+            GoalComponentSpec<?> spec = resolve(a);
+            if (spec == null) continue;
+            if (!mob.hasTraits(spec.requiredTraits())) {
                 Lunex.LOGGER.debug("[BioMob] 特性が無いためアクション {} を無効化（Goal {}）", a.type(), name);
                 continue;
             }
             List<ConfiguredCondition> runConditions = new ArrayList<>();
             for (Call c : a.conditions()) {
-                ConfiguredCondition cc = resolveCondition(c.args());
+                ConfiguredCondition cc = compileCondition(c);
                 if (cc != null) runConditions.add(cc);
             }
-            actions.add(new ConfiguredAction(GoalComponentRegistry.getAction(a.type()), a.args(), runConditions));
+            actions.add(new ConfiguredAction((Action) spec.compile(a.values()), a, runConditions));
         }
     }
 
-    private static boolean isStateCondition(String type) {
-        return type.equals("System.HasStateKey") || type.equals("System.IsInitialState");
-    }
-
-    /** 条件を解決する。不正な条件は「常に偽」として残し、特性が無い条件は無効化（null）する。 */
-    private ConfiguredCondition resolveCondition(Args args) {
-        if (args.kind() != Kind.CONDITION || GoalComponentRegistry.problemOf(args).isPresent()) {
-            warn(args);
-            return new ConfiguredCondition(ALWAYS_FALSE, args);
-        }
-        if (!mob.hasTraits(GoalComponentRegistry.getRequiredTraits(Kind.CONDITION, args.type()))) {
-            Lunex.LOGGER.debug("[BioMob] 特性が無いため条件 {} を無効化（Goal {}）", args.type(), name);
+    /** 部品を引き、検証する。不正なら WARN を出して null。 */
+    @Nullable
+    private GoalComponentSpec<?> resolve(Call call) {
+        List<String> problems = GoalComponentSpec.problemsOf(call);
+        if (!problems.isEmpty()) {
+            Lunex.LOGGER.warn("[BioMob] Goal '{}' の部品を無効化しました: {}（モブ {}）", name, problems, mob.getUUID());
             return null;
         }
-        return new ConfiguredCondition(GoalComponentRegistry.getCondition(args.type()), args);
+        return GoalComponentSpec.byName(call.kind(), call.type());
     }
 
-    private void warn(Args args) {
-        String problem = GoalComponentRegistry.problemOf(args).orElse("種別の不一致: " + args.type());
-        Lunex.LOGGER.warn("[BioMob] Goal '{}' の部品を無効化しました: {}（モブ {}）", name, problem, mob.getUUID());
+    /** 条件をコンパイルする。不正な条件は「常に偽」として残し、特性が無い条件は無効化（null）する。 */
+    @Nullable
+    private ConfiguredCondition compileCondition(Call call) {
+        GoalComponentSpec<?> spec = resolve(call);
+        if (spec == null) return new ConfiguredCondition(Condition.ALWAYS_FALSE, call, false);
+        if (!mob.hasTraits(spec.requiredTraits())) {
+            Lunex.LOGGER.debug("[BioMob] 特性が無いため条件 {} を無効化（Goal {}）", call.type(), name);
+            return null;
+        }
+        return new ConfiguredCondition((Condition) spec.compile(call.values()), call, spec.evaluatedFirst());
     }
 
     public String name() {
@@ -98,12 +95,35 @@ public class DynamicComponentGoal extends Goal {
         return isTargetGoal;
     }
 
+    // ==========================================
+    // Context（部品インスタンスへ渡す文脈）
+    // ==========================================
+
+    @Override
+    public CustomBioMobEntity mob() {
+        return mob;
+    }
+
+    @Override
+    public Map<String, Object> blackboard() {
+        return mob.aiBlackboard;
+    }
+
+    @Override
+    public int goalStartTick() {
+        return startTick;
+    }
+
+    // ==========================================
+    // Goal
+    // ==========================================
+
     private boolean evaluateCondition(ConfiguredCondition c) {
         try {
-            boolean result = c.component().test(mob, mob.aiBlackboard, c.args());
-            return c.args().isNot() != result;
+            boolean result = c.instance.test(this);
+            return c.call.isNot() != result;
         } catch (Exception e) {
-            reportError(c.args().type(), c.markReported(), e);
+            reportError(c.call.type(), c.markReported(), e);
             return false;
         }
     }
@@ -117,7 +137,6 @@ public class DynamicComponentGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (conditions.isEmpty()) return true;
         for (ConfiguredCondition c : conditions) {
             if (!evaluateCondition(c)) return false;
         }
@@ -132,12 +151,13 @@ public class DynamicComponentGoal extends Goal {
     @Override
     public void start() {
         super.start();
-        mob.aiBlackboard.put("goal_start_time", mob.tickCount);
+        this.startTick = mob.tickCount;
     }
 
     @Override
     public void stop() {
         super.stop();
+        this.startTick = -1;
         if (!this.isTargetGoal) {
             mob.getNavigation().stop();
         }
@@ -148,38 +168,31 @@ public class DynamicComponentGoal extends Goal {
     public void tick() {
         for (ConfiguredAction a : actions) {
             boolean canRun = true;
-            for (ConfiguredCondition c : a.runConditions()) {
+            for (ConfiguredCondition c : a.runConditions) {
                 if (!evaluateCondition(c)) {
                     canRun = false;
                     break;
                 }
             }
-            if (canRun) {
-                try {
-                    a.component().execute(mob, mob.aiBlackboard, a.args());
-                } catch (Exception e) {
-                    reportError(a.args().type(), a.markReported(), e);
-                }
+            if (!canRun) continue;
+            try {
+                a.instance.run(this);
+            } catch (Exception e) {
+                reportError(a.call.type(), a.markReported(), e);
             }
         }
     }
 
     private static final class ConfiguredCondition {
-        private final ConditionComponent component;
-        private final Args args;
+        final Condition instance;
+        final Call call;
+        final boolean evaluatedFirst;
         private boolean reported;
 
-        ConfiguredCondition(ConditionComponent component, Args args) {
-            this.component = component;
-            this.args = args;
-        }
-
-        ConditionComponent component() {
-            return component;
-        }
-
-        Args args() {
-            return args;
+        ConfiguredCondition(Condition instance, Call call, boolean evaluatedFirst) {
+            this.instance = instance;
+            this.call = call;
+            this.evaluatedFirst = evaluatedFirst;
         }
 
         boolean markReported() {
@@ -189,15 +202,21 @@ public class DynamicComponentGoal extends Goal {
         }
     }
 
-    private record ConfiguredAction(ActionComponent component, Args args, List<ConfiguredCondition> runConditions,
-                                    boolean[] reported) {
-        ConfiguredAction(ActionComponent component, Args args, List<ConfiguredCondition> runConditions) {
-            this(component, args, runConditions, new boolean[1]);
+    private static final class ConfiguredAction {
+        final Action instance;
+        final Call call;
+        final List<ConfiguredCondition> runConditions;
+        private boolean reported;
+
+        ConfiguredAction(Action instance, Call call, List<ConfiguredCondition> runConditions) {
+            this.instance = instance;
+            this.call = call;
+            this.runConditions = runConditions;
         }
 
         boolean markReported() {
-            boolean first = !reported[0];
-            reported[0] = true;
+            boolean first = !reported;
+            reported = true;
             return first;
         }
     }

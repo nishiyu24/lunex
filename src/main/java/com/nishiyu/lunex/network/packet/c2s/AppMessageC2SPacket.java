@@ -278,8 +278,8 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     }
                     break;
                 case "appearance":
-                    String safeAppearance = com.nishiyu.lunex.bio.entity.grid.AppearancePresets.normalize(dat);
-                    if (!com.nishiyu.lunex.bio.entity.grid.AppearancePresets.isAllowed(safeAppearance, bioMob.traits.contains("shapeshifter"), bioMob.isMechanical())) {
+                    String safeAppearance = com.nishiyu.lunex.bio.AppearanceSpec.normalize(dat);
+                    if (!com.nishiyu.lunex.bio.AppearanceSpec.isAllowed(safeAppearance, bioMob.isShapeshifter(), bioMob.isMechanical())) {
                         player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] This mob cannot use appearance: " + safeAppearance + "§r"), true);
                         break;
                     }

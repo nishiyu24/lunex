@@ -3,11 +3,10 @@ package com.nishiyu.lunex.lua.client;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.nishiyu.lunex.api.client.ClientFetchAPI;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaBinder;
+import com.nishiyu.lunex.lua.LuaModuleSpec;
 import org.luaj.vm2.LuaTable;
 import org.luaj.vm2.LuaValue;
-import org.luaj.vm2.lib.jse.CoerceJavaToLua;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,7 +36,8 @@ public class ClientScriptManager {
             mt.set(LuaValue.INDEX, CLIENT_VM.globals);
             env.setmetatable(mt);
 
-            injectAPI(env, "", new ClientFetchAPI(sessionId));
+            // クライアント向けの Lua モジュール（fetch など）を台帳から注入する
+            LuaBinder.install(env, CLIENT_VM.vmKind(), new LuaModuleSpec.Context(CLIENT_VM, sessionId), spec -> true, null);
 
             sessionEnvironments.put(sessionId, env);
 
@@ -48,37 +48,6 @@ public class ClientScriptManager {
                 System.err.println("[ClientLua Script Error] Session " + sessionId + ": " + e.getMessage());
             }
         });
-    }
-
-    private static void injectAPI(LuaTable env, String namespace, Object apiInstance) {
-        LuaValue coercedInstance = CoerceJavaToLua.coerce(apiInstance);
-        LuaTable apiTable = new LuaTable();
-
-        for (java.lang.reflect.Method m : apiInstance.getClass().getDeclaredMethods()) {
-            if (m.isAnnotationPresent(LuaFunction.class)) {
-                String methodName = m.getName();
-                LuaValue methodVal = coercedInstance.get(methodName);
-
-                apiTable.set(methodName, new org.luaj.vm2.lib.VarArgFunction() {
-                    @Override
-                    public org.luaj.vm2.Varargs invoke(org.luaj.vm2.Varargs args) {
-                        int n = args.narg();
-                        LuaValue[] combined = new LuaValue[n + 1];
-                        combined[0] = coercedInstance;
-                        for (int i = 0; i < n; i++) combined[i + 1] = args.arg(i + 1);
-                        return methodVal.invoke(LuaValue.varargsOf(combined));
-                    }
-                });
-            }
-        }
-
-        if (namespace == null || namespace.isEmpty()) {
-            for (LuaValue key : apiTable.keys()) {
-                env.set(key, apiTable.get(key));
-            }
-        } else {
-            env.set(namespace, apiTable);
-        }
     }
 
     public static void triggerClientEvent(String sessionId, String functionName, Object arg) {

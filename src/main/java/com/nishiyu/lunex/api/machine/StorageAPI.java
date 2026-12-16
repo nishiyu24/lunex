@@ -1,11 +1,10 @@
 package com.nishiyu.lunex.api.machine;
 
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
-import com.nishiyu.lunex.api.IMainframeAPI;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.network.mcnet.VirtualStorage;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -20,22 +19,13 @@ import org.luaj.vm2.lib.jse.CoerceJavaToLua;
 
 import java.util.Map;
 
-public class StorageAPI implements IMainframeAPI {
+public class StorageAPI {
     private ServerLuaVM vm;
 
-    public StorageAPI() {}
     public StorageAPI(ServerLuaVM vm) { this.vm = vm; }
 
-    @Override
-    public String getNamespace() { return MainframeConstants.API_STORAGE; }
 
-    @Override
-    public String getRequiredFeature() { return MainframeConstants.FEATURE_ROUTER; }
 
-    @Override
-    public Object createInstance(ServerLuaVM vm) {
-        return new StorageAPI(vm);
-    }
 
     private SimpleMachineBlockEntity findConnectedRouter() {
         SimpleMachineBlockEntity machine = ((CoreMachineServerLuaVM) vm).simpleMachine;

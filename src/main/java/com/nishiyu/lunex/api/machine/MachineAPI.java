@@ -1,9 +1,8 @@
 package com.nishiyu.lunex.api.machine;
 
-import com.nishiyu.lunex.api.IMainframeAPI;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.BlockItem;
@@ -14,22 +13,13 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 
 import java.util.function.Consumer;
 
-public class MachineAPI implements IMainframeAPI {
+public class MachineAPI {
     private ServerLuaVM vm;
 
-    public MachineAPI() {}
     public MachineAPI(ServerLuaVM vm) { this.vm = vm; }
 
-    @Override
-    public String getNamespace() { return "machine"; }
 
-    @Override
-    public String getRequiredFeature() { return ""; }
 
-    @Override
-    public Object createInstance(ServerLuaVM vm) {
-        return new MachineAPI(vm);
-    }
 
     // ========== 物理アクション系 ==========
 

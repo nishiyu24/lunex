@@ -1,0 +1,92 @@
+[machine]
+DEVICE:table {AR_GLASSES,CAMERA,DATABASE,DEFAULT,PORTABLE_SCREEN,PRINTER,PROBE,SCREEN,SELF,SPEAKER}
+Direction:table {BACK,DOWN,EAST,FRONT,LEFT,NORTH,RIGHT,SOUTH,UP,WEST}
+_G:table
+_VERSION:string
+addEventListener:function
+assert:function
+bit32:table {arshift,band,bnot,bor,btest,bxor,extract,lrotate,lshift,replace,rrotate,rshift}
+commands:table {execCommand}
+coroutine:table {create,resume,running,status,wrap,yield}
+database:table {downloadProgram,getMaxCount,getResourceCapacity,getResourceUsage,getResources,getUsage,getUsedCount,listPrograms,uploadProgram}
+device:table {get}
+error:function
+fs:table {delete,exists,isDir,list,makeDir,open,readAsync,readFile,readFileAsync,saveFile}
+getmetatable:function
+http:table {get,post,request,requestAsync,requestSync,websocket,websocketAsync}
+inventory:table {getInventorySize,getItemCount,getItemData,getItemName,getMaxStackSize,getTags,listItems,moveItem,pullItem,pushItem,searchItem}
+ipairs:function
+machine:table {dig,execRemoteCode,getBootProgram,getEnergy,getItemCount,getItemName,getLabel,place,reboot,runRemoteProgram,setBootProgram,setLabel,shutdown}
+math:table {abs,acos,asin,atan,atan2,ceil,cos,cosh,deg,exp,floor,fmod,frexp,huge,ldexp,log,max,min,modf,pi,pow,rad,random,randomseed,sin,sinh,sqrt,tan,tanh}
+net:table {getGateway,getIPsByTag,getIPsByType,getIp,getSubnet,resolve,scan,send,setConfig,setTag}
+next:function
+package:table {loaded}
+pairs:function
+parallel:table {waitForAll,waitForAny}
+pcall:function
+print:function
+printer:table {printBook,writeDisc}
+probe:table {}
+rawequal:function
+rawget:function
+rawlen:function
+rawset:function
+removeEventListener:function
+require:function
+router:table {}
+rs:table {}
+screen:table {}
+select:function
+setmetatable:function
+speaker:table {}
+storage:table {}
+string:table {byte,char,dump,find,format,gmatch,gsub,len,lower,match,rep,reverse,sub,upper}
+sys_isRunning:function
+sys_pollEvent:function
+sys_runScheduler:function
+system:table {clearInterval,clearTimeout,setInterval,setTimeout,waitForChange,waitUntil}
+table:table {concat,insert,pack,remove,sort,unpack}
+tonumber:function
+tostring:function
+type:function
+xpcall:function
+[entity]
+Direction:table {BACK,DOWN,EAST,FRONT,LEFT,NORTH,RIGHT,SOUTH,UP,WEST}
+GoalAction:table {Look,Move,Self,System,TargetBlock,TargetEntity}
+GoalCondition:table {Self,System,TargetBlock,TargetEntity}
+_G:table
+_VERSION:string
+addEventListener:function
+assert:function
+bit32:table {arshift,band,bnot,bor,btest,bxor,extract,lrotate,lshift,replace,rrotate,rshift}
+coroutine:table {create,resume,running,status,wrap,yield}
+error:function
+getmetatable:function
+goal:table {getAction,getCondition}
+ipairs:function
+math:table {abs,acos,asin,atan,atan2,ceil,cos,cosh,deg,exp,floor,fmod,frexp,huge,ldexp,log,max,min,modf,pi,pow,rad,random,randomseed,sin,sinh,sqrt,tan,tanh}
+mob:table {addEventListener,addGoal,back,buildGoal,clearGoals,dig,dispatchEvent,down,forward,getEnergy,getFacing,getInventorySize,getItemCount,getItemDetail,getLastGridError,getMaxEnergy,isGridLocked,isMechanical,moveTo,on,place,refuel,releaseGrid,stop,transferTo,turnLeft,turnRight,up}
+next:function
+package:table {loaded}
+pairs:function
+parallel:table {waitForAll,waitForAny}
+pcall:function
+print:function
+rawequal:function
+rawget:function
+rawlen:function
+rawset:function
+removeEventListener:function
+require:function
+select:function
+setmetatable:function
+string:table {byte,char,dump,find,format,gmatch,gsub,len,lower,match,rep,reverse,sub,upper}
+sys_isRunning:function
+sys_pollEvent:function
+sys_runScheduler:function
+system:table {clearInterval,clearTimeout,setInterval,setTimeout,waitForChange,waitUntil}
+table:table {concat,insert,pack,remove,sort,unpack}
+tonumber:function
+tostring:function
+type:function
+xpcall:function

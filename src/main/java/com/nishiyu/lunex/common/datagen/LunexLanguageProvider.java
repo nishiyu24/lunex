@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.common.datagen;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.bio.entity.CustomBehaviorRegistry;
+import com.nishiyu.lunex.bio.entity.ModBehaviors;
 import com.nishiyu.lunex.bio.entity.traits.ModTraits;
 import com.nishiyu.lunex.bio.menu.bioprinter.BioPrinterTranslations;
 import com.nishiyu.lunex.common.item.ARGlassesItem;
@@ -60,8 +60,8 @@ public class LunexLanguageProvider extends LanguageProvider {
         scanDeferredHolders(ModRegistries.class);
 
         // 2. 各クラスに分散された翻訳データを収集
-        new ModTraits().gatherTranslations(this, locale);
-        new CustomBehaviorRegistry().gatherTranslations(this, locale);
+        ModTraits.gatherTranslations(this);
+        ModBehaviors.gatherTranslations(this);
 
         // 3. アイテム固有、システムメッセージ等の収集
         new ARGlassesItem.Translations().gatherTranslations(this, locale);

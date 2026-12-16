@@ -4,7 +4,7 @@ import com.nishiyu.lunex.lua.ServerLuaVM;
 
 import com.google.gson.*;
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 import com.nishiyu.lunex.lua.ServerProgramData;
 import net.minecraft.network.chat.Component;
@@ -44,7 +44,7 @@ public class SystemAPI {
                 try {
                     Thread.sleep(interval);
                     if (vm.isValidRun(execId) && activeTimers.containsKey(timerId)) {
-                        vm.triggerEvent(callbackName, timerId);
+                        vm.postCallback(callbackName, timerId);
                     }
                 } catch (InterruptedException e) {
                     break;
@@ -72,7 +72,7 @@ public class SystemAPI {
             try {
                 Thread.sleep(delay);
                 if (vm.isValidRun(execId) && activeTimers.containsKey(timerId)) {
-                    vm.triggerEvent(callbackName, timerId);
+                    vm.postCallback(callbackName, timerId);
                 }
             } catch (InterruptedException e) {
             } finally {

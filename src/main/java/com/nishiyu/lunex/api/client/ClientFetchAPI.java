@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.api.client;
 
 import com.nishiyu.lunex.lua.client.ClientScriptManager;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.luaj.vm2.LuaValue;

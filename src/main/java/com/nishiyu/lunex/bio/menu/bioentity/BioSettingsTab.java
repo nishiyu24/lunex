@@ -59,7 +59,7 @@ public class BioSettingsTab implements IMachineTab {
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         int x = this.leftPos + 15;
         CustomBioMobEntity mob = this.screen.getMenu().getBioMob();
-        boolean isMechanical = (mob != null && mob.behaviors.contains("mechanical"));
+        boolean isMechanical = (mob != null && mob.isMechanical());
 
         // 1. Mob Label
         GuiRenderUtils.drawScaledString(guiGraphics, this.screen.getFont(), "Mob Name (Label):", x, this.topPos + 35, GuiRenderUtils.COLOR_TEXT_MUTED, 1.0f);
@@ -118,7 +118,7 @@ public class BioSettingsTab implements IMachineTab {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         int x = this.leftPos + 15;
         CustomBioMobEntity mob = this.screen.getMenu().getBioMob();
-        boolean isMechanical = (mob != null && mob.behaviors.contains("mechanical"));
+        boolean isMechanical = (mob != null && mob.isMechanical());
 
         if (button == 0) {
             // Label Set

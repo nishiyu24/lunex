@@ -71,14 +71,7 @@ public class BioPrinterMenu extends AbstractContainerMenu {
             this.blockEntity.extractMaterials(player);
             return true;
         }
-        if (id >= 100 && id < 200) {
-            this.blockEntity.toggleBehavior(id - 100);
-            return true;
-        }
-        if (id >= 200 && id < 300) {
-            this.blockEntity.toggleTrait(id - 200);
-            return true;
-        }
+        // 特性・ビヘイビアの選択は ID 文字列で送る（BioPrinterSelectC2SPacket）
         return false;
     }
 

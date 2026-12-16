@@ -1,33 +1,22 @@
 package com.nishiyu.lunex.api.machine;
 
-import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
-import com.nishiyu.lunex.api.IMainframeAPI;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
-public class RedPowerAPI implements IMainframeAPI {
+public class RedPowerAPI {
     private ServerLuaVM vm;
 
-    public RedPowerAPI() {}
     public RedPowerAPI(ServerLuaVM vm) { this.vm = vm; }
 
-    @Override
-    public String getNamespace() { return MainframeConstants.API_RS; }
 
-    @Override
-    public String getRequiredFeature() { return MainframeConstants.FEATURE_PROBE; }
 
-    @Override
-    public Object createInstance(ServerLuaVM vm) {
-        return new RedPowerAPI(vm);
-    }
 
     @LuaFunction(
             value = "このデバイスから特定の面に対して、レッドストーン信号（0〜15）を出力します。",

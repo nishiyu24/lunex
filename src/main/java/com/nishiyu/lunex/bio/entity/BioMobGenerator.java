@@ -17,6 +17,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
+import net.minecraft.resources.ResourceLocation;
+
 import java.util.*;
 
 public class BioMobGenerator {
@@ -31,7 +33,7 @@ public class BioMobGenerator {
             Items.CHEST, Items.REDSTONE, ModRegistries.SIMPLE_MACHINE_ITEM.get()
     );
 
-    public static MobStatus calculateStatus(Map<String, Integer> materialCounts, List<String> traits) {
+    public static MobStatus calculateStatus(Map<String, Integer> materialCounts, Collection<ResourceLocation> traits) {
         // 体力・防御・攻撃をプレイヤーの半分に設定し、それ以外をプレイヤー同等に調整
         MobStatus baseStatus = new MobStatus(
                 10.0D, // maxHealth: プレイヤー(20.0)の半分
@@ -54,7 +56,7 @@ public class BioMobGenerator {
         return TraitRegistry.applyTraitModifiers(traits, baseStatus);
     }
 
-    public static void generateMob(Level level, BlockPos pos, Map<String, Integer> materialCounts, float failureRate, List<Integer> selectedBehaviors, List<Integer> selectedTraits) {
+    public static void generateMob(Level level, BlockPos pos, Map<String, Integer> materialCounts, float failureRate, List<ResourceLocation> selectedBehaviors, List<ResourceLocation> selectedTraits) {
         if (level == null || level.isClientSide) return;
 
         double spawnX = pos.getX() + 0.5;
@@ -81,7 +83,7 @@ public class BioMobGenerator {
                 if (isCriticalFail) {
                     level.explode(null, spawnX, spawnY, spawnZ, 3.0f, Level.ExplosionInteraction.MOB);
 
-                    List<String> traits = getTraits(materialCounts, selectedTraits, level.random);
+                    List<ResourceLocation> traits = List.copyOf(selectedTraits);
                     MobStatus status = calculateStatus(materialCounts, traits);
 
                     if (slime.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH) != null)
@@ -102,18 +104,9 @@ public class BioMobGenerator {
         }
 
         List<String> abilities = new ArrayList<>();
-        List<String> behaviors = new ArrayList<>();
-
-        for (int id : selectedBehaviors) {
-            for (CustomBehaviorRegistry.BehaviorDef def : CustomBehaviorRegistry.BEHAVIORS) {
-                if (def.id() == id) {
-                    behaviors.add(def.key());
-                    break;
-                }
-            }
-        }
-
-        List<String> traits = getTraits(materialCounts, selectedTraits, level.random);
+        // 選択済み（BioPrinter が解放・登録済みを確かめた）ID をそのまま使う
+        List<ResourceLocation> behaviors = new ArrayList<>(selectedBehaviors);
+        List<ResourceLocation> traits = new ArrayList<>(selectedTraits);
 
         MobStatus status = calculateStatus(materialCounts, traits);
         int inventorySize = status.inventorySize();
@@ -128,17 +121,6 @@ public class BioMobGenerator {
             mob.initializeMob(traits, abilities, behaviors, inventorySize, status);
             level.addFreshEntity(mob);
         }
-    }
-
-    public static List<String> getTraits(Map<String, Integer> materialCounts, List<Integer> selectedTraits, RandomSource random) {
-        List<String> traits = new ArrayList<>();
-        for (int i = 0; i < TraitRegistry.TRAITS.size(); i++) {
-            if (selectedTraits.contains(i)) {
-                com.nishiyu.lunex.bio.entity.traits.TraitRegistry.TraitDef def = TraitRegistry.TRAITS.get(i);
-                traits.add(def.key());
-            }
-        }
-        return traits;
     }
 
     public static int getCount(Map<String, Integer> materialCounts, Item item) {

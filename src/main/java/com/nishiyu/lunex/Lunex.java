@@ -30,6 +30,9 @@ public class Lunex {
         ModRegistries.register(modEventBus);
 
         modEventBus.addListener(this::setup);
+        // 全 MOD の登録・共通セットアップの後に宣言台帳の参照を検証する（決定 LH）
+        modEventBus.addListener((net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent e) ->
+                e.enqueueWork(com.nishiyu.lunex.common.registry.DeclarationLedger::validateOnStartup));
         modEventBus.addListener(NetworkHandler::register);
         modEventBus.addListener(LunexLanguageProvider::gatherData);
 

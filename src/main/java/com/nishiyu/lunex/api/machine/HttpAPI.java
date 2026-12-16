@@ -2,7 +2,7 @@ package com.nishiyu.lunex.api.machine;
 
 import com.nishiyu.lunex.common.Config;
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import org.luaj.vm2.LuaTable;
 import org.luaj.vm2.LuaValue;
@@ -82,7 +82,7 @@ public class HttpAPI {
 
         Thread.startVirtualThread(() -> {
             LuaValue result = executeRequest(urlStr, method, body, headerMap);
-            vm.triggerEvent(callbackName, urlStr, result);
+            vm.postCallback(callbackName, urlStr, result);
         });
         return true;
     }
@@ -104,14 +104,14 @@ public class HttpAPI {
                 URI uri = new URI(urlStr);
                 String scheme = uri.getScheme();
                 if (scheme == null || (!scheme.equalsIgnoreCase("ws") && !scheme.equalsIgnoreCase("wss"))) {
-                    vm.triggerEvent(callbackName, urlStr, LuaValue.NIL, "Invalid WebSocket protocol. Use ws:// or wss://");
+                    vm.postCallback(callbackName, urlStr, LuaValue.NIL, "Invalid WebSocket protocol. Use ws:// or wss://");
                     return;
                 }
 
                 if (!Config.HTTP_ALLOW_LOCAL_IP.get()) {
                     InetAddress address = InetAddress.getByName(uri.getHost());
                     if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isSiteLocalAddress()) {
-                        vm.triggerEvent(callbackName, urlStr, LuaValue.NIL, "Access to local/private IP is blocked.");
+                        vm.postCallback(callbackName, urlStr, LuaValue.NIL, "Access to local/private IP is blocked.");
                         return;
                     }
                 }
@@ -134,7 +134,7 @@ public class HttpAPI {
                     public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
                         textBuffer.append(data);
                         if (last) {
-                            vm.triggerEvent("websocket_message", urlStr, textBuffer.toString());
+                            com.nishiyu.lunex.api.LuaEvents.WEBSOCKET_MESSAGE.get().fire(vm, urlStr, textBuffer.toString());
                             textBuffer.setLength(0);
                         }
                         webSocket.request(1);
@@ -143,13 +143,13 @@ public class HttpAPI {
 
                     @Override
                     public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-                        vm.triggerEvent("websocket_closed", urlStr, reason);
+                        com.nishiyu.lunex.api.LuaEvents.WEBSOCKET_CLOSED.get().fire(vm, urlStr, reason);
                         return null;
                     }
 
                     @Override
                     public void onError(WebSocket webSocket, Throwable error) {
-                        vm.triggerEvent("websocket_closed", urlStr, error.getMessage());
+                        com.nishiyu.lunex.api.LuaEvents.WEBSOCKET_CLOSED.get().fire(vm, urlStr, error.getMessage());
                     }
                 };
 
@@ -172,10 +172,10 @@ public class HttpAPI {
                     }
                 });
 
-                vm.triggerEvent(callbackName, urlStr, wsObject);
+                vm.postCallback(callbackName, urlStr, wsObject);
 
             } catch (Exception e) {
-                vm.triggerEvent(callbackName, urlStr, LuaValue.NIL, e.getMessage());
+                vm.postCallback(callbackName, urlStr, LuaValue.NIL, e.getMessage());
             }
         });
         return true;

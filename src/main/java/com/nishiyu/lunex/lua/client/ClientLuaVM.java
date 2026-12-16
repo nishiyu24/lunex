@@ -25,6 +25,11 @@ public class ClientLuaVM extends BaseLuaVM {
     public void stopProgram() {
     }
 
+    @Override
+    public com.nishiyu.lunex.lua.VmKind vmKind() {
+        return com.nishiyu.lunex.lua.VmKind.CLIENT;
+    }
+
     /**
      * クライアントのメインスレッド上で安全にLuaを実行するためのヘルパー
      * ネットワークスレッドから呼ばれた場合でも安全にメインスレッドに同期させます。

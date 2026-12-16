@@ -4,83 +4,90 @@ import com.nishiyu.lunex.bio.entity.BioMobGenerator;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
+import com.nishiyu.lunex.common.registry.ModRegistries;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.*;
-import java.util.List;
-import java.util.function.Consumer;
 
-public class TraitRegistry {
+/**
+ * 特性レジストリ（{@code lunex:bio_trait}）への問い合わせ。ID は ResourceLocation（決定 LK）。
+ * 宣言は {@link ModTraits}（他 MOD は自分の DeferredRegister から追加できる）。一覧の順序はレジストリ順。
+ */
+public final class TraitRegistry {
 
-    public static final List<TraitDef> TRAITS = new ArrayList<>();
-    private static Set<Item> validMaterialsCache = null;
-    private static boolean initialized = false;
-
-    static {
-        init();
+    private TraitRegistry() {
     }
 
-    public static void init() {
-        if (initialized) return;
-        ModTraits.register();
-        initialized = true;
+    /** 特性 1 件（ID と宣言）。 */
+    public record Entry(ResourceLocation id, TraitSpec spec) {
+        /** ID の文字列形（{@code lunex:vitality}）。 */
+        public String key() {
+            return id.toString();
+        }
     }
 
-    public static void registerTrait(TraitDef def) {
-        TRAITS.add(def);
+    private static volatile List<Entry> cache;
+    private static volatile Set<Item> validMaterialsCache;
+
+    /** 全特性（レジストリ順）。レジストリの凍結後に作って保持する。 */
+    public static List<Entry> all() {
+        List<Entry> c = cache;
+        if (c == null) {
+            List<Entry> out = new ArrayList<>();
+            Registry<TraitSpec> reg = ModRegistries.BIO_TRAIT_REGISTRY;
+            for (TraitSpec spec : reg) out.add(new Entry(reg.getKey(spec), spec));
+            c = List.copyOf(out);
+            if (!c.isEmpty()) cache = c; // 登録前（空）の結果は保持しない
+        }
+        return c;
+    }
+
+    @Nullable
+    public static TraitSpec get(@Nullable ResourceLocation id) {
+        return id == null ? null : ModRegistries.BIO_TRAIT_REGISTRY.get(id);
+    }
+
+    public static boolean exists(@Nullable ResourceLocation id) {
+        return id != null && ModRegistries.BIO_TRAIT_REGISTRY.containsKey(id);
     }
 
     public static Set<Item> getAllValidMaterials() {
-        if (validMaterialsCache == null) {
-            validMaterialsCache = new HashSet<>();
-            for (TraitDef trait : TRAITS) {
-                if (trait.requirements() != null) {
-                    for (TraitDef.ItemRequirement req : trait.requirements()) {
-                        validMaterialsCache.add(req.item());
-                    }
-                }
-            }
+        Set<Item> c = validMaterialsCache;
+        if (c == null) {
+            Set<Item> out = new HashSet<>();
+            for (Entry e : all()) for (TraitSpec.ItemRequirement req : e.spec().requirements()) out.add(req.item());
+            c = Set.copyOf(out);
+            if (!out.isEmpty()) validMaterialsCache = c;
         }
-        return validMaterialsCache;
+        return c;
     }
 
-    public static TraitDef getTraitByKey(String key) {
-        for (TraitDef def : TRAITS) {
-            if (def.key().equals(key)) return def;
-        }
-        return null;
+    /** 素材が揃い、前提特性もすべて解放されているか。デメリット特性は素材不要。 */
+    public static boolean isUnlocked(ResourceLocation id, Map<String, Integer> mats) {
+        return isUnlocked(id, mats, new HashSet<>());
     }
 
-    public static int getTraitIndex(String key) {
-        for (int i = 0; i < TRAITS.size(); i++) {
-            if (TRAITS.get(i).key().equals(key)) return i;
-        }
-        return -1;
-    }
-
-    public static boolean isTraitUnlocked(int traitId, Map<String, Integer> mats) {
-        TraitDef def = TRAITS.get(traitId);
-        if (!def.isNegative() && def.requirements() != null) {
-            for (TraitDef.ItemRequirement req : def.requirements()) {
-                if (BioMobGenerator.getCount(mats, req.item()) < req.count()) {
-                    return false;
-                }
+    private static boolean isUnlocked(ResourceLocation id, Map<String, Integer> mats, Set<ResourceLocation> visiting) {
+        TraitSpec def = get(id);
+        if (def == null || !visiting.add(id)) return false;
+        if (!def.isNegative()) {
+            for (TraitSpec.ItemRequirement req : def.requirements()) {
+                if (BioMobGenerator.getCount(mats, req.item()) < req.count()) return false;
             }
         }
-        for (String preKey : def.prerequisites()) {
-            int preIdx = getTraitIndex(preKey);
-            if (preIdx != -1 && !isTraitUnlocked(preIdx, mats)) {
-                return false;
-            }
+        for (ResourceLocation pre : def.prerequisites()) {
+            if (!isUnlocked(pre, mats, visiting)) return false;
         }
         return true;
     }
 
-    public static BioMobGenerator.MobStatus applyTraitModifiers(List<String> traitKeys, BioMobGenerator.MobStatus baseStatus) {
+    public static BioMobGenerator.MobStatus applyTraitModifiers(Collection<ResourceLocation> traitIds, BioMobGenerator.MobStatus baseStatus) {
         MobStatusBuilder builder = new MobStatusBuilder(baseStatus);
-        for (String key : traitKeys) {
-            TraitDef def = getTraitByKey(key);
-            if (def != null && def.statusModifier() != null) {
-                def.statusModifier().accept(builder);
-            }
+        for (ResourceLocation id : traitIds) {
+            TraitSpec def = get(id);
+            if (def != null) def.statusModifier().accept(builder);
         }
         return builder.build();
     }
@@ -93,35 +100,25 @@ public class TraitRegistry {
         return base + bonus;
     }
 
-    public static int getMaxPoints(Map<String, Integer> materialCounts, List<Integer> selectedTraits) {
+    /** 選べる特性ポイントの上限（デメリット特性 1 つにつき +1）。 */
+    public static int getMaxPoints(Map<String, Integer> materialCounts, Collection<ResourceLocation> selectedTraits) {
         int max = getBaseMaxTraits(materialCounts);
         int negativeBonus = 0;
-        for (int idx : selectedTraits) {
-            if (TRAITS.get(idx).isNegative()) {
-                negativeBonus += 1;
-            }
+        for (ResourceLocation id : selectedTraits) {
+            TraitSpec def = get(id);
+            if (def != null && def.isNegative()) negativeBonus += 1;
         }
-        return Math.min(max + negativeBonus, TRAITS.size());
+        return Math.min(max + negativeBonus, all().size());
     }
 
-    public static int getConsumedPoints(List<Integer> selectedTraits) {
+    /** 消費する特性ポイント（デメリット以外 1 つにつき 1）。 */
+    public static int getConsumedPoints(Collection<ResourceLocation> selectedTraits) {
         int cost = 0;
-        for (int idx : selectedTraits) {
-            if (!TRAITS.get(idx).isNegative()) {
-                cost += 1;
-            }
+        for (ResourceLocation id : selectedTraits) {
+            TraitSpec def = get(id);
+            if (def != null && !def.isNegative()) cost += 1;
         }
         return cost;
-    }
-
-    public static long getUnlockedTraitsMask(Map<String, Integer> materialCounts) {
-        long mask = 0L;
-        for (int i = 0; i < TRAITS.size(); i++) {
-            if (isTraitUnlocked(i, materialCounts)) {
-                mask |= (1L << i);
-            }
-        }
-        return mask;
     }
 
     public static class MobStatusBuilder {
@@ -206,53 +203,6 @@ public class TraitRegistry {
                     Math.clamp(knockbackResistance, 0.0D, 1.0D),
                     Math.clamp(stealth, 0.0f, 2.0f)
             );
-        }
-    }
-
-    public record TraitDef(
-            String key,
-            String englishName,
-            String japaneseName,
-            String englishDescription, // englishDesc から変更
-            String japaneseDescription, // japaneseDesc から変更
-            TraitCategory category,
-            List<String> prerequisites, // 前提となるTraitのキー
-            List<ItemRequirement> requirements, // アイテムと要求数のペア
-            Consumer<TraitRegistry.MobStatusBuilder> statusModifier
-    ) {
-        public TraitDef(String key, String englishName, String japaneseName, String englishDescription, String japaneseDescription, TraitCategory category, List<String> prerequisites, List<ItemRequirement> requirements) {
-            this(key, englishName, japaneseName, englishDescription, japaneseDescription, category, prerequisites, requirements, builder -> {
-            });
-        }
-
-        // カテゴリーがステータス弱体化、または特性弱体化の場合にデメリットと判定する
-        public boolean isNegative() {
-            return this.category == TraitCategory.WEAKNESS_STAT || this.category == TraitCategory.WEAKNESS_TRAIT;
-        }
-
-        // 素材とその最大要求数を定義するレコード
-        public record ItemRequirement(Item item, int count) {
-        }
-    }
-
-    public enum TraitCategory {
-        BASE_ENHANCEMENT("Base Enhancement"),
-        COMBAT_ABILITY("Combat Ability"),
-        ELEMENTAL_CORE("Elemental Core"),
-        MORPHOLOGY("Morphology"),
-        ENVIRONMENTAL("Environmental"),
-        UTILITY("Utility"),
-        WEAKNESS_STAT("Stat Weakness"),
-        WEAKNESS_TRAIT("Trait Weakness");
-
-        private final String displayName;
-
-        TraitCategory(String displayName) {
-            this.displayName = displayName;
-        }
-
-        public String getDisplayName() {
-            return displayName;
         }
     }
 }

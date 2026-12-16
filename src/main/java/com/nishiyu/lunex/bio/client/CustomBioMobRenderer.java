@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.bio.entity.grid.AppearancePresets;
+import com.nishiyu.lunex.bio.AppearanceSpec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.AnimationUtils;
 import net.minecraft.client.model.HumanoidModel;
@@ -52,15 +52,14 @@ public class CustomBioMobRenderer extends MobRenderer<CustomBioMobEntity, Humano
             ResourceLocation.fromNamespaceAndPath(Lunex.MODID, "entity/bio_turtle"));
 
     private final EntityRendererProvider.Context context;
-    private final ZombieRendererDelegate zombieRenderer;
-    private final SkeletonRendererDelegate skeletonRenderer;
+    /** 外観 ID → 描画（{@link AppearanceRenderers} の登録から作る）。 */
+    private final Map<ResourceLocation, AppearanceRenderers.Renderer> appearanceRenderers;
 
     public CustomBioMobRenderer(EntityRendererProvider.Context context) {
         super(context, new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER), false), 0.5f);
         this.context = context;
 
-        this.zombieRenderer = new ZombieRendererDelegate(context);
-        this.skeletonRenderer = new SkeletonRendererDelegate(context);
+        this.appearanceRenderers = AppearanceRenderers.bake(context, this);
 
         this.addLayer(new HumanoidArmorLayer<>(this, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)), new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)), context.getModelManager()));
         this.addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
@@ -79,24 +78,11 @@ public class CustomBioMobRenderer extends MobRenderer<CustomBioMobEntity, Humano
 
     @Override
     public void render(@NotNull CustomBioMobEntity entity, float entityYaw, float partialTicks, @NotNull PoseStack poseStack, @NotNull MultiBufferSource buffer, int packedLight) {
-        String app = entity.getAppearance();
-        String appearance = (app != null) ? app.toLowerCase().trim() : "default";
-
-        if (appearance.startsWith("gecko:") && ModList.get().isLoaded("geckolib")) {
-            GeckoRendererHelper.renderGeckoModel(this.context, entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
-            return;
-        }
-
-        if (AppearancePresets.TURTLE.equals(appearance)) {
-            renderTurtle(entity, partialTicks, poseStack, buffer, packedLight);
-            return;
-        }
-
-        if ("zombie".equals(appearance)) {
-            this.zombieRenderer.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
-            return;
-        } else if ("skeleton".equals(appearance)) {
-            this.skeletonRenderer.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
+        // 外観の文字列（キー、または キー:変種）を宣言へ解決し、登録済みの描画へ渡す。未登録は既定の人型
+        AppearanceSpec.Entry entry = AppearanceSpec.resolve(entity.getAppearance());
+        AppearanceRenderers.Renderer renderer = entry == null ? null : this.appearanceRenderers.get(entry.id());
+        if (renderer != null) {
+            renderer.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
             return;
         }
 
@@ -109,7 +95,21 @@ public class CustomBioMobRenderer extends MobRenderer<CustomBioMobEntity, Humano
      * 機械系 "turtle" プリセットの描画。移動・旋回はエンティティ自体の補間で表現し、
      * 採掘時はスイング（attackAnim）に合わせて前方へ小突く動きを加える。
      */
-    private void renderTurtle(CustomBioMobEntity entity, float partialTicks, PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
+    static AppearanceRenderers.Renderer zombieRenderer(EntityRendererProvider.Context context, CustomBioMobRenderer owner) {
+        return new ZombieRendererDelegate(context)::render;
+    }
+
+    static AppearanceRenderers.Renderer skeletonRenderer(EntityRendererProvider.Context context, CustomBioMobRenderer owner) {
+        return new SkeletonRendererDelegate(context)::render;
+    }
+
+    /** GeckoLib のモデル（{@code gecko:<モデル名>}）。GeckoLib が無ければ描けない（既定の人型にする）。 */
+    static AppearanceRenderers.Renderer geckoRenderer(EntityRendererProvider.Context context, CustomBioMobRenderer owner) {
+        if (!ModList.get().isLoaded("geckolib")) return null;
+        return (entity, yaw, pt, pose, buffer, light) -> GeckoRendererHelper.renderGeckoModel(context, entity, yaw, pt, pose, buffer, light);
+    }
+
+    void renderTurtle(CustomBioMobEntity entity, float entityYaw, float partialTicks, PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
         BakedModel model = Minecraft.getInstance().getModelManager().getModel(TURTLE_MODEL);
         float bodyYaw = Mth.rotLerp(partialTicks, entity.yBodyRotO, entity.yBodyRot);
         float swing = entity.getAttackAnim(partialTicks);

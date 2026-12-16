@@ -1,11 +1,15 @@
 package com.nishiyu.lunex.bio.menu.bioprinter;
 
-import com.nishiyu.lunex.bio.entity.CustomBehaviorRegistry;
+import com.nishiyu.lunex.bio.entity.BehaviorSpec;
+import com.nishiyu.lunex.network.packet.c2s.BioPrinterSelectC2SPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import com.nishiyu.lunex.bio.menu.bioprinter.BioPrinterScreen.AbstractPrinterTab;
 
 public class AITab extends AbstractPrinterTab {
@@ -16,19 +20,22 @@ public class AITab extends AbstractPrinterTab {
         super(screen, menu);
     }
 
-    private List<CustomBehaviorRegistry.BehaviorDef> getVisibleBehaviors() {
-        List<CustomBehaviorRegistry.BehaviorDef> list = new ArrayList<>();
-        CustomBehaviorRegistry.BehaviorDef luaControl = null;
-        int unlockedBehaviors = this.menu.data.get(12);
-
-        for (CustomBehaviorRegistry.BehaviorDef def : CustomBehaviorRegistry.BEHAVIORS) {
-            if ((unlockedBehaviors & (1 << def.id())) != 0) {
-                if (def.id() == 19) luaControl = def;
-                else list.add(def);
-            }
+    /** 解放済みのビヘイビア（排他ビヘイビアを先頭に、他はレジストリ順）。解放判定は同期済みの素材から台帳で行う。 */
+    private List<BehaviorSpec.Entry> getVisibleBehaviors() {
+        List<BehaviorSpec.Entry> exclusive = new ArrayList<>();
+        List<BehaviorSpec.Entry> list = new ArrayList<>();
+        Map<String, Integer> mats = this.menu.blockEntity.getMaterialCounts();
+        for (BehaviorSpec.Entry e : BehaviorSpec.all()) {
+            if (!e.spec().isUnlocked(mats)) continue;
+            (e.spec().exclusive() ? exclusive : list).add(e);
         }
-        if (luaControl != null) list.addFirst(luaControl);
-        return list;
+        exclusive.addAll(list);
+        return exclusive;
+    }
+
+    /** 選んでよいか（{@link BehaviorSpec#toggled} と同じ規則）。 */
+    private boolean canToggle(BehaviorSpec.Entry def, List<ResourceLocation> selected) {
+        return BehaviorSpec.toggled(selected, def.id(), this.menu.blockEntity.getMaterialCounts()) != null;
     }
 
     @Override
@@ -41,9 +48,8 @@ public class AITab extends AbstractPrinterTab {
         int scrollBarX = leftPos + 252;
         int scrollBarH = visibleRows * rowHeight;
 
-        List<CustomBehaviorRegistry.BehaviorDef> list = getVisibleBehaviors();
-        List<Integer> selectedBehaviors = this.menu.blockEntity.getSelectedBehaviors();
-        boolean isMechSelected = selectedBehaviors.contains(19);
+        List<BehaviorSpec.Entry> list = getVisibleBehaviors();
+        List<ResourceLocation> selectedBehaviors = this.menu.blockEntity.getSelectedBehaviors();
 
         // ★ ハードコードを取り除き、Translatableのキーを使用
         guiGraphics.drawString(screen.getFont(), Component.translatable(BioPrinterTranslations.AI_BEHAVIORS).getString(), leftPos + 15, topPos + 40, 0xFFF38BA8, false);
@@ -57,20 +63,20 @@ public class AITab extends AbstractPrinterTab {
             guiGraphics.fill(scrollBarX, thumbY, scrollBarX + 6, thumbY + thumbH, 0xFFA6ADC8);
         }
 
-        CustomBehaviorRegistry.BehaviorDef hoveredDef = null;
+        BehaviorSpec.Entry hoveredDef = null;
 
         for (int j = 0; j < list.size(); j++) {
             if (j >= this.scrollIndex && j < this.scrollIndex + visibleRows) {
-                CustomBehaviorRegistry.BehaviorDef def = list.get(j);
-                boolean isSpecial = (def.id() == 19);
+                BehaviorSpec.Entry def = list.get(j);
+                boolean isSpecial = def.spec().exclusive();
                 boolean isOn = selectedBehaviors.contains(def.id());
                 int order = isOn ? selectedBehaviors.indexOf(def.id()) + 1 : 0;
-                boolean canToggle = isOn || (isSpecial || (!isMechSelected && selectedBehaviors.size() < 3));
+                boolean canToggle = canToggle(def, selectedBehaviors);
 
                 int displayRow = j - this.scrollIndex;
                 int rowY = startY + displayRow * rowHeight;
 
-                String displayName = Component.translatable("behavior.lunex." + def.key() + ".name").getString();
+                String displayName = Component.translatable(BehaviorSpec.nameKey(def.id())).getString();
                 drawAiRow(guiGraphics, mouseX, mouseY, startX, rowY, listWidth, rowHeight, displayName, order, isOn, canToggle, isSpecial);
 
                 if (screen.isHovered(mouseX, mouseY, startX, rowY, listWidth, rowHeight)) {
@@ -81,8 +87,8 @@ public class AITab extends AbstractPrinterTab {
 
         if (hoveredDef != null) {
             List<Component> tooltip = new ArrayList<>();
-            tooltip.add(Component.translatable("behavior.lunex." + hoveredDef.key() + ".name").withStyle(net.minecraft.ChatFormatting.GOLD));
-            tooltip.add(Component.translatable("behavior.lunex." + hoveredDef.key() + ".desc").withStyle(net.minecraft.ChatFormatting.GRAY));
+            tooltip.add(Component.translatable(BehaviorSpec.nameKey(hoveredDef.id())).withStyle(net.minecraft.ChatFormatting.GOLD));
+            tooltip.add(Component.translatable(BehaviorSpec.descKey(hoveredDef.id())).withStyle(net.minecraft.ChatFormatting.GRAY));
             guiGraphics.renderComponentTooltip(screen.getFont(), tooltip, mouseX, mouseY);
         }
     }
@@ -122,7 +128,7 @@ public class AITab extends AbstractPrinterTab {
             int startX = leftPos + 15;
             int startY = topPos + 75;
 
-            List<CustomBehaviorRegistry.BehaviorDef> list = getVisibleBehaviors();
+            List<BehaviorSpec.Entry> list = getVisibleBehaviors();
             int maxScroll = Math.max(0, list.size() - visibleRows);
 
             if (maxScroll > 0 && screen.isHovered(mouseX, mouseY, scrollBarX, scrollBarY, 6, scrollBarH)) {
@@ -131,21 +137,19 @@ public class AITab extends AbstractPrinterTab {
                 return true;
             }
 
-            List<Integer> selectedBehaviors = this.menu.blockEntity.getSelectedBehaviors();
-            boolean isMechSelected = selectedBehaviors.contains(19);
+            List<ResourceLocation> selectedBehaviors = this.menu.blockEntity.getSelectedBehaviors();
 
             for (int j = 0; j < list.size(); j++) {
                 if (j >= this.scrollIndex && j < this.scrollIndex + visibleRows) {
-                    CustomBehaviorRegistry.BehaviorDef def = list.get(j);
-                    boolean isOn = selectedBehaviors.contains(def.id());
-                    boolean canToggle = isOn || (def.id() == 19 || (!isMechSelected && selectedBehaviors.size() < 3));
+                    BehaviorSpec.Entry def = list.get(j);
+                    boolean canToggle = canToggle(def, selectedBehaviors);
 
                     int displayRow = j - this.scrollIndex;
                     int bx = startX;
                     int by = startY + displayRow * rowHeight;
 
                     if (canToggle && screen.isHovered(mouseX, mouseY, bx, by, listWidth, rowHeight)) {
-                        screen.handleButtonClick(100 + def.id());
+                        PacketDistributor.sendToServer(new BioPrinterSelectC2SPacket(this.menu.containerId, false, def.id()));
                         return true;
                     }
                 }
@@ -156,7 +160,7 @@ public class AITab extends AbstractPrinterTab {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        List<CustomBehaviorRegistry.BehaviorDef> list = getVisibleBehaviors();
+        List<BehaviorSpec.Entry> list = getVisibleBehaviors();
         int maxScroll = Math.max(0, list.size() - visibleRows);
         if (maxScroll > 0) {
             if (scrollY > 0) this.scrollIndex = Math.max(0, this.scrollIndex - 1);

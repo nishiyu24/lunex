@@ -1,7 +1,9 @@
 package com.nishiyu.lunex.bio.menu.bioprinter;
 
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
+import com.nishiyu.lunex.bio.entity.BehaviorSpec;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -35,17 +37,12 @@ public class MixingTab extends AbstractPrinterTab {
             // ★ ハードコードの修正
             guiGraphics.drawString(screen.getFont(), Component.translatable(BioPrinterTranslations.MIXING_STATUS).getString(), leftPos + 15, topPos + 35, 0xFFCDD6F4, false);
 
-            List<String> previewTraits = new ArrayList<>();
-            List<Integer> selectedTraits = this.menu.blockEntity.getSelectedTraits();
-            for (int i = 0; i < TraitRegistry.TRAITS.size(); i++) {
-                if (selectedTraits.contains(i)) {
-                    previewTraits.add(TraitRegistry.TRAITS.get(i).key());
-                }
-            }
+            List<ResourceLocation> selectedTraits = this.menu.blockEntity.getSelectedTraits();
+            List<ResourceLocation> previewTraits = new ArrayList<>(selectedTraits);
 
             int successRate = 100 - this.menu.data.get(7);
             int aiCount = this.menu.blockEntity.getSelectedBehaviors().size();
-            int maxAi = this.menu.blockEntity.getSelectedBehaviors().contains(19) ? 1 : 3;
+            int maxAi = this.menu.blockEntity.getSelectedBehaviors().stream().anyMatch(BehaviorSpec::isExclusive) ? 1 : BehaviorSpec.MAX_SELECTED;
 
             int currentPoints = TraitRegistry.getConsumedPoints(selectedTraits);
             int maxTraits = TraitRegistry.getMaxPoints(mats, selectedTraits);

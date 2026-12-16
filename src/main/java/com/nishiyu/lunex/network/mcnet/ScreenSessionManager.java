@@ -68,7 +68,7 @@ public class ScreenSessionManager {
     public static void handleFetchRequest(ServerPlayer player, String sessionId, String requestId, String endpoint, String jsonPayload) {
         for (ScreenSessionManager manager : MANAGERS.values()) {
             if (manager.isSessionMatch(sessionId)) {
-                manager.vm.forceTriggerEvent("on_fetch_request", player.getName().getString(), requestId, endpoint, jsonPayload);
+                com.nishiyu.lunex.api.LuaEvents.FETCH_REQUEST.get().fireEvenIfStopped(manager.vm, player.getName().getString(), requestId, endpoint, jsonPayload);
                 return;
             }
         }

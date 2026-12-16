@@ -4,8 +4,13 @@ import com.nishiyu.lunex.common.registry.ModRegistries;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
-import com.nishiyu.lunex.bio.entity.CustomBehaviorRegistry;
+import com.nishiyu.lunex.bio.entity.BehaviorSpec;
+import com.nishiyu.lunex.bio.entity.LegacyBioIds;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import com.nishiyu.lunex.bio.menu.bioprinter.BioPrinterMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -59,7 +64,7 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
                 case 6 -> 0;
                 case 7 -> (int) (getTotalFailureRate() * 100);
                 case 8 -> TraitRegistry.getBaseMaxTraits(materialCounts);
-                case 12 -> CustomBehaviorRegistry.getUnlockedBehaviorsMask(materialCounts);
+                // ビヘイビアの解放状態はクライアントが同期済みの素材から台帳で判定する（旧 12 番の int マスクは 32 個上限のため廃止）
                 default -> 0;
             };
         }
@@ -75,8 +80,9 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
     };
 
     private final Map<String, Integer> materialCounts = new HashMap<>();
-    private final List<Integer> selectedBehaviors = new ArrayList<>();
-    private final List<Integer> selectedTraits = new ArrayList<>();
+    /** 選択中のビヘイビア・特性の ID（選択順）。保存・通信も ID 文字列で行う（決定 LK）。 */
+    private final List<ResourceLocation> selectedBehaviors = new ArrayList<>();
+    private final List<ResourceLocation> selectedTraits = new ArrayList<>();
     private int currentTotal = 0;
     private int maxMaterials = 100;
     private float failureRate = 0.0f;
@@ -110,7 +116,7 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
     private boolean isValidMaterial(ItemStack stack) {
         Item item = stack.getItem();
         if (TraitRegistry.getAllValidMaterials().contains(item)) return true;
-        if (CustomBehaviorRegistry.getAllValidMaterials().contains(item)) return true;
+        if (BehaviorSpec.allMaterials().contains(item)) return true;
         if (BioMobGenerator.STATUS_BONUS_ITEMS.contains(item)) return true;
         return false;
     }
@@ -128,12 +134,7 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public float getTotalFailureRate() {
-        int activeTraitsCount = 0;
-        for (int i = 0; i < TraitRegistry.TRAITS.size(); i++) {
-            if (TraitRegistry.isTraitUnlocked(i, this.materialCounts) && this.selectedTraits.contains(i)) {
-                activeTraitsCount++;
-            }
-        }
+        int activeTraitsCount = validSelectedTraits().size();
         float total = this.failureRate + (activeTraitsCount + this.selectedBehaviors.size()) * 0.10f;
         return Math.min(1.0f, Math.max(0.0f, total));
     }
@@ -147,59 +148,39 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
         this.currentTotal++;
     }
 
-    public void toggleBehavior(int behaviorId) {
-        int unlockedMask = CustomBehaviorRegistry.getUnlockedBehaviorsMask(this.materialCounts);
-        if ((unlockedMask & (1 << behaviorId)) == 0) return;
+    private void syncSelection() {
+        this.setChanged();
+        if (this.level != null) this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
+    }
 
-        if (this.selectedBehaviors.contains(behaviorId)) {
-            this.selectedBehaviors.remove(Integer.valueOf(behaviorId));
-            this.setChanged();
-            this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
-        } else {
-            if (behaviorId == 19) {
-                this.selectedBehaviors.clear();
-                this.selectedBehaviors.add(19);
-                this.setChanged();
-                this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
-            } else {
-                if (this.selectedBehaviors.contains(19)) return;
-                if (this.selectedBehaviors.size() < 3) {
-                    this.selectedBehaviors.add(behaviorId);
-                    this.setChanged();
-                    this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
-                }
-            }
+    /** ビヘイビアの選択を切り替える（解放済み・排他・同時選択数の規則は {@link BehaviorSpec#toggled}）。 */
+    public void toggleBehavior(ResourceLocation behaviorId) {
+        List<ResourceLocation> next = BehaviorSpec.toggled(this.selectedBehaviors, behaviorId, this.materialCounts);
+        if (next == null) return;
+        this.selectedBehaviors.clear();
+        this.selectedBehaviors.addAll(next);
+        syncSelection();
+    }
+
+    /** 特性の選択を切り替える（解放済みで、切り替え後のポイントが上限内のときだけ）。 */
+    public void toggleTrait(ResourceLocation traitId) {
+        if (!TraitRegistry.isUnlocked(traitId, this.materialCounts)) return;
+        List<ResourceLocation> temp = new ArrayList<>(this.selectedTraits);
+        if (!temp.remove(traitId)) temp.add(traitId);
+        if (TraitRegistry.getConsumedPoints(temp) <= TraitRegistry.getMaxPoints(this.materialCounts, temp)) {
+            this.selectedTraits.clear();
+            this.selectedTraits.addAll(temp);
+            syncSelection();
         }
     }
 
-    public void toggleTrait(int traitId) {
-        if (!TraitRegistry.isTraitUnlocked(traitId, this.materialCounts)) return;
-
-        if (this.selectedTraits.contains(traitId)) {
-            List<Integer> tempSelected = new ArrayList<>(this.selectedTraits);
-            tempSelected.remove(Integer.valueOf(traitId));
-
-            int newMax = TraitRegistry.getMaxPoints(this.materialCounts, tempSelected);
-            int newCost = TraitRegistry.getConsumedPoints(tempSelected);
-
-            if (newCost <= newMax) {
-                this.selectedTraits.remove(Integer.valueOf(traitId));
-                this.setChanged();
-                this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
-            }
-        } else {
-            List<Integer> tempSelected = new ArrayList<>(this.selectedTraits);
-            tempSelected.add(traitId);
-
-            int newMax = TraitRegistry.getMaxPoints(this.materialCounts, tempSelected);
-            int newCost = TraitRegistry.getConsumedPoints(tempSelected);
-
-            if (newCost <= newMax) {
-                this.selectedTraits.add(traitId);
-                this.setChanged();
-                this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
-            }
+    /** 選択中で、現在も解放されている特性（レジストリ順）。 */
+    private List<ResourceLocation> validSelectedTraits() {
+        List<ResourceLocation> valid = new ArrayList<>();
+        for (TraitRegistry.Entry e : TraitRegistry.all()) {
+            if (this.selectedTraits.contains(e.id()) && TraitRegistry.isUnlocked(e.id(), this.materialCounts)) valid.add(e.id());
         }
+        return valid;
     }
 
     public void forceGenerate() {
@@ -209,14 +190,10 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
                 return;
             }
 
-            List<Integer> validTraits = new ArrayList<>();
-            for (int i = 0; i < TraitRegistry.TRAITS.size(); i++) {
-                if (TraitRegistry.isTraitUnlocked(i, this.materialCounts) && this.selectedTraits.contains(i)) {
-                    validTraits.add(i);
-                }
-            }
+            List<ResourceLocation> validBehaviors = new ArrayList<>();
+            for (ResourceLocation id : this.selectedBehaviors) if (BehaviorSpec.get(id) != null) validBehaviors.add(id);
 
-            BioMobGenerator.generateMob(this.level, this.worldPosition, this.materialCounts, getTotalFailureRate(), this.selectedBehaviors, validTraits);
+            BioMobGenerator.generateMob(this.level, this.worldPosition, this.materialCounts, getTotalFailureRate(), validBehaviors, validSelectedTraits());
             resetPrinter();
         }
     }
@@ -263,11 +240,11 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
         return this.materialCounts;
     }
 
-    public List<Integer> getSelectedBehaviors() {
+    public List<ResourceLocation> getSelectedBehaviors() {
         return this.selectedBehaviors;
     }
 
-    public List<Integer> getSelectedTraits() {
+    public List<ResourceLocation> getSelectedTraits() {
         return this.selectedTraits;
     }
 
@@ -304,8 +281,8 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
         tag.putInt("MaxMaterials", this.maxMaterials);
         tag.putFloat("FailureRate", this.failureRate);
         tag.putInt("Energy", this.energyStorage.getEnergyStored());
-        tag.putIntArray("SelectedBehaviors", this.selectedBehaviors);
-        tag.putIntArray("SelectedTraits", this.selectedTraits);
+        tag.put("SelectedBehaviorIds", idList(this.selectedBehaviors));
+        tag.put("SelectedTraitIds", idList(this.selectedTraits));
         tag.put("Inventory", this.itemHandler.serializeNBT(registries));
 
         CompoundTag materialsTag = new CompoundTag();
@@ -322,19 +299,14 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
         this.maxMaterials = tag.getInt("MaxMaterials");
         this.failureRate = tag.getFloat("FailureRate");
 
+        // 選択は ID 文字列で保存する。PX 以前の int 配列（リストの添字）は固定の対応表で読み替える（決定 LK）
         this.selectedBehaviors.clear();
-        if (tag.contains("SelectedBehaviors")) {
-            for (int val : tag.getIntArray("SelectedBehaviors")) {
-                this.selectedBehaviors.add(val);
-            }
-        }
+        if (tag.contains("SelectedBehaviorIds")) this.selectedBehaviors.addAll(readIds(tag.getList("SelectedBehaviorIds", Tag.TAG_STRING)));
+        else if (tag.contains("SelectedBehaviors")) this.selectedBehaviors.addAll(LegacyBioIds.behaviors(tag.getIntArray("SelectedBehaviors")));
 
         this.selectedTraits.clear();
-        if (tag.contains("SelectedTraits")) {
-            for (int val : tag.getIntArray("SelectedTraits")) {
-                this.selectedTraits.add(val);
-            }
-        }
+        if (tag.contains("SelectedTraitIds")) this.selectedTraits.addAll(readIds(tag.getList("SelectedTraitIds", Tag.TAG_STRING)));
+        else if (tag.contains("SelectedTraits")) this.selectedTraits.addAll(LegacyBioIds.traits(tag.getIntArray("SelectedTraits")));
 
         if (tag.contains("Energy")) this.energyStorage.receiveEnergy(tag.getInt("Energy"), false);
         if (tag.contains("Inventory")) this.itemHandler.deserializeNBT(registries, tag.getCompound("Inventory"));
@@ -346,6 +318,21 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
                 this.materialCounts.put(key, materialsTag.getInt(key));
             }
         }
+    }
+
+    private static ListTag idList(List<ResourceLocation> ids) {
+        ListTag list = new ListTag();
+        for (ResourceLocation id : ids) list.add(StringTag.valueOf(id.toString()));
+        return list;
+    }
+
+    private static List<ResourceLocation> readIds(ListTag list) {
+        List<ResourceLocation> out = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            ResourceLocation id = com.nishiyu.lunex.common.registry.ModRegistries.parseId(list.getString(i));
+            if (id != null && !out.contains(id)) out.add(id);
+        }
+        return out;
     }
 
     @Override

@@ -2,9 +2,12 @@ package com.nishiyu.lunex.bio.menu.bioprinter;
 
 import com.nishiyu.lunex.common.Config;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
-import com.nishiyu.lunex.bio.entity.traits.TraitRegistry.TraitCategory;
-import com.nishiyu.lunex.bio.entity.traits.TraitRegistry.TraitDef;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
+import com.nishiyu.lunex.bio.entity.traits.TraitSpec;
+import com.nishiyu.lunex.bio.entity.traits.TraitSpec.Category;
+import com.nishiyu.lunex.network.packet.c2s.BioPrinterSelectC2SPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -55,9 +58,10 @@ public class TraitTab extends AbstractPrinterTab {
         Map<String, Integer> depths = new HashMap<>();
 
         Queue<String> queue = new LinkedList<>();
-        for (TraitDef def : TraitRegistry.TRAITS) {
+        List<TraitRegistry.Entry> traits = TraitRegistry.all();
+        for (TraitRegistry.Entry def : traits) {
             treeChildren.put(def.key(), new ArrayList<>());
-            if (def.prerequisites().isEmpty()) {
+            if (def.spec().prerequisites().isEmpty()) {
                 roots.add(def.key());
                 depths.put(def.key(), 1);
                 queue.add(def.key());
@@ -68,8 +72,8 @@ public class TraitTab extends AbstractPrinterTab {
             String curr = queue.poll();
             int currDepth = depths.get(curr);
 
-            for (TraitDef def : TraitRegistry.TRAITS) {
-                if (def.prerequisites().contains(curr)) {
+            for (TraitRegistry.Entry def : traits) {
+                if (def.spec().prerequisites().contains(ResourceLocation.parse(curr))) {
                     if (!depths.containsKey(def.key())) {
                         depths.put(def.key(), currDepth + 1);
                         treeChildren.get(curr).add(def.key());
@@ -79,7 +83,7 @@ public class TraitTab extends AbstractPrinterTab {
             }
         }
 
-        for (TraitDef def : TraitRegistry.TRAITS) {
+        for (TraitRegistry.Entry def : traits) {
             if (!depths.containsKey(def.key())) {
                 roots.add(def.key());
                 depths.put(def.key(), 1);
@@ -158,7 +162,7 @@ public class TraitTab extends AbstractPrinterTab {
         guiGraphics.pose().popPose();
     }
 
-    private int getCategoryColor(TraitCategory category) {
+    private int getCategoryColor(Category category) {
         return switch (category) {
             case BASE_ENHANCEMENT -> 0xFF89B4FA;
             case COMBAT_ABILITY -> 0xFFCBA6F7;
@@ -168,6 +172,11 @@ public class TraitTab extends AbstractPrinterTab {
             case UTILITY -> 0xFFFAB387;
             case WEAKNESS_STAT, WEAKNESS_TRAIT -> 0xFFF38BA8;
         };
+    }
+
+    private static int indexOf(List<TraitRegistry.Entry> traits, ResourceLocation id) {
+        for (int i = 0; i < traits.size(); i++) if (traits.get(i).id().equals(id)) return i;
+        return -1;
     }
 
     private int darkenColor(int color, float factor) {
@@ -197,31 +206,32 @@ public class TraitTab extends AbstractPrinterTab {
         guiGraphics.pose().scale(zoom, zoom, 1);
 
         Map<String, Integer> mats = this.menu.blockEntity.getMaterialCounts();
-        List<Integer> selectedTraits = this.menu.blockEntity.getSelectedTraits();
+        List<ResourceLocation> selectedTraits = this.menu.blockEntity.getSelectedTraits();
+        List<TraitRegistry.Entry> traits = TraitRegistry.all();
 
         int currentPoints = TraitRegistry.getConsumedPoints(selectedTraits);
         int maxTraits = TraitRegistry.getMaxPoints(mats, selectedTraits);
 
-        boolean[] unlocked = new boolean[TraitRegistry.TRAITS.size()];
-        for (int i = 0; i < TraitRegistry.TRAITS.size(); i++) {
-            unlocked[i] = TraitRegistry.isTraitUnlocked(i, mats);
+        boolean[] unlocked = new boolean[traits.size()];
+        for (int i = 0; i < traits.size(); i++) {
+            unlocked[i] = TraitRegistry.isUnlocked(traits.get(i).id(), mats);
         }
 
         Config.TraitVisibility visibility = Config.TRAIT_VISIBILITY.get();
 
-        int[] nodeState = new int[TraitRegistry.TRAITS.size()];
+        int[] nodeState = new int[traits.size()];
         Arrays.fill(nodeState, 2);
 
-        for (int i = 0; i < TraitRegistry.TRAITS.size(); i++) {
+        for (int i = 0; i < traits.size(); i++) {
             if (unlocked[i]) {
                 nodeState[i] = 0;
             } else {
-                TraitDef def = TraitRegistry.TRAITS.get(i);
-                if (def.prerequisites().isEmpty()) {
+                TraitRegistry.Entry def = traits.get(i);
+                if (def.spec().prerequisites().isEmpty()) {
                     nodeState[i] = 1;
                 } else {
-                    for (String preKey : def.prerequisites()) {
-                        int preIdx = TraitRegistry.getTraitIndex(preKey);
+                    for (ResourceLocation preKey : def.spec().prerequisites()) {
+                        int preIdx = indexOf(traits, preKey);
                         if (preIdx != -1 && unlocked[preIdx]) {
                             nodeState[i] = 1;
                             break;
@@ -232,7 +242,7 @@ public class TraitTab extends AbstractPrinterTab {
         }
 
         if (visibility == Config.TraitVisibility.HIDDEN) {
-            for (int i = 0; i < TraitRegistry.TRAITS.size(); i++) {
+            for (int i = 0; i < traits.size(); i++) {
                 if (nodeState[i] == 2) {
                     nodeState[i] = 3;
                 }
@@ -242,21 +252,21 @@ public class TraitTab extends AbstractPrinterTab {
         float baseX = nodeX.get("BASE");
         float baseY = nodeY.get("BASE");
         for (String rootKey : roots) {
-            int rootIdx = TraitRegistry.getTraitIndex(rootKey);
+            int rootIdx = indexOf(traits, ResourceLocation.parse(rootKey));
             int lineColor = (rootIdx != -1 && nodeState[rootIdx] == 0) ? 0xFF89B4FA : 0xFF313244;
             drawDirectLine(guiGraphics, baseX, baseY, nodeX.get(rootKey), nodeY.get(rootKey), lineColor);
         }
 
-        for (int i = 0; i < TraitRegistry.TRAITS.size(); i++) {
+        for (int i = 0; i < traits.size(); i++) {
             if (nodeState[i] == 3) continue;
-            TraitDef childDef = TraitRegistry.TRAITS.get(i);
+            TraitRegistry.Entry childDef = traits.get(i);
             float childX = nodeX.get(childDef.key());
             float childY = nodeY.get(childDef.key());
 
-            for (String preKey : childDef.prerequisites()) {
-                int preIdx = TraitRegistry.getTraitIndex(preKey);
+            for (ResourceLocation preKey : childDef.spec().prerequisites()) {
+                int preIdx = indexOf(traits, preKey);
                 if (preIdx != -1 && nodeState[preIdx] != 3) {
-                    TraitDef parentDef = TraitRegistry.TRAITS.get(preIdx);
+                    TraitRegistry.Entry parentDef = traits.get(preIdx);
                     float parentX = nodeX.get(parentDef.key());
                     float parentY = nodeY.get(parentDef.key());
 
@@ -271,7 +281,7 @@ public class TraitTab extends AbstractPrinterTab {
         float nodeW = 16;
         float nodeH = 16;
 
-        TraitDef hoveredDef = null;
+        TraitRegistry.Entry hoveredDef = null;
         int hoveredNodeState = -1;
         boolean hoveredBase = false;
 
@@ -283,25 +293,25 @@ public class TraitTab extends AbstractPrinterTab {
         guiGraphics.fill((int) bnx, (int) bny, (int) (bnx + 20), (int) (bny + 20), 0xFFCBA6F7);
         guiGraphics.renderOutline((int) bnx - 2, (int) bny - 2, 24, 24, 0xFFFFFFFF);
 
-        for (int i = 0; i < TraitRegistry.TRAITS.size(); i++) {
+        for (int i = 0; i < traits.size(); i++) {
             if (nodeState[i] == 3) continue;
 
-            TraitDef def = TraitRegistry.TRAITS.get(i);
+            TraitRegistry.Entry def = traits.get(i);
             int state = nodeState[i];
 
             boolean isUnlocked = (state == 0);
-            boolean isChecked = selectedTraits.contains(i);
+            boolean isChecked = selectedTraits.contains(def.id());
             boolean canToggle;
             if (isChecked) {
-                if (def.isNegative()) {
-                    List<Integer> temp = new ArrayList<>(selectedTraits);
-                    temp.remove(Integer.valueOf(i));
+                if (def.spec().isNegative()) {
+                    List<ResourceLocation> temp = new ArrayList<>(selectedTraits);
+                    temp.remove(def.id());
                     canToggle = TraitRegistry.getConsumedPoints(temp) <= TraitRegistry.getMaxPoints(mats, temp);
                 } else {
                     canToggle = true;
                 }
             } else {
-                canToggle = isUnlocked && (def.isNegative() || currentPoints < maxTraits);
+                canToggle = isUnlocked && (def.spec().isNegative() || currentPoints < maxTraits);
             }
 
             float nx = nodeX.get(def.key()) - nodeW / 2;
@@ -313,7 +323,7 @@ public class TraitTab extends AbstractPrinterTab {
                 hoveredNodeState = state;
             }
 
-            int catColor = getCategoryColor(def.category());
+            int catColor = getCategoryColor(def.spec().category());
 
             int bgColor = 0xFF1E1E2E;
             if (state == 2) bgColor = 0xFF11111B;
@@ -352,23 +362,22 @@ public class TraitTab extends AbstractPrinterTab {
             List<Component> tooltip = new ArrayList<>();
 
             // Trait自体の名前・説明は既存のロジックを保持 (もしこれらもComponent化できているなら.translatable()を推奨します)
-            boolean isJapanese = Minecraft.getInstance().getLanguageManager().getSelected().equals("ja_jp");
-            String traitName = isJapanese ? hoveredDef.japaneseName() : hoveredDef.englishName();
-            String traitDesc = isJapanese ? hoveredDef.japaneseDescription() : hoveredDef.englishDescription();
+            String traitName = Component.translatable(TraitSpec.nameKey(hoveredDef.id())).getString();
+            String traitDesc = Component.translatable(TraitSpec.descKey(hoveredDef.id())).getString();
 
             if (hoveredNodeState == 0) {
                 tooltip.add(Component.literal(traitName).withStyle(net.minecraft.ChatFormatting.GOLD));
-                tooltip.add(Component.literal("[" + hoveredDef.category().getDisplayName() + "]").withStyle(net.minecraft.ChatFormatting.DARK_AQUA));
+                tooltip.add(Component.literal("[" + hoveredDef.spec().category().getDisplayName() + "]").withStyle(net.minecraft.ChatFormatting.DARK_AQUA));
                 tooltip.add(Component.literal(traitDesc).withStyle(net.minecraft.ChatFormatting.GRAY));
 
                 tooltip.add(Component.literal(" "));
-                if (hoveredDef.isNegative()) {
+                if (hoveredDef.spec().isNegative()) {
                     tooltip.add(Component.translatable(BioPrinterTranslations.TRAIT_EFFECT_POS).withStyle(net.minecraft.ChatFormatting.RED));
                 } else {
                     tooltip.add(Component.translatable(BioPrinterTranslations.TRAIT_EFFECT_NEG).withStyle(net.minecraft.ChatFormatting.GREEN));
                 }
 
-                if (selectedTraits.contains(TraitRegistry.getTraitIndex(hoveredDef.key()))) {
+                if (selectedTraits.contains(hoveredDef.id())) {
                     tooltip.add(Component.translatable(BioPrinterTranslations.TRAIT_STATUS_EQUIPPED).withStyle(net.minecraft.ChatFormatting.AQUA));
                 } else {
                     tooltip.add(Component.translatable(BioPrinterTranslations.TRAIT_STATUS_UNLOCKED).withStyle(net.minecraft.ChatFormatting.YELLOW));
@@ -384,19 +393,19 @@ public class TraitTab extends AbstractPrinterTab {
                     tooltip.add(Component.translatable(BioPrinterTranslations.TRAIT_LOCKED).withStyle(net.minecraft.ChatFormatting.GRAY));
                 } else {
                     tooltip.add(Component.literal(traitName).withStyle(net.minecraft.ChatFormatting.GRAY));
-                    tooltip.add(Component.literal("[" + hoveredDef.category().getDisplayName() + "]").withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+                    tooltip.add(Component.literal("[" + hoveredDef.spec().category().getDisplayName() + "]").withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
 
                     if (showDesc) {
                         tooltip.add(Component.literal(traitDesc).withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
                         tooltip.add(Component.literal(" "));
                     }
 
-                    if (hoveredDef.isNegative()) {
+                    if (hoveredDef.spec().isNegative()) {
                         tooltip.add(Component.translatable(BioPrinterTranslations.TRAIT_UNLOCK_COND).withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
                     } else {
                         tooltip.add(Component.translatable(BioPrinterTranslations.TRAIT_REQ_MATS).withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
-                        if (hoveredDef.requirements() != null) {
-                            for (TraitDef.ItemRequirement req : hoveredDef.requirements()) {
+                        if (hoveredDef.spec().requirements() != null) {
+                            for (TraitSpec.ItemRequirement req : hoveredDef.spec().requirements()) {
                                 int currentCount = BioMobGenerator.getCount(mats, req.item());
                                 tooltip.add(Component.literal("- ")
                                         .append(Component.translatable(req.item().getDescriptionId()))
@@ -430,14 +439,13 @@ public class TraitTab extends AbstractPrinterTab {
 
                 if (!layoutCalculated) calculateLayout();
 
-                for (int i = 0; i < TraitRegistry.TRAITS.size(); i++) {
-                    TraitDef def = TraitRegistry.TRAITS.get(i);
+                for (TraitRegistry.Entry def : TraitRegistry.all()) {
                     float nx = nodeX.get(def.key()) - 8;
                     float ny = nodeY.get(def.key()) - 8;
 
                     if (localMouseX >= nx && localMouseX <= nx + 16 && localMouseY >= ny && localMouseY <= ny + 16) {
-                        if (TraitRegistry.isTraitUnlocked(i, mats)) {
-                            screen.handleButtonClick(200 + i);
+                        if (TraitRegistry.isUnlocked(def.id(), mats)) {
+                            PacketDistributor.sendToServer(new BioPrinterSelectC2SPacket(this.menu.containerId, true, def.id()));
                             clickedNode = true;
                             break;
                         }

@@ -1,26 +1,45 @@
 package com.nishiyu.lunex.bio.entity;
 
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.Items;
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.bio.entity.traits.TraitEffects;
+import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
+import com.nishiyu.lunex.bio.entity.traits.TraitSpec;
+import com.nishiyu.lunex.bio.entity.traits.TraitSpec.Hooked;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-import java.util.Set;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
+/**
+ * モブが持つ特性の効果を配送する（COMPILATION_SPEC §10.5 PX-3）。
+ * <p>
+ * 特性の効果は {@link TraitSpec} のフックとして宣言に同居している。ここは、有効な特性のフックをフック種別ごとに
+ * 前計算した一覧（優先度順・同じフックは 1 度だけ）へ配送するだけの役を持つ。効果を持たない特性は一覧に載らない。
+ */
 public class MobTraitManager {
     private final CustomBioMobEntity mob;
 
-    // キャッシュされたTraitフラグ
-    public boolean hasWallClimbing, isPhotosensitive, hasFireCore, hasVoidCore, hasEnderBlood, hasAbsorbent;
-    public boolean isAmphibious, hasRegeneration, hasWings, hasExtraEyes, hasBlindness, isGlowing;
-    public boolean hasEcholocation, hasFragrance, hasLuminousLure, isNoisy, isMagnetic, hasPhotosynthesis;
-    public boolean isBuoyant, isBouncy, hasLightCore, hasIceCore, hasElectricCore, isVolatile;
-    public boolean hasDrySkin, hasVenomCore, hasDarkCore, isSticky, hasThornsSkin, hasTeleportation;
-    public boolean isMount, isMerchant, isEquipable, isMilkable, isShearable, isPackMule, hasExplosiveDeath;
+    /** 未登録の特性 ID の警告は 1 ID 1 回（決定 LH: 黙って捨てない）。 */
+    private static final Set<ResourceLocation> WARNED_UNKNOWN = ConcurrentHashMap.newKeySet();
+
+    private List<TraitSpec.TickHook> tickHooks = List.of();
+    private List<TraitSpec.IncomingDamageHook> incomingDamageHooks = List.of();
+    private List<TraitSpec.HurtByHook> hurtByHooks = List.of();
+    private List<TraitSpec.AttackHook> attackHooks = List.of();
+    private List<TraitSpec.DeathHook> deathHooks = List.of();
+    private List<TraitSpec.FallHook> fallHooks = List.of();
+    private List<TraitSpec.TravelHook> travelHooks = List.of();
+    private List<TraitSpec.InteractHook> interactHooks = List.of();
+    private boolean seesThroughWalls;
 
     // 変動ステータス
     private float miningSpeedMultiplier = 0.5f;
@@ -36,45 +55,43 @@ public class MobTraitManager {
         this.mob = mob;
     }
 
-    public void updateTraits(Set<String> traits) {
-        // フラグ群の更新
-        this.hasWallClimbing = traits.contains("wall_climbing");
-        this.isPhotosensitive = traits.contains("photosensitive");
-        this.hasFireCore = traits.contains("fire_core");
-        this.hasVoidCore = traits.contains("void_core");
-        this.hasEnderBlood = traits.contains("ender_blood");
-        this.hasAbsorbent = traits.contains("absorbent");
-        this.isAmphibious = traits.contains("amphibious");
-        this.hasRegeneration = traits.contains("regeneration");
-        this.hasWings = traits.contains("wings");
-        this.hasExtraEyes = traits.contains("extra_eyes");
-        this.hasBlindness = traits.contains("blindness");
-        this.isGlowing = traits.contains("glowing");
-        this.hasEcholocation = traits.contains("echolocation");
-        this.hasFragrance = traits.contains("fragrance");
-        this.hasLuminousLure = traits.contains("luminous_lure");
-        this.isNoisy = traits.contains("noisy");
-        this.isMagnetic = traits.contains("magnetic");
-        this.hasPhotosynthesis = traits.contains("photosynthesis");
-        this.isBuoyant = traits.contains("buoyant");
-        this.isBouncy = traits.contains("bouncy");
-        this.hasLightCore = traits.contains("light_core");
-        this.hasIceCore = traits.contains("ice_core");
-        this.hasElectricCore = traits.contains("electric_core");
-        this.isVolatile = traits.contains("volatile");
-        this.hasDrySkin = traits.contains("dry_skin");
-        this.hasVenomCore = traits.contains("venom_core");
-        this.hasDarkCore = traits.contains("dark_core");
-        this.isSticky = traits.contains("sticky");
-        this.hasThornsSkin = traits.contains("thorns_skin");
-        this.hasTeleportation = traits.contains("teleportation");
-        this.isMount = traits.contains("mount");
-        this.isMerchant = traits.contains("merchant");
-        this.isEquipable = traits.contains("equipable");
-        this.isMilkable = traits.contains("milkable");
-        this.isShearable = traits.contains("shearable");
-        this.isPackMule = traits.contains("pack_mule");
-        this.hasExplosiveDeath = traits.contains("explosive_death");
+    /** 特性の集合からフック一覧を作り直す（生成・読み込み・同期のたびに呼ぶ）。 */
+    public void updateTraits(Collection<ResourceLocation> traitIds) {
+        List<TraitSpec> specs = new ArrayList<>();
+        for (ResourceLocation id : traitIds) {
+            TraitSpec spec = TraitRegistry.get(id);
+            if (spec == null) {
+                if (WARNED_UNKNOWN.add(id)) Lunex.LOGGER.warn("[BioMob] 未登録の特性 '{}' を無視します", id);
+                continue;
+            }
+            if (spec.hasEffects()) specs.add(spec);
+        }
+        // 登録順（＝ BioPrinter の一覧順）に並べ、フック種別ごとに優先度順の一覧を作る
+        specs.sort(Comparator.comparingInt(MobTraitManager::registryIndex));
+        this.tickHooks = collect(specs, TraitSpec::tickHooks);
+        this.incomingDamageHooks = collect(specs, TraitSpec::incomingDamageHooks);
+        this.hurtByHooks = collect(specs, TraitSpec::hurtByHooks);
+        this.attackHooks = collect(specs, TraitSpec::attackHooks);
+        this.deathHooks = collect(specs, TraitSpec::deathHooks);
+        this.fallHooks = collect(specs, TraitSpec::fallHooks);
+        this.travelHooks = collect(specs, TraitSpec::travelHooks);
+        this.interactHooks = collect(specs, TraitSpec::interactHooks);
+        this.seesThroughWalls = specs.stream().anyMatch(TraitSpec::seesThroughWalls);
+    }
+
+    private static int registryIndex(TraitSpec spec) {
+        return com.nishiyu.lunex.common.registry.ModRegistries.BIO_TRAIT_REGISTRY.getId(spec);
+    }
+
+    /** 優先度順（同順は特性の登録順）に並べ、同じフックの重複（複数の特性が共有する効果）を 1 つにまとめる。 */
+    private static <H> List<H> collect(List<TraitSpec> specs, Function<TraitSpec, List<Hooked<H>>> getter) {
+        List<Hooked<H>> all = new ArrayList<>();
+        for (TraitSpec s : specs) all.addAll(getter.apply(s));
+        all.sort(Comparator.comparingInt(Hooked::priority)); // 安定ソート
+        Set<H> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<H> out = new ArrayList<>();
+        for (Hooked<H> h : all) if (seen.add(h.hook())) out.add(h.hook());
+        return List.copyOf(out);
     }
 
     // ★追加: ビルド済みのステータスを適用する
@@ -99,91 +116,63 @@ public class MobTraitManager {
     public double getKnockbackResistance() { return this.knockbackResistance; }
     public float getStealthMultiplier() { return this.stealthMultiplier; }
 
-    /** 発光が次の周期（20 tick）までに切れる対象だけ掛け直す（付け直しの重複を避けつつ点滅させない）。 */
-    private static boolean needsGlowRefresh(LivingEntity e) {
-        MobEffectInstance glow = e.getEffect(MobEffects.GLOWING);
-        return glow == null || glow.getDuration() <= 25;
-    }
+    /** 障害物越しに対象を感知できるか（反響定位など）。 */
+    public boolean seesThroughWalls() { return this.seesThroughWalls; }
 
-    /** 範囲効果 1 回で作用させる対象の上限（PB-4）。 */
-    static final int MAX_AREA_TARGETS = 8;
+    /** 毎 tick のフックの数（テスト・診断用。効果を持たない特性は載らない）。 */
+    public int tickHookCount() { return this.tickHooks.size(); }
+
+    // ==========================================
+    // 配送
+    // ==========================================
 
     public void tick(int staggeredTick) {
-        // 範囲効果はモブごとの位相（staggeredTick）に加え、効果ごとに周期内の位相をずらして同じ tick に重ねない（PB-4）
-        if (this.isPhotosensitive && staggeredTick % 20 == 5) {
-            if (mob.level().isDay() && !mob.level().isRaining() && mob.level().canSeeSky(mob.blockPosition())) {
-                mob.igniteForSeconds(8.0F);
-            }
+        for (TraitSpec.TickHook h : tickHooks) h.onTick(mob, staggeredTick);
+    }
+
+    /** 被ダメージの補正。受けないなら null。 */
+    @Nullable
+    public Float applyIncomingDamage(DamageSource source, float amount) {
+        TraitSpec.IncomingDamage dmg = new TraitSpec.IncomingDamage(source, amount);
+        for (TraitSpec.IncomingDamageHook h : incomingDamageHooks) {
+            h.onIncomingDamage(mob, dmg);
+            if (dmg.cancelled()) return null;
         }
-        if (this.hasFireCore || this.hasVoidCore || this.hasEnderBlood) {
-            if (staggeredTick % 20 == 0 && mob.isInWaterRainOrBubble()) {
-                mob.hurt(mob.damageSources().drown(), 1.0F);
-            }
+        return dmg.amount();
+    }
+
+    public void afterHurt(DamageSource source, boolean wasHurt) {
+        if (hurtByHooks.isEmpty()) return;
+        TraitSpec.HurtBy ctx = new TraitSpec.HurtBy(source, wasHurt);
+        for (TraitSpec.HurtByHook h : hurtByHooks) h.onHurtBy(mob, ctx);
+        TraitEffects.teleportIfRequested(mob, ctx);
+    }
+
+    public void onAttack(Entity target) {
+        for (TraitSpec.AttackHook h : attackHooks) h.onAttack(mob, target);
+    }
+
+    public void onDeath(DamageSource cause) {
+        for (TraitSpec.DeathHook h : deathHooks) h.onDeath(mob, cause);
+    }
+
+    /** true なら落下ダメージを受けない。 */
+    public boolean onFall(float fallDistance) {
+        for (TraitSpec.FallHook h : fallHooks) if (h.onFall(mob, fallDistance)) return true;
+        return false;
+    }
+
+    public Vec3 onTravel(Vec3 travelVector) {
+        Vec3 v = travelVector;
+        for (TraitSpec.TravelHook h : travelHooks) v = h.onTravel(mob, v);
+        return v;
+    }
+
+    public InteractionResult onInteract(Player player, InteractionHand hand, ItemStack stack) {
+        for (TraitSpec.InteractHook h : interactHooks) {
+            InteractionResult r = h.onInteract(mob, player, hand, stack);
+            if (r != InteractionResult.PASS) return r;
         }
-        if (this.hasAbsorbent) {
-            if (staggeredTick % 40 == 0 && mob.isInWaterRainOrBubble()) {
-                mob.heal(1.0F);
-            }
-        }
-        if (this.isAmphibious) {
-            mob.setAirSupply(mob.getMaxAirSupply());
-        }
-        if (this.hasRegeneration && staggeredTick % 100 == 0) {
-            mob.heal(1.0F);
-        }
-        if (staggeredTick % 20 == 0) {
-            if (this.hasWings) mob.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 40, 0, false, false));
-            if (this.hasExtraEyes) mob.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 220, 0, false, false));
-            if (this.hasBlindness) mob.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 220, 0, false, false));
-            if (this.isGlowing) mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, 220, 0, false, false));
-        }
-        if (this.hasEcholocation && staggeredTick % 20 == 10) {
-            mob.level().getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(16.0D), e -> e != mob && needsGlowRefresh(e))
-                    .stream().limit(MAX_AREA_TARGETS)
-                    .forEach(e -> e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 40, 0, false, false)));
-        }
-        if (this.hasFragrance && staggeredTick % 40 == 15) {
-            if (mob.level() instanceof ServerLevel sl) {
-                sl.sendParticles(net.minecraft.core.particles.ParticleTypes.HAPPY_VILLAGER, mob.getX(), mob.getY() + 1.0, mob.getZ(), 3, 0.5, 0.5, 0.5, 0);
-            }
-            mob.level().getEntitiesOfClass(net.minecraft.world.entity.animal.Bee.class, mob.getBoundingBox().inflate(16.0D),
-                            bee -> bee.getTarget() == null && bee.getNavigation().isDone())
-                    .stream().limit(MAX_AREA_TARGETS)
-                    .forEach(bee -> bee.getNavigation().moveTo(mob, 1.0D));
-        }
-        if (this.hasLuminousLure && staggeredTick % 40 == 25) {
-            mob.level().getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, mob.getBoundingBox().inflate(16.0D),
-                            animal -> animal.getTarget() == null && animal.getNavigation().isDone())
-                    .stream().limit(MAX_AREA_TARGETS)
-                    .forEach(animal -> animal.getNavigation().moveTo(mob, 1.0D));
-        }
-        if (this.isNoisy && staggeredTick % 40 == 35) {
-            mob.level().getEntitiesOfClass(net.minecraft.world.entity.monster.Monster.class, mob.getBoundingBox().inflate(16.0D),
-                            monster -> monster.getTarget() == null)
-                    .stream().limit(MAX_AREA_TARGETS)
-                    .forEach(monster -> monster.setTarget(mob));
-        }
-        if (this.isMagnetic && staggeredTick % 4 == 0) {
-            List<ItemEntity> items = mob.level().getEntitiesOfClass(ItemEntity.class, mob.getBoundingBox().inflate(4.0D));
-            for (ItemEntity item : items) {
-                Vec3 vec3 = new Vec3(mob.getX() - item.getX(), mob.getY() + (double) mob.getEyeHeight() / 2.0D - item.getY(), mob.getZ() - item.getZ());
-                if (vec3.lengthSqr() < 16.0D) {
-                    item.setDeltaMovement(item.getDeltaMovement().add(vec3.normalize().scale(0.08D)));
-                }
-            }
-        }
-        if (this.hasPhotosynthesis && staggeredTick % 600 == 0) {
-            if (mob.level().isDay() && !mob.level().isRaining() && mob.level().canSeeSky(mob.blockPosition())) {
-                if (mob.getRandom().nextBoolean()) {
-                    mob.spawnAtLocation(Items.WHEAT_SEEDS);
-                }
-            }
-        }
-        if (this.isBuoyant && mob.isInWater()) {
-            Vec3 vec3 = mob.getDeltaMovement();
-            if (vec3.y < 0.1D) {
-                mob.setDeltaMovement(vec3.x, 0.1D, vec3.z);
-            }
-        }
+        return InteractionResult.PASS;
     }
 }

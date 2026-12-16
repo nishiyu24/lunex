@@ -38,7 +38,7 @@ import java.util.List;
  * 部品（{@link GoalDefinition}）の組み合わせでは表せない、ビヘイビア専用の Goal（PB-2）。
  * <p>
  * いずれもバニラの攻撃対象（{@code mob.getTarget()}、ビヘイビアが追加する {@code HurtByTargetGoal} 等が設定する）や
- * 状態機械（往復・導火線・待ち時間）を使うため、Java の Goal として実装する。{@link MobGoalRegistry} に名前で登録する。
+ * 状態機械（往復・導火線・待ち時間）を使うため、Java の Goal として実装する。{@link GoalPresets} に Java の Goal プリセットとして宣言する。
  */
 public final class BehaviorGoals {
 

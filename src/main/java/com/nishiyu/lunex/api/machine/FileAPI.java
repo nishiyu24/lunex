@@ -2,9 +2,8 @@ package com.nishiyu.lunex.api.machine;
 
 import com.nishiyu.lunex.common.Config;
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.api.IMainframeAPI;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import com.nishiyu.lunex.api.SystemAPI;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
@@ -22,22 +21,13 @@ import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.util.stream.Stream;
 
-public class FileAPI implements IMainframeAPI {
+public class FileAPI {
     private ServerLuaVM vm;
 
-    public FileAPI() {}
     public FileAPI(ServerLuaVM vm) { this.vm = vm; }
 
-    @Override
-    public String getNamespace() { return "fs"; }
 
-    @Override
-    public String getRequiredFeature() { return ""; }
 
-    @Override
-    public Object createInstance(ServerLuaVM vm) {
-        return new FileAPI(vm);
-    }
 
     private Path getWorkspaceDir() {
         String baseDirName = Config.WORKSPACE_DIR.get();
@@ -104,9 +94,9 @@ public class FileAPI implements IMainframeAPI {
                 String content = Files.readString(target, StandardCharsets.UTF_8);
                 SystemAPI sys = vm.getOrCreateAPI(SystemAPI.class, SystemAPI::new);
                 LuaValue result = sys.isJson(content) ? sys.parseJson(content) : LuaValue.valueOf(content);
-                vm.triggerEvent(callbackName, path, result);
+                vm.postCallback(callbackName, path, result);
             } catch (Exception e) {
-                vm.triggerEvent(callbackName, path, LuaValue.NIL, e.getMessage());
+                vm.postCallback(callbackName, path, LuaValue.NIL, e.getMessage());
             }
         });
         return true;

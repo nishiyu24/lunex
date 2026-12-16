@@ -2,10 +2,8 @@ package com.nishiyu.lunex.lua;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.network.mcnet.DeviceAPIRegistry;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
-import com.nishiyu.lunex.api.IMainframeAPI;
-import com.nishiyu.lunex.api.IMainframeAPI.LuaAPIRegistry;
+import com.nishiyu.lunex.lua.LuaModuleSpec.ApiBinding;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import net.minecraft.server.MinecraftServer;
 import org.luaj.vm2.LuaTable;
 import org.luaj.vm2.LuaValue;
@@ -18,14 +16,6 @@ import java.util.concurrent.*;
 
 public class CoreMachineServerLuaVM extends ServerLuaVM {
 
-    private static final Set<String> MACHINE_SYSTEM_GLOBALS;
-
-    static {
-        MACHINE_SYSTEM_GLOBALS = new HashSet<>(ServerLuaVM.BASE_SYSTEM_GLOBALS);
-        MACHINE_SYSTEM_GLOBALS.add("Direction");
-        MACHINE_SYSTEM_GLOBALS.add("DEVICE");
-    }
-
     public final SimpleMachineBlockEntity simpleMachine;
     public final List<String> terminalLog = new CopyOnWriteArrayList<>(List.of("Core OS v1.0", "Type a command and press Enter."));
     public final List<String> suggestions = new ArrayList<>();
@@ -35,7 +25,8 @@ public class CoreMachineServerLuaVM extends ServerLuaVM {
     private Thread interpreterThread;
 
     public boolean isMainframeMode = false;
-    private final Set<String> activeApis = new HashSet<>();
+    /** メインフレーム構成で有効な機能（{@code MainframeCore#activeFeatures} の写し）。Lua モジュールの必要機能と照合する。 */
+    private final Set<String> activeFeatures = new HashSet<>();
 
     public CoreMachineServerLuaVM(SimpleMachineBlockEntity simpleMachine) {
         super();
@@ -46,62 +37,14 @@ public class CoreMachineServerLuaVM extends ServerLuaVM {
     }
 
     @Override
-    protected Set<String> getSystemGlobals() {
-        return MACHINE_SYSTEM_GLOBALS;
+    protected boolean isModuleAvailable(LuaModuleSpec spec) {
+        String feature = spec.requiredFeature();
+        return feature.isEmpty() || (isMainframeMode && activeFeatures.contains(feature));
     }
 
     @Override
-    protected void initSandboxAndAPIs() {
-        super.initSandboxAndAPIs();
-
-        String enumDefinition = "Direction = { UP='up', DOWN='down', LEFT='left', RIGHT='right', FRONT='front', BACK='back', NORTH='north', SOUTH='south', EAST='east', WEST='west' }";
-        globals.load(enumDefinition).call();
-
-        LuaTable deviceTable = new LuaTable();
-        for (String type : DeviceAPIRegistry.getRegisteredTypes()) {
-            deviceTable.set(type.toUpperCase(java.util.Locale.ROOT), LuaValue.valueOf(type));
-        }
-        globals.set("DEVICE", deviceTable);
-
-        // ★ SystemAPI を明示的に初期化して 'system' テーブルとして登録
-        com.nishiyu.lunex.api.SystemAPI systemApiObj = this.getOrCreateAPI(
-                com.nishiyu.lunex.api.SystemAPI.class,
-                com.nishiyu.lunex.api.SystemAPI::new
-        );
-        this.registerAPI("system", systemApiObj);
-
-        // 動的API (アドオン等) の登録処理
-        for (IMainframeAPI apiDef : LuaAPIRegistry.getAll().values()) {
-            String namespace = apiDef.getNamespace();
-            String reqFeature = apiDef.getRequiredFeature();
-
-            boolean isAvailable = reqFeature.isEmpty() ||
-                    (!isMainframeMode && reqFeature.isEmpty()) ||
-                    (isMainframeMode && activeApis.contains(reqFeature));
-
-            if (isAvailable) {
-                Object apiInstance = apiDef.createInstance(this);
-                this.registerAPI(namespace, apiInstance);
-            } else {
-                // 利用不可なAPIが呼ばれた場合、エラーを投げずに「not found」とだけ出力する
-                LuaTable disabled = new LuaTable();
-                LuaTable mt = new LuaTable();
-                mt.set(LuaValue.INDEX, new VarArgFunction() {
-                    @Override
-                    public Varargs invoke(Varargs args) {
-                        return new VarArgFunction() {
-                            @Override
-                            public Varargs invoke(Varargs innerArgs) {
-                                addLog("not found");
-                                return LuaValue.NIL;
-                            }
-                        };
-                    }
-                });
-                disabled.setmetatable(mt);
-                this.globals.set(namespace, disabled);
-            }
-        }
+    protected void onMissingApi(String message) {
+        addLog(message);
     }
 
     private void ensureInitialized() {
@@ -142,10 +85,10 @@ public class CoreMachineServerLuaVM extends ServerLuaVM {
         }
     }
 
-    public void upgradeToMainframe(Set<String> providedApis) {
+    public void upgradeToMainframe(Set<String> providedFeatures) {
         this.isMainframeMode = true;
-        this.activeApis.clear();
-        this.activeApis.addAll(providedApis);
+        this.activeFeatures.clear();
+        this.activeFeatures.addAll(providedFeatures);
         addLog("[System] Upgrading to Mainframe VM...");
 
         if (this.interpreterThread != null) this.interpreterThread.interrupt();
@@ -158,7 +101,7 @@ public class CoreMachineServerLuaVM extends ServerLuaVM {
 
     public void downgradeToInteractive() {
         this.isMainframeMode = false;
-        this.activeApis.clear();
+        this.activeFeatures.clear();
         addLog("[System] Downgrading to Interactive VM...");
 
         if (this.interpreterThread != null) this.interpreterThread.interrupt();
@@ -203,7 +146,7 @@ public class CoreMachineServerLuaVM extends ServerLuaVM {
             this.executionId.incrementAndGet();
             this.currentExecutingThread = Thread.currentThread();
             try {
-                String startupCode = "print('Mainframe OS Initialized. Active APIs: " + String.join(", ", this.activeApis) + "')";
+                String startupCode = "print('Mainframe OS Initialized. Active APIs: " + String.join(", ", LuaBinder.apiGlobals(vmKind(), this::isModuleAvailable)) + "')";
                 this.globals.load(startupCode).call();
             } catch (Throwable e) {
                 addLog("§cMainframe Error: " + e.getMessage() + "§r");
@@ -221,21 +164,14 @@ public class CoreMachineServerLuaVM extends ServerLuaVM {
                 "table.concat()", "table.insert()", "table.remove()", "table.sort()", "os.time()", "os.date()"
         ));
 
-        for (Map.Entry<Class<?>, Object> entry : this.apiCache.entrySet()) {
-            String namespace = null;
-            if (entry.getValue() instanceof IMainframeAPI) {
-                namespace = ((IMainframeAPI)entry.getValue()).getNamespace();
-            } else {
-                namespace = getNamespaceFromClass(entry.getKey());
-            }
-
-            if (namespace == null) continue;
-
-            for (Method m : entry.getKey().getDeclaredMethods()) {
-                if (m.isAnnotationPresent(LuaFunction.class)) {
-                    LuaFunction lf = m.getAnnotation(LuaFunction.class);
-                    StringBuilder sig = new StringBuilder(namespace + "." + m.getName() + "(");
-                    String[] args = lf.args();
+        for (LuaModuleSpec spec : LuaBinder.modulesFor(vmKind())) {
+            if (!isModuleAvailable(spec)) continue;
+            for (LuaModuleSpec.Binding binding : spec.bindings()) {
+                if (!(binding instanceof ApiBinding api)) continue;
+                for (Method m : api.apiClass().getDeclaredMethods()) {
+                    if (!m.isAnnotationPresent(LuaFunction.class)) continue;
+                    StringBuilder sig = new StringBuilder(api.global() + "." + m.getName() + "(");
+                    String[] args = m.getAnnotation(LuaFunction.class).args();
                     for (int i = 0; i < args.length; i++) {
                         String type = args[i].split(":")[0];
                         if (type.equals("str")) sig.append("\"\"");
@@ -249,13 +185,6 @@ public class CoreMachineServerLuaVM extends ServerLuaVM {
                 }
             }
         }
-    }
-
-    private String getNamespaceFromClass(Class<?> clazz) {
-        String name = clazz.getSimpleName().replace("API", "").toLowerCase();
-        if (name.equals("redpower")) return "rs";
-        if (name.equals("file")) return "fs";
-        return name;
     }
 
     public void executeString(String code) {

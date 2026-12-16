@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.bio.menu.bioentity;
 
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.bio.entity.traits.TraitRegistry.TraitDef;
+import com.nishiyu.lunex.bio.entity.traits.TraitSpec;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import com.nishiyu.lunex.common.util.GuiRenderUtils;
 import net.minecraft.client.Minecraft;
@@ -25,7 +25,7 @@ public class BioStatusTab implements IMachineTab {
     private static final ResourceLocation ARMOR_SPRITE = ResourceLocation.withDefaultNamespace("hud/armor_full");
 
     private final BioEntitySettingsScreen screen;
-    private final List<TraitDef> currentTraits = new ArrayList<>();
+    private final List<TraitRegistry.Entry> currentTraits = new ArrayList<>();
     private int leftPos, topPos;
     private int scrollOffset = 0;
 
@@ -43,13 +43,9 @@ public class BioStatusTab implements IMachineTab {
 
         CustomBioMobEntity mob = this.screen.getMenu().getBioMob();
         if (mob != null) {
-            for (String traitKey : mob.traits) {
-                for (TraitDef def : TraitRegistry.TRAITS) {
-                    if (def.key().equals(traitKey)) {
-                        this.currentTraits.add(def);
-                        break;
-                    }
-                }
+            // 表示はレジストリ順
+            for (TraitRegistry.Entry def : TraitRegistry.all()) {
+                if (mob.hasTrait(def.id())) this.currentTraits.add(def);
             }
         }
     }
@@ -113,17 +109,17 @@ public class BioStatusTab implements IMachineTab {
             return;
         }
 
-        TraitDef hoveredTrait = null;
+        TraitRegistry.Entry hoveredTrait = null;
 
         for (int i = 0; i < MAX_VISIBLE; i++) {
             int index = this.scrollOffset + i;
             if (index >= this.currentTraits.size()) break;
 
-            TraitDef def = this.currentTraits.get(index);
+            TraitRegistry.Entry def = this.currentTraits.get(index);
             int yPos = listY + (i * ITEM_HEIGHT);
 
             // 表示名を Component (翻訳ファイル) 経由で取得するように修正
-            String traitText = "◆ " + Component.translatable("trait.lunex." + def.key() + ".name").getString();
+            String traitText = "◆ " + Component.translatable(TraitSpec.nameKey(def.id())).getString();
             int textWidth = this.screen.getFont().width(traitText);
 
             boolean isHovered = GuiRenderUtils.isHovered(mouseX, mouseY, startX + 5, yPos, textWidth + 5, ITEM_HEIGHT);
@@ -138,7 +134,7 @@ public class BioStatusTab implements IMachineTab {
 
         if (hoveredTrait != null) {
             // 説明文も Component (翻訳ファイル) 経由で取得するように修正
-            guiGraphics.renderTooltip(this.screen.getFont(), Component.translatable("trait.lunex." + hoveredTrait.key() + ".desc"), mouseX, mouseY);
+            guiGraphics.renderTooltip(this.screen.getFont(), Component.translatable(TraitSpec.descKey(hoveredTrait.id())), mouseX, mouseY);
         }
     }
 

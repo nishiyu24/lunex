@@ -59,8 +59,8 @@ public class BioEntitySettingsScreen extends AbstractContainerScreen<BioEntitySe
         this.clearWidgets();
 
         CustomBioMobEntity mob = this.menu.getBioMob();
-        boolean isMechanical = (mob != null && mob.behaviors.contains("mechanical"));
-        boolean isShapeshifter = (mob != null && mob.traits.contains("shapeshifter"));
+        boolean isMechanical = (mob != null && mob.isMechanical());
+        boolean isShapeshifter = (mob != null && mob.isShapeshifter());
 
         this.availableTabs.clear();
         this.availableTabInstances.clear();
@@ -72,7 +72,7 @@ public class BioEntitySettingsScreen extends AbstractContainerScreen<BioEntitySe
         this.availableTabInstances.add(this.statusTab);
 
         // 外観タブ: shapeshifter は全プリセット、Lua 制御は機械系プリセット（turtle）を選べる
-        if (com.nishiyu.lunex.bio.entity.grid.AppearancePresets.hasModelTab(isShapeshifter, isMechanical)) {
+        if (com.nishiyu.lunex.bio.AppearanceSpec.hasModelTab(isShapeshifter, isMechanical)) {
             this.availableTabs.add("Model");
             this.availableTabInstances.add(this.modelTab);
         }

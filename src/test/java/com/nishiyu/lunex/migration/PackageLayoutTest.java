@@ -120,4 +120,61 @@ class PackageLayoutTest {
             assertFalse(DeferredHolder.class.isAssignableFrom(f.getType()), "Lunex に登録ホルダー: " + f.getName());
         }
     }
+
+    // ==========================================
+    // 宣言台帳を迂回する書き方の検出（COMPILATION_SPEC §10.5 PX-5）
+    // ==========================================
+
+    /** コメント行を除いたソース行（行番号付き）。 */
+    private static List<String> codeLines(Path p) throws IOException {
+        List<String> out = new ArrayList<>();
+        List<String> lines = Files.readAllLines(p, StandardCharsets.UTF_8);
+        for (int i = 0; i < lines.size(); i++) {
+            String t = lines.get(i).trim();
+            if (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")) continue;
+            out.add((i + 1) + ": " + t);
+        }
+        return out;
+    }
+
+    /** {@code pattern} を含むコード行を、{@code allowed} 以外のファイルから集める。 */
+    private static List<String> offendersOf(java.util.regex.Pattern pattern, Set<Path> allowed) throws IOException {
+        List<String> offenders = new ArrayList<>();
+        for (Path p : mainSources()) {
+            Path rel = mainRoot().relativize(p);
+            if (allowed.contains(rel)) continue;
+            for (String line : codeLines(p)) if (pattern.matcher(line).find()) offenders.add(rel + ":" + line);
+        }
+        return offenders;
+    }
+
+    @Test
+    void editorSuggestionsAreOnlyBuiltByTheCatalog() throws IOException {
+        assertEquals(List.of(), offendersOf(java.util.regex.Pattern.compile("new SuggestionDef\\("),
+                Set.of(Path.of("lua", "EditorCatalog.java"))), "補完は EditorCatalog が台帳から作る");
+    }
+
+    @Test
+    void luaApisAreOnlyBoundByTheBinder() throws IOException {
+        assertEquals(List.of(), offendersOf(java.util.regex.Pattern.compile("\\b(registerAPI|injectAPI)\\s*\\("), Set.of()),
+                "Lua API の注入は LuaModuleSpec の宣言と LuaBinder に限る");
+    }
+
+    @Test
+    void luaEventsAreOnlyFiredThroughTheirDeclarations() throws IOException {
+        assertEquals(List.of(), offendersOf(java.util.regex.Pattern.compile("(triggerEvent|enqueueEvent)\\(\\s*\""), Set.of()),
+                "イベントは LuaEvents の宣言定数から fire する（文字列のイベント名で積まない）");
+    }
+
+    @Test
+    void bioDeclarationsAreNotReferencedByIndexOrBareKey() throws IOException {
+        assertEquals(List.of(), offendersOf(java.util.regex.Pattern.compile("1\\s*<<\\s*\\w+\\.id\\(\\)"), Set.of()),
+                "ビヘイビアの int マスクは使わない（32 個上限）");
+        assertEquals(List.of(), offendersOf(java.util.regex.Pattern.compile("(traits|behaviors)\\.contains\\(\""), Set.of()),
+                "特性・ビヘイビアは ID の宣言定数で判定する");
+        assertEquals(List.of(), offendersOf(java.util.regex.Pattern.compile("\"(trait|behavior)\\.lunex\\."), Set.of()),
+                "翻訳キーは TraitSpec / BehaviorSpec の nameKey / descKey から作る");
+        assertEquals(List.of(), offendersOf(java.util.regex.Pattern.compile("TraitRegistry\\.TRAITS|CustomBehaviorRegistry|AppearancePresets|GoalComponentRegistry|MobGoalRegistry"), Set.of()),
+                "PX で削除した旧登録簿を参照しない");
+    }
 }

@@ -1,10 +1,9 @@
 package com.nishiyu.lunex.api.machine;
 
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
-import com.nishiyu.lunex.api.IMainframeAPI;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -12,22 +11,13 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.luaj.vm2.LuaTable;
 
-public class RouterAPI implements IMainframeAPI {
+public class RouterAPI {
     private ServerLuaVM vm;
 
-    public RouterAPI() {}
     public RouterAPI(ServerLuaVM vm) { this.vm = vm; }
 
-    @Override
-    public String getNamespace() { return MainframeConstants.API_ROUTER; }
 
-    @Override
-    public String getRequiredFeature() { return MainframeConstants.FEATURE_ROUTER; }
 
-    @Override
-    public Object createInstance(ServerLuaVM vm) {
-        return new RouterAPI(vm);
-    }
 
     private SimpleMachineBlockEntity getTargetRouter(String targetStr) {
         SimpleMachineBlockEntity machine = ((CoreMachineServerLuaVM) vm).simpleMachine;
@@ -71,7 +61,7 @@ public class RouterAPI implements IMainframeAPI {
                 data.putString("DHCPGateway", gateway);
                 if (!data.contains("DHCPLeases")) data.put("DHCPLeases", new CompoundTag());
                 router.setChanged();
-                if(router.getCore().vm != null) router.getCore().vm.forceTriggerEvent("network_updated");
+                if(router.getCore().vm != null) com.nishiyu.lunex.api.LuaEvents.NETWORK_UPDATED.get().fireEvenIfStopped(router.getCore().vm);
                 return true;
             }
             return false;

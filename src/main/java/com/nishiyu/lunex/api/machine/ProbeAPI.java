@@ -1,12 +1,10 @@
 package com.nishiyu.lunex.api.machine;
 
-import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
-import com.nishiyu.lunex.api.IMainframeAPI;
 import com.nishiyu.lunex.common.block.ProbeBlock;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,22 +12,13 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 
-public class ProbeAPI implements IMainframeAPI {
+public class ProbeAPI {
     private ServerLuaVM vm;
 
-    public ProbeAPI() {}
     public ProbeAPI(ServerLuaVM vm) { this.vm = vm; }
 
-    @Override
-    public String getNamespace() { return "probe"; } // API_PROBEの定数が無い場合は直接指定
 
-    @Override
-    public String getRequiredFeature() { return MainframeConstants.FEATURE_PROBE; }
 
-    @Override
-    public Object createInstance(ServerLuaVM vm) {
-        return new ProbeAPI(vm);
-    }
 
     private ProbeBlockEntity getProbe(String targetStr) {
         SimpleMachineBlockEntity machine = ((CoreMachineServerLuaVM) vm).simpleMachine;

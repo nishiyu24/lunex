@@ -63,6 +63,17 @@ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import com.nishiyu.lunex.bio.AppearanceSpec;
+import com.nishiyu.lunex.bio.entity.BehaviorSpec;
+import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec;
+import com.nishiyu.lunex.bio.entity.goals.GoalPresetSpec;
+import com.nishiyu.lunex.bio.entity.traits.TraitSpec;
+import com.nishiyu.lunex.lua.LuaEventSpec;
+import com.nishiyu.lunex.lua.LuaModuleSpec;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * MOD の全登録（ブロック・アイテム・BlockEntity・Menu・クリエイティブタブ・エンティティ・データコンポーネント・
@@ -272,6 +283,54 @@ public final class ModRegistries {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> HAS_CAMERA_ATTACHMENT = ATTACHMENTS.register("has_camera",
             () -> AttachmentType.builder(() -> false).serialize(Codec.BOOL).build());
 
+    // ---- 宣言台帳（COMPILATION_SPEC §10.5 PX・決定 LJ / LK）----
+    // 拡張点の宣言（Spec）を ID = ResourceLocation で登録するカスタムレジストリ。宣言は各ドメインの宣言クラス
+    // （api/LuaModules・api/LuaEvents など）から、ここの DeferredRegister へ 1 行で登録する。
+    // 他 MOD（アドオン）も自分の DeferredRegister.create(ModRegistries.LUA_MODULE_KEY, modid) から追加できる。
+
+    public static final ResourceKey<Registry<LuaModuleSpec>> LUA_MODULE_KEY = ResourceKey.createRegistryKey(id("lua_module"));
+    public static final DeferredRegister<LuaModuleSpec> LUA_MODULES = DeferredRegister.create(LUA_MODULE_KEY, Lunex.MODID);
+    public static final Registry<LuaModuleSpec> LUA_MODULE_REGISTRY = LUA_MODULES.makeRegistry(b -> b.sync(false));
+
+    public static final ResourceKey<Registry<LuaEventSpec>> LUA_EVENT_KEY = ResourceKey.createRegistryKey(id("lua_event"));
+    public static final DeferredRegister<LuaEventSpec> LUA_EVENTS = DeferredRegister.create(LUA_EVENT_KEY, Lunex.MODID);
+    public static final Registry<LuaEventSpec> LUA_EVENT_REGISTRY = LUA_EVENTS.makeRegistry(b -> b.sync(false));
+
+    public static final ResourceKey<Registry<TraitSpec>> BIO_TRAIT_KEY = ResourceKey.createRegistryKey(id("bio_trait"));
+    public static final DeferredRegister<TraitSpec> BIO_TRAITS = DeferredRegister.create(BIO_TRAIT_KEY, Lunex.MODID);
+    public static final Registry<TraitSpec> BIO_TRAIT_REGISTRY = BIO_TRAITS.makeRegistry(b -> b.sync(false));
+
+    public static final ResourceKey<Registry<BehaviorSpec>> BIO_BEHAVIOR_KEY = ResourceKey.createRegistryKey(id("bio_behavior"));
+    public static final DeferredRegister<BehaviorSpec> BIO_BEHAVIORS = DeferredRegister.create(BIO_BEHAVIOR_KEY, Lunex.MODID);
+    public static final Registry<BehaviorSpec> BIO_BEHAVIOR_REGISTRY = BIO_BEHAVIORS.makeRegistry(b -> b.sync(false));
+
+    public static final ResourceKey<Registry<AppearanceSpec>> BIO_APPEARANCE_KEY = ResourceKey.createRegistryKey(id("bio_appearance"));
+    public static final DeferredRegister<AppearanceSpec> BIO_APPEARANCES = DeferredRegister.create(BIO_APPEARANCE_KEY, Lunex.MODID);
+    public static final Registry<AppearanceSpec> BIO_APPEARANCE_REGISTRY = BIO_APPEARANCES.makeRegistry(b -> b.sync(false));
+
+    public static final ResourceKey<Registry<GoalComponentSpec<?>>> GOAL_COMPONENT_KEY = ResourceKey.createRegistryKey(id("goal_component"));
+    public static final DeferredRegister<GoalComponentSpec<?>> GOAL_COMPONENTS = DeferredRegister.create(GOAL_COMPONENT_KEY, Lunex.MODID);
+    public static final Registry<GoalComponentSpec<?>> GOAL_COMPONENT_REGISTRY = GOAL_COMPONENTS.makeRegistry(b -> b.sync(false));
+
+    public static final ResourceKey<Registry<GoalPresetSpec>> GOAL_PRESET_KEY = ResourceKey.createRegistryKey(id("goal_preset"));
+    public static final DeferredRegister<GoalPresetSpec> GOAL_PRESETS = DeferredRegister.create(GOAL_PRESET_KEY, Lunex.MODID);
+    public static final Registry<GoalPresetSpec> GOAL_PRESET_REGISTRY = GOAL_PRESETS.makeRegistry(b -> b.sync(false));
+
+    /** lunex 名前空間の ID。 */
+    public static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(Lunex.MODID, path);
+    }
+
+    /**
+     * 保存データ・通信の ID 文字列を読む。名前空間の無い旧形式（{@code vitality}）は {@code lunex:} として読む（決定 LK）。
+     * 書式が不正なら null。
+     */
+    @Nullable
+    public static ResourceLocation parseId(@Nullable String text) {
+        if (text == null || text.isEmpty()) return null;
+        return text.indexOf(':') < 0 ? ResourceLocation.tryBuild(Lunex.MODID, text) : ResourceLocation.tryParse(text);
+    }
+
     private ModRegistries() {
     }
 
@@ -284,6 +343,23 @@ public final class ModRegistries {
         ENTITY_TYPES.register(modEventBus);
         DATA_COMPONENTS.register(modEventBus);
         ATTACHMENTS.register(modEventBus);
+
+        // 宣言台帳: 宣言クラスを読み込んで DeferredRegister へ登録させてから、レジストリをバスへ結び付ける
+        com.nishiyu.lunex.api.LuaModules.bootstrap();
+        com.nishiyu.lunex.api.LuaEvents.bootstrap();
+        com.nishiyu.lunex.bio.entity.traits.ModTraits.bootstrap();
+        com.nishiyu.lunex.bio.entity.ModBehaviors.bootstrap();
+        com.nishiyu.lunex.bio.ModAppearances.bootstrap();
+        com.nishiyu.lunex.bio.entity.goals.GoalConditions.bootstrap();
+        com.nishiyu.lunex.bio.entity.goals.GoalActions.bootstrap();
+        com.nishiyu.lunex.bio.entity.goals.GoalPresets.bootstrap();
+        LUA_MODULES.register(modEventBus);
+        LUA_EVENTS.register(modEventBus);
+        BIO_TRAITS.register(modEventBus);
+        BIO_BEHAVIORS.register(modEventBus);
+        BIO_APPEARANCES.register(modEventBus);
+        GOAL_COMPONENTS.register(modEventBus);
+        GOAL_PRESETS.register(modEventBus);
 
         modEventBus.addListener(ModRegistries::registerCapabilities);
         modEventBus.addListener(ModRegistries::registerAttributes);

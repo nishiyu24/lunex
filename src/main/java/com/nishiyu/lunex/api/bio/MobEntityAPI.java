@@ -7,8 +7,8 @@ import com.nishiyu.lunex.bio.entity.grid.GridMath.GridInventory;
 import com.nishiyu.lunex.bio.entity.grid.GridMath;
 import com.nishiyu.lunex.bio.entity.goals.DynamicComponentGoal;
 import com.nishiyu.lunex.bio.entity.goals.GoalDefinition;
-import com.nishiyu.lunex.bio.entity.goals.MobGoalRegistry;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.bio.entity.goals.GoalPresetSpec;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.EntityServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -22,6 +22,8 @@ import org.luaj.vm2.LuaValue;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
+import java.util.HashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -98,10 +100,22 @@ public class MobEntityAPI {
             rets = {}
     )
     public void addGoal(String name, LuaTable options) {
+        // 名前とオプションは呼び出し時に検証し、誤りは LuaError として呼び出し元へ返す（PX-4・決定 LH）
+        GoalPresetSpec preset = GoalPresetSpec.byName(name);
+        if (preset == null) {
+            throw new LuaError("mob.addGoal: 未登録の Goal " + name + "（登録済み: "
+                    + GoalPresetSpec.all().stream().map(GoalPresetSpec::name).toList() + "）");
+        }
         // Lua テーブルは呼び出し元（Lua スレッド）で Java 側へ複製し、メインスレッドへは不変データだけを渡す（決定 LG）
-        GoalDefinition.Args opts = GoalDefinition.Args.fromLua(null, options);
-        int priority = opts.integer("priority", 5);
-        double speed = opts.num("speed", 1.0);
+        Map<String, Object> raw = GoalDefinition.valuesFromLua(options, Set.of());
+        int priority = raw.get("priority") instanceof Number n ? n.intValue() : 5;
+        double speed = raw.get("speed") instanceof Number n ? n.doubleValue() : 1.0;
+        boolean isTargetOption = raw.get("isTarget") instanceof Boolean b && b;
+        Map<String, Object> presetOptions = new HashMap<>(raw);
+        presetOptions.keySet().removeAll(ADD_GOAL_KEYS);
+        List<String> problems = preset.validateOptions(presetOptions);
+        if (!problems.isEmpty()) throw new LuaError("mob.addGoal: " + String.join("; ", problems));
+        Map<String, Object> opts = Map.copyOf(presetOptions);
 
         if (options != null && options.get("onAction").isfunction()) {
             String callbackId = "goal_" + name.toLowerCase() + "_" + UUID.randomUUID();
@@ -110,10 +124,9 @@ public class MobEntityAPI {
 
         vm.executeInMainThreadSync(() -> {
             mob.grid.release(); // AI ゴール系 API を使ったらグリッドモードを抜ける
-            Goal goal = MobGoalRegistry.createGoal(name, mob, speed, opts);
-            if (goal == null) return null; // createGoal が WARN を出す（呼び出し元へのエラー化は PX-4）
-            boolean isTargetGoal = MobGoalRegistry.isTargetGoal(goal)
-                    || (goal instanceof DynamicComponentGoal && opts.bool("isTarget", false));
+            Goal goal = preset.create(mob, speed, opts);
+            boolean isTargetGoal = GoalPresetSpec.isTargetGoal(goal)
+                    || (goal instanceof DynamicComponentGoal && isTargetOption);
             if (isTargetGoal) {
                 mob.targetSelector.addGoal(priority, goal);
             } else {
@@ -123,6 +136,9 @@ public class MobEntityAPI {
         }, 0, false);
     }
 
+    /** {@code mob.addGoal} のオプションのうち、Goal 自体ではなく追加の仕方を決めるキー。 */
+    private static final Set<String> ADD_GOAL_KEYS = Set.of("priority", "speed", "isTarget");
+
     @LuaFunction(
             value = "カスタムAIゴール(JSON)を定義・追加します。",
             en = "Defines and adds a custom AI goal using JSON.",
@@ -131,8 +147,10 @@ public class MobEntityAPI {
     )
     public void buildGoal(LuaTable definition) {
         int priority = definition.get("priority").isnil() ? 5 : definition.get("priority").checkint();
-        // Lua スレッドで不変スナップショットへ複製する（メインスレッドは LuaTable を保持・評価しない。決定 LG）
+        // Lua スレッドで不変スナップショットへ複製し（決定 LG）、部品と引数を検証する。誤りは LuaError（PX-4・決定 LH）
         GoalDefinition snapshot = GoalDefinition.fromLua(definition);
+        List<String> problems = snapshot.validate();
+        if (!problems.isEmpty()) throw new LuaError("mob.buildGoal: " + String.join("; ", problems));
 
         vm.executeInMainThreadSync(() -> {
             mob.grid.release();

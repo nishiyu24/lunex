@@ -1,16 +1,18 @@
 package com.nishiyu.lunex.bio.entity;
 
+import com.nishiyu.lunex.common.registry.ModRegistries;
+
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.grid.GridMath;
 import com.nishiyu.lunex.bio.entity.grid.MobEnergyBuffer;
 import com.nishiyu.lunex.bio.entity.grid.MobGridController;
-import com.nishiyu.lunex.bio.entity.goals.GoalDefinition;
-import com.nishiyu.lunex.bio.entity.goals.MobGoalRegistry;
+import com.nishiyu.lunex.bio.entity.goals.GoalPresetSpec;
 import com.nishiyu.lunex.lua.EntityServerLuaVM;
 import com.nishiyu.lunex.lua.ServerProgramData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
@@ -59,9 +61,11 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
     private static final EntityDataAccessor<Byte> SYNCED_GRID = SynchedEntityData.defineId(CustomBioMobEntity.class, EntityDataSerializers.BYTE);
     private static final byte GRID_LOCKED_BIT = 0x08;
 
-    public final Set<String> traits = new HashSet<>();
+    /** 特性の ID（{@code lunex:vitality}。宣言は {@code ModTraits}）。 */
+    public final Set<ResourceLocation> traits = new LinkedHashSet<>();
     public final Set<String> abilities = new HashSet<>();
-    public final List<String> behaviors = new ArrayList<>();
+    /** ビヘイビアの ID（選択順。宣言は {@link ModBehaviors}）。 */
+    public final List<ResourceLocation> behaviors = new ArrayList<>();
 
     public final MobTraitManager traitManager = new MobTraitManager(this);
     public final MobFakePlayerContext fakePlayerContext = new MobFakePlayerContext(this);
@@ -70,7 +74,10 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
     /** グリッドスナップ移動・旋回・採掘・設置（旧タートル機能）。 */
     public final MobGridController grid = new MobGridController(this);
 
+    /** ユーザーが見る AI ステート（{@code state_*}）・タイマー（{@code timer_*}）。部品の内部状態は部品インスタンスが持つ（PX-4）。 */
     public final Map<String, Object> aiBlackboard = new ConcurrentHashMap<>();
+    /** 移動・採掘中はこの tick まで Goal のステート遷移を待たせる（部品をまたぐ印。旧 {@code aiBlackboard} の {@code busy_until}）。 */
+    public int aiBusyUntil;
     /** AI 部品の実行時例外の累計（{@link com.nishiyu.lunex.bio.entity.goals.DynamicComponentGoal}。テスト・診断用）。 */
     public int aiErrorCount = 0;
 
@@ -162,8 +169,8 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
     public void syncDataToClient() {
         if (!this.level().isClientSide) {
-            this.entityData.set(SYNCED_TRAITS, String.join(",", this.traits));
-            this.entityData.set(SYNCED_BEHAVIORS, String.join(",", this.behaviors));
+            this.entityData.set(SYNCED_TRAITS, joinIds(this.traits));
+            this.entityData.set(SYNCED_BEHAVIORS, joinIds(this.behaviors));
             this.entityData.set(SYNCED_ABILITIES, String.join(",", this.abilities));
         }
     }
@@ -175,12 +182,12 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
             if (SYNCED_TRAITS.equals(key)) {
                 this.traits.clear();
                 String data = this.entityData.get(SYNCED_TRAITS);
-                if (!data.isEmpty()) this.traits.addAll(Arrays.asList(data.split(",")));
+                this.traits.addAll(parseIds(Arrays.asList(data.split(","))));
                 this.traitManager.updateTraits(this.traits);
             } else if (SYNCED_BEHAVIORS.equals(key)) {
                 this.behaviors.clear();
                 String data = this.entityData.get(SYNCED_BEHAVIORS);
-                if (!data.isEmpty()) this.behaviors.addAll(Arrays.asList(data.split(",")));
+                this.behaviors.addAll(parseIds(Arrays.asList(data.split(","))));
             } else if (SYNCED_ABILITIES.equals(key)) {
                 this.abilities.clear();
                 String data = this.entityData.get(SYNCED_ABILITIES);
@@ -189,19 +196,49 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         }
     }
 
-    public void initializeMob(List<String> traits, List<String> abilities, List<String> behaviors,
+    private static String joinIds(Collection<ResourceLocation> ids) {
+        StringJoiner j = new StringJoiner(",");
+        for (ResourceLocation id : ids) j.add(id.toString());
+        return j.toString();
+    }
+
+    /** ID 文字列の並びを読む。名前空間の無い旧形式（{@code vitality}）は {@code lunex:} として読む（決定 LK）。重複・空・不正は捨てる。 */
+    static List<ResourceLocation> parseIds(Collection<String> raw) {
+        List<ResourceLocation> out = new ArrayList<>();
+        for (String s : raw) {
+            ResourceLocation id = ModRegistries.parseId(s.trim());
+            if (id != null && !out.contains(id)) out.add(id);
+        }
+        return out;
+    }
+
+    /** 移動・採掘中で、ステート遷移を待たせるべきか。 */
+    public boolean isAiBusy() {
+        return this.tickCount < this.aiBusyUntil;
+    }
+
+    public boolean hasTrait(ResourceLocation id) {
+        return this.traits.contains(id);
+    }
+
+    /** 変身（shapeshifter）特性を持つか（外観の選択範囲に使う）。 */
+    public boolean isShapeshifter() {
+        return hasTrait(com.nishiyu.lunex.bio.entity.traits.ModTraits.SHAPESHIFTER.getId());
+    }
+
+    public void initializeMob(Collection<ResourceLocation> traits, List<String> abilities, List<ResourceLocation> behaviors,
                               int invSize, BioMobGenerator.MobStatus status) {
         this.traits.clear();
         this.abilities.clear();
         this.behaviors.clear();
         this.traits.addAll(traits);
         this.abilities.addAll(abilities);
-        for (String b : behaviors) if (!this.behaviors.contains(b)) this.behaviors.add(b);
+        for (ResourceLocation b : behaviors) if (!this.behaviors.contains(b)) this.behaviors.add(b);
 
         this.traitManager.updateTraits(this.traits);
         this.traitManager.applyStatus(status);
 
-        this.inventorySize = GridMath.inventorySize(invSize, this.behaviors.contains("mechanical"));
+        this.inventorySize = GridMath.inventorySize(invSize, this.isMechanical());
         this.inventory = new SimpleContainer(Math.max(this.inventorySize, 0));
 
         Objects.requireNonNull(this.getAttribute(Attributes.MAX_HEALTH)).setBaseValue(status.maxHealth());
@@ -232,7 +269,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
             if (this.vm == null) this.vm = new EntityServerLuaVM(this);
         }
 
-        CustomBehaviorRegistry.AiSink sink = new CustomBehaviorRegistry.AiSink() {
+        BehaviorSpec.AiSink sink = new BehaviorSpec.AiSink() {
             @Override
             public void goal(int priority, java.util.function.Function<CustomBioMobEntity, net.minecraft.world.entity.ai.goal.Goal> factory) {
                 CustomBioMobEntity.this.goalSelector.addGoal(priority, factory.apply(CustomBioMobEntity.this));
@@ -244,18 +281,25 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
             }
 
             @Override
-            public void named(int priority, String goalName, double speed, Map<String, ?> options) {
-                // 未登録の名前は WARN を出して飛ばす（NPE で生成・読み込みを失敗させない。決定 LH）
-                var goal = MobGoalRegistry.createGoal(goalName, CustomBioMobEntity.this, speed, GoalDefinition.Args.options(options));
-                if (goal == null) return;
-                if (MobGoalRegistry.isTargetGoal(goal)) CustomBioMobEntity.this.targetSelector.addGoal(priority, goal);
+            public void preset(int priority, java.util.function.Supplier<GoalPresetSpec> preset, double speed, Map<String, ?> options) {
+                // オプションの誤りは宣言の誤り（DeclarationLedgerTest で検出する）。実行時は WARN を出して飛ばす（決定 LH）
+                GoalPresetSpec spec = preset.get();
+                Map<String, Object> values = new HashMap<>();
+                options.forEach((k, v) -> values.put(k, v instanceof Number n ? n.doubleValue() : v));
+                List<String> problems = spec.validateOptions(values);
+                if (!problems.isEmpty()) {
+                    Lunex.LOGGER.warn("[BioMob] Goal {} のオプションが不正なため追加しません: {}", spec.name(), problems);
+                    return;
+                }
+                var goal = spec.create(CustomBioMobEntity.this, speed, values);
+                if (GoalPresetSpec.isTargetGoal(goal)) CustomBioMobEntity.this.targetSelector.addGoal(priority, goal);
                 else CustomBioMobEntity.this.goalSelector.addGoal(priority, goal);
             }
         };
 
         int priority = 10;
-        for (String behaviorKey : this.behaviors) {
-            CustomBehaviorRegistry.BehaviorDef def = CustomBehaviorRegistry.getBehaviorByKey(behaviorKey);
+        for (ResourceLocation behaviorKey : this.behaviors) {
+            BehaviorSpec def = BehaviorSpec.get(behaviorKey);
             if (def == null) {
                 Lunex.LOGGER.warn("[BioMob] 未登録のビヘイビア '{}' を無視します（モブ {}）", behaviorKey, this.getUUID());
                 continue;
@@ -277,7 +321,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
     }
 
     public boolean isMechanical() {
-        return this.behaviors.contains("mechanical");
+        return this.behaviors.contains(ModBehaviors.MECHANICAL.getId());
     }
 
     @Nullable
@@ -308,9 +352,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
             return;
         }
 
-        if (this.isAlive() && this.traitManager.hasWallClimbing && this.horizontalCollision) {
-            travelVector = new Vec3(travelVector.x, 0.2D, travelVector.z);
-        }
+        if (this.isAlive()) travelVector = this.traitManager.onTravel(travelVector);
         super.travel(travelVector);
     }
 
@@ -388,12 +430,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         multiplier *= this.traitManager.getFallDamageMultiplier();
         if (multiplier <= 0.0f) return false;
 
-        if (this.traitManager.isBouncy && fallDistance > 2.0F) {
-            this.playSound(SoundEvents.SLIME_SQUISH, 1.0F, 1.0F);
-            Vec3 vec3 = this.getDeltaMovement();
-            this.setDeltaMovement(vec3.x, fallDistance * 0.2F, vec3.z);
-            return false;
-        }
+        if (this.traitManager.onFall(fallDistance)) return false;
         return super.causeFallDamage(fallDistance, multiplier, source);
     }
 
@@ -405,55 +442,26 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         boolean flag = super.doHurtTarget(target);
 
         // ★修正: ここでのスイング処理は削除し、GoalActions の攻撃AI側でコントロールする
-        if (flag && this.traitManager.hasLightCore && target instanceof LivingEntity le) {
-            if (le.isInvertedHealAndHarm()) {
-                le.hurt(this.damageSources().magic(), 4.0F);
-            }
-        }
+        if (flag) this.traitManager.onAttack(target);
         return flag;
     }
 
     @Override
     public boolean hurt(@NotNull DamageSource source, float amount) {
-        amount *= this.traitManager.getDamageTakenMultiplier();
-
-        if (this.traitManager.hasFireCore && source.is(net.minecraft.tags.DamageTypeTags.IS_FIRE)) return false;
-        if (this.traitManager.hasIceCore && source.is(net.minecraft.tags.DamageTypeTags.IS_FREEZING)) return false;
-        if (this.traitManager.hasElectricCore && source.is(net.minecraft.tags.DamageTypeTags.IS_LIGHTNING)) return false;
-        if (this.traitManager.hasVoidCore && source.is(net.minecraft.tags.DamageTypeTags.IS_PROJECTILE)) return false;
-        if (this.traitManager.isVolatile && source.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)) amount *= 2.0F;
-        if (this.traitManager.hasDrySkin && source.is(net.minecraft.tags.DamageTypeTags.IS_FIRE)) amount *= 2.0F;
+        // 特性による被ダメージの補正・無効化（フック）
+        Float adjusted = this.traitManager.applyIncomingDamage(source, amount * this.traitManager.getDamageTakenMultiplier());
+        if (adjusted == null) return false;
+        amount = adjusted;
 
         boolean wasHurt = super.hurt(source, amount);
 
-        if (wasHurt && source.getEntity() instanceof LivingEntity attacker) {
-            if (this.traitManager.hasFireCore) attacker.igniteForSeconds(5);
-            if (this.traitManager.hasIceCore) attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1));
-            if (this.traitManager.hasVenomCore) {
-                attacker.hurt(this.damageSources().thorns(this), 2.0F);
-                attacker.addEffect(new MobEffectInstance(MobEffects.POISON, 60, 0));
-            }
-            if (this.traitManager.hasDarkCore) attacker.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 100, 0));
-            if (this.traitManager.isSticky) attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 1));
-            if (this.traitManager.hasThornsSkin && !this.traitManager.hasVenomCore) {
-                attacker.hurt(this.damageSources().thorns(this), 2.0F);
-            }
-            if (this.traitManager.hasElectricCore) {
-                List<LivingEntity> nearby = this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(3.0D), e -> e != this && e != attacker);
-                attacker.hurt(this.damageSources().lightningBolt(), 2.0F);
-                for (LivingEntity e : nearby) e.hurt(this.damageSources().lightningBolt(), 1.0F);
-            }
-        }
+        // 攻撃者への反撃・テレポート（フック）
+        this.traitManager.afterHurt(source, wasHurt);
 
-        if (!this.level().isClientSide && (this.traitManager.hasVoidCore || this.traitManager.hasTeleportation) && source.getEntity() != null) {
-            if (this.random.nextFloat() < 0.25f) {
-                this.randomTeleport(this.getX() + (random.nextDouble() - 0.5) * 16, this.getY() + (random.nextDouble() - 0.5) * 8, this.getZ() + (random.nextDouble() - 0.5) * 16, true);
-            }
-        }
-
-        if (!this.level().isClientSide() && this.isMechanical() && this.vm != null) {
+        // 実際にダメージが入ったときだけ通知する（無敵時間中に弾かれた呼び出し・窒息の毎 tick の判定では出さない）
+        if (wasHurt && !this.level().isClientSide() && this.isMechanical() && this.vm != null) {
             String sourceName = source.getEntity() != null ? source.getEntity().getName().getString() : "unknown";
-            this.vm.triggerEvent("hurt", amount, sourceName);
+            com.nishiyu.lunex.api.LuaEvents.HURT.get().fire(this.vm, amount, sourceName);
         }
         return wasHurt;
     }
@@ -534,19 +542,15 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         return this.level().isClientSide;
     }
 
-    public boolean hasTraits(String[] requiredTraits) {
-        if (requiredTraits == null) return true;
-        for (String trait : requiredTraits) {
-            if (!this.traits.contains(trait)) return false;
-        }
-        return true;
+    public boolean hasTraits(Collection<ResourceLocation> requiredTraits) {
+        return this.traits.containsAll(requiredTraits);
     }
 
     public boolean canSeeEntity(net.minecraft.world.entity.Entity entity) {
         if (entity == null) return false;
         double maxDist = this.traitManager.getSensingRangeMax();
         if (this.distanceToSqr(entity) > maxDist * maxDist) return false;
-        if (this.traitManager.hasEcholocation) return true;
+        if (this.traitManager.seesThroughWalls()) return true;
         return this.getSensing().hasLineOfSight(entity);
     }
 
@@ -584,9 +588,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
     @Override
     public void die(@NotNull DamageSource cause) {
-        if (this.traitManager.hasExplosiveDeath && !this.level().isClientSide) {
-            this.level().explode(this, this.getX(), this.getY(), this.getZ(), 3.0F, Level.ExplosionInteraction.MOB);
-        }
+        if (!this.level().isClientSide) this.traitManager.onDeath(cause);
         super.die(cause);
     }
 
@@ -607,11 +609,11 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         tag.putBoolean("IsSaddled", this.isSaddled);
 
         ListTag traitsTag = new ListTag();
-        for (String trait : traits) traitsTag.add(StringTag.valueOf(trait));
+        for (ResourceLocation trait : traits) traitsTag.add(StringTag.valueOf(trait.toString()));
         tag.put("Traits", traitsTag);
 
         ListTag behaviorsTag = new ListTag();
-        for (String behavior : behaviors) behaviorsTag.add(StringTag.valueOf(behavior));
+        for (ResourceLocation behavior : behaviors) behaviorsTag.add(StringTag.valueOf(behavior.toString()));
         tag.put("Behaviors", behaviorsTag);
 
         ListTag abilitiesTag = new ListTag();
@@ -643,6 +645,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         this.targetEntity = null;
 
         this.aiBlackboard.clear();
+        this.aiBusyUntil = 0;
         this.fakePlayerContext.resetMining();
         // 進行中のグリッド動作は中断するが、アンカー（ロック）は維持する（旧タートルと同じくその場に留まる）
         this.grid.abortActions();
@@ -662,14 +665,15 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         this.abilities.clear();
         if (tag.contains("Traits")) {
             ListTag t = tag.getList("Traits", Tag.TAG_STRING);
-            for (int i = 0; i < t.size(); i++) this.traits.add(t.getString(i));
+            List<String> raw = new ArrayList<>();
+            for (int i = 0; i < t.size(); i++) raw.add(t.getString(i));
+            this.traits.addAll(parseIds(raw));
         }
         if (tag.contains("Behaviors")) {
             ListTag b = tag.getList("Behaviors", Tag.TAG_STRING);
-            for (int i = 0; i < b.size(); i++) {
-                String key = b.getString(i);
-                if (!this.behaviors.contains(key)) this.behaviors.add(key);
-            }
+            List<String> raw = new ArrayList<>();
+            for (int i = 0; i < b.size(); i++) raw.add(b.getString(i));
+            this.behaviors.addAll(parseIds(raw));
         }
         if (tag.contains("Abilities")) {
             ListTag a = tag.getList("Abilities", Tag.TAG_STRING);
@@ -678,13 +682,13 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
         this.traitManager.updateTraits(this.traits);
 
-        BioMobGenerator.MobStatus status = BioMobGenerator.calculateStatus(Collections.emptyMap(), new ArrayList<>(this.traits));
+        BioMobGenerator.MobStatus status = BioMobGenerator.calculateStatus(Collections.emptyMap(), this.traits);
         this.traitManager.applyStatus(status);
 
         this.applyTraitAttributes();
 
         int rawSize = tag.contains("InventorySize") ? tag.getInt("InventorySize") : this.inventorySize;
-        this.inventorySize = GridMath.inventorySize(rawSize, this.behaviors.contains("mechanical"));
+        this.inventorySize = GridMath.inventorySize(rawSize, this.isMechanical());
         this.inventory = new SimpleContainer(Math.max(this.inventorySize, 0));
 
         if (tag.contains("Inventory") && this.inventorySize > 0) {

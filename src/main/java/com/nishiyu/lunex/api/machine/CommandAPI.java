@@ -1,10 +1,9 @@
 package com.nishiyu.lunex.api.machine;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.api.IMainframeAPI;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
+import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.ServerLuaVM;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
@@ -18,22 +17,13 @@ import org.luaj.vm2.LuaValue;
 import java.util.ArrayList;
 import java.util.List;
 
-public class CommandAPI implements IMainframeAPI {
+public class CommandAPI {
     private ServerLuaVM vm;
 
-    public CommandAPI() {}
     public CommandAPI(ServerLuaVM vm) { this.vm = vm; }
 
-    @Override
-    public String getNamespace() { return "commands"; }
 
-    @Override
-    public String getRequiredFeature() { return ""; }
 
-    @Override
-    public Object createInstance(ServerLuaVM vm) {
-        return new CommandAPI(vm);
-    }
 
     @LuaFunction(
             value = "OP権限レベル4でサーバーコマンドを実行し、成否と出力メッセージのリストを返します。",
@@ -48,7 +38,7 @@ public class CommandAPI implements IMainframeAPI {
 
             SimpleMachineBlockEntity machine = ((CoreMachineServerLuaVM) vm).simpleMachine;
             if (machine == null || !machine.getPersistentData().getBoolean("HasCommandUpgrade")) {
-                vm.triggerEvent("print", "エラー: このマシンにはコマンドアップグレード(クリエイティブ専用)が搭載されていません。");
+                com.nishiyu.lunex.api.LuaEvents.SYSTEM_MESSAGE.get().fire(vm, "エラー: このマシンにはコマンドアップグレード(クリエイティブ専用)が搭載されていません。");
                 return result;
             }
 

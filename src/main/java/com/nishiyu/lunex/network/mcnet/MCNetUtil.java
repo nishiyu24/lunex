@@ -119,7 +119,7 @@ public class MCNetUtil {
             if (level.getBlockEntity(p) instanceof SimpleMachineBlockEntity sm) {
                 // ★修正: getCore() 経由に変更
                 if (sm.getCore().vm != null && sm.getCore().vm.isRunning) {
-                    sm.getCore().vm.forceTriggerEvent("network_updated");
+                    com.nishiyu.lunex.api.LuaEvents.NETWORK_UPDATED.get().fireEvenIfStopped(sm.getCore().vm);
                 }
             }
         }

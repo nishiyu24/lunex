@@ -2,10 +2,7 @@ package com.nishiyu.lunex.lua;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
-import com.nishiyu.lunex.api.bio.CustomGoalAPI;
 import com.nishiyu.lunex.api.bio.EntitySystemAPI;
-import com.nishiyu.lunex.api.bio.MobEntityAPI;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -13,25 +10,18 @@ import net.minecraft.world.entity.player.Player;
 import org.luaj.vm2.LuaTable;
 import org.luaj.vm2.LuaValue;
 import org.luaj.vm2.lib.OneArgFunction;
-import org.luaj.vm2.lib.jse.CoerceJavaToLua;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.*;
 
-public class EntityServerLuaVM extends BaseLuaVM {
+/**
+ * Lua 制御 BioMob の VM。API の注入は Lua モジュール台帳（{@link LuaBinder}）、イベントは {@link LuaEventSpec} 経由で受ける。
+ */
+public class EntityServerLuaVM extends BaseLuaVM implements LuaEventSpec.Target {
 
     private static final ExecutorService ENTITY_VM_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
-
-    private static final Set<String> SYSTEM_GLOBALS = Set.of(
-            "_G", "_VERSION", "assert", "error", "getmetatable", "next", "pcall", "print", "rawequal", "rawget", "rawlen", "rawset",
-            "select", "setmetatable", "tonumber", "tostring", "type", "xpcall", "coroutine", "math", "string", "table", "io", "os",
-            "package", "collectgarbage", "dofile", "load", "loadfile", "require",
-            "mob", "goal",
-            "on_init", "on_tick", "on_hurt", "on_reach_target", "on_click",
-            "GoalAction", "GoalCondition", "Direction"
-    );
 
     private final CustomBioMobEntity mob;
     private final Map<Class<?>, Object> apiCache = new ConcurrentHashMap<>();
@@ -57,6 +47,16 @@ public class EntityServerLuaVM extends BaseLuaVM {
         this.mob = mob;
     }
 
+    @Override
+    public VmKind vmKind() {
+        return VmKind.ENTITY;
+    }
+
+    /** この VM のモブ（API の生成に使う）。 */
+    public CustomBioMobEntity mob() {
+        return mob;
+    }
+
     @SuppressWarnings("unchecked")
     public <T> T getOrCreateAPI(Class<T> clazz, java.util.function.Function<EntityServerLuaVM, T> factory) {
         T instance = (T) apiCache.get(clazz);
@@ -72,67 +72,13 @@ public class EntityServerLuaVM extends BaseLuaVM {
         return instance;
     }
 
-    protected void registerAPI(String namespace, Object apiInstance) {
-        LuaValue coercedInstance = CoerceJavaToLua.coerce(apiInstance);
-        LuaTable apiTable = new LuaTable();
-
-        for (java.lang.reflect.Method m : apiInstance.getClass().getDeclaredMethods()) {
-            if (m.isAnnotationPresent(LuaFunction.class)) {
-                String methodName = m.getName();
-                LuaValue methodVal = coercedInstance.get(methodName);
-
-                apiTable.set(methodName, new org.luaj.vm2.lib.VarArgFunction() {
-                    @Override
-                    public org.luaj.vm2.Varargs invoke(org.luaj.vm2.Varargs args) {
-                        int n = args.narg();
-                        LuaValue[] combined = new LuaValue[n + 1];
-                        combined[0] = coercedInstance;
-                        for (int i = 0; i < n; i++) {
-                            combined[i + 1] = args.arg(i + 1);
-                        }
-                        return methodVal.invoke(org.luaj.vm2.LuaValue.varargsOf(combined));
-                    }
-                });
-            }
-        }
-
-        String[] parts = namespace.split("\\.");
-        LuaValue current = globals;
-
-        for (int i = 0; i < parts.length - 1; i++) {
-            LuaValue next = current.get(parts[i]);
-            if (next.isnil()) {
-                next = new LuaTable();
-                current.set(parts[i], next);
-            }
-            current = next;
-        }
-
-        LuaValue existing = current.get(parts[parts.length - 1]);
-        if (existing.istable()) {
-            LuaTable exTable = (LuaTable) existing;
-            for (LuaValue key : apiTable.keys()) {
-                exTable.set(key, apiTable.get(key));
-            }
-        } else {
-            current.set(parts[parts.length - 1], apiTable);
-        }
-    }
-
     protected void initSandboxAndAPIs() {
         initBaseSandbox();
 
         final int currentExecId = this.executionId.get();
 
-        registerAPI("system", getOrCreateAPI(EntitySystemAPI.class, vm -> new EntitySystemAPI(vm, this.mob)));
-        registerAPI("mob", new MobEntityAPI(this.mob, this));
-        registerAPI("goal", new CustomGoalAPI());
-
-        globals.set("GoalCondition", CustomGoalAPI.buildComponentFactories(com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.getConditionKeys(), com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry::getConditionArgs));
-        globals.set("GoalAction", CustomGoalAPI.buildComponentFactories(com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.getActionKeys(), com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry::getActionArgs));
-
-        // グリッド動作（mob.dig / mob.place）用の方向定数
-        globals.load(com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection.luaEnumDefinition(), "Direction").call();
+        // API・定数・Goal DSL は Lua モジュール台帳から注入する
+        LuaBinder.install(globals, vmKind(), new LuaModuleSpec.Context(this, null), spec -> true, null);
 
         globals.set("print", new org.luaj.vm2.lib.VarArgFunction() {
             @Override
@@ -175,27 +121,7 @@ public class EntityServerLuaVM extends BaseLuaVM {
                         return LuaValue.NIL;
                     }
 
-                    LuaTable t = new LuaTable();
-                    t.set("name", LuaValue.valueOf(ev.name()));
-                    LuaTable args = new LuaTable();
-                    if (ev.args() != null) {
-                        for (int i = 0; i < ev.args().length; i++) {
-                            args.set(i + 1, CoerceJavaToLua.coerce(ev.args()[i]));
-                        }
-                    }
-                    t.set("args", args);
-
-                    if (ev.name().equals("dispatchEvent")) {
-                        LuaValue mobApi = globals.get("mob");
-                        if (mobApi.istable()) {
-                            LuaValue dispatch = mobApi.get("dispatchEvent");
-                            if (dispatch.isfunction()) {
-                                dispatch.call(t.get("name"), t.get("args"));
-                            }
-                        }
-                    }
-
-                    return t;
+                    return toLuaTable(ev);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     throw new org.luaj.vm2.LuaError("VM Stopped");
@@ -234,14 +160,8 @@ public class EntityServerLuaVM extends BaseLuaVM {
             try {
                 initSandboxAndAPIs();
 
-                try (java.io.InputStream is = Lunex.class.getResourceAsStream("/assets/lunex/lua/scheduler.lua")) {
-                    if (is != null) {
-                        String schedulerScript = new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-                        globals.load(schedulerScript, "scheduler.lua").call();
-                    }
-                } catch (Exception e) {
-                    Lunex.LOGGER.error("[EntityVM] scheduler.lua の読み込みに失敗: ", e);
-                }
+                // スケジューラ・モジュールの前処理スクリプト（台帳の宣言順）
+                LuaBinder.runPreludes(globals, vmKind(), spec -> true);
 
                 if (memoryBuffer != null) {
                     loadMemoryFromTag(memoryBuffer);
@@ -271,8 +191,7 @@ public class EntityServerLuaVM extends BaseLuaVM {
                     Lunex.LOGGER.error("[EntityVM] Lua実行エラー: \n" + cleanError);
                     reportError(cleanError);
 
-                    String vmId = "biomob_" + mob.getId();
-                    com.nishiyu.lunex.network.web.LocalWebSocketServer.sendVmError(vmId, cleanError);
+                    com.nishiyu.lunex.network.web.LocalWebSocketServer.sendVmError(vmKind(), "biomob_" + mob.getId(), cleanError);
                 }
             } finally {
                 if (this.executionId.get() == currentExecId) {
@@ -341,12 +260,17 @@ public class EntityServerLuaVM extends BaseLuaVM {
         apiCache.clear();
     }
 
-    public void triggerEvent(String eventName, Object... args) {
-        if (isRunning) pendingEvents.add(new LuaEvent(eventName, args));
+    @Override
+    public void enqueueEvent(String listenerName, String handlerName, Object[] args, boolean evenIfStopped) {
+        if (evenIfStopped || isRunning) pendingEvents.add(new LuaEvent(listenerName, handlerName, args));
     }
 
-    public void forceTriggerEvent(String eventName, Object... args) {
-        pendingEvents.add(new LuaEvent(eventName, args));
+    /**
+     * Lua が指定したコールバック名（タイマーの通知）でイベントを積む。
+     * 宣言済みイベントの発火には使わない（{@link LuaEventSpec#fire} を使う）。
+     */
+    public void postCallback(String callbackName, Object... args) {
+        if (isRunning) pendingEvents.add(new LuaEvent(callbackName, callbackName, args));
     }
 
     public void tick() {
@@ -469,6 +393,7 @@ public class EntityServerLuaVM extends BaseLuaVM {
 
     public void loadMemoryFromTag(CompoundTag memTag) {
         for (String key : memTag.getAllKeys()) {
+            if (isSystemGlobal(key)) continue;
             LuaValue loadedVal = loadFromNBT(memTag.get(key));
             if (loadedVal != LuaValue.NIL) globals.set(key, loadedVal);
         }
@@ -480,7 +405,7 @@ public class EntityServerLuaVM extends BaseLuaVM {
             for (LuaValue key : globals.keys()) {
                 if (key.isstring()) {
                     String k = key.checkjstring();
-                    if (SYSTEM_GLOBALS.contains(k)) continue;
+                    if (isSystemGlobal(k)) continue;
                     Tag tag = saveToNBT(globals.get(key), 0);
                     if (tag != null) memTag.put(k, tag);
                 }
@@ -491,8 +416,5 @@ public class EntityServerLuaVM extends BaseLuaVM {
 
     public void saveMemoryToNBT() {
         this.memoryBuffer = extractMemoryToTag();
-    }
-
-    protected record LuaEvent(String name, Object[] args) {
     }
 }

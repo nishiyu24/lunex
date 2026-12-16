@@ -4,9 +4,9 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
-import com.nishiyu.lunex.lua.APIRegistry;
+import com.nishiyu.lunex.lua.EditorCatalog;
+import com.nishiyu.lunex.lua.VmKind;
 import com.nishiyu.lunex.lua.ServerProgramData;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -33,23 +33,26 @@ public class LocalWebSocketServer {
 
     // ★追加: セッションを独立して管理するためのクラス
     public static class WsSession {
-        public String type;
+        /** セッションの VM 種別（エディタカタログの対象。旧 vmId の接頭辞判定を置き換える）。 */
+        public final VmKind kind;
+        public final String type;
         public OutputStream out;
         public String vmId = "none";
         public String workspaceId = "default";
         public String lockedFile = "";
         public String defaultFile = "";
 
-        public WsSession(String type) {
-            this.type = type;
+        public WsSession(VmKind kind) {
+            this.kind = kind;
+            this.type = kind.id();
         }
     }
 
-    // "machine" と "entity" の2つのセッションを保持
-    private static final Map<String, WsSession> SESSIONS = new ConcurrentHashMap<>();
+    // マシンと Entity の 2 つのセッションを保持
+    private static final Map<VmKind, WsSession> SESSIONS = new ConcurrentHashMap<>();
     static {
-        SESSIONS.put("machine", new WsSession("machine"));
-        SESSIONS.put("entity", new WsSession("entity"));
+        SESSIONS.put(VmKind.MACHINE, new WsSession(VmKind.MACHINE));
+        SESSIONS.put(VmKind.ENTITY, new WsSession(VmKind.ENTITY));
     }
 
     private static ServerSocket serverSocket;
@@ -59,10 +62,8 @@ public class LocalWebSocketServer {
         if (future != null) future.complete(data);
     }
 
-    public static void setActiveVm(String vmId, String workspaceId, String lockedFile, String defaultFile) {
-        // ★自動判定: biomob_ から始まるかどうかで Entity と Machine を振り分ける
-        String sessionType = (vmId != null && vmId.startsWith("biomob_")) ? "entity" : "machine";
-        WsSession session = SESSIONS.get(sessionType);
+    public static void setActiveVm(VmKind kind, String vmId, String workspaceId, String lockedFile, String defaultFile) {
+        WsSession session = SESSIONS.get(kind);
 
         if (session != null) {
             session.vmId = vmId;
@@ -76,16 +77,14 @@ public class LocalWebSocketServer {
             json.addProperty("workspaceId", session.workspaceId);
             json.addProperty("lockedFile", session.lockedFile);
             json.addProperty("defaultFile", session.defaultFile);
-            json.addProperty("isEntity", "entity".equals(sessionType));
+            json.addProperty("isEntity", kind == VmKind.ENTITY);
 
             sendWebSocketMessage(session, json.toString());
         }
     }
 
-    public static void sendVmError(String vmId, String errorMessage) {
-        // vmIdから送信先のセッションを自動判定
-        String sessionType = (vmId != null && vmId.startsWith("biomob_")) ? "entity" : "machine";
-        WsSession session = SESSIONS.get(sessionType);
+    public static void sendVmError(VmKind kind, String vmId, String errorMessage) {
+        WsSession session = SESSIONS.get(kind);
 
         if (session != null) {
             JsonObject json = new JsonObject();
@@ -171,8 +170,9 @@ public class LocalWebSocketServer {
 
                 if (wsKey != null) {
                     // ★追加: パスに応じて対応するセッションに紐付ける
-                    String sessionType = requestPath.contains("entity") ? "entity" : "machine";
-                    currentSession = SESSIONS.get(sessionType);
+                    VmKind sessionKind = requestPath.contains("entity") ? VmKind.ENTITY : VmKind.MACHINE;
+                    String sessionType = sessionKind.id();
+                    currentSession = SESSIONS.get(sessionKind);
                     currentSession.out = out;
 
                     String acceptKey = Base64.getEncoder().encodeToString(
@@ -193,7 +193,7 @@ public class LocalWebSocketServer {
                     linkJson.addProperty("workspaceId", currentSession.workspaceId);
                     linkJson.addProperty("lockedFile", currentSession.lockedFile);
                     linkJson.addProperty("defaultFile", currentSession.defaultFile);
-                    linkJson.addProperty("isEntity", "entity".equals(sessionType));
+                    linkJson.addProperty("isEntity", sessionKind == VmKind.ENTITY);
 
                     sendWebSocketMessage(currentSession, linkJson.toString());
 
@@ -227,38 +227,8 @@ public class LocalWebSocketServer {
             switch (action) {
                 case "get_api_data" -> {
                     res.addProperty("type", "api_data");
-                    APIRegistry registry = APIRegistry.getRegistryFor(session.vmId);
-                    res.add("suggestions", GSON.toJsonTree(registry.getSuggestions()));
-
-                    JsonArray actions = new JsonArray();
-                    for (String key : GoalComponentRegistry.getActionKeys()) {
-                        JsonObject obj = new JsonObject();
-                        obj.addProperty("name", key);
-                        obj.addProperty("desc", GoalComponentRegistry.getActionDesc(key));
-                        obj.addProperty("descEn", GoalComponentRegistry.getActionDescEn(key));
-                        JsonArray argsArray = new JsonArray();
-                        for (String arg : GoalComponentRegistry.getActionArgs(key)) {
-                            argsArray.add(arg);
-                        }
-                        obj.add("args", argsArray);
-                        actions.add(obj);
-                    }
-                    res.add("actions", actions);
-
-                    JsonArray conditions = new JsonArray();
-                    for (String key : GoalComponentRegistry.getConditionKeys()) {
-                        JsonObject obj = new JsonObject();
-                        obj.addProperty("name", key);
-                        obj.addProperty("desc", GoalComponentRegistry.getConditionDesc(key));
-                        obj.addProperty("descEn", GoalComponentRegistry.getConditionDescEn(key));
-                        JsonArray argsArray = new JsonArray();
-                        for (String arg : GoalComponentRegistry.getConditionArgs(key)) {
-                            argsArray.add(arg);
-                        }
-                        obj.add("args", argsArray);
-                        conditions.add(obj);
-                    }
-                    res.add("conditions", conditions);
+                    // 補完・Goal 部品はセッションの VM 種別に応じて台帳から生成する
+                    EditorCatalog.toJson(session.kind).entrySet().forEach(e -> res.add(e.getKey(), e.getValue()));
 
                     String mcLang = "en_us";
                     try {
@@ -356,7 +326,7 @@ public class LocalWebSocketServer {
                     res.addProperty("workspaceId", session.workspaceId);
                     res.addProperty("lockedFile", session.lockedFile);
                     res.addProperty("defaultFile", session.defaultFile);
-                    res.addProperty("isEntity", "entity".equals(session.type));
+                    res.addProperty("isEntity", session.kind == VmKind.ENTITY);
                     sendWebSocketMessage(session, res.toString());
                 }
                 default -> Lunex.LOGGER.warn("Unknown action from editor: " + action);

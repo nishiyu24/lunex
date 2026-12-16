@@ -33,9 +33,19 @@ public abstract class BaseLuaVM {
         return this.isRunning && this.executionId.get() == expectedExecId;
     }
 
-    protected void injectStringMetatable() {
-        if (LuaString.s_metatable == null) {
-            LuaString.s_metatable = new LuaTable();
+    /**
+     * 文字列のメタテーブル（JVM 全体で 1 つ）に、{@code __index = string}（{@code s:find} などのメソッド呼び出し）と
+     * {@code __add}（{@code "a" + "b"} の連結）をそろえる。
+     * <p>
+     * LuaJ の {@code StringLib} は、メタテーブルが {@code null} のときだけ {@code {__index = string}} を設定する。
+     * 以前はここで先に空のメタテーブルを作っていたため、JVM で最初に作られた VM がこれを通ると、
+     * 以後すべての VM で文字列のメソッド呼び出しが「attempt to index ? (a string value)」になっていた。
+     */
+    static synchronized void injectStringMetatable() {
+        if (LuaString.s_metatable == null) JsePlatform.standardGlobals(); // StringLib が {__index = string} を設定する
+        if (LuaString.s_metatable == null) LuaString.s_metatable = new LuaTable();
+        if (LuaString.s_metatable.get(LuaValue.INDEX).isnil()) {
+            LuaString.s_metatable.set(LuaValue.INDEX, JsePlatform.standardGlobals().get("string"));
         }
         LuaString.s_metatable.set(LuaValue.ADD, new TwoArgFunction() {
             @Override
@@ -196,4 +206,34 @@ public abstract class BaseLuaVM {
     public abstract void startCode(String rawCode, String processName);
 
     public abstract void stopProgram();
+
+    /** VM 種別（注入する Lua モジュール・配送するイベント・予約グローバル名の対象）。 */
+    public abstract VmKind vmKind();
+
+    /** 予約グローバル名（ユーザーメモリの保存・復元から除外する。台帳から派生）。 */
+    public boolean isSystemGlobal(String name) {
+        return LuaBinder.reservedGlobals(vmKind()).contains(name);
+    }
+
+    /**
+     * VM のイベントキューの 1 件。{@code name} は {@code addEventListener} / {@code awaitEvent} のリスナー名、
+     * {@code handler} は発火時に呼ぶグローバル関数名（{@link LuaEventSpec} の宣言。コールバックでは name と同じ）。
+     */
+    protected record LuaEvent(String name, String handler, Object[] args) {
+    }
+
+    /** スケジューラ（{@code sys_pollEvent}）へ渡すイベント表 {@code {name, handler, args}}。 */
+    protected static LuaTable toLuaTable(LuaEvent ev) {
+        LuaTable t = new LuaTable();
+        t.set("name", LuaValue.valueOf(ev.name()));
+        t.set("handler", LuaValue.valueOf(ev.handler()));
+        LuaTable args = new LuaTable();
+        if (ev.args() != null) {
+            for (int i = 0; i < ev.args().length; i++) {
+                args.set(i + 1, org.luaj.vm2.lib.jse.CoerceJavaToLua.coerce(ev.args()[i]));
+            }
+        }
+        t.set("args", args);
+        return t;
+    }
 }

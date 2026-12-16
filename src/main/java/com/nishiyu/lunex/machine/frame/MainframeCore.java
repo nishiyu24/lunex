@@ -17,9 +17,14 @@ public class MainframeCore {
     public final List<String> clientTerminalLog = new ArrayList<>();
     public final List<String> clientSuggestions = new ArrayList<>();
 
-    // マルチブロックによって有効化された機能とAPI
+    // マルチブロックによって有効化された機能（有効な Lua API は Lua モジュール台帳がこの機能から決める）
     public final Set<String> activeFeatures = new HashSet<>();
-    public final Set<String> activeApis = new HashSet<>();
+
+    /** 有効な機能で使える Lua API のグローバル名（台帳から派生。表示用）。 */
+    public List<String> activeLuaApis() {
+        return com.nishiyu.lunex.lua.LuaBinder.apiGlobals(com.nishiyu.lunex.lua.VmKind.MACHINE,
+                spec -> spec.requiredFeature().isEmpty() || activeFeatures.contains(spec.requiredFeature()));
+    }
 
     // リソース管理とプロバイダー
     public final Map<String, Long> resourceCapacities = new ConcurrentHashMap<>();
