@@ -77,7 +77,7 @@ public class EntityServerLuaVM extends BaseLuaVM implements LuaEventSpec.Target 
 
         final int currentExecId = this.executionId.get();
 
-        // API・定数・Goal DSL は Lua モジュール台帳から注入する
+        // API・定数・bt テーブルは Lua モジュール台帳から注入する
         LuaBinder.install(globals, vmKind(), new LuaModuleSpec.Context(this, null), spec -> true, null);
 
         globals.set("print", new org.luaj.vm2.lib.VarArgFunction() {

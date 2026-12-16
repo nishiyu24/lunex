@@ -5,6 +5,7 @@ import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
+import com.nishiyu.lunex.bio.entity.bt.BehaviorTree;
 import com.nishiyu.lunex.bio.entity.grid.GridMath.GridActionCost;
 import com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection;
 import net.minecraft.core.BlockPos;
@@ -269,10 +270,10 @@ public class BioMobGridGameTests {
     public static void gridLockSuspendsMachineMoveUntilReleased(GameTestHelper helper) {
         CustomBioMobEntity mob = spawnMechanical(helper, Direction.NORTH, 10_000);
         boolean noGravityBefore = mob.isNoGravity();
-        mob.targetPos = helper.absolutePos(new BlockPos(5, 2, 5));
+        mob.brain.blackboard().set(BehaviorTree.DESTINATION, helper.absolutePos(new BlockPos(5, 2, 5)));
 
         mob.grid.lock();
-        helper.assertTrue(mob.targetPos == null, "ロック時に MachineMove の目標を破棄");
+        helper.assertTrue(!mob.brain.blackboard().has(BehaviorTree.DESTINATION), "ロック時に目的地（黒板の destination）を破棄");
         helper.assertTrue(mob.isGridLocked() && mob.isNoGravity(), "ロック中は重力なし");
 
         helper.runAfterDelay(10, () -> {
@@ -364,7 +365,7 @@ public class BioMobGridGameTests {
         helper.succeedWhen(() -> {
             String err = mob.getPersistentData().getString("LastError");
             if (!err.isEmpty()) helper.fail("Lua エラー: " + err);
-            helper.assertTrue(mob.targetPos != null, "moveTo が実行された");
+            helper.assertTrue(target.equals(mob.brain.blackboard().block(BehaviorTree.DESTINATION)), "moveTo が黒板の destination に入る");
             helper.assertTrue(!mob.isGridLocked(), "moveTo（AI 系 API）でグリッドモードを抜ける");
             helper.assertTrue(!mob.isNoGravity(), "重力が戻る");
             mob.vm.stopProgram();

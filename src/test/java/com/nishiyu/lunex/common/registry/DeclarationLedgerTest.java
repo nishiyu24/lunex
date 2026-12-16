@@ -4,8 +4,7 @@ import com.nishiyu.lunex.bio.AppearanceSpec;
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
 import com.nishiyu.lunex.bio.entity.LegacyBioIds;
 import com.nishiyu.lunex.bio.entity.ModBehaviors;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec;
-import com.nishiyu.lunex.bio.entity.goals.GoalPresetSpec;
+import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec;
 import com.nishiyu.lunex.bio.entity.traits.ModTraits;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import com.nishiyu.lunex.bio.entity.traits.TraitSpec;
@@ -23,7 +22,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 宣言台帳（7 つのカスタムレジストリ）の整合（COMPILATION_SPEC §10.5 PX・決定 LH / LK）。
+ * 宣言台帳（6 つのカスタムレジストリ）の整合（COMPILATION_SPEC §10.5 PX・決定 LH / LK）。
  * 起動時検証（{@link DeclarationLedger}）と同じ検査に加え、旧 NBT の読み替え表・BioPrinter の選択規則を固定する。
  */
 class DeclarationLedgerTest {
@@ -46,8 +45,8 @@ class DeclarationLedgerTest {
         // Lunex 本体の宣言数（同じクラスパスの拡張 MOD lunex_gametest の宣言を除く）
         assertEquals(92, lunex(ModRegistries.BIO_TRAIT_REGISTRY));
         assertEquals(20, lunex(ModRegistries.BIO_BEHAVIOR_REGISTRY));
-        assertEquals(44, lunex(ModRegistries.GOAL_COMPONENT_REGISTRY));
-        assertEquals(12, lunex(ModRegistries.GOAL_PRESET_REGISTRY));
+        // 組み立て・修飾・展開 12、条件 19、行動 24
+        assertEquals(55, lunex(ModRegistries.BT_NODE_REGISTRY));
         assertEquals(5, lunex(ModRegistries.BIO_APPEARANCE_REGISTRY));
     }
 
@@ -193,19 +192,27 @@ class DeclarationLedgerTest {
     }
 
     // ==========================================
-    // Goal・外観
+    // ビヘイビアツリーのノード・外観
     // ==========================================
 
     @Test
-    void goalNamesAreUniquePerKind() {
-        for (GoalComponentSpec.Kind kind : GoalComponentSpec.Kind.values()) {
-            Set<String> names = new HashSet<>();
-            for (GoalComponentSpec<?> spec : ModRegistries.GOAL_COMPONENT_REGISTRY) {
-                if (spec.kind() == kind) assertTrue(names.add(spec.name()), spec.name());
-            }
+    void btNodeLuaNamesAreUniqueAndIdsFollowTheKind() {
+        Set<String> names = new HashSet<>();
+        for (BtNodeSpec spec : ModRegistries.BT_NODE_REGISTRY) {
+            assertTrue(names.add(spec.luaName()), spec.luaName());
+            ResourceLocation id = BtNodeSpec.idOf(spec);
+            assertEquals(spec.kind().name().toLowerCase(Locale.ROOT) + "/" + spec.name(), Objects.requireNonNull(id).getPath());
+            assertFalse(spec.doc().ja().isEmpty() || spec.doc().en().isEmpty(), id + " の説明");
         }
-        Set<String> presets = new HashSet<>();
-        for (GoalPresetSpec p : ModRegistries.GOAL_PRESET_REGISTRY) assertTrue(presets.add(p.name()), p.name());
+        assertEquals(Set.of(), Set.copyOf(names.stream().filter(n -> n.startsWith("bt.cond.") || n.startsWith("bt.action.")).filter(n -> n.contains("-")).toList()));
+    }
+
+    @Test
+    void everyBehaviorExceptWaitDeclaresATree() {
+        for (BehaviorSpec.Entry e : BehaviorSpec.all()) {
+            if (!e.id().getNamespace().equals("lunex")) continue;
+            assertEquals(e.id().equals(ModBehaviors.WAIT.getId()), e.spec().trees().isEmpty(), e.id().toString());
+        }
     }
 
     @Test

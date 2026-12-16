@@ -336,76 +336,44 @@ input[type="text"]:disabled, input[type="number"]:disabled {
 }
 
 /* ==========================================================
-   6. Custom Goal Editor Area
+   6. Behavior Tree Editor (entity.html)
 ========================================================== */
 #node-editor-area {
     background: var(--bg-main);
 }
 
-.custom-node {
+.bt-layout {
     position: absolute;
-    background: #2d2d30;
-    border: 1px solid #d16969; /* Rootカラー */
-    border-radius: 6px;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
-    width: 340px; /* 縦に積むため広め */
-    color: #d4d4d4;
+    inset: 0;
+    display: flex;
     font-size: 13px;
-    user-select: none;
-    display: flex;
-    flex-direction: column;
 }
 
-.node-header {
-    padding: 8px 12px;
-    background: #3e3e42;
-    border-radius: 5px 5px 0 0;
-    cursor: grab;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-weight: bold;
+.bt-palette, .bt-inspector {
+    background: var(--bg-panel);
+    border-color: var(--border-color);
+    border-style: solid;
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 8px;
 }
 
-.node-header:active {
-    cursor: grabbing;
+.bt-palette {
+    width: 250px;
+    border-width: 0 1px 0 0;
 }
 
-.node-delete {
-    cursor: pointer;
-    color: #f48771;
-    font-weight: bold;
-    font-size: 14px;
-}
-
-.node-delete:hover {
-    color: #ff0000;
-}
-
-.node-content {
-    padding: 12px;
+.bt-inspector {
+    width: 340px;
+    border-width: 0 0 0 1px;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    max-height: 70vh;
-    overflow-y: auto;
 }
 
-.node-field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.node-field label {
-    font-size: 11px;
-    color: #9cdcfe;
-    font-weight: bold;
-}
-
-.node-field input, .node-field select {
+.bt-palette input[type=text], .bt-inspector input[type=text], .bt-inspector select, .bt-options input[type=text] {
     width: 100%;
-    background: #1e1e1e;
+    background: var(--bg-main);
     color: #d4d4d4;
     border: 1px solid #555;
     padding: 5px;
@@ -413,67 +381,159 @@ input[type="text"]:disabled, input[type="number"]:disabled {
     box-sizing: border-box;
 }
 
-.goal-divider {
-    border: none;
-    border-top: 1px dashed #555;
-    margin: 5px 0;
+.bt-group-title {
+    margin: 10px 0 4px;
+    font-size: 11px;
+    font-weight: bold;
+    color: var(--text-muted);
+    text-transform: uppercase;
 }
 
-/* 縦に積まれるアクション行のデザイン */
-.action-row {
-    background: #1e1e1e;
-    border: 1px solid #444;
-    border-left: 4px solid #569cd6;
-    padding: 10px;
-    border-radius: 4px;
-    position: relative;
+.bt-palette-item {
+    padding: 4px 6px;
+    border-radius: 3px;
+    cursor: pointer;
+    border-left: 3px solid transparent;
+}
+
+.bt-palette-item:hover {
+    background: var(--hover-bg);
+}
+
+.bt-palette-item small {
+    display: block;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bt-center {
+    flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    min-width: 0;
 }
 
-.action-row-header {
+.bt-options {
     display: flex;
-    justify-content: space-between;
+    gap: 12px;
     align-items: center;
-    font-size: 12px;
-    font-weight: bold;
-    color: #569cd6;
-    margin-bottom: 2px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-panel);
 }
 
-.action-row-delete {
+.bt-options label {
+    white-space: nowrap;
+}
+
+.bt-tree {
+    flex: 1;
+    overflow: auto;
+    padding: 12px;
+}
+
+.bt-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 6px;
+    border-radius: 3px;
     cursor: pointer;
-    color: #f48771;
+    border-left: 3px solid transparent;
+    white-space: nowrap;
 }
 
-.action-row-delete:hover {
-    color: #ff0000;
+.bt-row:hover {
+    background: var(--hover-bg);
 }
 
-.dynamic-args {
+.bt-row.selected {
+    background: #094771;
+}
+
+.bt-row.invalid .bt-name {
+    text-decoration: underline wavy var(--color-error);
+}
+
+.bt-children {
+    margin-left: 18px;
+    border-left: 1px dashed #444;
+    padding-left: 6px;
+}
+
+.bt-name {
+    font-weight: bold;
+}
+
+.bt-label {
+    color: #ce9178;
+}
+
+.bt-params {
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bt-kind-composite { border-left-color: #c586c0; }
+.bt-kind-decorator { border-left-color: #dcdcaa; }
+.bt-kind-condition { border-left-color: #4ec9b0; }
+.bt-kind-action { border-left-color: #569cd6; }
+
+.bt-problems {
+    max-height: 120px;
+    overflow-y: auto;
+    padding: 6px 12px;
+    border-top: 1px solid var(--border-color);
+    color: var(--color-error);
+    font-size: 12px;
+}
+
+.bt-problems:empty {
+    display: none;
+}
+
+.bt-notice {
+    margin: 12px;
+    padding: 10px;
+    border: 1px solid var(--color-orange);
+    border-radius: 4px;
+    color: #f0c674;
+}
+
+.bt-field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-top: 2px;
+    gap: 3px;
 }
 
-.btn-add-action {
-    background: #252526;
-    border: 1px dashed #569cd6;
-    color: #569cd6;
-    padding: 8px;
-    border-radius: 4px;
-    cursor: pointer;
-    text-align: center;
+.bt-field label {
+    font-size: 11px;
+    color: #9cdcfe;
     font-weight: bold;
-    transition: all 0.2s;
 }
 
-.btn-add-action:hover {
-    background: #333;
-    border-color: #4ec9b0;
-    color: #4ec9b0;
+.bt-field .bt-hint {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.bt-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.bt-buttons button {
+    padding: 4px 8px;
+    font-size: 12px;
+}
+
+.bt-empty {
+    color: var(--text-muted);
+    padding: 20px;
 }
 
 /* ==========================================================

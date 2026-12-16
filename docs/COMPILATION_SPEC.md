@@ -194,7 +194,7 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 
 ## 10. 段階的実装ロードマップ（計画正本）
 
-**更新日 2026-12-16**　対象は Lunex 本体（`src/main`・`src/main/resources`・`src/enderframe-parked`）。コンパイルブロック化アーキテクチャの実装完了までを扱う。
+**更新日 2026-12-17**　対象は Lunex 本体（`src/main`・`src/main/resources`・`src/enderframe-parked`）。コンパイルブロック化アーキテクチャの実装完了までを扱う。
 
 [現在地](#plan-status) ｜ [現状監査と設計決定](#plan-audit) ｜ [優先順位表](#plan-roadmap) ｜ [各段の詳細](#plan-phases) ｜ [検証と完了判定](#plan-gates) ｜ [運用ルール](#plan-rules)
 
@@ -204,14 +204,14 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 
 **目標は MOD 全体の軸を「`bio`（自律・Lua 制御モブ）」＋「`machine`（16×16×16 → 1×1×1 コンパイルブロック）」の 2 本柱へ集約し、柔軟な開発（Dynamic）と超軽量な量産（Sealed）・他 MOD 連携（Layer C）を両立すること。**
 
-**[P0](#p0)（`TurtleBot` の BioMob 統合・廃止）・[P1](#p1)（`common` / `bio` / `machine` / `lua` / `api` / `network` の大枠パッケージ整理・レジストリ分割）・[PB](#pb)（BioMob の安定化・軽量化）・[PX](#px)（Lua API・Bio・Lua DSL の拡張基盤＝宣言台帳とレジストリ）は完了。次は [PT](#pt)**（BioMob の AI をビヘイビアツリーへ作り直す）。PX の実機確認で、Goal の奪い合いと共有ターゲット欄による不具合が続いたため、P2 より先に bio 側の土台を固める。その後 [P2](#p2)〜[P5](#p5) でコンパイルブロック化を段階実装する。P2 以降で追加する Lua API・イベント・VM 種別は、PX の宣言台帳へ「宣言＋登録 1 行」で足す（[§10.5 PX の追加手順](#px-howto)）。
+**[P0](#p0)（`TurtleBot` の BioMob 統合・廃止）・[P1](#p1)（`common` / `bio` / `machine` / `lua` / `api` / `network` の大枠パッケージ整理・レジストリ分割）・[PB](#pb)（BioMob の安定化・軽量化）・[PX](#px)（Lua API・Bio・Lua DSL の拡張基盤＝宣言台帳とレジストリ）・[PT](#pt)（BioMob の AI をビヘイビアツリーへ作り直す）は完了。次は [PE](#pe)**（イベント駆動の AI と、種類ごとに共有する AI 定義）。その後 [P2](#p2)（データ基盤と Basic コンパイル）・[P3](#p3)〜[P5](#p5) でコンパイルブロック化を段階実装する。P2 以降で追加する Lua API・イベント・VM 種別は、PX の宣言台帳へ「宣言＋登録 1 行」で足す（[§10.5 PX の追加手順](#px-howto)）。
 
-| 項目 | 2026-12-16 時点 |
+| 項目 | 2026-12-17 時点 |
 | --- | --- |
-| 完了済み | 化学要素（`chemistry` パッケージ / DNA 解析）の削除、Enderframe 依存 UI の切り離し退避（`src/enderframe-parked/`）、コンパイル仕様書 Draft v1.0 策定、**P0: `TurtleBot` の BioMob 統合・削除**、テスト基盤（JUnit 単体テスト＋GameTest）の導入、**P1: 6 大枠パッケージへの再編と `common/registry/` へのレジストリ分割**、**PB: BioMob の動作不能・クラッシュ・VM の停止漏れの解消、スレッド境界の整理、探索の分割**（全 20 ビヘイビアの生成・保存/読込・連続稼働を GameTest で常時検証）、**PX: 7 つのカスタムレジストリ（宣言台帳）への移行と旧登録経路の削除**（GameTest 用 MOD からの 6 種類の拡張宣言で、アドオン経路を常時検証） |
-| 現在の課題 | マシン側の `MainframeScanner`（`9×9×9`・未登録ブロック拒否）と常時マルチブロック描画が、コンパイル（`16×16×16` → 1×1×1）の前提と合わない。BioMob の spark による前後計測は未実施（[PB の未実施項目](#pb)）。Entity VM の純 Lua 無限ループと、メインスレッドを経由しない一部の同期 API は P3 で扱う |
-| 次の着手 | **[PT](#pt)**: PT-0（目標の動作を GameTest のシナリオで固定）から開始。設計は [§10.5 PT](#pt) |
-| 続く順 | ~~[P0](#p0)~~ → ~~[P1](#p1)~~ → ~~[PB](#pb)~~ → ~~[PX](#px)~~ → **[PT](#pt)** → [P2](#p2) → [P3](#p3) → [P4](#p4) → [P5](#p5) |
+| 完了済み | 化学要素（`chemistry` パッケージ / DNA 解析）の削除、Enderframe 依存 UI の切り離し退避（`src/enderframe-parked/`）、コンパイル仕様書 Draft v1.0 策定、**P0: `TurtleBot` の BioMob 統合・削除**、テスト基盤（JUnit 単体テスト＋GameTest）の導入、**P1: 6 大枠パッケージへの再編と `common/registry/` へのレジストリ分割**、**PB: BioMob の動作不能・クラッシュ・VM の停止漏れの解消、スレッド境界の整理、探索の分割**（全 20 ビヘイビアの生成・保存/読込・連続稼働を GameTest で常時検証）、**PX: 7 つのカスタムレジストリ（宣言台帳）への移行と旧登録経路の削除**（GameTest 用 MOD からの 6 種類の拡張宣言で、アドオン経路を常時検証）、**PT: BioMob の AI をビヘイビアツリー（`lunex:bt_node`・`bt` Lua API・木のエディタ）へ作り直し、Goal 方式を削除**（目標の動作 19 シナリオと全 20 ビヘイビアを GameTest で常時検証） |
+| 現在の課題 | マシン側の `MainframeScanner`（`9×9×9`・未登録ブロック拒否）と常時マルチブロック描画が、コンパイル（`16×16×16` → 1×1×1）の前提と合わない。BioMob の spark による前後計測と、PT の実機確認（`runClient`）は未実施（[PB](#pb)・[PT の未実施項目](#pt)）。Entity VM の純 Lua 無限ループと、メインスレッドを経由しない一部の同期 API は P3 で扱う。BioMob の AI は毎 tick 全モブの木を評価し、Lua の AI はモブごとに VM を持ち、値を `store` / `key` の文字列で受け渡す（どんなモブでも作れ、数がいても軽い、という目標に合わない。[PE](#pe) で作り直す） |
+| 次の着手 | **[PE](#pe)**: 感覚のイベント化・行動のタスク化・イベント駆動の木・種類ごとに共有する Lua の AI 定義。設計は [§10.5 PE](#pe) |
+| 続く順 | ~~[P0](#p0)~~ → ~~[P1](#p1)~~ → ~~[PB](#pb)~~ → ~~[PX](#px)~~ → ~~[PT](#pt)~~ → **[PE](#pe)** → [P2](#p2) → [P3](#p3) → [P4](#p4) → [P5](#p5) |
 
 ---
 
@@ -235,7 +235,8 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 | ~~**P1**~~ [PX](#px)（解消） | ~~`CustomBehaviorRegistry`（`int id`＋`1 << id` ビットマスク）・`TraitRegistry`（リスト添字が ID）・`AITab` のマジックナンバー `19`~~ | 2026-12-16 解消（`ResourceLocation` ID。旧 int 配列は `LegacyBioIds` で読み替え）。旧状況: ID が並び順・番号に依存し、BioPrinter の NBT（`SelectedBehaviors` / `SelectedTraits` の int 配列）に保存される。特性を途中に挿入すると保存済みの選択がずれる。ビヘイビアは 32 個が上限。→ `ResourceLocation` の安定 ID（決定 LK） |
 | ~~**P1**~~ [PX](#px)（解消） | ~~`MobTraitManager`（37 個の boolean フラグ）・`CustomBioMobEntity`（19 箇所）・`MobInteractHandler`（6 箇所）~~ | 2026-12-16 解消（`TraitSpec` のフック）。旧状況: 特性の定義（`ModTraits`）はステータス補正だけを持ち、振る舞いは別ファイルの if 文に散らばる。振る舞いを持つ特性を 1 つ足すのに 4〜5 ファイルを触る。→ 特性フックを定義と同居させる（決定 LL） |
 | ~~**P1**~~ [PX](#px)（解消） | ~~`MobGoalRegistry`（部品名を文字列で参照する Builder）・`GoalComponentRegistry`（`"str:name"` 文字列の引数定義＋`defaults`）・`AppearancePresets`＋`CustomBioMobRenderer` の if 連鎖~~ | 2026-12-16 解消（`GoalComponentSpec` / `GoalPresetSpec` / `AppearanceSpec`。誤りは呼び出し時の `LuaError` と起動時検証）。旧状況: プリセットが部品を文字列で参照するため、名前のずれ（PB で判明した 14 種）をコンパイル時には検出できない（PB で構築時の WARN と `GoalComponentIntegrityTest` による検出までは入れた）。`buildGoal` の誤りは呼び出し元へ返らず、WARN と常に偽の条件になる。→ 型付き宣言と構築時検証（決定 LL） |
-| **P0** [PT](#pt) | `DynamicComponentGoal`・`GoalPresets`・`BehaviorGoals`・`CustomBioMobEntity#targetEntity` / `#targetPos` / `#aiBlackboard`・Web のノードエディタ（`node-editor.js` の状態遷移図） | PX の実機確認（2026-12-16）で判明。AI はバニラの Goal の奪い合いで動き、①ターゲット欄がモブに 1 つで全 Goal が共有するため取り合いになる、②アクションが成功・失敗・実行中を返さず順序を条件の推測で組む、③割り込まれると進み具合が消える、④状態遷移を `state_*` 文字列キーで手組みする、⑤ビヘイビアの優先度が BioPrinter で選んだ順になる。PX で個別に直したが構造が原因のため、ビヘイビアツリーへ作り直す（決定 LM） |
+| ~~**P0**~~ [PT](#pt)（解消） | ~~`DynamicComponentGoal`・`GoalPresets`・`BehaviorGoals`・`CustomBioMobEntity#targetEntity` / `#targetPos` / `#aiBlackboard`・Web のノードエディタ（`node-editor.js` の状態遷移図）~~ | 2026-12-16 解消（ビヘイビアツリー。`BehaviorScenarioGameTests`・`BehaviorTreeGameTests`・`PackageLayoutTest` で常時検証）。旧状況: PX の実機確認（2026-12-16）で判明。AI はバニラの Goal の奪い合いで動き、①ターゲット欄がモブに 1 つで全 Goal が共有するため取り合いになる、②アクションが成功・失敗・実行中を返さず順序を条件の推測で組む、③割り込まれると進み具合が消える、④状態遷移を `state_*` 文字列キーで手組みする、⑤ビヘイビアの優先度が BioPrinter で選んだ順になる。PX で個別に直したが構造が原因のため、ビヘイビアツリーへ作り直す（決定 LM） |
+| **P0** [PE](#pe) | `MobBrain`（全モブの木を毎 tick 根から評価）・Lua の `bt`（`store` / `key` の文字列による受け渡し、葉は Java だけ）・Lua で動くモブの 1 体 1 VM・`mob.getBlackboard` などの同期の問い合わせ・経路計算（上限なし） | 2026-12-17 に判明（PT の実機確認と設計の見直し）。何もしていないモブにも毎 tick コストがかかり、Lua では変数・関数で条件を書けず、同じ AI のモブが増えるほど VM が増える。重い tick の原因は経路計算。→ 判断のイベント駆動化・種類ごとに共有する AI 定義・経路の予算（決定 LN） |
 | **P2** [P3](#p3) | `EntityServerLuaVM`（1 モブ 1 Virtual Thread＋30ms ポーリング・実時間基準のスケジューラ）・`MobEntityAPI` の同期 API（`getEnergy` など一部はメインスレッドを経由せず Lua スレッドから読む） | PB ではリーク・停止漏れのみ解消した。tick 駆動のランナーへの移行は Sealed ランナーと共通基盤化して P3 で行う。メインスレッドを経由しない純 Lua の無限ループ（`while true do end`）はスレッド割り込みでは止まらず、モブ除去後も CPU を使い続ける（命令数予算で止める仕組みが必要。P3 で解消） |
 | **P1** [P2](#p2) | `MainframeScanner`（`9×9×9` 上限・未登録ブロック拒否）・`MachineFrameRenderer`（常時マルチブロック描画） | コンパイル時の `16×16×16` スキャンと `MachineBlueprint` / `CompiledMachineSpec` 化、Layer B 装飾許容、1/16 ミニチュア露出面カリング描画へ置換する |
 | **P1** [P3](#p3) | `CoreMachineServerLuaVM`（常時 `interpreterThread`・`commandQueue`・WebSocket 同期）＋ `ProbeBlockEntity` / `MainframeCapabilityHandler` | Dynamic 用と別に、共有 Flyweight＋イベント駆動＋対話機能ゼロの Sealed ランナーを新設し、6面 Probe Capability へ接続する |
@@ -254,10 +255,11 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 | **LG** | Lua スレッドとワールドの分離: Lua 実行スレッドは Entity・World・NBT に直接触れず、メインスレッドとの受け渡しは不変データとキューに限る。メインスレッドは Lua 側の `LuaTable`・関数を保持・評価しない | PB・P3 |
 | **LH** | 無言フォールバックの禁止: 未登録の Goal 名・AI 部品名・必須引数の欠落は、黙って捨てたり NPE で落としたりせず、警告ログと自動テストで検出する。Lua から渡された誤りは呼び出し時に `LuaError`（部品名・引数名入り）で呼び出し元へ返し、宣言どうしの参照の誤りは起動時に `DeclarationLedger` で検出する（開発環境では起動を止める） | PB・PX・全段 |
 | **LI** | VM の寿命はホストと一致: Entity / BlockEntity の除去・アンロードで、VM・タイマー・待機中のメインスレッド呼び出しを必ず停止・解放する。再起動はワールド参加後に 1 回だけ行う | PB・P3 |
-| **LJ** | 宣言台帳の一本化: 拡張点（Lua モジュール・Lua イベント・特性・ビヘイビア・Goal 部品・Goal プリセット・外観）は、1 つの宣言（Spec）を 1 つのレジストリへ登録するだけで追加できるようにする。VM への注入、予約グローバル名、エディタ補完、印刷機 UI、翻訳、整合テストはすべてレジストリから派生させ、手書きの一覧を持たない | PX・P2 以降の全段 |
+| **LJ** | 宣言台帳の一本化: 拡張点（Lua モジュール・Lua イベント・特性・ビヘイビア・BT ノード・外観。PT までは Goal 部品・Goal プリセット）は、1 つの宣言（Spec）を 1 つのレジストリへ登録するだけで追加できるようにする。VM への注入、予約グローバル名、エディタ補完、印刷機 UI、翻訳、整合テストはすべてレジストリから派生させ、手書きの一覧を持たない | PX・P2 以降の全段 |
 | **LK** | 安定 ID: 宣言の ID は `ResourceLocation`（`lunex:vitality` 等）とし、リスト添字・連番・ビットマスクを ID として保存・送信しない。旧形式の保存データは固定の対応表で読み替える | PX・全段 |
-| **LM** | BioMob の AI はビヘイビアツリー: 1 体に 1 つの木をメインスレッドで tick し、ノードは毎 tick 成功・失敗・実行中を返す。行動間の値の受け渡しは名前付きの黒板で行い、共有のターゲット欄・`state_*` キー・バニラ Goal の奪い合いを使わない。ビヘイビアは宣言した段（生存・戦闘・作業・追従・待機）へ部分木として差し込み、選択順で優先度を変えない。葉（条件・行動）は Java で宣言し、Lua は木の組み立てと黒板の読み書きだけを行う（Lua の葉は P3 の tick 駆動ランナーの後） | PT・以降の全段 |
-| **LL** | 宣言と振る舞いの同居・構築時検証: 特性の効果は特性の宣言にフックとして持たせ、別ファイルの分岐に散らさない。Goal 部品・プリセット・Lua DSL の引数は型付きスキーマで宣言し、構築時（`buildGoal` 呼び出し時・起動時）に検証する。実行時（毎 tick）に文字列を解釈しない | PX・PB |
+| **LM** | BioMob の AI はビヘイビアツリー: 1 体に 1 つの木をメインスレッドで tick し、ノードは毎 tick 成功・失敗・実行中を返す。行動間の値の受け渡しは名前付きの黒板で行い、共有のターゲット欄・`state_*` キー・バニラ Goal の奪い合いを使わない。ビヘイビアは宣言した段（生存・戦闘・作業・追従・待機）へ部分木として差し込み、選択順で優先度を変えない。葉（条件・行動）は Java で宣言し、Lua は木の組み立てと黒板の読み書きだけを行う（Lua の葉は P3 の tick 駆動ランナーの後） | PT・以降の全段（[PE](#pe) の完了時に LN で置き換える） |
+| **LN** | BioMob の AI はイベント駆動（[PE](#pe) で導入。2026-12-17 合意）: 判断（木の評価）は感覚のイベント・行動の完了・タイマーが来たときだけ行い、毎 tick 評価しない。毎 tick 動くのは実行中の行動だけ。Lua の AI は種類ごとに 1 つ共有する AI 定義（VM は定義ごとに 1 つ）で書き、値は Lua の変数、条件は Lua の関数とする（`store` / `key` の文字列による受け渡しを Lua に見せない）。Lua の判断は Lua スレッドで行い、メインスレッドとは 1 tick に 1 回、不変のイベントと命令の束で受け渡す（1 tick の遅れを許容。決定 LG を保つ）。時間の精度が要る技は Java の行動（`lunex:skill`）として宣言する。経路計算は 1 tick の予算内で行う | PE・以降の全段 |
+| **LL** | 宣言と振る舞いの同居・構築時検証: 特性の効果は特性の宣言にフックとして持たせ、別ファイルの分岐に散らさない。BT ノード（PT までは Goal 部品・プリセット）・Lua DSL の引数は型付きスキーマで宣言し、構築時（`bt.*` / `mob.setTree` 呼び出し時・起動時）に検証する。実行時（毎 tick）に文字列を解釈しない | PX・PB |
 
 ---
 
@@ -273,6 +275,7 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 | **P1** | 全 203 クラスを `common` / `bio` / `machine` / `lua` / `api` / `network` の 6 大枠へ移動、`Lunex.java` の登録群を `common/registry/` の 9 クラスへ分割、命名不統一（`menu/BioEntity`・`menu/utiles`）を解消。挙動不変をスナップショットテストで保証 | 完了（2026-12-16）。詳細は [§10.5 P1](#p1) |
 | **PB** | 未登録 Goal 4 種の実装・部品名の整合・VM 寿命のホスト一致・スレッド境界の整理・ブロック探索の分割 | 完了（2026-12-16。spark 計測のみ未実施）。詳細は [§10.5 PB](#pb) |
 | **PX** | Lua モジュール・Lua イベント・特性・ビヘイビア・Goal 部品・Goal プリセット・外観を 7 つの NeoForge カスタムレジストリ（宣言台帳）へ移し、VM 注入・予約名・エディタ補完・BioPrinter UI・翻訳を宣言から派生。旧登録経路 7 クラスを削除。ID を `ResourceLocation` 化し旧 NBT を読み替え | 完了（2026-12-16）。詳細は [§10.5 PX](#px) |
+| **PT** | BioMob の AI を 1 体 1 つのビヘイビアツリーへ作り直し（中核・葉 43 種・組み立て/修飾 12 種・黒板・段）、20 ビヘイビアを段付きの部分木で再宣言。`bt` Lua API・`mob.setTree` ほか、木のエディタ、実行中の枝の表示。Goal 部品・プリセット・旧 Lua API・共有ターゲット欄・状態遷移図エディタを削除 | 完了（2026-12-16。実機確認のみ未実施）。詳細は [§10.5 PT](#pt) |
 
 ### 10.3 残作業の優先順位（唯一の優先順位表）
 
@@ -284,11 +287,12 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 | 2 | **[P1](#p1)** | コードベースを **`common` / `bio` / `machine` / `lua` / `api` / `network`** の大枠へ整理し、`Lunex.java` のレジストリを分割する（決定 LB） | **完了**（2026-12-16） |
 | 3 | **[PB](#pb)** | BioMob の安定化・軽量化。安全網テスト → 動作不能・クラッシュの解消 → スレッド境界の整理 → 軽量化の順で行い、全ビヘイビアが生成・保存/読込・連続稼働で例外なく動き、除去後に VM スレッドが残らないことを確認する（決定 LG・LH・LI） | **完了**（2026-12-16。spark 計測のみ未実施） |
 | 4 | **[PX](#px)** | Lua API・Lua イベント・特性・ビヘイビア・Goal 部品/プリセット・外観を、`ResourceLocation` ID の宣言（Spec）とレジストリ（宣言台帳）で追加できる構造へ移す。VM 注入・予約名・エディタ補完・印刷機 UI を宣言から派生させ、旧来の手書き登録経路を削除する（決定 LJ・LK・LL・LF） | **完了**（2026-12-16） |
-| 5 | **[PT](#pt)** | BioMob の AI をビヘイビアツリーへ作り直す。BT の中核（ノード・黒板・実行器）、葉の宣言（`lunex:bt_node`）、ビヘイビアの部分木化と段、`bt` Lua API、木のエディタ、実行中の枝の表示。旧 Goal 方式（Goal 部品・プリセット・`mob.buildGoal` / `mob.addGoal`・共有ターゲット欄）を削除する（決定 LM・LF） | **次に着手** |
-| 6 | **[P2](#p2)** | `MachineBlueprint` / `CompiledMachineSpec` / `CompiledMachineBlock` と Basic コンパイル（Layer A 畳み込み・Layer B 外装・1/16 ミニチュア描画・デコンパイル）を実装する（決定 LC） | PT 完了後 |
-| 7 | **[P3](#p3)** | 6面 Probe Capability 統合と ① Dynamic / ② Sealed 2モード（Flyweight 共有・イベント駆動・差分 UI）を実装し、旧マルチブロック維持機構を縮退する。Entity VM の tick 駆動ランナーへの移行も Sealed ランナーと共通基盤で行う（決定 LE・LF・LG・LI） | 未着手 |
-| 8 | **[P4](#p4)** | Advanced コンパイラ（仮想 `16×16×16` 空間エディタ・Blueprint 管理・Basic 互換・サバイバル資材精算）を実装する（決定 LC） | 未着手 |
-| 9 | **[P5](#p5)** | Layer C プロファイラ（`lunex:sandbox` 隔離ドライラン・`BehaviorProfile` キャッシュ・JSON 定義併用）と本番データシミュレータを実装する（決定 LD） | 未着手 |
+| 5 | **[PT](#pt)** | BioMob の AI をビヘイビアツリーへ作り直す。BT の中核（ノード・黒板・実行器）、葉の宣言（`lunex:bt_node`）、ビヘイビアの部分木化と段、`bt` Lua API、木のエディタ、実行中の枝の表示。旧 Goal 方式（Goal 部品・プリセット・`mob.buildGoal` / `mob.addGoal`・共有ターゲット欄）を削除する（決定 LM・LF） | **完了**（2026-12-16。実機確認のみ未実施） |
+| 6 | **[PE](#pe)** | BioMob の AI をイベント駆動にし、Lua の AI を種類ごとに共有する定義へ作り直す。経路の予算と間引き → 感覚のイベント化 → 行動のタスク化と技 → イベント駆動の木（等価性テスト）→ 共有 AI 定義と新しい Lua の `bt` → 見本（ボス・NPC・メイド）。目標の数値をベンチマークと spark で満たす（決定 LN・LG・LH・LJ） | **次に着手** |
+| 7 | **[P2](#p2)** | `MachineBlueprint` / `CompiledMachineSpec` / `CompiledMachineBlock` と Basic コンパイル（Layer A 畳み込み・Layer B 外装・1/16 ミニチュア描画・デコンパイル）を実装する（決定 LC） | 未着手 |
+| 8 | **[P3](#p3)** | 6面 Probe Capability 統合と ① Dynamic / ② Sealed 2モード（Flyweight 共有・イベント駆動・差分 UI）を実装し、旧マルチブロック維持機構を縮退する。Entity VM の tick 駆動ランナーへの移行も Sealed ランナーと共通基盤で行う（決定 LE・LF・LG・LI） | 未着手 |
+| 9 | **[P4](#p4)** | Advanced コンパイラ（仮想 `16×16×16` 空間エディタ・Blueprint 管理・Basic 互換・サバイバル資材精算）を実装する（決定 LC） | 未着手 |
+| 10 | **[P5](#p5)** | Layer C プロファイラ（`lunex:sandbox` 隔離ドライラン・`BehaviorProfile` キャッシュ・JSON 定義併用）と本番データシミュレータを実装する（決定 LD） | 未着手 |
 
 ### 10.4 凍結した例外・廃止予定台帳
 
@@ -311,7 +315,8 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 | ~~`MobTraitManager` の boolean フラグ群と、`CustomBioMobEntity` / `MobInteractHandler` 内の特性分岐~~ | 削除済み（`TraitSpec` のフック。`MobTraitManager` は配送だけ） | ~~PX~~ |
 | ~~`AppearancePresets` の固定リストと `CustomBioMobRenderer` の外観 if 連鎖~~ | 削除済み（`AppearanceSpec`・`AppearanceRenderers`） | ~~PX~~ |
 | `LegacyBioIds`（旧 BioPrinter NBT の int 配列・モブ NBT の素の特性キーの読み替え） | 読み込み互換のためだけに維持（保存は ID 文字列のみ）。対応表は固定で、宣言の並び替えに追従させない（`DeclarationLedgerTest` が現在の並びとの一致を検証。並びを変えるときは表を変えずテストの期待だけを外す） | 恒久（削除しない） |
-| `GoalComponentSpec`・`GoalConditions` / `GoalActions`・`GoalPresetSpec` / `GoalPresets`・`GoalDefinition`・`DynamicComponentGoal`・`BehaviorGoals`・`BehaviorSpec.AiSink`・`api/bio/CustomGoalAPI`・Lua の `GoalCondition` / `GoalAction` / `goal.*` / `mob.buildGoal` / `mob.addGoal` / `mob.clearGoals`・`CustomBioMobEntity#targetEntity` / `#targetPos` / `#aiBlackboard` / `#aiBusyUntil`・レジストリ `lunex:goal_component` / `lunex:goal_preset`・`node-editor.js` の状態遷移図 | PX で台帳化・不具合修正済み。ビヘイビアツリー（`lunex:bt_node`・`bt` API）へ移行後に削除 | **PT** |
+| ~~`GoalComponentSpec`・`GoalConditions` / `GoalActions`・`GoalPresetSpec` / `GoalPresets`・`GoalDefinition`・`DynamicComponentGoal`・`BehaviorGoals`・`BehaviorSpec.AiSink`・`api/bio/CustomGoalAPI`・Lua の `GoalCondition` / `GoalAction` / `goal.*` / `mob.buildGoal` / `mob.addGoal` / `mob.clearGoals`・`CustomBioMobEntity#targetEntity` / `#targetPos` / `#aiBlackboard` / `#aiBusyUntil`・レジストリ `lunex:goal_component` / `lunex:goal_preset`・`node-editor.js` の状態遷移図~~ | 削除済み（`lunex:bt_node`・`bt` API・`MobBrain`・木のエディタ。`PackageLayoutTest` が `bio/entity/goals` と旧 Goal 名・共有ターゲット欄の再発を検出） | ~~PT~~ |
+| PT の Lua API のうち `store` / `key` による受け渡し（`bt.cond.entity_near{store}`・`bt.action.*{key}` など）・`mob.getBlackboard` / `mob.setBlackboard`・`mob.setTree` の `inputs` | PE-5 まで維持（新しい Lua の `bt` と `ai.define` に置き換えて削除）。Java の組み込みのビヘイビアの中の値の受け渡しは内部の仕組みとして残す | **PE** |
 | `EntityServerLuaVM` の 1 モブ 1 Virtual Thread＋30ms ポーリング・`EntitySystemAPI` のタイマー 1 本ごとの Virtual Thread・Lua スレッドから直接読む同期 API | PB で停止漏れ・リークを解消して維持（除去時の停止は GameTest で検証）。純 Lua の無限ループは止められない | **P3** |
 
 ---
@@ -700,20 +705,19 @@ Lua API・Lua イベント・特性・ビヘイビア・Goal 部品・外観を�
 
 ##### 追加手順（確定）
 
-宣言はすべて「Spec の宣言 → `DeferredRegister` へ登録 1 行」で、ID は `<modid>:<path>` の `ResourceLocation`。Lunex 本体は `common/registry/ModRegistries` の `DeferredRegister`（`LUA_MODULES` / `LUA_EVENTS` / `BIO_TRAITS` / `BIO_BEHAVIORS` / `GOAL_COMPONENTS` / `GOAL_PRESETS` / `BIO_APPEARANCES`）へ、アドオンは自分の `DeferredRegister.create(ModRegistries.*_KEY, modid)` へ登録する。宣言の置き場所は、本体では `api/LuaModules`・`api/LuaEvents`・`bio/entity/traits/ModTraits`・`bio/entity/ModBehaviors`・`bio/entity/goals/GoalConditions` / `GoalActions` / `GoalPresets`・`bio/ModAppearances`。実例は GameTest 用 MOD の `gametest/addon/GameTestAddon`（6 種類を 1 つずつ宣言）。
+宣言はすべて「Spec の宣言 → `DeferredRegister` へ登録 1 行」で、ID は `<modid>:<path>` の `ResourceLocation`。Lunex 本体は `common/registry/ModRegistries` の `DeferredRegister`（`LUA_MODULES` / `LUA_EVENTS` / `BIO_TRAITS` / `BIO_BEHAVIORS` / `BT_NODES` / `BIO_APPEARANCES`。PT で `GOAL_COMPONENTS` / `GOAL_PRESETS` を `BT_NODES` に置き換えた）へ、アドオンは自分の `DeferredRegister.create(ModRegistries.*_KEY, modid)` へ登録する。宣言の置き場所は、本体では `api/LuaModules`・`api/LuaEvents`・`bio/entity/traits/ModTraits`・`bio/entity/ModBehaviors`・`bio/entity/bt/BtNodes` / `BtConditions` / `BtActions`・`bio/ModAppearances`。実例は GameTest 用 MOD の `gametest/addon/GameTestAddon`（6 種類を 1 つずつ宣言）。
 
 | 追加するもの | 書くもの | 自動で反映されるもの |
 | :--- | :--- | :--- |
 | Lua API モジュール | API クラス（メソッドに `@LuaFunction`）と `LuaModuleSpec.builder(VmKind…).api("名前", Api.class, ctx -> new Api(…))`（必要なら `.requires(機能)`・`.prelude(パス, 順序, 定義するグローバル…)`・`.constants(…)`）を登録 | 対象 VM への注入（必要機能がなければ「not found を通知する無効テーブル」）、予約名（メモリ保存から除外）、エディタ補完 |
 | Lua イベント | `LuaEventSpec.builder("リスナー名", VmKind…).handler("on_…").arg(名前, LuaType)…describe(ja, en)` を登録。発火は `SPEC.get().fire(vm, 引数…)` | `on_…` ハンドラと `addEventListener("リスナー名")` の両方の呼び出し、予約名、補完、対象 VM の絞り込み |
 | 特性 | `TraitSpec.builder(分類).name(en, ja).describe(en, ja).requires(前提…).material(アイテム, 数).status(補正…).on*(フック)` を登録 | BioPrinter の一覧・前提ツリー・解放判定、ステータス計算、フックの配送（フックを持つ特性だけを前計算して回す）、保存 |
-| ビヘイビア | `BehaviorSpec.builder().name(en, ja).describe(en, ja).unlockedByDefault()` または `.unlockWith(アイテム, 数)` / `.unlockWhen(…)`、必要なら `.exclusive()`、`.ai((ai, prio) -> ai.preset(prio, プリセット, 速度, オプション))` を登録 | AI タブ、解放判定、排他（最大 3 つ）、生成、保存、起動時のプリセット参照・オプション検証 |
-| Goal 部品 | `GoalComponentSpec.register(登録先, GoalComponentSpec.action("分類.名前")（または condition）.param(名前, LuaType[, 既定値])….describe(ja, en).compile(p -> 実行インスタンス))` | Lua DSL（`GoalAction.分類.名前{…}`）、補完、ノードエディタ、呼び出し時の引数検証（`LuaError`） |
-| Goal プリセット | `GoalPresetSpec.builder("名前").option(…).define((speed, o) -> GoalDefinition.builder().canUse(部品.with(…)).tick(部品.with(…)).build())`（または `.javaGoal(…)`）を登録 | `mob.addGoal("名前", {…})`、ビヘイビアからの参照、起動時の定義検証 |
+| ビヘイビア | `BehaviorSpec.builder().name(en, ja).describe(en, ja).unlockedByDefault()` または `.unlockWith(アイテム, 数)` / `.unlockWhen(…)`、必要なら `.exclusive()`、`.tree(Stage.WORK, 部分木)`（段ごとに 1 つ。部分木は `BtNodes.sequence(…)` や `BtActions.MOVE_TO.with("key", "harvest", …)` で組む）を登録 | AI タブ、解放判定、排他（最大 3 つ）、生成、保存、段への差し込み、`bt.behavior("ID")`、起動時の木の検証（引数・子の数・黒板のキー） |
+| BT ノード（PT） | `BtNodeSpec.register(登録先, BtNodeSpec.action("名前")`（または `condition` / `decorator` / `composite`）`.param(名前, LuaType[, 既定値])`・`.reads(引数, 黒板の型)` / `.writes(…)`・`.children(最小, 最大)`・`.describe(ja, en)`・`.create((p, children) -> new BtNode() {…}))`。名前は snake_case | Lua（`bt.action.名前{…}` / `bt.cond.名前{…}`）、補完、ツリーエディタの一覧、呼び出し時と起動時の検証（引数・子の数・黒板のキーの読み書き） |
 | 外観 | `AppearanceSpec.of(Access.ANYONE / SHAPESHIFTER / MECHANICAL)`（変種があれば `family`）を登録し、クライアント側で `AppearanceRenderers.register(ID, 生成関数)` を 1 行（既存の描画を使うなら `AppearanceRenderers.sameAs(既存 ID)`） | Model タブ、サーバー側の許可判定、描画の振り分け |
 
 - **翻訳**: 本体の特性・ビヘイビアは宣言の `name` / `describe`（en / ja）を `runData` が `trait.<ns>.<path>.name` / `.desc`・`behavior.<ns>.<path>.name` / `.desc` へ書き出す（キーは旧版と同一）。アドオンは同じキーを自分の言語ファイルに書く（例: `src/gametest/resources/assets/lunex_gametest/lang/`）。Lua API・イベント・Goal 部品の説明は宣言の ja / en をエディタがそのまま表示する。
-- **検証**: 起動時（`FMLLoadCompleteEvent`）に `DeclarationLedger.validate()` が、グローバル名・ハンドラ名・部品名・プリセット名の重複、前提特性・必要特性・素材・必要機能・前処理スクリプトの存在、前提の循環、ビヘイビア→プリセット→部品の参照と引数を検査する。開発環境では 1 件でも問題があれば起動を止め、本番では ERROR ログに出す。
+- **検証**: 起動時（`FMLLoadCompleteEvent`）に `DeclarationLedger.validate()` が、グローバル名・ハンドラ名・部品名・プリセット名の重複、前提特性・必要特性・素材・必要機能・前処理スクリプトの存在、前提の循環、ビヘイビア→プリセット→部品の参照と引数（PT 以降は BT ノードの Lua 名の一意性・予約名、ビヘイビアの木の検証）を検査する。開発環境では 1 件でも問題があれば起動を止め、本番では ERROR ログに出す。
 - **してはいけないこと**（`PackageLayoutTest` が検出）: 補完の手書き（`new SuggestionDef(` は `EditorCatalog` だけ）、`registerAPI(` / `injectAPI(` による直接注入、`triggerEvent("…")` / `enqueueEvent("…")` の文字列イベント、`1 << x.id()` のマスク、`traits.contains("…")` の素のキー判定、`"trait.lunex.…"` の手書き翻訳キー、削除した旧登録簿の参照。
 
 ##### PX の範囲外
@@ -829,7 +833,9 @@ Lua API・Lua イベント・特性・ビヘイビア・Goal 部品・外観を�
 
 <a id="pt"></a>
 
-#### PT（次に着手）　BioMob の AI をビヘイビアツリーへ作り直す
+#### PT（完了）　BioMob の AI をビヘイビアツリーへ作り直す
+
+> 使い方（仕組み・Lua からの使い方・全ノードの命令セット・組み込みのビヘイビア・拡張方法）は [docs/BEHAVIOR_TREE.md](BEHAVIOR_TREE.md) にまとめた。この節は設計の経緯と検証の記録。
 
 BioMob の AI を、バニラの Goal の奪い合いから、**1 体に 1 つのビヘイビアツリー（BT）** へ作り直す（決定 LM）。PX の実機確認で出た不具合（アイテムを拾わない・敵を狙わない・伐採が途中で止まる）は、個別には直したが、原因は Goal 方式の構造にある。P2 以降で Lua 制御モブ・マシンとの連携を増やす前に、bio 側の土台を固める。
 
@@ -869,7 +875,7 @@ BioMob の AI を、バニラの Goal の奪い合いから、**1 体に 1 つ�
 | :--- | :--- |
 | ノードの結果 | `SUCCESS` / `FAILURE` / `RUNNING`。行動は `start` → `tick`（`RUNNING` の間くり返す）→ `stop`（中断・終了時に必ず呼ぶ。採掘の進み具合などはここで片付ける） |
 | 組み立てノード | `sequence`（順に実行、失敗で打ち切り）、`selector`（上から試し、最初の成功を採用）、`priority`（毎 tick 上の子の条件を評価し直し、成り立てば実行中の下の子を中断する）、`parallel`（同時実行。成功・失敗の判定方針を指定） |
-| 修飾ノード | `invert`、`succeed`（常に成功）、`repeat(n)`、`retry(n)`、`cooldown(tick)`、`timeout(tick)`、`guard(条件)`（条件が偽になったら子を中断） |
+| 修飾ノード | `invert`、`succeed`（常に成功）、`repeat(n)`（実装では `loop`。下記「逸脱」）、`retry(n)`、`cooldown(tick)`、`timeout(tick)`、`guard(条件)`（条件が偽になったら子を中断） |
 | 葉 | 条件（副作用なし。`SUCCESS` / `FAILURE`）と行動（`RUNNING` を返せる）。PX の Goal 部品 44 種と Java の Goal 6 種（`RangedAttack` / `Kamikaze` / `PlaceTorch` / `Fisher` / `LoyalTarget` / `HitAndRun`）を、終わりの判定を持つ葉へ移す。例: `move_to(key, distance)` は着けば成功・詰まれば失敗、`mine(key)` は壊れるまで実行中 |
 | 黒板 | モブごと・木ごとの名前付きの値（エンティティ・ブロック位置・数値・文字列・真偽値・アイテム）。葉は読む／書くキーを宣言し、起動時・構築時に「読むキーをどこかで書いているか」を検証する。共有ターゲット欄はなくなる。保存はしない（ビヘイビア・スクリプトから毎回組み直す） |
 | 宣言（台帳） | `lunex:bt_node`（葉・組み立て・修飾。引数は PX の `ParamSchema`）が `lunex:goal_component` / `lunex:goal_preset` を置き換える。`BehaviorSpec` は `ai(…)` の代わりに `tree(段, 部分木)` を持つ。アドオンも同じ台帳へ足せる（PX-5 と同じ経路） |
@@ -887,17 +893,39 @@ BioMob の AI を、バニラの Goal の奪い合いから、**1 体に 1 つ�
 6. **PT-5　エディタと表示**: ノードエディタを木の編集へ作り直し、設定画面に実行中の枝を表示する。
 7. **PT-6　仕上げ**: アドオン経路（`lunex_gametest` から葉 1 つ・部分木付きビヘイビア 1 つ）、実機確認（スクリプトを `bt` で書き直して `runClient`）、文書。
 
-##### 旧 Lua API からの移行（予定）
+##### 旧 Lua API からの移行（確定）
+
+変換層は作らない。旧 API を呼ぶと `attempt to index nil`（`GoalAction` などのグローバルが無い）または `attempt to call nil`（`mob.buildGoal` など）になる。
 
 | 旧 | 新 |
 | :--- | :--- |
-| `mob.buildGoal{ canUse = {…}, tick = {…} }` | `mob.setTree(bt.sequence{ 条件…, 行動… })`（`tick` の各行動の `condition` は `bt.sequence{ 条件, 行動 }` か `bt.guard`） |
-| `mob.addGoal("FollowPlayer", {…})` などのプリセット | ビヘイビアの部分木を名前で参照する葉 `bt.behavior("lunex:follower")`、または同等の木を `bt.*` で書く |
-| `GoalCondition.X.Y{…}` / `GoalAction.X.Y{…}` | `bt.cond.<名前>{…}` / `bt.action.<名前>{…}`（名前は snake_case に揃える） |
+| `mob.buildGoal{ canUse = {…}, tick = {…} }` | `mob.setTree(bt.sequence{ 条件…, 行動… })`（`tick` の各行動の `condition` は `bt.sequence{ 条件, 行動 }`、条件が偽になったら中断したいなら `bt.guard(条件, 行動)`） |
+| `mob.addGoal("FollowPlayer", {…})` などのプリセット | ビヘイビアの木を名前で参照する `bt.behavior("lunex:follower")`、または同等の木を `bt.*` で書く |
+| `GoalCondition.X.Y{…}` / `GoalAction.X.Y{…}` | `bt.cond.<名前>{…}` / `bt.action.<名前>{…}`（下表。名前は snake_case）。引数は名前付きのテーブルか宣言順の位置引数 |
 | `isNot = true` | `bt.invert(…)` |
-| `System.SetStateKey` / `HasStateKey` / `IsInitialState` / `TimeInState` | `sequence` / `selector` の構造と `timeout` / `cooldown`（状態キーは不要） |
+| `System.SetStateKey` / `HasStateKey` / `IsInitialState` / `TimeInState` | `bt.sequence` / `bt.selector` / `bt.priority` の構造と `bt.timeout` / `bt.cooldown`（状態キーは不要） |
+| `System.StartTimer` | `bt.cooldown(ticks, 子)`・`bt.action.wait(ticks)` |
 | `TargetEntity.*` / `TargetBlock.*`（共有ターゲット欄） | 黒板のキーを指定する葉（`store = "enemy"` で書き、`key = "enemy"` で読む） |
 | `mob.clearGoals()` | `mob.clearTree()` |
+| 黒板（`aiBlackboard`）の直接参照 | `mob.getBlackboard(key)` / `mob.setBlackboard(key, 値)`（Lua で入れるキーは `mob.setTree(木, {inputs = {"key"}})` で宣言する） |
+| （なし） | `mob.getRunningPath()`（例: `root > WORK > lumberjack > mine`） |
+| `goal.getAction(分類)` / `goal.getCondition(分類)` | 廃止（補完とツリーエディタの一覧はエディタカタログの `btNodes`） |
+
+| 旧部品 | 新しい葉 |
+| :--- | :--- |
+| `System.IsEntityNear` ＋ `TargetEntity.FindAndTarget` | `bt.cond.entity_near{type, radius, store, filter}`（`type` は ID か群れ `@monster` / `@animal` / `@player` / `@item` / `@living`。`filter` は `attackable` / `breedable` / `pickable`） |
+| `System.IsBlockNear` / `TargetBlock.FindAndTarget` | `bt.cond.block_near{block, radius}` / `bt.action.find_block{block, radius, store}` |
+| `TargetEntity.IsSet` / `TargetBlock.IsSet` / `IsType` / `IsNear` / `CanSee` / `IsAlive` | `bt.cond.has{key}` / `is_type{key, type}` / `near{key, distance}` / `can_see{key}`（死んだエンティティは黒板から自動で消える） |
+| `TargetEntity.TargetAttacker` | `bt.cond.hurt_by{store, ticks}`（攻撃してよい相手だけ） |
+| `Self.*`（`InWater` / `OnGround` / `IsBurning` / `IsHealthLow` / `HasItem` / `HasEffect`）・`System.IsDaytime` / `RandomChance` | `bt.cond.in_water` / `on_ground` / `burning` / `health_below{percent}` / `has_item{item, count}` / `has_effect{effect}` / `daytime` / `chance{p}` |
+| `TargetBlock.HasItem` | `bt.cond.container_has{key, item, count}` |
+| `Move.ToTargetEntity` / `Move.ToTargetBlock` / `Move.Stop` / `Look.AtTargetEntity` | `bt.action.move_to{key, distance, speed}` / `stop_moving` / `look_at{key, ticks}` |
+| `TargetEntity.AttackMelee` / `ShootArrow` / `PickUpItem` / `BreedAnimal` | `bt.action.attack_melee{key, speed, cooldown, hits}` / `shoot{key, range, cooldown, consume}` / `pick_up{key}` / `breed{key}` |
+| `TargetBlock.Break` / `Place` / `Interact` / `PutItemInFurnace` / `TakeItemFromContainer` | `bt.action.mine{key}` / `place_block{key, block}` / `interact{key}` / `furnace_put{key, item, count, slot}` / `container_take{key, item, count}` |
+| `Self.CraftItem` | `bt.action.craft{result, count, ingredients}` |
+| `TargetEntity.ClearTarget` / `TargetBlock.ClearTarget` / `System.ClearStateKey` | `bt.action.clear{key}` |
+| Java の Goal（`RangedAttack` / `Kamikaze` / `PlaceTorch` / `Fisher` / `LoyalTarget` / `HitAndRun`） | `shoot`・`explode`・`place_torch`・`find_water` ＋ `fish`・`bt.cond.owner_threat` ＋ `attack_melee`・`attack_melee{hits = 1}` ＋ `timeout(move_away)` |
+| （新規） | `bt.cond.attacked` / `dark` / `bt.action.panic` / `wander` / `look_around` / `move_away` / `wait` / `find_water` |
 
 ##### PT の範囲外
 
@@ -907,13 +935,272 @@ BioMob の AI を、バニラの Goal の奪い合いから、**1 体に 1 つ�
 
 **完了条件**　全 20 ビヘイビアと PT-0 のシナリオが BT で通り、実機確認で「防衛＋伐採＋追従」「追従中の収集」が正しく動くこと。§10.4 の PT 行の旧経路（Goal 部品・プリセット・共有ターゲット欄・旧 Lua API・状態遷移図エディタ）が削除されていること。`bt` の誤りがノード名・引数名入りの `LuaError` になること。中断のたびに `stop` が呼ばれ、採掘の進み具合などが残らないこと。
 
-**到達点**　未着手（2026-12-16 に方針を決定）。
+**到達点**　完了（2026-12-16）。完了条件のうち、全 20 ビヘイビアと PT-0 のシナリオが BT で通ること・§10.4 の PT 行の削除・`bt` の誤りの `LuaError`・中断時の `stop` は、自動テストで満たした。**実機確認（`runClient` で「防衛＋伐採＋追従」「追従中の収集」を目視）だけは未実施**（下記「未実施・残した課題」）。
+
+##### PT-0 シナリオの前後比較（`BehaviorScenarioGameTests`・19 件）
+
+PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（GameTest 全 81 件中、失敗 4 件はすべてこのシナリオ）。BT 化の後は 19 件すべて成功し、連続 3 回の実行でも変わらない。
+
+| シナリオ | Goal 方式（PT 前） | BT（PT 後） | 原因・備考 |
+| :--- | :---: | :---: | :--- |
+| 防衛＋伐採＋追従（`defendChopAndFollow`） | 失敗（原木を壊し切らない） | 成功 | 防衛の Goal が割り込むたびに採掘がやり直しになっていた。**PT 後に条件を強めた**: 敵の体力を 4 にして「倒してから原木を壊し切る」を求める（体力 20 のままでは攻撃力 0.5 のモブが 900 tick で倒し切れず、BT では戦闘の段が伐採より優先されるため）。強めた条件は Goal 方式では走らせていない |
+| `mechanical` が目的地へ着く（`mechanicalMovesToDestination`） | 失敗（動かない） | 成功 | プログラムの開始時に `resetForProgram` が Goal を全部消し、`MachineMove` も消えていたため `mob.moveTo` が効かなかった（PB 以前からの不具合）。BT では開始時に消すのは Lua の木だけ |
+| loyal がプレイヤーの攻撃した相手を攻撃（`loyalAttacksWhatThePlayerAttacked`） | 失敗（体力 10.0 / 10.0） | 成功 | `bt.cond.owner_threat`（主人の `getLastHurtMob` / `getLastHurtByMob`） |
+| fisher が何かを釣る（`fisherCatchesSomething`） | 失敗 | 成功 | `find_water` → `move_to` → `fish` の順序が葉の成功・失敗で決まる |
+| 追従中の収集・wait・wander・autonomous・hostile・fighter・swordsman・hit_and_run・archer・berserker・kamikaze・timid・torch_placing・lumberjack・breeder（15 件） | 成功 | 成功 | 行動の結果だけを確かめる（内部の Goal・ノードには触れない） |
+
+##### 実施内容
+
+| 手順 | 対象 | 内容 |
+| :--- | :--- | :--- |
+| PT-0 | `BehaviorScenarioGameTests`（新規・19 件） | 上表。内部構造に依存せず、モブの行動の結果（敵の体力・ブロック・インベントリ・位置）だけを確かめる。サバイバルのプレイヤー（`hostile`）は創造モードでないモックプレイヤーを作る |
+| PT-1 | `bio/entity/bt/`: `BtNode`・`BtComposites`・`Blackboard`・`TreeSpec`・`BtNodeSpec`・`BehaviorTree`・`MobBrain`・`BehaviorTreeRunner`・`Stage` | ノードは `start` → `update` → `stop(中断か)` で、`stop` は終了・中断のどちらでも必ず呼ぶ（`halt`）。ノード内の例外は FAILURE にして、ノード名ごとに 1 回だけ ERROR を出す。組み立て 4 種（`sequence` / `selector` は記憶あり、`priority` は毎 tick 上から評価し直して下の実行中の子を中断、`parallel{policy = all / any}`）・修飾 7 種（`invert` / `succeed` / `loop` / `retry` / `cooldown` / `timeout` / `guard`）・`behavior`（ビヘイビアの木を展開）。黒板は型付き（ENTITY / BLOCK / NUMBER / STRING / BOOL / ITEM。読む側は TARGET / ANY も可）で、死んだエンティティは読むときに消える。移動・採掘は資源（MOVE / MINE）として要求し、後から取った葉が持ち主になり、片付けは持ち主だけが行う。`TreeSpec`（不変の宣言）を検証（引数・子の数・展開の循環と深さ・読むキーを書く葉があるか・型の整合）してから組み立てる |
+| PT-1 | `ModRegistries`・`DeclarationLedger` | レジストリ `lunex:bt_node`（`BT_NODE_KEY` / `BT_NODES`）が `lunex:goal_component` / `lunex:goal_preset` を置き換え、台帳は 6 つ。起動時検証に、Lua 名の一意性・予約名（`cond` / `action` / `named`）・全ビヘイビアの木（段ごとと全体）の検証を追加 |
+| PT-2 | `BtSensing`・`BtConditions`（19 種）・`BtActions`（24 種） | 旧部品 44 種と Java の Goal 6 種を、終わりの判定を持つ葉へ移した（上の対応表）。探索は PB の `BlockSearch`（`bio/entity/bt/` へ移動）と 20 tick 間隔のキャッシュ。`move_to` は距離が 5 回続けて縮まなければ失敗、`mine` は壊れるまで RUNNING で、中断されたら掘りかけを戻す。攻撃系の葉は実行中だけバニラの攻撃対象（`setTarget`）にも入れる（特性・他モブからの参照用） |
+| PT-3 | `BehaviorSpec`・`ModBehaviors`（20 種）・`CustomBioMobEntity`・`MobGridController` | `BehaviorSpec.Builder.tree(段, 部分木)` で 20 ビヘイビアを宣言し直した（`wait` は木なし）。モブの Goal は `FloatGoal` と `BehaviorTreeRunner`（MOVE＋LOOK）の 2 つだけ。`targetEntity` / `targetPos` / `aiBlackboard` / `aiBusyUntil` / `aiErrorCount` を削除し、`brain`（`MobBrain`）へ。`mob.moveTo` は黒板の `destination` を書き、`mechanical` の WORK 段の木がそこへ動かす。グリッドのロックは `destination` を消して木を止める |
+| PT-4 | `api/bio/BehaviorTreeAPI`・`MobEntityAPI`・`LuaModules` | `bt` モジュール（組み立て・修飾は `bt.*`、葉は `bt.cond.*` / `bt.action.*`、`bt.named(名前, 木)`）。ノードは不変の `TreeSpec` を包んだ userdata で、呼び出し時に検証して誤りはノード名・引数名・キー名入りの `LuaError`。`mob.setTree(木, {replace, inputs})`（Lua スレッドで検証し、メインスレッドへは `TreeSpec` だけを渡す。決定 LG）・`mob.clearTree`・`mob.getBlackboard` / `mob.setBlackboard`（メインスレッドで複製）・`mob.getRunningPath`。`CustomGoalAPI`・`goal` / Goal DSL モジュール・`mob.buildGoal` / `addGoal` / `clearGoals` を削除 |
+| PT-5 | `web/js/node-editor.js`（作り直し）・`css/style.css`・`EditorCatalog`・`BioDashboardTab` | ツリーエディタ: 左にノード一覧（カタログの `btNodes`・検索）、中央に木（選択中のノードの子へ追加・包む・並べ替え・削除）、右に引数（ブロック・アイテム・エンティティ・ビヘイビア・黒板のキーの候補）。エディタでも子の数・必須引数・型・「読むキーを書くノードがあるか」を確かめ、`bt.*` で木を組んで `mob.setTree` を呼ぶ Lua を出力し、木は末尾の `--[==[@BT_TREE_DATA …]==]` に JSON で残す。カタログに `btNodes`（引数・既定値・黒板の読み書き・子の数）・`btEntityGroups`・`btBehaviors` を追加。モブの設定画面に「AI: 実行中の枝」を表示（エンティティデータで同期、4 tick ごと・256 文字まで） |
+| PT-6 | `gametest/addon/GameTestAddon`・`LedgerAddonGameTests` | アドオン経路: Goal 部品＋プリセットの代わりに葉 `bt.action.spin`（`lunex_gametest:action/spin`）と、それを使う IDLE 段の木を持つビヘイビア `idle_spin` |
+
+##### 仕様の変更点・計画からの逸脱
+
+- **修飾 `repeat` は `bt.loop(times)`**（`repeat` は Lua の予約語で `bt.repeat` と書けないため）。`times = 0` は無限。
+- **`guard` は子を 2 つ取る**（`bt.guard(条件, 本体)`。条件は毎 tick 評価し、偽になったら本体を中断）。計画の `guard(条件)` の引数ではなく、条件も木として書けるようにした。
+- **段 AMBIENT を追加した**: 根の `priority` の外で毎 tick 動く段。`torch_placing`（暗ければ松明を置く。移動しない）が他の段の行動を中断しないようにするため。
+- **同じ段の中の順序はモブの選択順**（計画は登録順）。段をまたぐ優先度は選択順に左右されない（決定 LM のとおり）。同じ段に 2 つ以上を選んだときだけ選択順が効く。
+- **葉を追加した**: 計画の移植に加え `panic` / `wander` / `look_around` / `move_away` / `explode` / `fish` / `find_water` / `place_torch` / `wait` / `attacked` / `dark` / `owner_threat`（旧 Java の Goal を葉の組み合わせで書くため）。
+- **`move_to` / `attack_melee` は経路の終点から最後は目標へ直接寄る**: 経路は目標のブロックの手前で終わるため、小柄なモブは攻撃・拾得の届く距離に入れなかった（シナリオで判明。Goal 方式でも同じだったが、戦闘で 1 回当てれば成功する検証だったため見えていなかった）。
+- **`pickable` はアイテムの拾得待ち時間を見ない**（インベントリに入るかだけ）。
+- **Lua の木（SCRIPT 段）は保存しない**: プログラムの開始・停止（`stopProgram`）で外れ、プログラムが正常に終わっても残る。ワールドを読み直すと消える（保存時に動いていたプログラムは自動再開で最初から動き直すので、`mob.setTree` を呼べば載せ直される。正常に終わっていたプログラムは再開しないため、木も戻らない）。黒板も保存しない（計画どおり）。Goal 方式の `mob.buildGoal` も保存しなかったので、扱いは同じ。
+- **Java から検証を通さずに載せた木が組み立てられないときは、Lua の木だけを外し**、ビヘイビアの木は動かし続ける（ERROR ログ）。
+- **`mob.setTree` / `mob.setBlackboard` の引数は `Object` で受ける**: LuaJ は userdata・数値・文字列を Java の値に変換してから渡すため、`LuaValue` 型の引数では「argument type mismatch」になる（実行して判明）。
+- 実行中の枝の表示は、ビヘイビアの段では `root > WORK > lumberjack > mine`、Lua の木では `root > SCRIPT > <bt.named の名前または script> > …`。
+
+##### 破壊的変更（Lua API・Java・エディタの保存形式）
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| Lua の `GoalCondition` / `GoalAction` / `goal.*`・`mob.buildGoal` / `mob.addGoal` / `mob.clearGoals` | `bt.*`・`mob.setTree` / `mob.clearTree` / `mob.getBlackboard` / `mob.setBlackboard` / `mob.getRunningPath`（上の移行表） |
+| レジストリ `lunex:goal_component` / `lunex:goal_preset`・`ModRegistries.GOAL_COMPONENT*` / `GOAL_PRESET*` | `lunex:bt_node`・`ModRegistries.BT_NODE_KEY` / `BT_NODES` / `BT_NODE_REGISTRY`（ID は `lunex:<kind>/<name>`。例 `lunex:action/move_to`） |
+| パッケージ `bio/entity/goals/`（`GoalComponentSpec`・`GoalConditions` / `GoalActions`・`GoalPresetSpec` / `GoalPresets`・`GoalDefinition`・`DynamicComponentGoal`・`BehaviorGoals`・`BlockSearch`）・`api/bio/CustomGoalAPI` | `bio/entity/bt/`（`BtNodeSpec`・`BtConditions` / `BtActions` / `BtNodes`・`TreeSpec`・`MobBrain` ほか。`BlockSearch` はここへ移動）・`api/bio/BehaviorTreeAPI` |
+| `BehaviorSpec.Builder#ai(AiSetup)`・`AiSink` | `BehaviorSpec.Builder#tree(Stage, TreeSpec)`・`trees()`・`combinedTree(id)` |
+| `CustomBioMobEntity#targetEntity` / `#targetPos` / `#aiBlackboard` / `#aiBusyUntil` / `#aiErrorCount`・`isAiBusy()` | `CustomBioMobEntity#brain`（黒板・`errorCount()`・`runningPath()`）・`getSyncedRunningPath()` |
+| ビヘイビアごとの Goal（数はビヘイビアしだい）・`targetSelector` の Goal | `FloatGoal` と `BehaviorTreeRunner` の 2 つだけ（`targetSelector` は空） |
+| エディタカタログの `actions` / `conditions` | `btNodes`・`btEntityGroups`・`btBehaviors` |
+| ノードエディタの保存形式 `--[[@NODE_GRAPH_DATA …]]`（状態遷移図） | `--[==[@BT_TREE_DATA …]==]`（木）。旧形式のファイルは開くと「組み直してください」と表示し、読み込まない |
+
+モブの NBT（`Behaviors` / `Traits`）は変わらない。PT 前に保存したモブも、読み込み時に選択済みのビヘイビアから木を組む（`legacyNbtBuildsTreesInStageOrder`）。
+
+##### PT で追加・更新したテスト
+
+| テスト | 種別 | 検証内容 |
+| :--- | :--- | :--- |
+| `BtCoreTest`（新規） | 単体（17 件） | 探索の時刻がモブごとの位相でずれること（同じ tick に読み込まれた 20 体が 20 個の別々の tick に探索する）。偽の葉で、組み立てノード（記憶・中断・`priority` の割り込み・`parallel` の方針）と修飾ノードの結果、中断時に `stop(中断)` が子孫まで深い順に 1 回ずつ呼ばれること、例外が FAILURE と 1 回の報告になること、資源の持ち主だけが片付けること、黒板の型の判定・削除・数値の正規化 |
+| `BehaviorTreeTest`（新規） | 単体（13 件） | 全ビヘイビアの木（段ごと・全体）が検証を通って組み立てられる。段と展開、読むキーを書く葉がない・型の不一致・未知の引数・子の数・未登録の ID の検出（ノード名・引数名入り）。木から作るノードが独立。`TreeSpec` が不変。Lua の `bt`（名前付き・位置引数・誤りの `LuaError`・`tostring`・予約名） |
+| `BehaviorTreeDocTest`（新規） | 単体（2 件） | `docs/BEHAVIOR_TREE.md` の命令セット（7 章）に Lunex 本体の全ノードが載り、載っているノードがすべて登録されている（表は `src/test/js/gen_bt_reference.mjs` で台帳から作り直す）。文書の Lua の例が実際の `bt` API で木になり、`mob.setTree` と同じ検証を通る |
+| `TreeEditorOutputTest`（新規） | 単体（3 件） | ツリーエディタの生成処理（`src/test/js/tree_editor_sample.mjs` で Node から実行）が出した Lua が、実際の `bt` API で木になってサーバーの検証を通る（引用符・長括弧の終わりを含む名前、数値・真偽値の型）。保存データの JSON。カタログにエディタが使う項目がある。生成スクリプトはエディタ側の検証・読み込み → 生成の往復・旧形式の通知も確かめる |
+| `DeclarationLedgerTest` | 単体（16 件） | 6 つの台帳。Lunex 本体の BT ノード 55（組み立て・修飾 12・条件 19・行動 24）。Lua 名の一意性と ID の形。`wait` 以外の全ビヘイビアが木を持つ |
+| `PackageLayoutTest` | 単体（11 件） | `bio/entity/goals` を退役パッケージに追加。旧 Goal 名・`targetPos` / `targetEntity` / `aiBlackboard` などの再発と、`CustomBioMobEntity` 以外での `addGoal` を検出 |
+| `EditorCatalogSnapshotTest` | 単体（1 件） | スナップショットの `[goal_components]` を `[bt_nodes]` に置き換えて再生成（差分は Goal API の削除と `bt.*` / `mob.*` の追加だけ） |
+| `GoalComponentIntegrityTest`（23 件） | 単体 | **削除**（対象の Goal 部品がなくなったため。木の整合は `BehaviorTreeTest`・`DeclarationLedgerTest`） |
+| `BehaviorScenarioGameTests`（PT-0・新規） | GameTest（19 件） | 上の前後比較 |
+| `BehaviorTreeGameTests`（新規） | GameTest（8 件） | 実行中の枝の文字列は枝が変わったときだけ作り直し、木を外すと同期値も空になる。同時に現れたモブの初回の探索が別々の tick になる。敵が来たら戦闘の段が伐採を中断し、掘りかけが戻り（`stop`）、敵がいなくなったら伐採に戻って壊し切る。プレイヤーのそばでも伐採を壊し切る。Lua の `mob.setTree`（SCRIPT 段・`bt.named`・`inputs`）・黒板の読み書き（`{x, y, z}` はブロック位置、`nil` で消す）・`mob.getRunningPath` と設定画面への同期・`replace`・`mob.clearTree`。プログラムを再起動しても `mechanical` の木は残り、前の Lua の木は外れる。旧 NBT（素のビヘイビアキー）から段の順に木が組まれ、保存 → 読込で同じ木 |
+| `BioMobBehaviorGameTests` | GameTest（12 件＋生成 20 件） | 全 20 ビヘイビアで Goal が 2 つだけ・木のエラー 0・読込後も同じ木。組み立てられない木の扱い（Lua の木だけ外す）。wander の葉で移動。ほかは PB の内容のまま |
+| `LedgerAddonGameTests` | GameTest（7 件） | アドオンの葉 `bt.action.spin` がカタログ・補完に出て、`idle_spin` の木でモブが回る。Lua の誤り（誰も書かないキー・未知の引数・未登録のビヘイビア・未登録の ID・木ではない引数）がノード名・引数名入りの `LuaError` |
+| `BioMobGridGameTests`・`LuaGlobalsSnapshotGameTests` | GameTest | 目的地を黒板の `destination` で確かめる。グローバル名のスナップショットを再生成（`GoalAction` / `GoalCondition` / `goal` の削除、`bt` と `mob.*` の追加だけ） |
+| `TargetSharingGameTests`（3 件） | GameTest | **削除**（共有ターゲット欄がなくなったため。同じシナリオは `BehaviorScenarioGameTests`・`BehaviorTreeGameTests` が引き継ぐ） |
+
+検証: `./gradlew test`（140 件・全件成功。PX 完了時 126 件）・`./gradlew runGameTestServer`（86 件。最終形で連続 3 回成功。ログの ERROR / WARN は誤りを意図的に与えたテストのものだけ）・`./gradlew runData`（生成物の差分なし）が通過。`RegistrySnapshotTest`・`CapabilitySnapshotGameTests` のスナップショットは不変。
+
+##### 負荷の計測（PT 完了後・2026-12-16）
+
+一時的な計測コード（木の tick とモブの tick 全体の経過時間）と、7×7 の床に 49 体を同じ tick に置く GameTest で、100 tick 動かした後の 600 tick を計った（spark ではなく、他のテストも同時に動く GameTest サーバーでの値。計測コードはコミットしていない）。
+
+| 構成（49 体） | 木（AI）の 1 tick 合計の平均 | 1 体あたり | 1 tick 合計の上位 1% | モブの tick 全体（1 体あたり） |
+| :--- | :--- | :--- | :--- | :--- |
+| `wait`（木なし） | 0 ms | 0 µs | 0 ms | 4〜6 µs |
+| `wander` のみ | 0.06〜0.09 ms | 1.1〜1.8 µs | 0.5〜0.8 ms | 8〜11 µs |
+| 混在（戦闘・伐採・追従・収集・農業・繁殖・弓など） | 0.10〜0.19 ms | 2.1〜3.8 µs | 0.6〜1.1 ms | 8〜13 µs |
+
+- 平均は 49 体で 1 tick（50 ms）の約 0.3%。モブの処理時間の大半は経路移動・当たり判定などバニラ側。混在の構成では、床から落ちる・矢に当たるなどで計測中に 12〜21 体が減った（1 体あたりは 49 体で割っている）。
+- 1 tick 合計が 0.4 ms を超えた tick を調べると、ほぼ 1 体が 0.2〜0.5 ms を使っていた。実行中の枝は `wander`・`attack_melee`・`mine`・`panic` の開始時で、経路計算（バニラの `PathNavigation`）が主因。木そのものの処理ではない。まれに 1 tick だけ 16〜18 ms になる外れ値があり、原因は未確認（GC・JIT と推測）。
+- 計測で見つけた 2 点を直した: ① 周辺探索（`entity_near` / `block_near` / `owner_threat` / `find_block` / `find_water`）の時刻はモブの経過 tick 基準で、同時に読み込まれたモブが同じ tick に探索していた（コメントには「ずらす」とあったが未実装）。モブごとの位相（エンティティ ID）に揃えて散らした。初回の探索は最大 19 tick 遅れる。② 実行中の枝の文字列を、変化がなくても全モブで 4 tick ごとに作っていた。ノードの並びが変わったときだけ作り直すようにし、木の組み直し・停止で同期値も空にするようにした（以前は設定画面に古い枝が残ることがあった）。
+- 直した後も同じ条件で 3 回計ったが、平均・上位 1% とも差は誤差の範囲だった。この規模では探索の重なりは主因ではなかった。経路計算の負荷を下げる（経路の引き直しの間隔を広げる、同じ tick に経路を引くモブ数を絞るなど）のは、spark での実測を見てから判断する。
+
+##### 未実施・残した課題
+
+- **実機確認（`runClient`）は未実施**。「防衛＋伐採＋追従」「追従中の収集」は GameTest のシナリオで確かめたが、ゲームクライアントでの目視（PX のときと同じく `bt` で書き直したスクリプトを動かす）が残っている。ツリーエディタもブラウザでの操作は確かめていない（生成・読み込みの処理だけを Node で確かめた）。
+- **PT 前からの不具合（範囲外のため未修正）**: `mob.refuel(slot, count)` / `mob.transferTo(from, to, count)` は `count` を `LuaValue` 型で受けるため、数値を渡すと LuaJ の型変換で「argument type mismatch」になる（省略時だけ動く）。`mob.setTree` で判明した原因と同じで、`Object` で受ければ直る。
+- Lua の関数を葉にすること・木のデータパック化・群れの協調は範囲外のまま（上の「PT の範囲外」）。Lua の関数で条件を書くことは [PE](#pe) で扱う（Lua の AI 定義と `bt.check` / `bt.when`）。
+- PB から持ち越した spark の前後計測は未実施（[PB の未実施項目](#pb)）。
+
+---
+
+<a id="pe"></a>
+
+#### PE（次に着手）　イベント駆動の AI と、種類ごとに共有する AI 定義
+
+**目標**　ボスのような複雑な AI、平凡な NPC、便利なメイドなど、**どんなモブでも作れること**。条件が複雑でも**作りやすく**、数がいても**軽い**こと。反応の遅れは人間と同じくらい（1 tick 程度）まで許容する。
+
+PT で AI をビヘイビアツリーにしたが、作り方と動かし方に次の問題が残った。PE では、判断をイベント駆動にし、Lua の AI を種類ごとに共有する定義へ作り直す（決定 LN）。
+
+##### 背景（PT の実機確認と設計の見直し・2026-12-17）
+
+| 問題 | PT の作り | 影響 |
+| :--- | :--- | :--- |
+| 毎 tick 評価する | 全モブの木を毎 tick 根から評価する | 何もしていないモブにもコストがかかる。今は 1 体 1〜4 µs/tick（[PT の計測](#pt)）だが、数百体では無視できない |
+| 値の受け渡しが独自の仕組み | 部品どうしは `store = "enemy"` / `key = "enemy"` の文字列の名前で値を渡す | プログラムらしくない。Lua の変数・関数が使えず、複雑な条件は Java の葉が用意されていないと書けない |
+| Lua の条件が書けない | 葉は Java の宣言だけ（Lua の葉は P3 の後としていた） | ボスのフェーズ・NPC の予定・メイドの命令のような、モブごとの複雑な判断を Lua で書けない |
+| モブごとに Lua の VM | Lua で動くモブは 1 体ごとに VM とスレッドを持つ | メイドを 100 体置くと VM が 100 個になる。一番重い部分 |
+| Lua からの問い合わせが遅い | `mob.getBlackboard` などはメインスレッドを 1 回ずつ待つ（`executeInMainThreadSync`） | 1 回の問い合わせに最低 1 tick かかる |
+| 重い tick の原因 | 経路計算（バニラの `PathNavigation`）に上限がない | PT の計測で、1 tick が 0.4〜1 ms になった原因はほぼ経路計算だった |
+
+##### 決定（2026-12-17 にユーザーと合意）
+
+- **判断はイベント駆動**にする。木の評価は、感覚のイベント・行動の完了・タイマーが来たときだけ行う。毎 tick 動くのは、実行中の行動（移動・攻撃など）だけ。
+- **1 tick 程度の遅れは許容**する。Lua の判断は Lua のスレッドで行い、結果は次の tick に反映してよい。
+- **Lua の値は普通の変数、条件は普通の関数**で書く。`store` / `key` の文字列による受け渡しは、Lua からは廃止する。
+- **Lua の AI は種類ごとに 1 つの定義を共有**する（VM は種類ごとに 1 つ）。モブ 1 体ごとの値は、定義の関数を体ごとに 1 回呼んで作るクロージャに持たせる。
+- **時間の精度が要る動き**（ボスの技の溜め・発動・硬直など）は、Java の行動として宣言し、tick 単位で正確に動かす。Lua は「どの技をいつ使うか」を選ぶ。
+- **ビヘイビアツリーは残す**。Java（組み込みのビヘイビア）でも Lua（AI 定義）でも、同じ考え方の木で組む。
+
+##### 目標構造
+
+```text
+            ┌──────────── メインスレッド（tick）────────────┐          ┌──── Lua スレッド（AI 定義ごとに 1 つ）────┐
+            │                                              │  イベント │                                          │
+  感覚 ─────┤ 一定間隔で調べ、変わったときだけイベントを出す │ ────────▶ │ 体ごとのハンドラが変数を書き換える        │
+ （Java）   │ （ずらし・遠いモブの間引き）                   │  の束     │ 変数が変わった体だけ木を評価し直す        │
+            │                                              │ （1 tick  │ 条件 = Lua の関数、値 = Lua の変数        │
+  行動 ◀────┤ 命令の束を次の tick に適用する                 │ ◀──────── │ 行動の開始・中断を命令として出す          │
+ （Java）   │ 実行中の行動だけ毎 tick 動く。終わったら完了    │  に 1 回）│                                          │
+            │ イベント（成功・失敗・中断）を出す              │   命令    └──────────────────────────────────────────┘
+            │                                              │   の束
+  Java の木 │ 組み込みのビヘイビア（Lua を持たないモブ）も    │
+            │ イベントが来たときだけ評価する                  │
+            └──────────────────────────────────────────────┘
+```
+
+| 要素 | 内容 |
+| :--- | :--- |
+| 感覚（`lunex:sensor`） | 周囲のエンティティ（見えた・見えなくなった）、距離（境目をまたいだ。往復を防ぐ幅を持つ）、体力・明るさ・時刻（境目をまたいだ）、ブロック（見つかった・なくなった）、インベントリの数（境目をまたいだ）、ダメージ・右クリック・命令（すぐ届く）。台帳に宣言し、アドオンからも足せる（決定 LJ）。調べる時刻はモブごとにずらし（PT の位相を引き継ぐ）、**変わったときだけ**イベントを出す |
+| 間引き（LOD） | 一番近いプレイヤーからの距離で、感覚の間隔を延ばす（近い: 基本、中くらい: 2 倍、遠い: 4 倍）。シミュレーション距離にプレイヤーがいないモブは、判断を止める |
+| 行動（タスク） | PT の行動の葉（`move_to` / `attack_melee` / `mine` など）を、単独でも動く「タスク」にする。開始すると手形（ハンドル）を返し、終わると完了イベント（成功・失敗・中断と理由）を出す。中断の片付け（掘りかけを戻すなど）は PT の `stop` をそのまま使う |
+| 技（`lunex:skill`） | 溜め → 発動 → 硬直のような段階を tick 単位で持つ行動。Java で宣言し、Lua から `mob.useSkill(id, {target = …})` で使う。見本として 3 種（突進・範囲攻撃・飛び道具の連射）を用意する |
+| 経路の予算 | 1 tick に計算する経路の数に上限を設け、順番待ちにする（プレイヤーに近いモブを先に）。待っている間は前の経路を使う |
+| Java の木（イベント駆動） | 「判断」と「行動」を分ける。木は、条件が依存するイベント（宣言する）・行動の完了・タイマー（`cooldown` / `wait` / `timeout` は時刻の予約）が来たときだけ評価する。`priority` の上の枝は、依存するイベントが来たときだけ見直す（Unreal の Observer Abort と同じ考え方）。部品どうしの値の受け渡しは Java の内部の仕組みとして残し、Lua には見せない |
+| AI 定義（Lua・共有） | `ai.define(id, function(mob) … return 木 end)`。定義は種類ごとに 1 回だけ読み込み、`function(mob)` を体ごとに 1 回呼ぶ。関数の中の `local` 変数が、その体だけの値になる。データパック（`data/<名前空間>/lunex_ai/<名前>.lua` → ID `<名前空間>:<名前>`）で配布でき、`/reload` で読み直す。モブへの割り当ては NBT（`AiDefinition`）・BioPrinter・コマンド |
+| Lua の木（新しい `bt`） | `bt.priority` / `sequence` / `selector` / `parallel`・修飾（`invert` / `cooldown` / `timeout` / `loop` / `retry`）は今と同じ。葉は `bt.check(関数)`（条件）・`bt.when(関数, 子)`（条件を見張りながら子を動かす。今の `guard`）・`bt.run(関数)`（関数がタスクの手形を返す）・`bt.behavior(id)`（組み込みのビヘイビアを 1 つのタスクとして動かす）。条件の関数は Lua の変数だけを見る純粋な関数にする。**変数が変わるのはイベントの処理の中だけなので、イベントの後にだけ評価し直せば、毎 tick 評価するのと同じ結果になる** |
+| Lua とメインスレッドの受け渡し | 1 tick に 1 回、不変のイベントの束を Lua へ、不変の命令の束をメインスレッドへ渡す（決定 LG を保つ。メインスレッドは Lua の値・関数を持たない）。Lua からワールドへの同期の問い合わせはしない。必要な値（位置・体力・種類・名前など）はイベントとハンドルの写しで届ける |
+| 予算と隔離 | イベントの処理 1 回ごとに命令数の上限（LuaJ のデバッグフック）を設ける。超えた・エラーになった体は、その体だけ AI 定義を外し、組み込みのビヘイビアに戻してエラーを記録する（決定 LH）。同じ定義の他の体は動き続ける |
+| 個別のプログラム | 今の「1 体に 1 プログラム」（`mechanical` のロボット・グリッド移動）は残す。同じタスク（`mob.attack(…)` など）を呼べ、終わるまで待つ形（`:await()`）でも使える |
+
+**Lua で書く例（目標の形）**
+
+```lua
+-- data/mymod/lunex_ai/maid.lua → ID mymod:maid。定義は 1 回だけ読み込み、function(mob) は体ごとに呼ばれる
+return ai.define("mymod:maid", function(mob)
+  local enemy, master, task = nil, nil, nil            -- この体だけの変数
+
+  mob.sense("@monster", { radius = 12, filter = "attackable" }, {
+    found = function(e) enemy = e end,
+    lost  = function(e) if enemy == e then enemy = nil end end,
+  })
+  mob.on("click", function(player) master = player; task = "follow" end)
+  mob.on("command", function(name) task = name end)
+
+  return bt.priority(
+    bt.when(function() return enemy ~= nil end,
+      bt.run(function() return mob.attack(enemy, { timeout = 300 }) end)),
+    bt.when(function() return task == "harvest" end, bt.behavior("lunex:farming")),
+    bt.when(function() return task == "follow" and master ~= nil end,
+      bt.run(function() return mob.follow(master, { distance = 2 }) end)),
+    bt.run(function() return mob.idle() end))
+end)
+```
+
+| 作るもの | 書き方の例 |
+| :--- | :--- |
+| ボス | 体力の境目のイベントで `phase = 2` にする。木は `phase` で枝を分け、技（`mob.useSkill`）を重み付きの抽選と `cooldown` で選ぶ |
+| 平凡な NPC | 時刻のイベント（朝・夕・夜）で `schedule` を切り替える（働く → 帰る → 寝る）。仕事は組み込みのビヘイビアを `bt.behavior` で並べる |
+| 便利なメイド | 右クリック・GUI・アイテムからの命令を `task` に入れる（上の例） |
+
+| 作る人の段階 | 方法（どれも同じ仕組みの上で動く） |
+| :--- | :--- |
+| 0. コードを書かない | BioPrinter で組み込みのビヘイビアを選ぶ |
+| 1. 少し凝りたい | ツリーエディタで組む（AI 定義の Lua を出力する） |
+| 2. 複雑な AI | Lua で AI 定義を書く |
+| 3. 新しい行動・感覚・技 | Java のアドオンで台帳に足す |
+
+##### 目標の数値
+
+PE-0 で作る常設のベンチマーク（下記）と、実機の spark で確かめる。
+
+| 項目 | 目標 |
+| :--- | :--- |
+| 何もしていないモブ 500 体 | AI（感覚・判断）の合計が 1 tick に 1 ms 以下 |
+| 行動中のモブ 100 体 | 経路計算を除いて 1 tick に 2 ms 以下 |
+| 経路計算 | 予算により、1 tick の経路計算が上限を超えない（重い tick の外れ値がなくなる） |
+| 反応の遅れ | イベントから行動の開始・切り替えまで 2 tick 以内（Lua の AI 定義） |
+| Lua の VM | 同じ AI 定義のモブが何体いても、VM は定義ごとに 1 つ |
+
+##### 実施手順
+
+1. **PE-0　計測の基盤と基準値**: PT の計測で使った一時コードを、常設のベンチマーク（`LUNEX_BENCH=true` のときだけ動く GameTest。何もしていない 500 体・行動中の 100 体・経路計算）にして、今の PT の値を記録する。以降の段はこれと比べる。
+2. **PE-1　経路の予算と間引き**: 経路計算の予算と、遠いモブの感覚の間引き・判断の停止。今の作りのままでも効果が出るので先に行う。
+3. **PE-2　感覚のイベント化**: `lunex:sensor` 台帳・スケジューラ（時刻の予約・ずらし・間引き）・変化の検出（往復を防ぐ幅）。
+4. **PE-3　行動のタスク化と技**: 行動の葉を単独で動くタスクにし、完了イベントを出す。`lunex:skill` と見本の技 3 種。
+5. **PE-4　Java の木をイベント駆動に**: 判断と行動を分け、条件に依存するイベントを宣言し、タイマーを予約にする。組み込みの 20 ビヘイビアを移す。**等価性テスト**（同じ入力で、毎 tick 評価した場合と行動の列が一致すること）で、イベントの取りこぼしを検出する。
+6. **PE-5　共有 AI 定義と新しい Lua の `bt`**: `ai.define`・データパックからの読み込みと `/reload`・体ごとのクロージャ・1 tick に 1 回の受け渡し・命令数の上限と体ごとの隔離・`mob.sense` / `mob.on` / タスク（`mob.attack` など）・`bt.check` / `bt.when` / `bt.run`。PT の Lua API（`store` / `key`、`mob.getBlackboard` / `mob.setBlackboard`）を削除する。
+7. **PE-6　見本と仕上げ**: ボス・NPC・メイドの見本の AI 定義、ツリーエディタ（AI 定義を出力）、`docs/BEHAVIOR_TREE.md` の書き直し、実機確認（`runClient`）、spark での計測。
+
+##### PT の Lua API からの移行（予定）
+
+| PT | PE |
+| :--- | :--- |
+| `bt.cond.entity_near{ type, radius, store = "enemy" }` | `mob.sense(type, {radius, filter}, { found = function(e) enemy = e end, lost = … })` で変数に代入する |
+| `bt.action.attack_melee{ key = "enemy" }` | `bt.run(function() return mob.attack(enemy) end)` |
+| `bt.cond.near{ key = "leader", distance = 4 }` | `mob.watchDistance(leader, 4, function(far) leaderFar = far end)` で変数に入れ、`bt.check(function() return leaderFar end)` |
+| `bt.guard(条件, 子)` | `bt.when(function() … end, 子)` |
+| `mob.setBlackboard` / `mob.getBlackboard` | Lua の変数（廃止） |
+| `mob.setTree(木, {inputs = …})`（モブごとのプログラム） | AI 定義（`ai.define`）。モブごとのプログラムからは `mob.setTree(木)` で同じ新しい `bt` の木を載せる |
+| `bt.behavior(id)` | そのまま（組み込みのビヘイビアを 1 つのタスクとして動かす） |
+
+##### テスト計画
+
+| テスト | 種別 | 確かめること |
+| :--- | :--- | :--- |
+| 感覚 | 単体 | 変わったときだけイベントが出る。境目の往復で連続しない。ずらしで同じ tick に重ならない。間引きの段階 |
+| スケジューラ・経路の予算 | 単体 | 予約した時刻に起きる。予算を超えない。順番待ちが飢えない（近いモブ優先でも、遠いモブがいつかは計算される） |
+| イベント駆動の木 | 単体 | 偽の感覚・偽のタスクで、組み立て・修飾ノードと中断を網羅（PT の `BtCoreTest` を移す）。**等価性**: ランダムなイベント列で、毎 tick 評価した場合と行動の列が一致する |
+| AI 定義のランタイム | 単体 | 同じ定義の N 体が別々の変数を持つ。受け渡しの順序（イベント → 評価 → 命令が次の tick）。命令数の上限・エラーで、その体だけが外れる。`/reload` で定義が入れ替わる |
+| シナリオ | GameTest | PT-0 の 19 シナリオと全 20 ビヘイビアが、新しい仕組みで同じように通る（前後比較） |
+| 見本 | GameTest | ボス（体力 50% でフェーズが変わり、技の溜めから発動までの tick が正確）、NPC（時刻で予定が切り替わる）、メイド（命令で作業が切り替わる・敵が来たら戦って戻る） |
+| 間引き・遅れ | GameTest | プレイヤーのいない場所で判断が止まる。イベントから行動の切り替えまで 2 tick 以内 |
+| ベンチマーク | GameTest（`LUNEX_BENCH=true`） | 目標の数値。PE-0 の基準値と各段の値を本節に記録する |
+
+##### PE の範囲外
+
+- 群れ・複数モブの協調（共有の変数・役割分担）。AI 定義の中で書ける部分（同じ定義の体どうしの連絡）は PE-5 の後に検討する。
+- 木を JSON（データパック）で書くこと。Lua の AI 定義をデータパックで配る形で代える。
+- マシン側の Sealed ランナー（[P3](#p3)）。ただし、AI 定義のランナー（種類ごとに共有・イベント駆動・命令数の上限）は P3 の Sealed と共通にできる形で作る。
+
+##### 未決事項（着手前に決める）
+
+- 順番: 計画では [P2](#p2) より先に置いた（PT と同じく、bio 側の土台を先に固めるため）。マシン側を先にするなら、§10.3 の順を入れ替える。
+- AI 定義の置き場所: データパック（配布・`/reload` 向き）を正とする案。ゲーム内のエディタで作った定義をどこに保存するか（ワールドのデータパック）。
+- 個別のプログラム（`mechanical`）の VM も PE で共有・イベント駆動に寄せるか、P3 に残すか。
+- 間引きの距離の段階と、経路の予算の既定値（PE-0 の計測で決める）。
+
+**完了条件**　目標の数値を満たすこと（ベンチマークと spark）。PT-0 の 19 シナリオと全 20 ビヘイビアが新しい仕組みで通り、等価性テストが通ること。ボス・NPC・メイドの見本が GameTest と実機で動くこと。PT の Lua API（`store` / `key`・`mob.getBlackboard` / `mob.setBlackboard`）が削除され、`docs/BEHAVIOR_TREE.md` が新しい書き方になっていること。
+
+**到達点**　未着手（2026-12-17 に計画を合意）。
 
 ---
 
 <a id="p2"></a>
 
-#### P2（PT 完了後）　データ基盤と Basic コンパイル（Layer A / B）
+#### P2　データ基盤と Basic コンパイル（Layer A / B）
 
 ワールド上の最大 `16×16×16` 構造をスキャンし、`MachineBlueprint` → `CompiledMachineSpec` へ畳み込んで 1×1×1 の `CompiledMachineBlock` として設置・描画・デコンパイルできる最小ループを確立する（決定 LC）。
 
@@ -988,10 +1275,10 @@ Layer A 未登録の他 MOD 独自機械を「コンパイル時のみ一時検�
 | 検証軸 | 判定方法 |
 | --- | --- |
 | ビルド・Datagen | 全段で Gradle ビルドおよび `runData`（言語・レシピ・モデル生成）がエラーなく通過すること |
-| 機能・仕様整合 | 各段の対象機能（P0: BioMob 採掘/建築、PB: 全ビヘイビアの生成・保存/読込・連続稼働、P2: コンパイル/デコンパイル、P3: 6面 I/O、P4: 資材精算、P5: 変換一致）について増殖・欠損・進行不能がないこと。未登録の名前・必須引数の欠落を黙って捨てていないこと（決定 LH） |
-| 性能・スレッド負荷 | PB 以降は、ホスト（Entity / BlockEntity）の除去・アンロード後に VM・タイマースレッドが残らないこと、Lua スレッドがワールド・NBT に直接触れないこと（決定 LG・LI）。P3（Sealed）以降は待機時に常駐スレッド増加や毎 tick ポーリングが発生しないこと。P5 は本番稼働中に `lunex:sandbox` を tick させないこと |
+| 機能・仕様整合 | 各段の対象機能（P0: BioMob 採掘/建築、PB: 全ビヘイビアの生成・保存/読込・連続稼働、PT: 目標の動作のシナリオ・段の割り込みと中断時の片付け、P2: コンパイル/デコンパイル、P3: 6面 I/O、P4: 資材精算、P5: 変換一致）について増殖・欠損・進行不能がないこと。未登録の名前・必須引数の欠落を黙って捨てていないこと（決定 LH） |
+| 性能・スレッド負荷 | PB 以降は、ホスト（Entity / BlockEntity）の除去・アンロード後に VM・タイマースレッドが残らないこと、Lua スレッドがワールド・NBT に直接触れないこと（決定 LG・LI）。P3（Sealed）以降は待機時に常駐スレッド増加や毎 tick ポーリングが発生しないこと。P5 は本番稼働中に `lunex:sandbox` を tick させないこと。PE 以降は [PE の目標の数値](#pe)（何もしていない 500 体で AI 合計 1 ms/tick 以下など）をベンチマーク（`LUNEX_BENCH=true`）で満たし、何もしていないモブの木を毎 tick 評価しないこと |
 | 境界・削除確認 | `§10.4` の廃止対象が残置されていないこと、`Lunex.java` や単一ファイルへの無秩序な再集積が起きていないこと |
-| 宣言台帳 | PX 以降、Lua モジュール・イベント・特性・ビヘイビア・Goal 部品/プリセット・外観の追加が台帳経由だけで行われていること（`DeclarationLedgerTest`・`PackageLayoutTest`）。ID が `ResourceLocation` で、添字・連番を保存・送信していないこと（決定 LJ・LK） |
+| 宣言台帳 | PX 以降、Lua モジュール・イベント・特性・ビヘイビア・BT ノード（PT までは Goal 部品/プリセット）・外観の追加が台帳経由だけで行われていること（`DeclarationLedgerTest`・`PackageLayoutTest`）。ID が `ResourceLocation` で、添字・連番を保存・送信していないこと（決定 LJ・LK） |
 | クライアント描画 | P0（BioMob タートル外観）および P2（1/16 露出面カリングと `specId` メッシュキャッシュ）で描画崩れやフレームごとの再ベイクが発生しないこと |
 | 自動テスト | `./gradlew test`（JUnit 単体テスト。ModDevGradle `unitTest` により FML 起動状態で Minecraft クラスを利用可）と `./gradlew runGameTestServer`（ワールド上の GameTest）が全件成功すること。破壊的変更を含む段は、旧仕様との対応・削除完了をテストで固定する |
 
@@ -1000,10 +1287,11 @@ Layer A 未登録の他 MOD 独自機械を「コンパイル時のみ一時検�
 | 種別 | 場所 | 対象 |
 | :--- | :--- | :--- |
 | 単体テスト | `src/test/java` | ワールド非依存のロジック（方向解決・補間・コスト・エネルギー・インベントリ・外観判定）、Lua API の公開面、`§10.4` 廃止台帳の削除ゲート（`TurtleBotRemovalGateTest`）、LuaJ 競合対策、パッケージ構成ゲート（`PackageLayoutTest`）、登録内容スナップショット（`RegistrySnapshotTest`） |
-| GameTest | `src/gametest`（開発用 MOD `lunex_gametest`、配布 jar には含まれない） | ワールド上の挙動（移動/衝突/旋回/採掘/設置/燃料/FE 受電/AI 調停/NBT 永続化/Lua 経由の統合）、Capability 公開面スナップショット（`CapabilitySnapshotGameTests`）。テンプレート `lunex:grid_floor`（7×6×7 の石床）。`BioMobBehaviorGameTests`（PB で追加）: 全ビヘイビアの生成・保存/読込・連続稼働（`@GameTestGenerator` でビヘイビアごとに 1 件）、永続化の往復、部品の fail-closed、分割ブロック探索、Entity VM・タイマーの停止と自動再開、代表動作 |
-| 単体テスト（PB で追加・PX で作り直し） | `src/test/java`（`bio/entity/goals/`） | `GoalComponentIntegrityTest`: プリセットとビヘイビアが参照する部品がすべて宣言済みで引数がそろうこと、部品の宣言の整合、呼び出し時検証のメッセージ（部品名・引数名）、`LuaTable` から `GoalDefinition` への複製、部品インスタンスの独立 |
+| GameTest | `src/gametest`（開発用 MOD `lunex_gametest`、配布 jar には含まれない） | ワールド上の挙動（移動/衝突/旋回/採掘/設置/燃料/FE 受電/AI 調停/NBT 永続化/Lua 経由の統合）、Capability 公開面スナップショット（`CapabilitySnapshotGameTests`）。テンプレート `lunex:grid_floor`（7×6×7 の石床）。`BioMobBehaviorGameTests`（PB で追加・PT で更新）: 全ビヘイビアの生成・保存/読込・連続稼働（`@GameTestGenerator` でビヘイビアごとに 1 件。Goal は 2 つだけ・読込後も同じ木）、永続化の往復、組み立てられない木の扱い、分割ブロック探索、Entity VM・タイマーの停止と自動再開、代表動作 |
+| 単体テスト（PT で追加。PB・PX の `GoalComponentIntegrityTest` を置き換え） | `src/test/java`（`bio/entity/bt/`）・`src/test/js`・`src/test/resources/web/` | `BtCoreTest`: 偽の葉による組み立て・修飾ノード・中断と `stop`・例外・資源・黒板。`BehaviorTreeTest`: 全ビヘイビアの木の検証と組み立て、段・展開、キーと型・引数・子の数・ID の検証メッセージ（ノード名・引数名）、Lua の `bt`。`TreeEditorOutputTest`: ツリーエディタの出力（`tree_editor_sample.mjs` で生成）が実際の `bt` API とサーバーの検証を通ること。`BehaviorTreeDocTest`: `docs/BEHAVIOR_TREE.md` の命令セットが台帳と一致し、Lua の例が検証を通ること |
 | 単体テスト（PX で追加） | `src/test/java`（`common/registry/`・`lua/`・`bio/`） | `DeclarationLedgerTest`: `DeclarationLedger.validate()`（名前の一意性、前提特性・必要特性・プリセット→部品・ビヘイビア→プリセット・モジュール→マシン機能の解決、前提の循環）、宣言数、翻訳キーの不変、予約名が台帳から派生、`LegacyBioIds` の対応表。`EditorCatalogSnapshotTest`: エディタカタログの `VmKind` 別スナップショット。`AppearanceSpecTest`。`PackageLayoutTest` の台帳迂回の検出 |
 | GameTest（PX で追加） | `src/gametest`（拡張宣言は `gametest/addon/`） | `LedgerAddonGameTests`: `lunex_gametest:` 名前空間のサンプル宣言（6 種類）が VM・カタログ・UI・生成に現れること（アドオン経路の証明）、旧 NBT（BioPrinter の int 配列・素の特性キー）からの読み込み互換、`on_hurt` と `"hurt"` リスナー、Goal の誤りの `LuaError`。`LuaGlobalsSnapshotGameTests`: 実行中の VM のグローバル名のスナップショット |
+| GameTest（PT で追加） | `src/gametest` | `BehaviorScenarioGameTests`（PT-0）: 実機確認の構成と全 20 ビヘイビアの代表動作を、行動の結果だけで確かめるシナリオ（BT 化の前後比較に使った）。`BehaviorTreeGameTests`: 段の割り込みと中断時の片付け・仕事への復帰、Lua の `mob.setTree` / 黒板 / `getRunningPath` / `replace` / `clearTree`、プログラムの再起動、旧 NBT からの木 |
 | スナップショット | `src/test/resources/snapshots/`（`registry.txt`・`editor_catalog.txt`）・`src/gametest/resources/snapshots/`（`capabilities.txt`・`lua_globals.txt`） | 登録・Capability・Lua の公開面を意図的に変更したときだけ `LUNEX_UPDATE_SNAPSHOTS=true` で再生成し、差分をレビューする。Lunex 本体（`lunex` 名前空間）だけを固定し、`lunex_gametest` の宣言は含めない |
 
 ---
@@ -1016,6 +1304,6 @@ Layer A 未登録の他 MOD 独自機械を「コンパイル時のみ一時検�
 2. パッケージ構成は `§10.5 P1` の大枠（`common` / `bio` / `machine` / `lua` / `api` / `network`）を維持し、必要が生じるまで無闇にサブパッケージを乱立させない。
 3. 新経路への切替と旧経路の削除は同一の段で完結させ、消す予定のクラス（`§10.4`）へ恒久的な機能追加を行わない。
 4. `Lunex.java` へ登録処理を戻さず、新規ブロック・アイテム・BE・Menu・Capability は `common/registry/ModRegistries` の該当セクションへ追加する（別のレジストリクラスは作らない。`PackageLayoutTest` が検出する）。
-5. Lua モジュール・Lua イベント・特性・ビヘイビア・Goal 部品/プリセット（PT 以降は BT ノード）・外観は、宣言（Spec）と `ModRegistries` の `DeferredRegister` への登録 1 行だけで追加する（アドオンは自分の `DeferredRegister.create(ModRegistries.*_KEY, modid)`）。VM への注入・予約名・補完・UI の一覧を手書きせず、ID には `ResourceLocation` を使う（[§10.5 PX の追加手順](#px-howto)。起動時検証・`DeclarationLedgerTest`・`PackageLayoutTest` が検出する）。
+5. Lua モジュール・Lua イベント・特性・ビヘイビア・BT ノード（`lunex:bt_node`。条件・行動・組み立て・修飾）・外観は、宣言（Spec）と `ModRegistries` の `DeferredRegister` への登録 1 行だけで追加する（アドオンは自分の `DeferredRegister.create(ModRegistries.*_KEY, modid)`）。VM への注入・予約名・補完・UI の一覧を手書きせず、ID には `ResourceLocation` を使う（[§10.5 PX の追加手順](#px-howto)。起動時検証・`DeclarationLedgerTest`・`PackageLayoutTest` が検出する）。BioMob の AI はビヘイビアツリーだけで組み、バニラの Goal を足さない（`CustomBioMobEntity` の `FloatGoal` と `BehaviorTreeRunner` だけ。`PackageLayoutTest` が検出する）。
 6. 各段の完了時は [§10.0](#plan-status)・[§10.3](#plan-roadmap) の状態・該当段の **到達点** 欄を更新し、設計契約の変更があれば [§10.1](#plan-audit) も同期する。
 7. コミット・Pull Request には AI ツール（Claude 等）の共同作者表記（`Co-Authored-By:` トレーラー）や「Generated with …」等の生成表記を入れない。GitHub のコントリビューター／コラボレーターに AI ツールが表示されないようにするため。作者はリポジトリ所有者の Git 設定のみとする。

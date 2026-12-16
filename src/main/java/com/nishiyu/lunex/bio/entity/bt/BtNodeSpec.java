@@ -1,0 +1,449 @@
+package com.nishiyu.lunex.bio.entity.bt;
+
+import com.nishiyu.lunex.common.registry.ModRegistries;
+import com.nishiyu.lunex.lua.LuaSchema.LuaDoc;
+import com.nishiyu.lunex.lua.LuaSchema.LuaType;
+import com.nishiyu.lunex.lua.LuaSchema.Param;
+import com.nishiyu.lunex.lua.LuaSchema.ParamSchema;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.*;
+
+/**
+ * ビヘイビアツリーのノードの宣言（レジストリ {@code lunex:bt_node}。COMPILATION_SPEC §10.5 PT・決定 LJ / LM）。
+ * <p>
+ * 組み立てノード（{@code bt.sequence} など）・修飾ノード（{@code bt.invert} など）・葉（条件 {@code bt.cond.*}・行動 {@code bt.action.*}）を
+ * 同じ台帳に宣言する。引数は PX の {@link ParamSchema}、黒板のキーを指す引数は {@link KeyUse}（読む／書く・型）で宣言し、
+ * 構築時（Lua の呼び出し時・起動時）に {@link BehaviorTree#validate} が検証する（決定 LH）。
+ * {@link #create} が実行時のノード（{@link BtNode}）をモブの木 1 つにつき 1 つ作る。
+ * <p>
+ * 旧 {@code lunex:goal_component}（Goal 部品）と {@code lunex:goal_preset}（Goal プリセット）を置き換える。
+ */
+public final class BtNodeSpec {
+
+    /** ノードの種別。{@link #luaPrefix()} は Lua から見える名前の接頭辞。 */
+    public enum Kind {
+        COMPOSITE("bt", "組み立て"),
+        DECORATOR("bt", "修飾"),
+        CONDITION("bt.cond", "条件"),
+        ACTION("bt.action", "行動");
+
+        private final String luaPrefix;
+        private final String label;
+
+        Kind(String luaPrefix, String label) {
+            this.luaPrefix = luaPrefix;
+            this.label = label;
+        }
+
+        public String luaPrefix() {
+            return luaPrefix;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public boolean isLeaf() {
+            return this == CONDITION || this == ACTION;
+        }
+
+        String pathPrefix() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** 黒板のキーを値に持つ引数（{@code write} なら書く、そうでなければ読む）。 */
+    public record KeyUse(String param, Blackboard.Type type, boolean write) {
+    }
+
+    /** 実行時のノードを作る。 */
+    @FunctionalInterface
+    public interface Factory {
+        BtNode create(Params params, List<BtNode> children);
+    }
+
+    /** 別の木へ展開するノード（{@code bt.behavior(id)}）。展開先が無ければ null。 */
+    @FunctionalInterface
+    public interface Expander {
+        @Nullable
+        TreeSpec expand(Params params);
+    }
+
+    /** 子の数の上限なし。 */
+    public static final int UNBOUNDED = Integer.MAX_VALUE;
+
+    private final Kind kind;
+    private final String name;
+    private final ParamSchema params;
+    private final List<KeyUse> keys;
+    private final LuaDoc doc;
+    private final int minChildren;
+    private final int maxChildren;
+    @Nullable
+    private final Factory factory;
+    @Nullable
+    private final Expander expander;
+
+    private BtNodeSpec(Builder b) {
+        this.kind = b.kind;
+        this.name = b.name;
+        this.params = new ParamSchema(b.params);
+        this.keys = List.copyOf(b.keys);
+        this.doc = Objects.requireNonNull(b.doc, name + ": describe がない");
+        this.minChildren = b.minChildren;
+        this.maxChildren = b.maxChildren;
+        this.factory = b.factory;
+        this.expander = b.expander;
+        if ((factory == null) == (expander == null)) throw new IllegalStateException(name + ": create と expand のどちらか 1 つを指定する");
+        if (kind.isLeaf() && maxChildren != 0) throw new IllegalStateException(name + ": 葉は子を持たない");
+    }
+
+    public Kind kind() {
+        return kind;
+    }
+
+    /** Lua から見える名前（{@code move_to}）。Lua の名前空間（{@link Kind#luaPrefix()}）ごとに一意。 */
+    public String name() {
+        return name;
+    }
+
+    /** Lua での完全な名前（{@code bt.action.move_to}）。誤りの文・エディタに出す。 */
+    public String luaName() {
+        return kind.luaPrefix() + "." + name;
+    }
+
+    public ParamSchema params() {
+        return params;
+    }
+
+    public List<KeyUse> keys() {
+        return keys;
+    }
+
+    public LuaDoc doc() {
+        return doc;
+    }
+
+    public int minChildren() {
+        return minChildren;
+    }
+
+    public int maxChildren() {
+        return maxChildren;
+    }
+
+    public boolean isExpander() {
+        return expander != null;
+    }
+
+    /** 引数の値を検証する（空なら妥当）。値は String / Double / Boolean。 */
+    public List<String> validate(Map<String, ?> values) {
+        return params.check(luaName(), values);
+    }
+
+    /** 子の数を検証する（空なら妥当）。 */
+    public List<String> validateChildren(int count) {
+        if (count < minChildren) return List.of(luaName() + ": 子が " + count + " 個（" + minChildren + " 個以上必要）");
+        if (count > maxChildren) return List.of(luaName() + ": 子が " + count + " 個（" + maxChildren + " 個まで）");
+        return List.of();
+    }
+
+    public Params paramsOf(Map<String, ?> values) {
+        return new Params(luaName(), params, values);
+    }
+
+    /** 実行時のノードを作る。値は {@link #validate} 済みであること。 */
+    public BtNode create(Map<String, ?> values, List<BtNode> children) {
+        return Objects.requireNonNull(factory, name + " は展開ノード").create(paramsOf(values), children);
+    }
+
+    @Nullable
+    public TreeSpec expand(Map<String, ?> values) {
+        return Objects.requireNonNull(expander, name + " は展開ノードではない").expand(paramsOf(values));
+    }
+
+    // ==========================================
+    // 参照（ビヘイビアの宣言・テスト用）
+    // ==========================================
+
+    /** ノードの宣言定数。木は名前の文字列ではなくこれを参照して組み立てる（{@code MOVE_TO.with("key", "enemy")}）。 */
+    public static final class Ref {
+        private final Kind kind;
+        private final String name;
+        private final DeferredHolder<BtNodeSpec, BtNodeSpec> holder;
+
+        Ref(Kind kind, String name, DeferredHolder<BtNodeSpec, BtNodeSpec> holder) {
+            this.kind = kind;
+            this.name = name;
+            this.holder = holder;
+        }
+
+        public Kind kind() {
+            return kind;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public ResourceLocation id() {
+            return holder.getId();
+        }
+
+        public BtNodeSpec get() {
+            return holder.get();
+        }
+
+        /** 引数付きのノード（子なし）。{@code kv} は 名前, 値, 名前, 値 … */
+        public TreeSpec with(Object... kv) {
+            return new TreeSpec(id(), TreeSpec.kv(kv), List.of(), "");
+        }
+
+        /** 子を持つノード（引数なし）。 */
+        public TreeSpec of(TreeSpec... children) {
+            return new TreeSpec(id(), Map.of(), Arrays.asList(children), "");
+        }
+    }
+
+    /** ノードを宣言して登録する。レジストリ ID は {@code <種別>/<名前>}（{@code action/move_to}）。 */
+    public static Ref register(DeferredRegister<BtNodeSpec> register, Builder builder) {
+        DeferredHolder<BtNodeSpec, BtNodeSpec> holder = register.register(builder.kind.pathPrefix() + "/" + builder.name, builder::build);
+        return new Ref(builder.kind, builder.name, holder);
+    }
+
+    // ==========================================
+    // レジストリへの問い合わせ
+    // ==========================================
+
+    private static volatile Map<String, BtNodeSpec> byLuaName;
+
+    private static Map<String, BtNodeSpec> index() {
+        Map<String, BtNodeSpec> m = byLuaName;
+        if (m != null) return m;
+        Map<String, BtNodeSpec> built = new TreeMap<>();
+        for (BtNodeSpec spec : ModRegistries.BT_NODE_REGISTRY) built.putIfAbsent(spec.luaName(), spec);
+        if (!built.isEmpty()) byLuaName = built;
+        return built;
+    }
+
+    /** Lua での名前（{@code bt.action.move_to}）から引く。未登録なら null。 */
+    @Nullable
+    public static BtNodeSpec byLuaName(String luaName) {
+        return index().get(luaName);
+    }
+
+    /** 種別と名前から引く。組み立てと修飾は Lua の名前空間が同じ（{@code bt.}）。 */
+    @Nullable
+    public static BtNodeSpec byName(Kind kind, String name) {
+        return byLuaName(kind.luaPrefix() + "." + name);
+    }
+
+    @Nullable
+    public static BtNodeSpec get(@Nullable ResourceLocation id) {
+        return id == null ? null : ModRegistries.BT_NODE_REGISTRY.get(id);
+    }
+
+    @Nullable
+    public static ResourceLocation idOf(BtNodeSpec spec) {
+        return ModRegistries.BT_NODE_REGISTRY.getKey(spec);
+    }
+
+    /** 全ノード（Lua での名前順）。 */
+    public static Collection<BtNodeSpec> all() {
+        return Collections.unmodifiableCollection(index().values());
+    }
+
+    // ==========================================
+    // 宣言
+    // ==========================================
+
+    public static Builder composite(String name) {
+        return new Builder(Kind.COMPOSITE, name).children(1, UNBOUNDED);
+    }
+
+    public static Builder decorator(String name) {
+        return new Builder(Kind.DECORATOR, name).children(1, 1);
+    }
+
+    public static Builder condition(String name) {
+        return new Builder(Kind.CONDITION, name).children(0, 0);
+    }
+
+    public static Builder action(String name) {
+        return new Builder(Kind.ACTION, name).children(0, 0);
+    }
+
+    public static final class Builder {
+        private final Kind kind;
+        private final String name;
+        private final List<Param> params = new ArrayList<>();
+        private final List<KeyUse> keys = new ArrayList<>();
+        private LuaDoc doc;
+        private int minChildren;
+        private int maxChildren;
+        private Factory factory;
+        private Expander expander;
+
+        private Builder(Kind kind, String name) {
+            this.kind = kind;
+            this.name = Objects.requireNonNull(name);
+            if (!name.matches("[a-z][a-z0-9_]*")) throw new IllegalArgumentException("ノード名は snake_case: " + name);
+        }
+
+        /** 必須引数。 */
+        public Builder param(String name, LuaType type) {
+            params.add(Param.required(name, type));
+            return this;
+        }
+
+        /** 省略可能な引数（既定値付き）。 */
+        public Builder param(String name, LuaType type, Object defaultValue) {
+            params.add(Param.optional(name, type, defaultValue));
+            return this;
+        }
+
+        /** 黒板から読むキーの引数（必須の文字列引数として宣言する）。 */
+        public Builder reads(String param, Blackboard.Type type) {
+            params.add(Param.required(param, LuaType.STR));
+            keys.add(new KeyUse(param, type, false));
+            return this;
+        }
+
+        /** 黒板へ書くキーの引数（必須）。 */
+        public Builder writes(String param, Blackboard.Type type) {
+            params.add(Param.required(param, LuaType.STR));
+            keys.add(new KeyUse(param, type, true));
+            return this;
+        }
+
+        /** 黒板へ書くキーの引数（省略可能。空なら書かない）。 */
+        public Builder writesOptional(String param, Blackboard.Type type) {
+            params.add(Param.optional(param, LuaType.STR, ""));
+            keys.add(new KeyUse(param, type, true));
+            return this;
+        }
+
+        public Builder children(int min, int max) {
+            this.minChildren = min;
+            this.maxChildren = max;
+            return this;
+        }
+
+        public Builder describe(String ja, String en) {
+            this.doc = LuaDoc.of(ja, en);
+            return this;
+        }
+
+        public Builder create(Factory factory) {
+            this.factory = factory;
+            return this;
+        }
+
+        public Builder expand(Expander expander) {
+            this.expander = expander;
+            return this;
+        }
+
+        public BtNodeSpec build() {
+            return new BtNodeSpec(this);
+        }
+    }
+
+    // ==========================================
+    // 検証済みの引数
+    // ==========================================
+
+    /**
+     * ノードを作るときの引数（既定値を補った値）。ID の解決（ブロック・アイテム・エンティティ種別）はノードを作るときに 1 度だけ行い、
+     * 結果をノードに持たせる（毎 tick 解析しない）。
+     */
+    public static final class Params {
+        private final String owner;
+        private final ParamSchema schema;
+        private final Map<String, ?> values;
+
+        /** @param owner 誤りの文に出す名前（{@code bt.action.move_to}） */
+        public Params(String owner, ParamSchema schema, Map<String, ?> values) {
+            this.owner = owner;
+            this.schema = schema;
+            this.values = values;
+        }
+
+        public String owner() {
+            return owner;
+        }
+
+        private Object raw(String name) {
+            Object v = values.get(name);
+            if (v != null) return v;
+            Param p = schema.get(name).orElseThrow(() -> new IllegalStateException(owner + ": 宣言されていない引数 " + name));
+            if (p.defaultValue() == null) throw new IllegalArgumentException(owner + ": 必須引数 " + name + " がない");
+            return p.defaultValue();
+        }
+
+        public String str(String name) {
+            Object v = raw(name);
+            if (v instanceof Double d && d == Math.rint(d) && !Double.isInfinite(d)) return String.valueOf(d.longValue());
+            return String.valueOf(v);
+        }
+
+        /** 黒板のキー（空なら null = 書かない）。 */
+        @Nullable
+        public String key(String name) {
+            String s = str(name);
+            return s.isEmpty() ? null : s;
+        }
+
+        public double num(String name) {
+            Object v = raw(name);
+            if (v instanceof Number n) return n.doubleValue();
+            try {
+                return Double.parseDouble(String.valueOf(v).trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException(owner + ": 引数 " + name + " が数値ではない: " + v);
+            }
+        }
+
+        public int integer(String name) {
+            return (int) num(name);
+        }
+
+        public boolean bool(String name) {
+            Object v = raw(name);
+            return v instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(v));
+        }
+
+        /** 不正な ID は null。 */
+        @Nullable
+        public ResourceLocation id(String name) {
+            return ResourceLocation.tryParse(str(name));
+        }
+
+        /** 登録されていない ID は空気ではなく null（空気と誤一致させない）。 */
+        @Nullable
+        public Block block(String name) {
+            ResourceLocation rl = id(name);
+            return rl != null && BuiltInRegistries.BLOCK.containsKey(rl) ? BuiltInRegistries.BLOCK.get(rl) : null;
+        }
+
+        @Nullable
+        public Item item(String name) {
+            ResourceLocation rl = id(name);
+            return rl != null && BuiltInRegistries.ITEM.containsKey(rl) ? BuiltInRegistries.ITEM.get(rl) : null;
+        }
+
+        @Nullable
+        public EntityType<?> entityType(String name) {
+            ResourceLocation rl = id(name);
+            return rl != null && BuiltInRegistries.ENTITY_TYPE.containsKey(rl) ? BuiltInRegistries.ENTITY_TYPE.get(rl) : null;
+        }
+    }
+}

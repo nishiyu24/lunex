@@ -2,11 +2,11 @@ package com.nishiyu.lunex.gametest.addon;
 
 import com.nishiyu.lunex.bio.AppearanceSpec;
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Action;
-import com.nishiyu.lunex.bio.entity.goals.GoalConditions;
-import com.nishiyu.lunex.bio.entity.goals.GoalDefinition;
-import com.nishiyu.lunex.bio.entity.goals.GoalPresetSpec;
+import com.nishiyu.lunex.bio.entity.bt.BtConditions;
+import com.nishiyu.lunex.bio.entity.bt.BtNode;
+import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec;
+import com.nishiyu.lunex.bio.entity.bt.BtNodes;
+import com.nishiyu.lunex.bio.entity.bt.Stage;
 import com.nishiyu.lunex.bio.entity.traits.TraitSpec;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.gametest.LunexGameTestMod;
@@ -19,12 +19,10 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-import java.util.Map;
-
 /**
  * 拡張 MOD（アドオン）経路の証明（COMPILATION_SPEC §10.5 PX-5）。
  * <p>
- * {@code lunex_gametest:} 名前空間で、6 種類の拡張点（Lua モジュール・イベント・特性・ビヘイビア・Goal 部品・外観）を
+ * {@code lunex_gametest:} 名前空間で、6 種類の拡張点（Lua モジュール・イベント・特性・ビヘイビア・ビヘイビアツリーの葉・外観）を
  * それぞれ「宣言＋登録 1 行」で追加する（翻訳は拡張 MOD 自身の言語ファイル、描画は {@code GameTestAddonClient} の 1 行）。
  * Lunex 本体のコードには手を入れない。検証は {@code LedgerAddonGameTests}。
  */
@@ -39,8 +37,7 @@ public final class GameTestAddon {
     private static final DeferredRegister<LuaEventSpec> EVENTS = DeferredRegister.create(ModRegistries.LUA_EVENT_KEY, NS);
     private static final DeferredRegister<TraitSpec> TRAITS = DeferredRegister.create(ModRegistries.BIO_TRAIT_KEY, NS);
     private static final DeferredRegister<BehaviorSpec> BEHAVIORS = DeferredRegister.create(ModRegistries.BIO_BEHAVIOR_KEY, NS);
-    private static final DeferredRegister<GoalComponentSpec<?>> COMPONENTS = DeferredRegister.create(ModRegistries.GOAL_COMPONENT_KEY, NS);
-    private static final DeferredRegister<GoalPresetSpec> PRESETS = DeferredRegister.create(ModRegistries.GOAL_PRESET_KEY, NS);
+    private static final DeferredRegister<BtNodeSpec> NODES = DeferredRegister.create(ModRegistries.BT_NODE_KEY, NS);
     private static final DeferredRegister<AppearanceSpec> APPEARANCES = DeferredRegister.create(ModRegistries.BIO_APPEARANCE_KEY, NS);
 
     /** 1. Lua モジュール: マシン・Entity の両 VM に {@code gtaddon} を注入する。 */
@@ -61,37 +58,31 @@ public final class GameTestAddon {
                     .onIncomingDamage((mob, damage) -> damage.multiply(0.5F))
                     .build());
 
-    /** 5. Goal 部品: 毎 tick 向きを 15 度回す。 */
-    public static final GoalComponentSpec.Ref<Action> SPIN = GoalComponentSpec.register(COMPONENTS, GoalComponentSpec.action("GameTest.Spin")
+    /** 5. ビヘイビアツリーの葉: 毎 tick 向きを degrees 度回し続ける（Lua では bt.action.spin）。 */
+    public static final BtNodeSpec.Ref SPIN = BtNodeSpec.register(NODES, BtNodeSpec.action("spin")
             .param("degrees", LuaType.NUM, 15.0)
-            .describe("向きを回す", "Spins in place")
-            .compile(p -> {
+            .describe("向きを回し続ける", "Keeps spinning in place")
+            .create((p, children) -> {
                 float degrees = (float) p.num("degrees");
-                return ctx -> {
-                    float yaw = ctx.mob().getYRot() + degrees;
-                    ctx.mob().setYRot(yaw);
-                    ctx.mob().setYBodyRot(yaw);
-                    ctx.mob().setYHeadRot(yaw);
+                return new BtNode() {
+                    @Override
+                    protected Status update(Context ctx) {
+                        float yaw = ctx.mob().getYRot() + degrees;
+                        ctx.mob().setYRot(yaw);
+                        ctx.mob().setYBodyRot(yaw);
+                        ctx.mob().setYHeadRot(yaw);
+                        return Status.RUNNING;
+                    }
                 };
             }));
 
-    /** 5'. Goal プリセット: 地面にいる間は回り続ける。 */
-    public static final DeferredHolder<GoalPresetSpec, GoalPresetSpec> SPIN_PRESET = PRESETS.register("spin",
-            () -> GoalPresetSpec.builder("GameTestSpin")
-                    .describe("その場で回る", "Spins in place")
-                    .define((speed, o) -> GoalDefinition.builder()
-                            .canUse(GoalConditions.SELF_ON_GROUND.with())
-                            .tick(SPIN.with())
-                            .build())
-                    .build());
-
-    /** 4. ビヘイビア: 既定で解放され、上の Goal プリセットを使う。 */
+    /** 4. ビヘイビア: 既定で解放され、地面にいる間は上の葉で回り続ける木（IDLE 段）。 */
     public static final DeferredHolder<BehaviorSpec, BehaviorSpec> IDLE_SPIN = BEHAVIORS.register("idle_spin",
             () -> BehaviorSpec.builder()
                     .name("Idle Spin", "その場で回転")
                     .describe("Spins in place.", "その場で回り続けます。")
                     .unlockedByDefault()
-                    .ai((ai, prio) -> ai.preset(prio, SPIN_PRESET, 1.0, Map.of()))
+                    .tree(Stage.IDLE, BtNodes.sequence(BtConditions.ON_GROUND.with(), SPIN.with()))
                     .build());
 
     /** 6. 外観: Lua 制御モブが選べる機械系の外観（描画は GameTestAddonClient で既存のタートルを流用）。 */
@@ -103,8 +94,7 @@ public final class GameTestAddon {
         EVENTS.register(modBus);
         TRAITS.register(modBus);
         BEHAVIORS.register(modBus);
-        COMPONENTS.register(modBus);
-        PRESETS.register(modBus);
+        NODES.register(modBus);
         APPEARANCES.register(modBus);
     }
 }

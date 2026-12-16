@@ -41,6 +41,9 @@ public class BioDashboardTab implements IMachineTab {
         String healthInfo = String.format("Health: %.1f / %.1f", mob.getHealth(), mob.getMaxHealth());
         GuiRenderUtils.drawScaledString(guiGraphics, this.screen.getFont(), healthInfo, col1, y + 36, GuiRenderUtils.COLOR_TEXT_MUTED, 1.0f);
 
+        // 木の実行中の枝（PT。サーバーから同期される）
+        drawRunningPath(guiGraphics, mob, col1, isMechanical ? y + 130 : y + 56);
+
         if (isMechanical) {
             String status = this.screen.getMenu().isRunning() ? "§aRunning§r" : "§cStopped§r";
             GuiRenderUtils.drawScaledString(guiGraphics, this.screen.getFont(), "Status: " + status, col1, y + 56, GuiRenderUtils.COLOR_TEXT_PRIMARY, 1.0f);
@@ -88,6 +91,19 @@ public class BioDashboardTab implements IMachineTab {
                 GuiRenderUtils.drawCustomButton(guiGraphics, this.screen.getFont(), mouseX, mouseY, col1 + 195, btnY, 55, 16, "Release", false, 1.0f, GuiRenderUtils.COLOR_BTN_WARNING, false);
             }
         }
+    }
+
+    /** 「AI: root > COMBAT > fighter > …」。幅に収まらなければ末尾（葉の側）を残して切る。 */
+    private void drawRunningPath(GuiGraphics guiGraphics, CustomBioMobEntity mob, int x, int y) {
+        String path = mob.getSyncedRunningPath();
+        String text = path.isEmpty() ? "§7(idle)§r" : path.replaceFirst("^root > ", "");
+        var font = this.screen.getFont();
+        int maxWidth = 240;
+        if (font.width(text) > maxWidth) {
+            while (text.length() > 1 && font.width("…" + text) > maxWidth) text = text.substring(1);
+            text = "…" + text;
+        }
+        GuiRenderUtils.drawScaledString(guiGraphics, font, "AI: " + text, x, y, GuiRenderUtils.COLOR_TEXT_MUTED, 1.0f);
     }
 
     @Override

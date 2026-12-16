@@ -3,10 +3,8 @@ package com.nishiyu.lunex.common.registry;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.AppearanceSpec;
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
-import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec;
-import com.nishiyu.lunex.bio.entity.goals.GoalDefinition;
-import com.nishiyu.lunex.bio.entity.goals.GoalPresetSpec;
+import com.nishiyu.lunex.bio.entity.bt.BehaviorTree;
+import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import com.nishiyu.lunex.bio.entity.traits.TraitSpec;
 import com.nishiyu.lunex.lua.LuaBinder;
@@ -15,16 +13,14 @@ import com.nishiyu.lunex.lua.LuaModuleSpec;
 import com.nishiyu.lunex.lua.VmKind;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.loading.FMLEnvironment;
 
 import java.util.*;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
- * 宣言台帳（7 つのカスタムレジストリ）の起動時検証（COMPILATION_SPEC §10.5 PX・決定 LH）。
+ * 宣言台帳（6 つのカスタムレジストリ。PT で goal_component / goal_preset を bt_node に置き換えた）の起動時検証（COMPILATION_SPEC §10.5 PX・決定 LH）。
  * <p>
  * 全 MOD の登録と共通セットアップが終わった後（{@code FMLLoadCompleteEvent}）に、宣言どうしの参照を解決する。
  * 開発環境では 1 件でも解決できなければ起動を止め、本番環境ではエラーログに留める。
@@ -53,8 +49,7 @@ public final class DeclarationLedger {
         problems.addAll(validateLuaModules());
         problems.addAll(validateLuaEvents());
         problems.addAll(validateTraits());
-        problems.addAll(validateGoalComponents());
-        problems.addAll(validateGoalPresets());
+        problems.addAll(validateBtNodes());
         problems.addAll(validateBehaviors());
         problems.addAll(validateAppearances());
         return problems;
@@ -146,68 +141,36 @@ public final class DeclarationLedger {
         return false;
     }
 
-    /** 部品名の種別ごとの一意性・必要特性の解決。 */
-    public static List<String> validateGoalComponents() {
-        List<String> problems = new ArrayList<>();
-        Map<String, ResourceLocation> seen = new HashMap<>();
-        for (GoalComponentSpec<?> spec : ModRegistries.GOAL_COMPONENT_REGISTRY) {
-            ResourceLocation id = GoalComponentSpec.idOf(spec);
-            ResourceLocation prev = seen.putIfAbsent(spec.kind() + ":" + spec.name(), id);
-            if (prev != null) problems.add("goal_component: " + spec.kind().luaGlobal() + "." + spec.name() + " を " + prev + " と " + id + " が宣言している");
-            for (ResourceLocation t : spec.requiredTraits()) {
-                if (!TraitRegistry.exists(t)) problems.add("goal_component: " + id + " の必要特性 " + t + " が未登録");
+    /** Lua の bt テーブルに予約された名前（組み立て・修飾ノードの名前に使えない）。 */
+    public static final Set<String> BT_RESERVED = Set.of("cond", "action", "named");
+
+    /** ノード名の Lua の名前空間ごとの一意性・予約名・引数の既定値の型。 */
+    public static List<String> validateBtNodes() {
+        List<String> problems = new ArrayList<>(unique("bt_node の Lua 名", ModRegistries.BT_NODE_REGISTRY.stream().toList(),
+                BtNodeSpec::luaName, BtNodeSpec::idOf));
+        for (BtNodeSpec spec : ModRegistries.BT_NODE_REGISTRY) {
+            ResourceLocation id = BtNodeSpec.idOf(spec);
+            if (!spec.kind().isLeaf() && BT_RESERVED.contains(spec.name())) {
+                problems.add("bt_node: " + id + " の名前 " + spec.name() + " は bt テーブルの予約名");
+            }
+            for (var p : spec.params().params()) {
+                if (p.defaultValue() != null && !p.type().accepts(p.defaultValue())) {
+                    problems.add("bt_node: " + id + " の引数 " + p.name() + " の既定値 " + p.defaultValue() + " が " + p.type().code() + " 型ではない");
+                }
             }
         }
         return problems;
     }
 
-    /** プリセット名の一意性・プリセット → 部品の解決（既定のオプションで組み立てて検証する）。 */
-    public static List<String> validateGoalPresets() {
-        List<String> problems = new ArrayList<>(unique("goal_preset の名前", ModRegistries.GOAL_PRESET_REGISTRY.stream().toList(),
-                GoalPresetSpec::name, GoalPresetSpec::idOf));
-        for (GoalPresetSpec spec : ModRegistries.GOAL_PRESET_REGISTRY) {
-            if (spec.isJavaGoal()) continue;
-            try {
-                GoalDefinition def = spec.definition(1.0, Map.of());
-                for (String p : Objects.requireNonNull(def).validate()) problems.add("goal_preset: " + GoalPresetSpec.idOf(spec) + ": " + p);
-            } catch (RuntimeException ex) {
-                problems.add("goal_preset: " + GoalPresetSpec.idOf(spec) + " を組み立てられない: " + ex.getMessage());
-            }
-        }
-        return problems;
-    }
-
-    /** ビヘイビア → プリセットの解決（AI 構成を記録用の受け取り先へ流して、参照とオプションを検証する）。 */
+    /** ビヘイビアの木の検証（ノード・引数・子の数・黒板のキーの読み書き・ノードを実際に作れるか）。 */
     public static List<String> validateBehaviors() {
         List<String> problems = new ArrayList<>();
         for (BehaviorSpec.Entry e : BehaviorSpec.all()) {
-            RecordingSink sink = new RecordingSink();
-            try {
-                e.spec().aiSetup().apply(sink, 10);
-            } catch (RuntimeException ex) {
-                problems.add("bio_behavior: " + e.id() + " の AI 構成を評価できない: " + ex.getMessage());
-                continue;
+            for (BehaviorSpec.StageTree t : e.spec().trees()) {
+                for (String p : BehaviorTree.validate(t.tree())) problems.add("bio_behavior: " + e.id() + "（" + t.stage() + "）: " + p);
             }
-            for (RecordingSink.PresetUse use : sink.presets) {
-                GoalPresetSpec preset;
-                try {
-                    preset = use.preset().get();
-                } catch (RuntimeException ex) {
-                    problems.add("bio_behavior: " + e.id() + " が未登録の Goal プリセットを参照している: " + ex.getMessage());
-                    continue;
-                }
-                if (GoalPresetSpec.idOf(preset) == null) {
-                    problems.add("bio_behavior: " + e.id() + " が未登録の Goal プリセット " + preset.name() + " を参照している");
-                    continue;
-                }
-                Map<String, Object> options = new HashMap<>();
-                use.options().forEach((k, v) -> options.put(k, v instanceof Number n ? n.doubleValue() : v));
-                for (String p : preset.validateOptions(options)) problems.add("bio_behavior: " + e.id() + ": " + p);
-                if (!preset.isJavaGoal()) {
-                    for (String p : Objects.requireNonNull(preset.definition(use.speed(), options)).validate()) {
-                        problems.add("bio_behavior: " + e.id() + " → " + preset.name() + ": " + p);
-                    }
-                }
+            for (String p : BehaviorTree.validate(e.spec().combinedTree(e.id()))) {
+                problems.add("bio_behavior: " + e.id() + "（bt.behavior の展開）: " + p);
             }
         }
         return problems;
@@ -244,30 +207,5 @@ public final class DeclarationLedger {
             if (prev != null) problems.add(what + " " + key.apply(item) + " を " + prev + " と " + id + " が宣言している");
         }
         return problems;
-    }
-
-    /** ビヘイビアの AI 構成が参照する Goal を記録する（モブを作らない）。 */
-    public static final class RecordingSink implements BehaviorSpec.AiSink {
-        public record PresetUse(int priority, Supplier<GoalPresetSpec> preset, double speed, Map<String, ?> options) {
-        }
-
-        public final List<PresetUse> presets = new ArrayList<>();
-        public int goals;
-        public int targets;
-
-        @Override
-        public void goal(int priority, Function<CustomBioMobEntity, Goal> factory) {
-            goals++;
-        }
-
-        @Override
-        public void target(int priority, Function<CustomBioMobEntity, Goal> factory) {
-            targets++;
-        }
-
-        @Override
-        public void preset(int priority, Supplier<GoalPresetSpec> preset, double speed, Map<String, ?> options) {
-            presets.add(new PresetUse(priority, preset, speed, options));
-        }
     }
 }

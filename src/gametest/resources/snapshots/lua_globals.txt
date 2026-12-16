@@ -52,20 +52,18 @@ type:function
 xpcall:function
 [entity]
 Direction:table {BACK,DOWN,EAST,FRONT,LEFT,NORTH,RIGHT,SOUTH,UP,WEST}
-GoalAction:table {Look,Move,Self,System,TargetBlock,TargetEntity}
-GoalCondition:table {Self,System,TargetBlock,TargetEntity}
 _G:table
 _VERSION:string
 addEventListener:function
 assert:function
 bit32:table {arshift,band,bnot,bor,btest,bxor,extract,lrotate,lshift,replace,rrotate,rshift}
+bt:table {action,behavior,cond,cooldown,guard,invert,loop,named,parallel,priority,retry,selector,sequence,succeed,timeout}
 coroutine:table {create,resume,running,status,wrap,yield}
 error:function
 getmetatable:function
-goal:table {getAction,getCondition}
 ipairs:function
 math:table {abs,acos,asin,atan,atan2,ceil,cos,cosh,deg,exp,floor,fmod,frexp,huge,ldexp,log,max,min,modf,pi,pow,rad,random,randomseed,sin,sinh,sqrt,tan,tanh}
-mob:table {addEventListener,addGoal,back,buildGoal,clearGoals,dig,dispatchEvent,down,forward,getEnergy,getFacing,getInventorySize,getItemCount,getItemDetail,getLastGridError,getMaxEnergy,isGridLocked,isMechanical,moveTo,on,place,refuel,releaseGrid,stop,transferTo,turnLeft,turnRight,up}
+mob:table {addEventListener,back,clearTree,dig,dispatchEvent,down,forward,getBlackboard,getEnergy,getFacing,getInventorySize,getItemCount,getItemDetail,getLastGridError,getMaxEnergy,getRunningPath,isGridLocked,isMechanical,moveTo,on,place,refuel,releaseGrid,setBlackboard,setTree,stop,transferTo,turnLeft,turnRight,up}
 next:function
 package:table {loaded}
 pairs:function

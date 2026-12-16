@@ -1,4 +1,4 @@
-package com.nishiyu.lunex.bio.entity.goals;
+package com.nishiyu.lunex.bio.entity.bt;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;

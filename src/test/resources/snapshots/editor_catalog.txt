@@ -161,22 +161,74 @@ type global.str() -> () noExecIn outs=[]
 type global.table() -> () noExecIn outs=[]
 type global.val() -> () noExecIn outs=[]
 [entity]
+api bt.action.attack_melee(str:key, num:speed, num:cooldown, num:hits) -> (val:node) outs=[Out]
+api bt.action.breed(str:key) -> (val:node) outs=[Out]
+api bt.action.clear(str:key) -> (val:node) outs=[Out]
+api bt.action.container_take(str:key, str:item, num:count) -> (val:node) outs=[Out]
+api bt.action.craft(str:result, num:count, str:ingredients) -> (val:node) outs=[Out]
+api bt.action.explode(str:key, num:distance, num:fuse, num:power) -> (val:node) outs=[Out]
+api bt.action.find_block(str:block, num:radius, str:store, num:interval) -> (val:node) outs=[Out]
+api bt.action.find_water(num:radius, str:store, num:interval) -> (val:node) outs=[Out]
+api bt.action.fish(str:key, num:min_wait, num:max_wait) -> (val:node) outs=[Out]
+api bt.action.furnace_put(str:key, str:item, num:count, str:slot) -> (val:node) outs=[Out]
+api bt.action.interact(str:key) -> (val:node) outs=[Out]
+api bt.action.look_around() -> (val:node) outs=[Out]
+api bt.action.look_at(str:key, num:ticks) -> (val:node) outs=[Out]
+api bt.action.mine(str:key) -> (val:node) outs=[Out]
+api bt.action.move_away(str:key, num:distance, num:speed) -> (val:node) outs=[Out]
+api bt.action.move_to(str:key, num:distance, num:speed) -> (val:node) outs=[Out]
+api bt.action.panic(num:speed) -> (val:node) outs=[Out]
+api bt.action.pick_up(str:key) -> (val:node) outs=[Out]
+api bt.action.place_block(str:key, str:block) -> (val:node) outs=[Out]
+api bt.action.place_torch(num:light) -> (val:node) outs=[Out]
+api bt.action.shoot(str:key, num:speed, num:range, num:cooldown, bool:consume) -> (val:node) outs=[Out]
+api bt.action.stop_moving() -> (val:node) outs=[Out]
+api bt.action.wait(num:ticks) -> (val:node) outs=[Out]
+api bt.action.wander(num:speed, num:radius) -> (val:node) outs=[Out]
+api bt.behavior(str:id) -> (val:node) outs=[Out]
+api bt.cond.attacked(num:ticks) -> (val:node) outs=[Out]
+api bt.cond.block_near(str:block, num:radius) -> (val:node) outs=[Out]
+api bt.cond.burning() -> (val:node) outs=[Out]
+api bt.cond.can_see(str:key) -> (val:node) outs=[Out]
+api bt.cond.chance(num:p) -> (val:node) outs=[Out]
+api bt.cond.container_has(str:key, str:item, num:count) -> (val:node) outs=[Out]
+api bt.cond.dark(num:light) -> (val:node) outs=[Out]
+api bt.cond.daytime() -> (val:node) outs=[Out]
+api bt.cond.entity_near(str:type, num:radius, str:store, str:filter) -> (val:node) outs=[Out]
+api bt.cond.has(str:key) -> (val:node) outs=[Out]
+api bt.cond.has_effect(str:effect) -> (val:node) outs=[Out]
+api bt.cond.has_item(str:item, num:count) -> (val:node) outs=[Out]
+api bt.cond.health_below(num:percent) -> (val:node) outs=[Out]
+api bt.cond.hurt_by(str:store, num:ticks) -> (val:node) outs=[Out]
+api bt.cond.in_water() -> (val:node) outs=[Out]
+api bt.cond.is_type(str:key, str:type) -> (val:node) outs=[Out]
+api bt.cond.near(str:key, num:distance) -> (val:node) outs=[Out]
+api bt.cond.on_ground() -> (val:node) outs=[Out]
+api bt.cond.owner_threat(num:radius, str:store, num:ticks) -> (val:node) outs=[Out]
+api bt.cooldown(num:ticks) -> (val:node) outs=[Out]
+api bt.guard() -> (val:node) outs=[Out]
+api bt.invert() -> (val:node) outs=[Out]
+api bt.loop(num:times) -> (val:node) outs=[Out]
+api bt.parallel(str:policy) -> (val:node) outs=[Out]
+api bt.priority() -> (val:node) outs=[Out]
+api bt.retry(num:times) -> (val:node) outs=[Out]
+api bt.selector() -> (val:node) outs=[Out]
+api bt.sequence() -> (val:node) outs=[Out]
+api bt.succeed() -> (val:node) outs=[Out]
+api bt.timeout(num:ticks) -> (val:node) outs=[Out]
 api global.print(any:message) -> () outs=[Out]
 api global.require(str:module_path) -> (any:module) outs=[Out]
 api global.tonumber(any:value) -> (num:result) outs=[Out]
 api global.tostring(any:value) -> (str:result) outs=[Out]
 api global.type(any:value) -> (str:type) outs=[Out]
-api goal.getAction(str:category) -> (table:actions) outs=[Out]
-api goal.getCondition(str:category) -> (table:conditions) outs=[Out]
 api mob.addEventListener(str:eventName, val:callback) -> () outs=[Out]
-api mob.addGoal(str:goalName, table:options) -> () outs=[Out]
 api mob.back() -> (bool:success) async outs=[Out]
-api mob.buildGoal(table:definition) -> () outs=[Out]
-api mob.clearGoals() -> () outs=[Out]
+api mob.clearTree() -> () outs=[Out]
 api mob.dig(num:toolSlot, num:recoverySlot, str:direction) -> (bool:success) async outs=[Out]
 api mob.dispatchEvent(str:eventName, table:argsTable) -> () outs=[Out]
 api mob.down() -> (bool:success) async outs=[Out]
 api mob.forward() -> (bool:success) async outs=[Out]
+api mob.getBlackboard(str:key) -> (val:value) outs=[Out]
 api mob.getEnergy() -> (num:energy) outs=[Out]
 api mob.getFacing() -> (str:facing) outs=[Out]
 api mob.getInventorySize() -> (num:size) outs=[Out]
@@ -184,6 +236,7 @@ api mob.getItemCount(num:slot) -> (num:count) outs=[Out]
 api mob.getItemDetail(num:slot) -> (table:item) outs=[Out]
 api mob.getLastGridError() -> (str:reason) outs=[Out]
 api mob.getMaxEnergy() -> (num:maxEnergy) outs=[Out]
+api mob.getRunningPath() -> (str:path) outs=[Out]
 api mob.isGridLocked() -> (bool:locked) outs=[Out]
 api mob.isMechanical() -> (bool:isMechanical) outs=[Out]
 api mob.moveTo(num:x, num:y, num:z) -> () outs=[Out]
@@ -191,6 +244,8 @@ api mob.on(str:eventName, val:callback) -> () outs=[Out]
 api mob.place(num:slot, str:direction) -> (bool:success) async outs=[Out]
 api mob.refuel(num:slot, num:count) -> (num:gained) outs=[Out]
 api mob.releaseGrid() -> () outs=[Out]
+api mob.setBlackboard(str:key, val:value) -> () outs=[Out]
+api mob.setTree(val:tree, table:options) -> () outs=[Out]
 api mob.stop() -> () outs=[Out]
 api mob.transferTo(num:fromSlot, num:toSlot, num:count) -> (num:moved) outs=[Out]
 api mob.turnLeft() -> (bool:success) async outs=[Out]
@@ -254,51 +309,62 @@ type global.num() -> () noExecIn outs=[]
 type global.str() -> () noExecIn outs=[]
 type global.table() -> () noExecIn outs=[]
 type global.val() -> () noExecIn outs=[]
-[goal_components]
-action Look.AtTargetEntity()
-action Move.Stop()
-action Move.ToTargetBlock(num:distance, num:speed)
-action Move.ToTargetEntity(num:distance, num:speed)
-action Self.CraftItem(str:resultId, num:resultCount, str:ingredients)
-action System.ClearStateKey()
-action System.SetStateKey(str:key)
-action System.StartTimer(str:timerId, num:ticks)
-action TargetBlock.Break()
-action TargetBlock.ClearTarget()
-action TargetBlock.FindAndTarget(str:blockId, num:radius)
-action TargetBlock.Interact()
-action TargetBlock.Place(str:blockId)
-action TargetBlock.PutItemInFurnace(str:slotType, str:itemId, num:count)
-action TargetBlock.TakeItemFromContainer(str:itemId, num:count)
-action TargetEntity.AttackMelee()
-action TargetEntity.BreedAnimal()
-action TargetEntity.ClearTarget()
-action TargetEntity.FindAndTarget(str:entityId, num:radius)
-action TargetEntity.PickUpItem()
-action TargetEntity.ShootArrow()
-action TargetEntity.TargetAttacker()
-condition Self.HasEffect(str:effectId)
-condition Self.HasItem(str:itemId, num:minCount)
-condition Self.InWater()
-condition Self.IsBurning()
-condition Self.IsHealthLow(num:percent)
-condition Self.OnGround()
-condition System.HasStateKey(str:key)
-condition System.IsBlockNear(str:blockId, num:distance)
-condition System.IsDaytime()
-condition System.IsEntityNear(str:entityId, num:distance)
-condition System.IsInitialState(str:key)
-condition System.RandomChance(num:chance)
-condition System.TimeInState(num:ticks)
-condition TargetBlock.HasItem(str:itemId, num:minCount)
-condition TargetBlock.IsNear(num:distance)
-condition TargetBlock.IsSet()
-condition TargetBlock.IsType(str:blockId)
-condition TargetEntity.CanSee()
-condition TargetEntity.IsAlive()
-condition TargetEntity.IsNear(num:distance)
-condition TargetEntity.IsSet()
-condition TargetEntity.IsType(str:entityId)
+[bt_nodes]
+action bt.action.attack_melee(str:key, num:speed, num:cooldown, num:hits) children=0..0 reads key:entity
+action bt.action.breed(str:key) children=0..0 reads key:entity
+action bt.action.clear(str:key) children=0..0 reads key:any
+action bt.action.container_take(str:key, str:item, num:count) children=0..0 reads key:block
+action bt.action.craft(str:result, num:count, str:ingredients) children=0..0
+action bt.action.explode(str:key, num:distance, num:fuse, num:power) children=0..0 reads key:target
+action bt.action.find_block(str:block, num:radius, str:store, num:interval) children=0..0 writes store:block
+action bt.action.find_water(num:radius, str:store, num:interval) children=0..0 writes store:block
+action bt.action.fish(str:key, num:min_wait, num:max_wait) children=0..0 reads key:block
+action bt.action.furnace_put(str:key, str:item, num:count, str:slot) children=0..0 reads key:block
+action bt.action.interact(str:key) children=0..0 reads key:block
+action bt.action.look_around() children=0..0
+action bt.action.look_at(str:key, num:ticks) children=0..0 reads key:target
+action bt.action.mine(str:key) children=0..0 reads key:block
+action bt.action.move_away(str:key, num:distance, num:speed) children=0..0 reads key:target
+action bt.action.move_to(str:key, num:distance, num:speed) children=0..0 reads key:target
+action bt.action.panic(num:speed) children=0..0
+action bt.action.pick_up(str:key) children=0..0 reads key:entity
+action bt.action.place_block(str:key, str:block) children=0..0 reads key:block
+action bt.action.place_torch(num:light) children=0..0
+action bt.action.shoot(str:key, num:speed, num:range, num:cooldown, bool:consume) children=0..0 reads key:entity
+action bt.action.stop_moving() children=0..0
+action bt.action.wait(num:ticks) children=0..0
+action bt.action.wander(num:speed, num:radius) children=0..0
+composite bt.behavior(str:id) children=0..0
+composite bt.parallel(str:policy) children=1..n
+composite bt.priority() children=1..n
+composite bt.selector() children=1..n
+composite bt.sequence() children=1..n
+condition bt.cond.attacked(num:ticks) children=0..0
+condition bt.cond.block_near(str:block, num:radius) children=0..0
+condition bt.cond.burning() children=0..0
+condition bt.cond.can_see(str:key) children=0..0 reads key:entity
+condition bt.cond.chance(num:p) children=0..0
+condition bt.cond.container_has(str:key, str:item, num:count) children=0..0 reads key:block
+condition bt.cond.dark(num:light) children=0..0
+condition bt.cond.daytime() children=0..0
+condition bt.cond.entity_near(str:type, num:radius, str:store, str:filter) children=0..0 writes store:entity
+condition bt.cond.has(str:key) children=0..0 reads key:any
+condition bt.cond.has_effect(str:effect) children=0..0
+condition bt.cond.has_item(str:item, num:count) children=0..0
+condition bt.cond.health_below(num:percent) children=0..0
+condition bt.cond.hurt_by(str:store, num:ticks) children=0..0 writes store:entity
+condition bt.cond.in_water() children=0..0
+condition bt.cond.is_type(str:key, str:type) children=0..0 reads key:target
+condition bt.cond.near(str:key, num:distance) children=0..0 reads key:target
+condition bt.cond.on_ground() children=0..0
+condition bt.cond.owner_threat(num:radius, str:store, num:ticks) children=0..0 writes store:entity
+decorator bt.cooldown(num:ticks) children=1..1
+decorator bt.guard() children=2..2
+decorator bt.invert() children=1..1
+decorator bt.loop(num:times) children=1..1
+decorator bt.retry(num:times) children=1..1
+decorator bt.succeed() children=1..1
+decorator bt.timeout(num:ticks) children=1..1
 [reserved:machine]
 DEVICE
 Direction
@@ -371,20 +437,18 @@ websocket_message
 xpcall
 [reserved:entity]
 Direction
-GoalAction
-GoalCondition
 _G
 _VERSION
 addEventListener
 assert
 bit32
+bt
 collectgarbage
 coroutine
 debug
 dofile
 error
 getmetatable
-goal
 io
 ipairs
 load

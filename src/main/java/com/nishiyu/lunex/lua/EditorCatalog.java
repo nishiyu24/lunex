@@ -3,10 +3,13 @@ package com.nishiyu.lunex.lua;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec;
+import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec;
+import com.nishiyu.lunex.bio.entity.bt.BtSensing;
+import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.lua.LuaModuleSpec.ApiBinding;
 import com.nishiyu.lunex.lua.LuaModuleSpec.Binding;
 import com.nishiyu.lunex.lua.LuaModuleSpec.ConstantsBinding;
+import com.nishiyu.lunex.lua.LuaModuleSpec.CustomBinding;
 import com.nishiyu.lunex.lua.LuaModuleSpec.FunctionDoc;
 import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.LuaSchema.LuaType;
@@ -18,7 +21,7 @@ import java.util.*;
  * エディタカタログ（WebSocket の {@code get_api_data} の応答）を、VM 種別に応じて台帳から生成する（COMPILATION_SPEC §10.5 PX・決定 LJ）。
  * <p>
  * 旧 {@code APIRegistry}（{@code MachineAPIRegistry} / {@code EntityAPIRegistry} / {@code ClientAPIRegistry}）の手書きの補完一覧と、
- * {@code LocalWebSocketServer} 内の Goal 部品の特別扱いを置き換える。JSON の形（{@link SuggestionDef} の項目名）はエディタとの互換のため変えない。
+ * {@code LocalWebSocketServer} 内の Goal 部品の特別扱いを置き換える。ENTITY VM ではツリーエディタのノード一覧（{@code btNodes}）も返す（PT）。JSON の形（{@link SuggestionDef} の項目名）はエディタとの互換のため変えない。
  */
 public final class EditorCatalog {
 
@@ -68,6 +71,12 @@ public final class EditorCatalog {
                     for (Method m : api.apiClass().getDeclaredMethods()) {
                         if (m.isAnnotationPresent(LuaFunction.class)) out.add(apiSuggestion(api.global(), m));
                     }
+                } else if (b instanceof CustomBinding custom && custom.global().equals("bt")) {
+                    // ビヘイビアツリーのノード（bt.sequence / bt.cond.near / bt.action.move_to …）。ノード台帳から作る
+                    for (BtNodeSpec node : BtNodeSpec.all()) {
+                        out.add(new SuggestionDef("api", node.kind().luaPrefix(), node.name(), node.params().legacy(), List.of("val:node"),
+                                node.doc().ja(), node.doc().en(), false, true, List.of("Out")));
+                    }
                 } else if (b instanceof ConstantsBinding c) {
                     for (String key : c.values().get().keySet()) {
                         out.add(new SuggestionDef("enum", c.global(), key, List.of(), List.of("str:value"),
@@ -89,26 +98,44 @@ public final class EditorCatalog {
     public static JsonObject toJson(VmKind kind) {
         JsonObject res = new JsonObject();
         res.add("suggestions", GSON.toJsonTree(suggestions(kind)));
-        JsonArray actions = new JsonArray();
-        JsonArray conditions = new JsonArray();
+        JsonArray nodes = new JsonArray();
         if (kind == VmKind.ENTITY) {
-            // ノードエディタの部品一覧（Goal 部品台帳から。名前順）
-            for (GoalComponentSpec<?> spec : GoalComponentSpec.all(GoalComponentSpec.Kind.ACTION)) actions.add(component(spec));
-            for (GoalComponentSpec<?> spec : GoalComponentSpec.all(GoalComponentSpec.Kind.CONDITION)) conditions.add(component(spec));
+            // ツリーエディタのノード一覧（ノード台帳から。Lua での名前順）
+            for (BtNodeSpec spec : BtNodeSpec.all()) nodes.add(btNode(spec));
+            JsonArray groups = new JsonArray();
+            BtSensing.GROUPS.keySet().forEach(groups::add);
+            res.add("btEntityGroups", groups);
+            // bt.behavior の引数 id の候補
+            JsonArray behaviors = new JsonArray();
+            ModRegistries.BIO_BEHAVIOR_REGISTRY.keySet().stream().map(Object::toString).sorted().forEach(behaviors::add);
+            res.add("btBehaviors", behaviors);
         }
-        res.add("actions", actions);
-        res.add("conditions", conditions);
+        res.add("btNodes", nodes);
         return res;
     }
 
-    private static JsonObject component(GoalComponentSpec<?> spec) {
+    private static JsonObject btNode(BtNodeSpec spec) {
         JsonObject obj = new JsonObject();
+        obj.addProperty("kind", spec.kind().name().toLowerCase(Locale.ROOT));
         obj.addProperty("name", spec.name());
+        obj.addProperty("lua", spec.luaName());
         obj.addProperty("desc", spec.doc().ja());
         obj.addProperty("descEn", spec.doc().en());
-        JsonArray argsArray = new JsonArray();
-        for (String arg : spec.params().legacy()) argsArray.add(arg);
-        obj.add("args", argsArray);
+        obj.addProperty("minChildren", spec.minChildren());
+        obj.addProperty("maxChildren", spec.maxChildren() == BtNodeSpec.UNBOUNDED ? -1 : spec.maxChildren());
+        JsonArray params = new JsonArray();
+        for (var p : spec.params().params()) {
+            JsonObject param = new JsonObject();
+            param.addProperty("name", p.name());
+            param.addProperty("type", p.type().code());
+            param.addProperty("required", p.isRequired());
+            if (p.defaultValue() != null) param.add("default", GSON.toJsonTree(p.defaultValue()));
+            for (BtNodeSpec.KeyUse use : spec.keys()) {
+                if (use.param().equals(p.name())) param.addProperty("key", (use.write() ? "write:" : "read:") + use.type().code());
+            }
+            params.add(param);
+        }
+        obj.add("params", params);
         return obj;
     }
 

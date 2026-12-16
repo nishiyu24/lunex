@@ -93,27 +93,10 @@ public class LuaGlobalsSnapshotGameTests {
         for (var spec : com.nishiyu.lunex.lua.LuaBinder.modulesFor(kind)) {
             if (!ModRegistries.LUA_MODULE_REGISTRY.getKey(spec).getNamespace().equals(com.nishiyu.lunex.Lunex.MODID)) addon.addAll(spec.globals());
         }
-        // Goal の DSL（GoalCondition / GoalAction）に拡張部品が足した分類も除く
-        java.util.Set<String> lunexCategories = new java.util.HashSet<>();
-        java.util.Set<String> addonCategories = new java.util.HashSet<>();
-        for (var spec : ModRegistries.GOAL_COMPONENT_REGISTRY) {
-            String category = spec.name().split("\\.")[0];
-            if (ModRegistries.GOAL_COMPONENT_REGISTRY.getKey(spec).getNamespace().equals(com.nishiyu.lunex.Lunex.MODID)) lunexCategories.add(category);
-            else addonCategories.add(category);
-        }
-        addonCategories.removeAll(lunexCategories);
+        // bt テーブルは一段目のキー（組み立て・修飾ノードと cond / action）だけを写すため、拡張の葉（bt.action.spin）は現れない
         return java.util.Arrays.stream(snapshot.split("\n"))
                 .filter(line -> !addon.contains(line.substring(0, Math.max(0, line.indexOf(':')))))
-                .map(line -> line.startsWith("GoalAction:") || line.startsWith("GoalCondition:") ? withoutKeys(line, addonCategories) : line)
                 .collect(java.util.stream.Collectors.joining("\n"));
-    }
-
-    private static String withoutKeys(String line, java.util.Set<String> keys) {
-        int open = line.indexOf('{');
-        if (open < 0 || keys.isEmpty()) return line;
-        String inner = line.substring(open + 1, line.length() - 1);
-        String kept = java.util.Arrays.stream(inner.split(",")).filter(k -> !keys.contains(k)).collect(java.util.stream.Collectors.joining(","));
-        return line.substring(0, open + 1) + kept + "}";
     }
 
     private static String snapshotOf(BaseLuaVM vm) {

@@ -229,7 +229,7 @@ public class LocalWebSocketServer {
             switch (action) {
                 case "get_api_data" -> {
                     res.addProperty("type", "api_data");
-                    // 補完・Goal 部品はセッションの VM 種別に応じて台帳から生成する
+                    // 補完・ツリーエディタのノードはセッションの VM 種別に応じて台帳から生成する
                     EditorCatalog.toJson(session.kind).entrySet().forEach(e -> res.add(e.getKey(), e.getValue()));
 
                     String mcLang = "en_us";

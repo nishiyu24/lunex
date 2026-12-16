@@ -36,7 +36,7 @@ public final class LuaModuleSpec {
         Object create(Context ctx);
     }
 
-    /** 独自のグローバル値を作る（Goal 部品の DSL など）。 */
+    /** 独自のグローバル値を作る（ビヘイビアツリーの bt テーブルなど）。 */
     @FunctionalInterface
     public interface Installer {
         org.luaj.vm2.LuaValue create(Context ctx);

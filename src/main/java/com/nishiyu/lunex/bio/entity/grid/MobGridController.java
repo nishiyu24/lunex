@@ -38,8 +38,8 @@ import java.util.concurrent.CompletableFuture;
  * <p>
  * <b>AI との調停規約</b>: グリッド命令（移動・旋回・採掘・設置）を受けるとモブは「グリッドロック」状態になり、
  * 現在のブロック中心へアンカーされる。ロック中は重力・ナビゲーション・AI ゴール（{@code MachineMove} を含む）が停止し、
- * {@link #release()}（Lua の {@code mob.releaseGrid()} / {@code mob.moveTo()} / {@code mob.addGoal()} /
- * {@code mob.buildGoal()}、または UI の Release ボタン）で通常 AI へ戻る。最後に使った API 系統が優先される。
+ * {@link #release()}（Lua の {@code mob.releaseGrid()} / {@code mob.moveTo()} / {@code mob.setTree()}、
+ * または UI の Release ボタン）で通常 AI へ戻る。最後に使った API 系統が優先される。
  * プログラムの停止・再起動では進行中の動作のみ中断し（{@link #abortActions()}）、アンカーは維持する。
  * <p>
  * すべてのメソッドはサーバーのメインスレッドから呼ぶこと。非同期の完了は {@link CompletableFuture} で通知する。
@@ -107,9 +107,9 @@ public class MobGridController {
         this.anchor = new Vec3(Mth.floor(this.mob.getX()) + 0.5, this.mob.getY(), Mth.floor(this.mob.getZ()) + 0.5);
         this.locked = true;
 
-        // MachineMove / 任意ゴールとの競合を断つ
-        this.mob.targetPos = null;
-        this.mob.targetEntity = null;
+        // 木（目的地への移動・Lua の木）との競合を断つ。木はロック中は動かず、解除後に根から始め直す
+        this.mob.brain.blackboard().remove(com.nishiyu.lunex.bio.entity.bt.BehaviorTree.DESTINATION);
+        this.mob.brain.halt();
         this.mob.getNavigation().stop();
         this.mob.setNoGravity(true);
         hold();

@@ -6,7 +6,8 @@ import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.grid.GridMath;
 import com.nishiyu.lunex.bio.entity.grid.MobEnergyBuffer;
 import com.nishiyu.lunex.bio.entity.grid.MobGridController;
-import com.nishiyu.lunex.bio.entity.goals.GoalPresetSpec;
+import com.nishiyu.lunex.bio.entity.bt.BehaviorTreeRunner;
+import com.nishiyu.lunex.bio.entity.bt.MobBrain;
 import com.nishiyu.lunex.lua.EntityServerLuaVM;
 import com.nishiyu.lunex.lua.ServerProgramData;
 import net.minecraft.core.BlockPos;
@@ -48,7 +49,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
@@ -60,6 +60,8 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
     /** bit3: グリッドロック中, bit0-1: グリッド向き（2D データ値） */
     private static final EntityDataAccessor<Byte> SYNCED_GRID = SynchedEntityData.defineId(CustomBioMobEntity.class, EntityDataSerializers.BYTE);
     private static final byte GRID_LOCKED_BIT = 0x08;
+    /** 木の実行中の枝（設定画面の表示用。{@link MobBrain#runningPath}）。 */
+    private static final EntityDataAccessor<String> SYNCED_RUNNING_PATH = SynchedEntityData.defineId(CustomBioMobEntity.class, EntityDataSerializers.STRING);
 
     /** 特性の ID（{@code lunex:vitality}。宣言は {@code ModTraits}）。 */
     public final Set<ResourceLocation> traits = new LinkedHashSet<>();
@@ -74,12 +76,11 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
     /** グリッドスナップ移動・旋回・採掘・設置（旧タートル機能）。 */
     public final MobGridController grid = new MobGridController(this);
 
-    /** ユーザーが見る AI ステート（{@code state_*}）・タイマー（{@code timer_*}）。部品の内部状態は部品インスタンスが持つ（PX-4）。 */
-    public final Map<String, Object> aiBlackboard = new ConcurrentHashMap<>();
-    /** 移動・採掘中はこの tick まで Goal のステート遷移を待たせる（部品をまたぐ印。旧 {@code aiBlackboard} の {@code busy_until}）。 */
-    public int aiBusyUntil;
-    /** AI 部品の実行時例外の累計（{@link com.nishiyu.lunex.bio.entity.goals.DynamicComponentGoal}。テスト・診断用）。 */
-    public int aiErrorCount = 0;
+    /**
+     * ビヘイビアツリー（PT・決定 LM）。ビヘイビアの木と Lua の木（{@code mob.setTree}）を 1 本の木として動かし、
+     * 黒板（{@link MobBrain#blackboard}）で行動の間の値を受け渡す。旧 {@code targetPos} / {@code targetEntity} / {@code aiBlackboard} を置き換える。
+     */
+    public final MobBrain brain = new MobBrain(this);
 
     public SimpleContainer inventory;
     public int inventorySize = 0;
@@ -87,8 +88,6 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
     /** 保存時に Lua プログラムが動いていた。ワールド参加後の最初の tick で 1 回だけ再開する（決定 LI）。 */
     private boolean pendingAutoStart = false;
-    public BlockPos targetPos = null;
-    public net.minecraft.world.entity.Entity targetEntity = null;
 
     public String workspaceId = "";
     public String programName = "";
@@ -124,6 +123,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         builder.define(SYNCED_APPEARANCE, "default");
         builder.define(SYNCED_ENERGY, 0);
         builder.define(SYNCED_GRID, (byte) 0);
+        builder.define(SYNCED_RUNNING_PATH, "");
     }
 
     private void onEnergyChanged(int value) {
@@ -212,9 +212,14 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         return out;
     }
 
-    /** 移動・採掘中で、ステート遷移を待たせるべきか。 */
-    public boolean isAiBusy() {
-        return this.tickCount < this.aiBusyUntil;
+    /** 木の実行中の枝が変わった（{@link MobBrain} から呼ばれる）。クライアントの設定画面へ同期する。 */
+    public void onRunningPathChanged(String path) {
+        if (!this.level().isClientSide) this.entityData.set(SYNCED_RUNNING_PATH, path.length() > 256 ? path.substring(0, 256) : path);
+    }
+
+    /** 設定画面へ同期している実行中の枝（サーバー・クライアント共通。256 文字まで。何も実行していなければ空）。 */
+    public String getSyncedRunningPath() {
+        return this.entityData.get(SYNCED_RUNNING_PATH);
     }
 
     public boolean hasTrait(ResourceLocation id) {
@@ -269,44 +274,10 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
             if (this.vm == null) this.vm = new EntityServerLuaVM(this);
         }
 
-        BehaviorSpec.AiSink sink = new BehaviorSpec.AiSink() {
-            @Override
-            public void goal(int priority, java.util.function.Function<CustomBioMobEntity, net.minecraft.world.entity.ai.goal.Goal> factory) {
-                CustomBioMobEntity.this.goalSelector.addGoal(priority, factory.apply(CustomBioMobEntity.this));
-            }
-
-            @Override
-            public void target(int priority, java.util.function.Function<CustomBioMobEntity, net.minecraft.world.entity.ai.goal.Goal> factory) {
-                CustomBioMobEntity.this.targetSelector.addGoal(priority, factory.apply(CustomBioMobEntity.this));
-            }
-
-            @Override
-            public void preset(int priority, java.util.function.Supplier<GoalPresetSpec> preset, double speed, Map<String, ?> options) {
-                // オプションの誤りは宣言の誤り（DeclarationLedgerTest で検出する）。実行時は WARN を出して飛ばす（決定 LH）
-                GoalPresetSpec spec = preset.get();
-                Map<String, Object> values = new HashMap<>();
-                options.forEach((k, v) -> values.put(k, v instanceof Number n ? n.doubleValue() : v));
-                List<String> problems = spec.validateOptions(values);
-                if (!problems.isEmpty()) {
-                    Lunex.LOGGER.warn("[BioMob] Goal {} のオプションが不正なため追加しません: {}", spec.name(), problems);
-                    return;
-                }
-                var goal = spec.create(CustomBioMobEntity.this, speed, values);
-                if (GoalPresetSpec.isTargetGoal(goal)) CustomBioMobEntity.this.targetSelector.addGoal(priority, goal);
-                else CustomBioMobEntity.this.goalSelector.addGoal(priority, goal);
-            }
-        };
-
-        int priority = 10;
-        for (ResourceLocation behaviorKey : this.behaviors) {
-            BehaviorSpec def = BehaviorSpec.get(behaviorKey);
-            if (def == null) {
-                Lunex.LOGGER.warn("[BioMob] 未登録のビヘイビア '{}' を無視します（モブ {}）", behaviorKey, this.getUUID());
-                continue;
-            }
-            def.aiSetup().apply(sink, priority);
-            priority += 10;
-        }
+        // Goal は水に浮く FloatGoal と、木を動かす BehaviorTreeRunner（唯一の移動・視線の Goal）の 2 つだけ（PT・決定 LM）
+        this.goalSelector.addGoal(0, new net.minecraft.world.entity.ai.goal.FloatGoal(this));
+        this.goalSelector.addGoal(1, new BehaviorTreeRunner(this.brain));
+        this.brain.setBehaviors(this.behaviors);
     }
 
     /** 印刷されたモブは自然消滅しない（プレイヤーから離れても、放置時間が長くても残す）。 */
@@ -441,7 +412,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
         boolean flag = super.doHurtTarget(target);
 
-        // ★修正: ここでのスイング処理は削除し、GoalActions の攻撃AI側でコントロールする
+        // スイングは木の葉（attack_melee など）が行う
         if (flag) this.traitManager.onAttack(target);
         return flag;
     }
@@ -635,17 +606,10 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
     public void resetForProgram() {
         if (this.level().isClientSide) return;
 
-        this.goalSelector.getAvailableGoals().forEach(net.minecraft.world.entity.ai.goal.WrappedGoal::stop);
-        this.targetSelector.getAvailableGoals().forEach(net.minecraft.world.entity.ai.goal.WrappedGoal::stop);
-
-        this.goalSelector.removeAllGoals(g -> true);
-        this.targetSelector.removeAllGoals(g -> true);
-
-        this.targetPos = null;
-        this.targetEntity = null;
-
-        this.aiBlackboard.clear();
-        this.aiBusyUntil = 0;
+        // 前のプログラムの木（SCRIPT 段）と黒板を消す。ビヘイビアの木（mechanical の目的地への移動など）は残す
+        this.brain.clearScriptTree();
+        this.brain.halt();
+        this.brain.blackboard().clear();
         this.fakePlayerContext.resetMining();
         // 進行中のグリッド動作は中断するが、アンカー（ロック）は維持する（旧タートルと同じくその場に留まる）
         this.grid.abortActions();

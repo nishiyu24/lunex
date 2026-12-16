@@ -65,8 +65,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import com.nishiyu.lunex.bio.AppearanceSpec;
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec;
-import com.nishiyu.lunex.bio.entity.goals.GoalPresetSpec;
+import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec;
 import com.nishiyu.lunex.bio.entity.traits.TraitSpec;
 import com.nishiyu.lunex.lua.LuaEventSpec;
 import com.nishiyu.lunex.lua.LuaModuleSpec;
@@ -308,13 +307,10 @@ public final class ModRegistries {
     public static final DeferredRegister<AppearanceSpec> BIO_APPEARANCES = DeferredRegister.create(BIO_APPEARANCE_KEY, Lunex.MODID);
     public static final Registry<AppearanceSpec> BIO_APPEARANCE_REGISTRY = BIO_APPEARANCES.makeRegistry(b -> b.sync(false));
 
-    public static final ResourceKey<Registry<GoalComponentSpec<?>>> GOAL_COMPONENT_KEY = ResourceKey.createRegistryKey(id("goal_component"));
-    public static final DeferredRegister<GoalComponentSpec<?>> GOAL_COMPONENTS = DeferredRegister.create(GOAL_COMPONENT_KEY, Lunex.MODID);
-    public static final Registry<GoalComponentSpec<?>> GOAL_COMPONENT_REGISTRY = GOAL_COMPONENTS.makeRegistry(b -> b.sync(false));
-
-    public static final ResourceKey<Registry<GoalPresetSpec>> GOAL_PRESET_KEY = ResourceKey.createRegistryKey(id("goal_preset"));
-    public static final DeferredRegister<GoalPresetSpec> GOAL_PRESETS = DeferredRegister.create(GOAL_PRESET_KEY, Lunex.MODID);
-    public static final Registry<GoalPresetSpec> GOAL_PRESET_REGISTRY = GOAL_PRESETS.makeRegistry(b -> b.sync(false));
+    /** ビヘイビアツリーのノード（PT。旧 goal_component / goal_preset を置き換える）。 */
+    public static final ResourceKey<Registry<BtNodeSpec>> BT_NODE_KEY = ResourceKey.createRegistryKey(id("bt_node"));
+    public static final DeferredRegister<BtNodeSpec> BT_NODES = DeferredRegister.create(BT_NODE_KEY, Lunex.MODID);
+    public static final Registry<BtNodeSpec> BT_NODE_REGISTRY = BT_NODES.makeRegistry(b -> b.sync(false));
 
     /** lunex 名前空間の ID。 */
     public static ResourceLocation id(String path) {
@@ -348,18 +344,15 @@ public final class ModRegistries {
         com.nishiyu.lunex.api.LuaModules.bootstrap();
         com.nishiyu.lunex.api.LuaEvents.bootstrap();
         com.nishiyu.lunex.bio.entity.traits.ModTraits.bootstrap();
+        com.nishiyu.lunex.bio.entity.bt.BtNodes.bootstrap(); // ビヘイビアの木が参照するため、ビヘイビアより先に
         com.nishiyu.lunex.bio.entity.ModBehaviors.bootstrap();
         com.nishiyu.lunex.bio.ModAppearances.bootstrap();
-        com.nishiyu.lunex.bio.entity.goals.GoalConditions.bootstrap();
-        com.nishiyu.lunex.bio.entity.goals.GoalActions.bootstrap();
-        com.nishiyu.lunex.bio.entity.goals.GoalPresets.bootstrap();
         LUA_MODULES.register(modEventBus);
         LUA_EVENTS.register(modEventBus);
         BIO_TRAITS.register(modEventBus);
         BIO_BEHAVIORS.register(modEventBus);
         BIO_APPEARANCES.register(modEventBus);
-        GOAL_COMPONENTS.register(modEventBus);
-        GOAL_PRESETS.register(modEventBus);
+        BT_NODES.register(modEventBus);
 
         modEventBus.addListener(ModRegistries::registerCapabilities);
         modEventBus.addListener(ModRegistries::registerAttributes);

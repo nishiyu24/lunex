@@ -99,6 +99,17 @@ public class MobFakePlayerContext {
         return false;
     }
 
+    /** 採掘中の位置（していなければ null）。 */
+    @org.jetbrains.annotations.Nullable
+    public BlockPos miningPos() {
+        return this.currentMiningPos;
+    }
+
+    /** 採掘の進み具合（0〜1）。 */
+    public float miningProgress() {
+        return this.miningProgress;
+    }
+
     public void resetMining() {
         if (this.currentMiningPos != null && !mob.level().isClientSide) {
             mob.level().destroyBlockProgress(mob.getId(), this.currentMiningPos, -1);

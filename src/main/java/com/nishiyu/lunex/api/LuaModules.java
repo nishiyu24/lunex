@@ -1,11 +1,10 @@
 package com.nishiyu.lunex.api;
 
-import com.nishiyu.lunex.api.bio.CustomGoalAPI;
+import com.nishiyu.lunex.api.bio.BehaviorTreeAPI;
 import com.nishiyu.lunex.api.bio.EntitySystemAPI;
 import com.nishiyu.lunex.api.bio.MobEntityAPI;
 import com.nishiyu.lunex.api.client.ClientFetchAPI;
 import com.nishiyu.lunex.api.machine.*;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec;
 import com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection;
 import com.nishiyu.lunex.lua.LuaModuleSpec;
 import com.nishiyu.lunex.lua.LuaModuleSpec.FunctionDoc;
@@ -204,13 +203,10 @@ public final class LuaModules {
     public static final DeferredHolder<LuaModuleSpec, LuaModuleSpec> MOB = register("mob", () -> LuaModuleSpec.builder(ENTITY)
             .api("mob", MobEntityAPI.class, LuaModuleSpec.entity(MobEntityAPI.class, vm -> new MobEntityAPI(vm.mob(), vm))).build());
 
-    public static final DeferredHolder<LuaModuleSpec, LuaModuleSpec> GOAL = register("goal", () -> LuaModuleSpec.builder(ENTITY)
-            .api("goal", CustomGoalAPI.class, ctx -> new CustomGoalAPI()).build());
-
-    /** Goal 部品の Lua DSL（{@code GoalCondition.System.IsDaytime()} など）。部品の一覧は Goal 部品台帳から作る。 */
-    public static final DeferredHolder<LuaModuleSpec, LuaModuleSpec> GOAL_DSL = register("goal_dsl", () -> LuaModuleSpec.builder(ENTITY)
-            .custom(GoalComponentSpec.Kind.CONDITION.luaGlobal(), ctx -> CustomGoalAPI.buildComponentFactories(GoalComponentSpec.Kind.CONDITION))
-            .custom(GoalComponentSpec.Kind.ACTION.luaGlobal(), ctx -> CustomGoalAPI.buildComponentFactories(GoalComponentSpec.Kind.ACTION))
+    /** ビヘイビアツリーの組み立て（{@code bt.sequence(...)}・{@code bt.cond.*}・{@code bt.action.*}。PT）。ノードの一覧はノード台帳から作る。 */
+    public static final DeferredHolder<LuaModuleSpec, LuaModuleSpec> BT = register("bt", () -> LuaModuleSpec.builder(ENTITY)
+            .custom("bt", ctx -> BehaviorTreeAPI.create())
+            .describe("ビヘイビアツリーを組み立てる（mob.setTree に渡す）", "Builds behavior trees (passed to mob.setTree)")
             .build());
 
     // ==========================================

@@ -5,7 +5,7 @@ import com.nishiyu.lunex.bio.AppearanceSpec;
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.bio.entity.ModBehaviors;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec;
+import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec;
 import com.nishiyu.lunex.bio.entity.traits.ModTraits;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import com.nishiyu.lunex.common.block.BioPrinterBlockEntity;
@@ -39,7 +39,7 @@ import java.util.Set;
  *   <li>拡張 MOD（{@code lunex_gametest:}）の 6 種類の宣言が、VM・エディタカタログ・BioPrinter UI の一覧・生成に現れる（PX-5）</li>
  *   <li>旧 NBT（BioPrinter の int 配列・モブの素の特性キー）が同じ選択・同じ特性で読める（決定 LK）</li>
  *   <li>{@code on_hurt} と {@code "hurt"} リスナーの両方が呼ばれる（PX-2）</li>
- *   <li>Goal の DSL・{@code mob.buildGoal}・{@code mob.addGoal} の誤りが LuaError として呼び出し元へ返る（PX-4）</li>
+ *   <li>{@code bt.*}・{@code mob.setTree} の誤りが、ノード名・引数名・キー名を含む LuaError として呼び出し元へ返る（PT・決定 LH）</li>
  * </ul>
  */
 @GameTestHolder(Lunex.MODID)
@@ -83,11 +83,13 @@ public class LedgerAddonGameTests {
         helper.assertTrue(reserved.contains("gtaddon") && reserved.contains("on_gt_ping"), "予約名（メモリ保存から除外）");
 
         boolean hasSpin = false;
-        for (JsonElement e : EditorCatalog.toJson(VmKind.ENTITY).getAsJsonArray("actions")) {
-            if (e.getAsJsonObject().get("name").getAsString().equals("GameTest.Spin")) hasSpin = true;
+        for (JsonElement e : EditorCatalog.toJson(VmKind.ENTITY).getAsJsonArray("btNodes")) {
+            if (e.getAsJsonObject().get("lua").getAsString().equals("bt.action.spin")) hasSpin = true;
         }
-        helper.assertTrue(hasSpin, "ノードエディタのアクション一覧に GameTest.Spin");
-        helper.assertTrue(GoalComponentSpec.byName(GoalComponentSpec.Kind.ACTION, "GameTest.Spin") != null, "部品名で引ける");
+        helper.assertTrue(hasSpin, "ツリーエディタのノード一覧に bt.action.spin");
+        helper.assertTrue(BtNodeSpec.byName(BtNodeSpec.Kind.ACTION, "spin") != null, "Lua 名で引ける");
+        boolean suggested = EditorCatalog.suggestions(VmKind.ENTITY).stream().anyMatch(d -> "bt.action".equals(d.module) && "spin".equals(d.name));
+        helper.assertTrue(suggested, "コードエディタの補完に bt.action.spin");
         helper.succeed();
     }
 
@@ -130,8 +132,9 @@ public class LedgerAddonGameTests {
 
         float startYaw = sturdy.getYRot();
         helper.succeedWhen(() -> {
-            helper.assertTrue(Math.abs(sturdy.getYRot() - startYaw) > 30.0F, "拡張ビヘイビア → 拡張プリセット → 拡張部品で回る: " + startYaw + " → " + sturdy.getYRot());
-            helper.assertTrue(sturdy.aiErrorCount == 0, "AI 部品エラーなし");
+            helper.assertTrue(Math.abs(sturdy.getYRot() - startYaw) > 30.0F, "拡張ビヘイビア → 拡張の葉で回る: " + startYaw + " → " + sturdy.getYRot());
+            helper.assertTrue(sturdy.brain.errorCount() == 0, "木のエラーなし");
+            helper.assertTrue(sturdy.brain.runningPath().endsWith("idle_spin > spin"), "実行中の枝: " + sturdy.brain.runningPath());
             plain.discard();
             sturdy.discard();
         });
@@ -148,21 +151,24 @@ public class LedgerAddonGameTests {
             "function on_hurt(amount, source) hurt_count = hurt_count + 1 end",
             "addEventListener('hurt', function(amount) hurt_listener = hurt_listener + 1 end)",
             "function on_gt_ping(v) gt_value = v end",
-            "local ok1, e1 = pcall(mob.buildGoal, { tick = { { type = 'Nope.Missing' } } })",
-            "build_err = tostring(e1)",
-            "local ok2, e2 = pcall(function() return GoalAction.TargetBlock.Place({ blockID = 'minecraft:stone' }) end)",
+            "local ok1, e1 = pcall(mob.setTree, bt.action.attack_melee{ key = 'enemy' })",
+            "key_err = tostring(e1)",
+            "local ok2, e2 = pcall(function() return bt.action.place_block{ key = 'spot', blockID = 'minecraft:stone' } end)",
             "dsl_err = tostring(e2)",
-            "local ok3, e3 = pcall(mob.addGoal, 'NoSuchGoal', {})",
-            "add_err = tostring(e3)",
-            "local ok4, e4 = pcall(mob.addGoal, 'FollowPlayer', { startDistance = 3 })",
-            "opt_err = tostring(e4)",
-            "ok_spin = pcall(mob.buildGoal, { canUse = { GoalCondition.Self.OnGround() }, tick = { GoalAction.GameTest.Spin({ degrees = 5 }) } })",
+            "local ok3, e3 = pcall(bt.behavior, 'lunex:no_such_behavior')",
+            "behavior_err = tostring(e3)",
+            "local ok4, e4 = pcall(mob.setTree, bt.cond.entity_near{ type = 'minecraft:no_such_mob' })",
+            "id_err = tostring(e4)",
+            "local ok5, e5 = pcall(mob.setTree, 'not a tree')",
+            "arg_err = tostring(e5)",
+            "ok_spin = pcall(mob.setTree, bt.sequence(bt.cond.on_ground(), bt.action.spin{ degrees = 5 }))",
+            "spin_path = mob.getRunningPath()",
             "ready = true",
             "");
 
     // VM は別スレッドで実時間で動く。GameTest サーバーは tick を詰めて進めるため、tick 数には余裕を持たせる
     @GameTest(template = TEMPLATE, timeoutTicks = 1200)
-    public static void entityVmSeesAddonAndReportsGoalErrors(GameTestHelper helper) {
+    public static void entityVmSeesAddonAndReportsTreeErrors(GameTestHelper helper) {
         CustomBioMobEntity mob = spawn(helper, List.of(), List.of(ModBehaviors.MECHANICAL.getId()));
         mob.energy.setStored(10_000);
         mob.vm.startCode(LUA, "ledger_test.lua");
@@ -170,13 +176,17 @@ public class LedgerAddonGameTests {
         helper.succeedWhen(() -> {
             helper.assertTrue(global(mob, "ready").toboolean(), "スクリプトが最後まで動く: " + mob.getPersistentData().getString("LastError"));
             helper.assertTrue(global(mob, "gt_reply").tojstring().equals("pong:x"), "拡張モジュール: " + global(mob, "gt_reply"));
-            String buildErr = global(mob, "build_err").tojstring();
-            helper.assertTrue(buildErr.contains("Nope.Missing") && !buildErr.contains("vm error"), "buildGoal の誤り: " + buildErr);
+            String keyErr = global(mob, "key_err").tojstring();
+            helper.assertTrue(keyErr.contains("bt.action.attack_melee") && keyErr.contains("enemy") && !keyErr.contains("vm error"),
+                    "誰も書かない黒板のキー: " + keyErr);
             String dslErr = global(mob, "dsl_err").tojstring();
-            helper.assertTrue(dslErr.contains("GoalAction.TargetBlock.Place") && dslErr.contains("blockID"), "DSL の誤り: " + dslErr);
-            helper.assertTrue(global(mob, "add_err").tojstring().contains("NoSuchGoal"), "addGoal の未登録名: " + global(mob, "add_err"));
-            helper.assertTrue(global(mob, "opt_err").tojstring().contains("startDistance"), "addGoal の未知のオプション: " + global(mob, "opt_err"));
-            helper.assertTrue(global(mob, "ok_spin").toboolean(), "拡張部品は DSL から使える");
+            helper.assertTrue(dslErr.contains("bt.action.place_block") && dslErr.contains("blockID"), "未知の引数: " + dslErr);
+            helper.assertTrue(global(mob, "behavior_err").tojstring().contains("no_such_behavior"), "未登録のビヘイビア: " + global(mob, "behavior_err"));
+            String idErr = global(mob, "id_err").tojstring();
+            helper.assertTrue(idErr.contains("bt.cond.entity_near") && idErr.contains("type"), "未登録の ID: " + idErr);
+            helper.assertTrue(global(mob, "arg_err").tojstring().contains("mob.setTree"), "木ではない引数: " + global(mob, "arg_err"));
+            helper.assertTrue(global(mob, "ok_spin").toboolean(), "拡張の葉は bt.action から使える");
+            helper.assertTrue(mob.brain.hasScriptTree(), "setTree の木が載る");
             if (!fired[0]) {
                 fired[0] = true;
                 mob.hurt(helper.getLevel().damageSources().generic(), 1.0F);

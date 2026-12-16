@@ -11,7 +11,7 @@ import java.util.*;
 /**
  * 宣言台帳（COMPILATION_SPEC §10.5 PX・決定 LJ / LL）で共通に使う、説明・型・引数スキーマのモデル。
  * <p>
- * Lua 公開関数（{@link LuaFunction}）、Lua イベント（{@link LuaEventSpec}）、Goal 部品（{@code GoalComponentSpec}）の
+ * Lua 公開関数（{@link LuaFunction}）、Lua イベント（{@link LuaEventSpec}）、ビヘイビアツリーのノード（{@code BtNodeSpec}）の
  * 引数・説明はすべてこのモデルで表し、エディタカタログ（{@link EditorCatalog}）と構築時検証はここから派生させる。
  * 旧来の {@code "型:名前"} 形式の文字列は {@link Param#parse} で読み取り、出力（エディタ向け JSON）でだけ使う。
  */
@@ -53,7 +53,7 @@ public final class LuaSchema {
         }
 
         /**
-         * 値がこの型として受け付けられるか（Goal 部品の引数検証用。値は Java 側へ複製済みの String / Double / Boolean）。
+         * 値がこの型として受け付けられるか（ビヘイビアツリーのノードの引数検証用。値は Java 側へ複製済みの String / Double / Boolean）。
          * Lua の自動変換にそろえ、文字列型は数値を、数値型は数値として読める文字列を受け付ける。
          */
         public boolean accepts(@Nullable Object value) {

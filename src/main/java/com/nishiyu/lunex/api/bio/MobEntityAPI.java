@@ -5,16 +5,15 @@ import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection;
 import com.nishiyu.lunex.bio.entity.grid.GridMath.GridInventory;
 import com.nishiyu.lunex.bio.entity.grid.GridMath;
-import com.nishiyu.lunex.bio.entity.goals.DynamicComponentGoal;
-import com.nishiyu.lunex.bio.entity.goals.GoalDefinition;
-import com.nishiyu.lunex.bio.entity.goals.GoalPresetSpec;
+import com.nishiyu.lunex.bio.entity.bt.BehaviorTree;
+import com.nishiyu.lunex.bio.entity.bt.Blackboard;
+import com.nishiyu.lunex.bio.entity.bt.TreeSpec;
 import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.EntityServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.entity.ai.goal.Goal;
 import org.luaj.vm2.LuaError;
 import org.luaj.vm2.LuaTable;
 import org.luaj.vm2.LuaValue;
@@ -24,6 +23,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.Set;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -93,105 +93,159 @@ public class MobEntityAPI {
         }
     }
 
-    @LuaFunction(
-            value = "モブに事前定義されたAIゴールを追加します。",
-            en = "Adds a predefined AI goal to the mob.",
-            args = {"str:goalName", "table:options"},
-            rets = {}
-    )
-    public void addGoal(String name, LuaTable options) {
-        // 名前とオプションは呼び出し時に検証し、誤りは LuaError として呼び出し元へ返す（PX-4・決定 LH）
-        GoalPresetSpec preset = GoalPresetSpec.byName(name);
-        if (preset == null) {
-            throw new LuaError("mob.addGoal: 未登録の Goal " + name + "（登録済み: "
-                    + GoalPresetSpec.all().stream().map(GoalPresetSpec::name).toList() + "）");
-        }
-        // Lua テーブルは呼び出し元（Lua スレッド）で Java 側へ複製し、メインスレッドへは不変データだけを渡す（決定 LG）
-        Map<String, Object> raw = GoalDefinition.valuesFromLua(options, Set.of());
-        int priority = raw.get("priority") instanceof Number n ? n.intValue() : 5;
-        double speed = raw.get("speed") instanceof Number n ? n.doubleValue() : 1.0;
-        boolean isTargetOption = raw.get("isTarget") instanceof Boolean b && b;
-        Map<String, Object> presetOptions = new HashMap<>(raw);
-        presetOptions.keySet().removeAll(ADD_GOAL_KEYS);
-        List<String> problems = preset.validateOptions(presetOptions);
-        if (!problems.isEmpty()) throw new LuaError("mob.addGoal: " + String.join("; ", problems));
-        Map<String, Object> opts = Map.copyOf(presetOptions);
-
-        if (options != null && options.get("onAction").isfunction()) {
-            String callbackId = "goal_" + name.toLowerCase() + "_" + UUID.randomUUID();
-            eventListeners.computeIfAbsent(callbackId, k -> new CopyOnWriteArrayList<>()).add(options.get("onAction"));
-        }
-
-        vm.executeInMainThreadSync(() -> {
-            mob.grid.release(); // AI ゴール系 API を使ったらグリッドモードを抜ける
-            Goal goal = preset.create(mob, speed, opts);
-            boolean isTargetGoal = GoalPresetSpec.isTargetGoal(goal)
-                    || (goal instanceof DynamicComponentGoal && isTargetOption);
-            if (isTargetGoal) {
-                mob.targetSelector.addGoal(priority, goal);
-            } else {
-                mob.goalSelector.addGoal(priority, goal);
-            }
-            return null;
-        }, 0, false);
-    }
-
-    /** {@code mob.addGoal} のオプションのうち、Goal 自体ではなく追加の仕方を決めるキー。 */
-    private static final Set<String> ADD_GOAL_KEYS = Set.of("priority", "speed", "isTarget");
+    // ==========================================================
+    // ビヘイビアツリー（PT・決定 LM）
+    //   木は bt.* で組み立て、mob.setTree で載せる。木の検証は呼び出し時（Lua スレッド）に行い、
+    //   メインスレッドへは不変の宣言（TreeSpec）だけを渡す（決定 LG）。
+    // ==========================================================
 
     @LuaFunction(
-            value = "カスタムAIゴール(JSON)を定義・追加します。",
-            en = "Defines and adds a custom AI goal using JSON.",
-            args = {"table:definition"},
+            value = "ビヘイビアツリーを載せます。既定ではビヘイビアの木より優先する SCRIPT 段に載り、options.replace = true なら木全体を置き換えます。"
+                    + "options.inputs には mob.setBlackboard で入れる黒板のキーを並べます（例: {\"home\"}）。",
+            en = "Sets a behavior tree. By default it runs in the SCRIPT stage above the behaviors' trees; options.replace = true replaces the whole tree. "
+                    + "List blackboard keys you set with mob.setBlackboard in options.inputs (e.g. {\"home\"}).",
+            args = {"val:tree", "table:options"},
             rets = {}
     )
-    public void buildGoal(LuaTable definition) {
-        int priority = definition.get("priority").isnil() ? 5 : definition.get("priority").checkint();
-        // Lua スレッドで不変スナップショットへ複製し（決定 LG）、部品と引数を検証する。誤りは LuaError（PX-4・決定 LH）
-        GoalDefinition snapshot = GoalDefinition.fromLua(definition);
-        List<String> problems = snapshot.validate();
-        if (!problems.isEmpty()) throw new LuaError("mob.buildGoal: " + String.join("; ", problems));
-
-        vm.executeInMainThreadSync(() -> {
-            mob.grid.release();
-            // シンプルな Goal (canUse + tick) を生成
-            DynamicComponentGoal customGoal = new DynamicComponentGoal(mob, snapshot);
-            if (snapshot.isTarget()) {
-                mob.targetSelector.addGoal(priority, customGoal);
-            } else {
-                mob.goalSelector.addGoal(priority, customGoal);
+    public void setTree(Object tree, LuaValue options) {
+        TreeSpec spec = BehaviorTreeAPI.toSpec(tree, "mob.setTree の引数");
+        boolean replace = false;
+        Map<String, Blackboard.Type> inputs = new HashMap<>();
+        if (options != null && options.istable()) {
+            replace = options.get("replace").toboolean();
+            LuaValue in = options.get("inputs");
+            if (in.istable()) {
+                for (int i = 1; i <= in.length(); i++) inputs.put(in.get(i).checkjstring(), Blackboard.Type.ANY);
+            } else if (!in.isnil()) {
+                throw new LuaError("mob.setTree: options.inputs はキー名の配列");
             }
+        } else if (options != null && !options.isnil()) {
+            throw new LuaError("mob.setTree: options はテーブル");
+        }
+        List<String> problems = BehaviorTree.validate(spec, inputs);
+        if (!problems.isEmpty()) throw new LuaError("mob.setTree: " + String.join("; ", problems));
+        boolean replaceTree = replace;
+        vm.executeInMainThreadSync(() -> {
+            mob.grid.release(); // 木を使ったらグリッドモードを抜ける
+            mob.brain.setScriptTree(spec, replaceTree);
             return null;
         }, 0, false);
     }
 
     @LuaFunction(
-            value = "設定されたAIゴールを全てクリアします。",
-            en = "Clears all set AI goals.",
+            value = "mob.setTree で載せた木を外し、ビヘイビアの木だけに戻します。",
+            en = "Removes the tree set with mob.setTree, leaving only the behaviors' trees.",
             args = {},
             rets = {}
     )
-    public void clearGoals() {
+    public void clearTree() {
         vm.executeInMainThreadSync(() -> {
-            mob.goalSelector.getAvailableGoals().forEach(net.minecraft.world.entity.ai.goal.WrappedGoal::stop);
-            mob.targetSelector.getAvailableGoals().forEach(net.minecraft.world.entity.ai.goal.WrappedGoal::stop);
-
-            mob.goalSelector.removeAllGoals(g -> true);
-            mob.targetSelector.removeAllGoals(g -> true);
+            mob.brain.clearScriptTree();
             return null;
         }, 0, false);
     }
 
     @LuaFunction(
-            value = "指定した座標へ移動します。",
-            en = "Moves to the specified coordinates.",
+            value = "木の実行中の枝を返します（例: \"root > COMBAT > fighter > engage > attack_melee\"。何もしていなければ空文字列）。",
+            en = "Returns the running branch of the tree (e.g. \"root > COMBAT > fighter > engage > attack_melee\"; empty when idle).",
+            args = {},
+            rets = {"str:path"},
+            isAsync = false
+    )
+    public String getRunningPath() {
+        return mob.brain.runningPath();
+    }
+
+    @LuaFunction(
+            value = "黒板の値の写しを返します（数値・文字列・真偽値。エンティティは {kind=\"entity\", type, uuid, name, x, y, z}、"
+                    + "ブロック位置は {kind=\"block\", block, x, y, z}。無ければ nil）。",
+            en = "Returns a copy of a blackboard value (number, string, boolean; entities as {kind=\"entity\", type, uuid, name, x, y, z}, "
+                    + "block positions as {kind=\"block\", block, x, y, z}; nil when absent).",
+            args = {"str:key"},
+            rets = {"val:value"}
+    )
+    public LuaValue getBlackboard(String key) {
+        Object snapshot = vm.executeInMainThreadSync(() -> snapshotOf(mob.brain.blackboard().get(key)), 0, false);
+        return toLua(snapshot);
+    }
+
+    @LuaFunction(
+            value = "黒板に値を入れます（数値・文字列・真偽値、{x, y, z} のテーブルはブロック位置。nil で消す）。",
+            en = "Puts a value on the blackboard (number, string, boolean; an {x, y, z} table is a block position; nil removes it).",
+            args = {"str:key", "val:value"},
+            rets = {}
+    )
+    public void setBlackboard(String key, Object value) {
+        // luaj は数値・文字列・真偽値を Java の値へ、nil を null へ写してから渡す（テーブルは LuaTable のまま）
+        Object v = switch (value) {
+            case null -> null;
+            case Number n -> n.doubleValue();
+            case String str -> str;
+            case Boolean bool -> bool;
+            case LuaValue t when t.istable() -> {
+                LuaValue x = t.get("x"), y = t.get("y"), z = t.get("z");
+                if (!x.isnumber() || !y.isnumber() || !z.isnumber()) throw new LuaError("mob.setBlackboard: テーブルは {x, y, z}");
+                yield BlockPos.containing(x.todouble(), y.todouble(), z.todouble());
+            }
+            case LuaValue other when other.isnil() -> null;
+            default -> throw new LuaError("mob.setBlackboard: " + (value instanceof LuaValue lv ? lv.typename() : value.getClass().getSimpleName())
+                    + " は入れられない（数値・文字列・真偽値・{x, y, z}）");
+        };
+        vm.executeInMainThreadSync(() -> {
+            mob.brain.blackboard().set(key, v);
+            return null;
+        }, 0, false);
+    }
+
+    /** 黒板の値をメインスレッドで不変の Java 値へ写す。 */
+    private Object snapshotOf(Object value) {
+        if (value instanceof net.minecraft.world.entity.Entity e) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("kind", "entity");
+            m.put("type", String.valueOf(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType())));
+            m.put("uuid", e.getUUID().toString());
+            m.put("name", e.getName().getString());
+            m.put("x", e.getX());
+            m.put("y", e.getY());
+            m.put("z", e.getZ());
+            return m;
+        }
+        if (value instanceof BlockPos p) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("kind", "block");
+            m.put("block", String.valueOf(BuiltInRegistries.BLOCK.getKey(mob.level().getBlockState(p).getBlock())));
+            m.put("x", (double) p.getX());
+            m.put("y", (double) p.getY());
+            m.put("z", (double) p.getZ());
+            return m;
+        }
+        if (value instanceof net.minecraft.world.item.Item item) return String.valueOf(BuiltInRegistries.ITEM.getKey(item));
+        return value;
+    }
+
+    private static LuaValue toLua(Object v) {
+        if (v == null) return LuaValue.NIL;
+        if (v instanceof Double d) return LuaValue.valueOf(d);
+        if (v instanceof String s) return LuaValue.valueOf(s);
+        if (v instanceof Boolean b) return LuaValue.valueOf(b);
+        if (v instanceof Map<?, ?> m) {
+            LuaTable t = new LuaTable();
+            m.forEach((k, val) -> t.set(String.valueOf(k), toLua(val)));
+            return t;
+        }
+        return LuaValue.valueOf(String.valueOf(v));
+    }
+
+    @LuaFunction(
+            value = "指定した座標へ移動します（黒板の destination に入れ、mechanical の木が向かいます。mob.stop() まで保持します）。",
+            en = "Moves to the specified coordinates (sets the blackboard's destination for the mechanical tree; kept until mob.stop()).",
             args = {"num:x", "num:y", "num:z"},
             rets = {}
     )
     public void moveTo(int x, int y, int z) {
         vm.executeInMainThreadSync(() -> {
             mob.grid.release();
-            mob.targetPos = new BlockPos(x, y, z);
+            mob.brain.blackboard().set(BehaviorTree.DESTINATION, new BlockPos(x, y, z));
             return null;
         }, 50, false);
     }
@@ -204,7 +258,7 @@ public class MobEntityAPI {
     )
     public void stop() {
         vm.executeInMainThreadSync(() -> {
-            mob.targetPos = null;
+            mob.brain.blackboard().remove(BehaviorTree.DESTINATION);
             mob.getNavigation().stop();
             return null;
         }, 10, false);

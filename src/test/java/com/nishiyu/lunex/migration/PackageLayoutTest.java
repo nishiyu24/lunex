@@ -33,7 +33,9 @@ class PackageLayoutTest {
             "block", "blockentity", "entity", "menu", "program", "mcnet", "client", "item", "util",
             "datagen", "jei", "recipe", "event", "server",
             // Block / BlockEntity は common/block/ に集約、api/ は Lua 公開 API のみ（UI・部品登録は machine/ へ移した）
-            "machine/block", "bio/block", "api/lua", "api/mainframe", "api/client/ui", "api/client/jei");
+            "machine/block", "bio/block", "api/lua", "api/mainframe", "api/client/ui", "api/client/jei",
+            // PT: BioMob の AI は bio/entity/bt/ のビヘイビアツリーへ（Goal 部品・プリセットは削除）
+            "bio/entity/goals");
     /** api/ 直下に置いてよいサブパッケージ（Lua 公開 API の分類）。 */
     private static final Set<String> API_SUBPACKAGES = Set.of("bio", "client", "machine");
 
@@ -176,5 +178,17 @@ class PackageLayoutTest {
                 "翻訳キーは TraitSpec / BehaviorSpec の nameKey / descKey から作る");
         assertEquals(List.of(), offendersOf(java.util.regex.Pattern.compile("TraitRegistry\\.TRAITS|CustomBehaviorRegistry|AppearancePresets|GoalComponentRegistry|MobGoalRegistry"), Set.of()),
                 "PX で削除した旧登録簿を参照しない");
+    }
+
+    @Test
+    void bioMobAiGoesThroughTheBehaviorTree() throws IOException {
+        // PT（決定 LM）: モブの Goal は FloatGoal と BehaviorTreeRunner だけ。旧 Goal 部品・共有ターゲット欄・Lua の Goal API は使わない
+        assertEquals(List.of(), offendersOf(java.util.regex.Pattern.compile(
+                        "GoalComponentSpec|GoalPresetSpec|GoalDefinition|DynamicComponentGoal|BehaviorGoals|CustomGoalAPI|AiSink|"
+                                + "\\.targetPos\\b|\\.targetEntity\\b|aiBlackboard|aiBusyUntil|buildGoal|addGoal\\(\"|clearGoals"), Set.of()),
+                "BioMob の AI はビヘイビアツリー（bio/entity/bt/）で書く");
+        assertEquals(List.of(), offendersOf(java.util.regex.Pattern.compile("(goalSelector|targetSelector)\\.addGoal"),
+                        Set.of(Path.of("bio", "entity", "CustomBioMobEntity.java"))),
+                "Goal を足すのは CustomBioMobEntity#setupAI（FloatGoal と BehaviorTreeRunner）だけ");
     }
 }

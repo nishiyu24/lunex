@@ -1,24 +1,27 @@
 package com.nishiyu.lunex.bio.entity;
 
-import com.nishiyu.lunex.bio.entity.goals.GoalPresetSpec;
+import com.nishiyu.lunex.bio.entity.bt.BtNodes;
+import com.nishiyu.lunex.bio.entity.bt.Stage;
+import com.nishiyu.lunex.bio.entity.bt.TreeSpec;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ItemLike;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
-import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
  * ビヘイビアの宣言（レジストリ {@code lunex:bio_behavior}。COMPILATION_SPEC §10.5 PX-3・決定 LJ / LK）。
  * <p>
- * 既定で解放か・解放条件・解放に使う素材・排他（mechanical のように単独でしか選べない）・AI 構成・説明（ja/en）を持つ。
+ * 既定で解放か・解放条件・解放に使う素材・排他（mechanical のように単独でしか選べない）・木（段ごとのビヘイビアツリー）・説明（ja/en）を持つ。
  * 旧 {@code CustomBehaviorRegistry} の手動連番 ID・{@code 1 << id} マスク（32 個上限）・AITab の {@code 19} を置き換える。
+ * <p>
+ * 木は {@link #tree(Stage, TreeSpec)} で段ごとに宣言する（PT。旧 {@code ai(...)} の Goal の追加を置き換える）。
+ * 木は起動時の台帳検証（{@code DeclarationLedger}）で検証する。
  * 翻訳キーは {@code behavior.<名前空間>.<パス>.name / .desc}。
  */
 public final class BehaviorSpec {
@@ -26,29 +29,15 @@ public final class BehaviorSpec {
     /** 同時に選べるビヘイビアの数（排他ビヘイビアは単独）。 */
     public static final int MAX_SELECTED = 3;
 
-    /** ビヘイビアの AI 構成。Goal の生成先を {@link AiSink} として受け取るため、モブ無しでも参照する Goal を検査できる。 */
-    @FunctionalInterface
-    public interface AiSetup {
-        void apply(AiSink ai, int priority);
-    }
-
-    /** AI 構成の受け取り先。本番は {@link CustomBioMobEntity} がモブへ Goal を追加し、テストは参照を記録する。 */
-    public interface AiSink {
-        /** バニラ等の Goal を goalSelector へ追加する。 */
-        void goal(int priority, Function<CustomBioMobEntity, Goal> factory);
-
-        /** 攻撃対象を選ぶ Goal を targetSelector へ追加する。 */
-        void target(int priority, Function<CustomBioMobEntity, Goal> factory);
-
-        /** 名前付き Goal（{@link GoalPresetSpec}）を追加する（攻撃対象 Goal なら targetSelector へ）。オプションは数値・文字列・真偽値。 */
-        void preset(int priority, Supplier<GoalPresetSpec> preset, double speed, Map<String, ?> options);
+    /** 段と、その段に載せる木。 */
+    public record StageTree(Stage stage, TreeSpec tree) {
     }
 
     private final boolean unlockedByDefault;
     private final Predicate<Map<String, Integer>> unlockCondition;
     private final List<Supplier<? extends ItemLike>> materials;
     private final boolean exclusive;
-    private final AiSetup aiSetup;
+    private final List<StageTree> trees;
     private final String nameEn, nameJa, descEn, descJa;
 
     private BehaviorSpec(Builder b) {
@@ -56,7 +45,7 @@ public final class BehaviorSpec {
         this.unlockCondition = b.unlockCondition;
         this.materials = List.copyOf(b.materials);
         this.exclusive = b.exclusive;
-        this.aiSetup = b.aiSetup;
+        this.trees = List.copyOf(b.trees);
         this.nameEn = Objects.requireNonNull(b.nameEn, "name");
         this.nameJa = Objects.requireNonNull(b.nameJa, "name");
         this.descEn = Objects.requireNonNull(b.descEn, "describe");
@@ -84,8 +73,23 @@ public final class BehaviorSpec {
         return exclusive;
     }
 
-    public AiSetup aiSetup() {
-        return aiSetup;
+    /** 段ごとの木（宣言順）。 */
+    public List<StageTree> trees() {
+        return trees;
+    }
+
+    /**
+     * ビヘイビア全体を 1 本の木にしたもの（{@code bt.behavior(id)} の展開先）。段が 1 つならその木、複数なら段の順の {@code priority}。
+     * 木が無い（wait など）なら、終わらない {@code wait}。
+     */
+    public TreeSpec combinedTree(ResourceLocation id) {
+        List<StageTree> sorted = new ArrayList<>(trees);
+        sorted.sort(Comparator.comparing(StageTree::stage));
+        if (sorted.isEmpty()) return com.nishiyu.lunex.bio.entity.bt.BtActions.WAIT.with("ticks", 0).named(id.getPath());
+        if (sorted.size() == 1) return sorted.get(0).tree().named(id.getPath());
+        List<TreeSpec> parts = new ArrayList<>();
+        for (StageTree t : sorted) parts.add(t.tree().named(t.stage().name()));
+        return BtNodes.priority(parts).named(id.getPath());
     }
 
     public String nameEn() {
@@ -180,8 +184,7 @@ public final class BehaviorSpec {
         private Predicate<Map<String, Integer>> unlockCondition = m -> false;
         private final List<Supplier<? extends ItemLike>> materials = new ArrayList<>();
         private boolean exclusive;
-        private AiSetup aiSetup = (ai, p) -> {
-        };
+        private final List<StageTree> trees = new ArrayList<>();
         private String nameEn, nameJa, descEn, descJa;
 
         private Builder() {
@@ -223,8 +226,10 @@ public final class BehaviorSpec {
             return this;
         }
 
-        public Builder ai(AiSetup setup) {
-            this.aiSetup = Objects.requireNonNull(setup);
+        /** 段 {@code stage} に木を載せる（1 つのビヘイビアが複数の段に木を持ってよい）。 */
+        public Builder tree(Stage stage, TreeSpec tree) {
+            if (stage == Stage.SCRIPT) throw new IllegalArgumentException("SCRIPT 段は Lua の mob.setTree 専用");
+            this.trees.add(new StageTree(stage, Objects.requireNonNull(tree)));
             return this;
         }
 

@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.lua;
 
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec;
+import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.lua.EditorCatalog.SuggestionDef;
 import org.junit.jupiter.api.Test;
@@ -37,15 +37,18 @@ class EditorCatalogSnapshotTest {
         section(sb, "entity", lunexOnly(EditorCatalog.suggestions(VmKind.ENTITY), VmKind.ENTITY));
         section(sb, "client", lunexOnly(EditorCatalog.suggestions(VmKind.CLIENT), VmKind.CLIENT));
 
-        sb.append("[goal_components]\n");
-        Set<String> comps = new TreeSet<>();
-        for (GoalComponentSpec.Kind kind : GoalComponentSpec.Kind.values()) {
-            for (GoalComponentSpec<?> spec : GoalComponentSpec.all(kind)) {
-                if (!GoalComponentSpec.idOf(spec).getNamespace().equals("lunex")) continue;
-                comps.add(kind.name().toLowerCase() + " " + spec.name() + "(" + String.join(", ", spec.params().legacy()) + ")");
-            }
+        // ビヘイビアツリーのノード（PT。旧 [goal_components] を置き換える）: 種別・Lua 名・引数・子の数・黒板のキー
+        sb.append("[bt_nodes]\n");
+        Set<String> nodes = new TreeSet<>();
+        for (BtNodeSpec spec : BtNodeSpec.all()) {
+            if (!isLunexNode(spec)) continue;
+            String max = spec.maxChildren() == BtNodeSpec.UNBOUNDED ? "n" : String.valueOf(spec.maxChildren());
+            StringBuilder line = new StringBuilder(spec.kind().name().toLowerCase() + " " + spec.luaName()
+                    + "(" + String.join(", ", spec.params().legacy()) + ") children=" + spec.minChildren() + ".." + max);
+            for (BtNodeSpec.KeyUse k : spec.keys()) line.append(' ').append(k.write() ? "writes " : "reads ").append(k.param()).append(':').append(k.type().code());
+            nodes.add(line.toString());
         }
-        comps.forEach(c -> sb.append(c).append('\n'));
+        nodes.forEach(c -> sb.append(c).append('\n'));
 
         reserved(sb, "machine", lunexOnlyNames(LuaBinder.reservedGlobals(VmKind.MACHINE), VmKind.MACHINE));
         reserved(sb, "entity", lunexOnlyNames(LuaBinder.reservedGlobals(VmKind.ENTITY), VmKind.ENTITY));
@@ -68,7 +71,13 @@ class EditorCatalogSnapshotTest {
 
     private static List<SuggestionDef> lunexOnly(List<SuggestionDef> defs, VmKind kind) {
         Set<String> addon = addonNames(kind);
-        return defs.stream().filter(d -> !addon.contains(d.module) && !("event".equals(d.type) && addon.contains(d.name))).toList();
+        return defs.stream().filter(d -> !addon.contains(d.module) && !("event".equals(d.type) && addon.contains(d.name)))
+                .filter(d -> !(d.module.equals("bt") || d.module.startsWith("bt.")) || isLunexNode(BtNodeSpec.byLuaName(d.module + "." + d.name)))
+                .toList();
+    }
+
+    private static boolean isLunexNode(BtNodeSpec spec) {
+        return spec != null && BtNodeSpec.idOf(spec).getNamespace().equals("lunex");
     }
 
     private static Set<String> lunexOnlyNames(Set<String> names, VmKind kind) {

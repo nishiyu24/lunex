@@ -5,11 +5,9 @@ import com.nishiyu.lunex.api.bio.EntitySystemAPI;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.bio.entity.goals.BlockSearch;
-import com.nishiyu.lunex.bio.entity.goals.DynamicComponentGoal;
-import com.nishiyu.lunex.bio.entity.goals.GoalComponentSpec.Kind;
-import com.nishiyu.lunex.bio.entity.goals.GoalDefinition;
-import com.nishiyu.lunex.bio.entity.goals.GoalDefinition.Call;
+import com.nishiyu.lunex.bio.entity.bt.BehaviorTreeRunner;
+import com.nishiyu.lunex.bio.entity.bt.BlockSearch;
+import com.nishiyu.lunex.bio.entity.bt.TreeSpec;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.lua.ServerProgramData;
@@ -21,7 +19,6 @@ import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -32,16 +29,17 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.*;
 
-import static com.nishiyu.lunex.bio.entity.goals.GoalActions.*;
-import static com.nishiyu.lunex.bio.entity.goals.GoalConditions.*;
+import static com.nishiyu.lunex.bio.entity.bt.BtActions.*;
+import static com.nishiyu.lunex.bio.entity.bt.BtConditions.*;
+import static com.nishiyu.lunex.bio.entity.bt.BtNodes.*;
 
 /**
  * BioMob の安定化（COMPILATION_SPEC.md §10.5 PB）のワールド上テスト。
  * <ul>
- *   <li>全ビヘイビア（20 種）の「生成 → 200 tick → 保存 → 読込 → 200 tick」が例外・AI 部品エラーなしで通る</li>
+ *   <li>全ビヘイビア（20 種）の「生成 → 200 tick → 保存 → 読込 → 200 tick」が例外・木のエラーなしで通り、読込後も同じ木になる</li>
  *   <li>保存・読込を繰り返しても traits / behaviors / abilities が重複しない</li>
  *   <li>Lua 実行中のモブを除去すると VM スレッド・タイマースレッドが残らない（決定 LI）</li>
- *   <li>代表動作（follower / wander / collector / farming）</li>
+ *   <li>代表動作（follower / wander の葉 / collector / farming）</li>
  * </ul>
  * テンプレート {@code lunex:grid_floor}（7×6×7 の石床。床は相対 y=1）。実行: {@code ./gradlew runGameTestServer}
  */
@@ -80,8 +78,11 @@ public class BioMobBehaviorGameTests {
         return copy;
     }
 
-    private static int goalCount(CustomBioMobEntity mob) {
-        return mob.goalSelector.getAvailableGoals().size() + mob.targetSelector.getAvailableGoals().size();
+    /** モブの Goal は FloatGoal と BehaviorTreeRunner だけ（PT・決定 LM）。 */
+    static void assertOnlyTreeGoals(GameTestHelper helper, CustomBioMobEntity mob) {
+        helper.assertTrue(mob.goalSelector.getAvailableGoals().size() == 2, "Goal は 2 つ: " + mob.goalSelector.getAvailableGoals().size());
+        helper.assertTrue(mob.goalSelector.getAvailableGoals().stream().anyMatch(w -> w.getGoal() instanceof BehaviorTreeRunner), "BehaviorTreeRunner");
+        helper.assertTrue(mob.targetSelector.getAvailableGoals().isEmpty(), "攻撃対象の Goal は無い（木の葉が選ぶ）");
     }
 
     // ==========================================
@@ -102,20 +103,22 @@ public class BioMobBehaviorGameTests {
 
     private static void runLifecycle(GameTestHelper helper, String behavior) {
         CustomBioMobEntity mob = spawn(helper, CENTER, List.of(), List.of(behavior), 9);
-        int goals = goalCount(mob);
-        if (!behavior.equals("wait")) helper.assertTrue(goals > 0, behavior + ": AI Goal が 1 つ以上組まれる");
+        assertOnlyTreeGoals(helper, mob);
+        TreeSpec tree = mob.brain.rootSpec();
+        if (!behavior.equals("wait")) helper.assertTrue(mob.brain.hasTree(), behavior + ": 木が組まれる");
 
         helper.runAfterDelay(RUN_TICKS, () -> {
-            helper.assertTrue(mob.aiErrorCount == 0, behavior + ": 稼働中の AI 部品エラー " + mob.aiErrorCount);
+            helper.assertTrue(mob.brain.errorCount() == 0, behavior + ": 稼働中の木のエラー " + mob.brain.errorCount());
             if (!mob.isAlive()) {
                 helper.succeed(); // 自爆型などで消えた場合は、ここまで例外なく動いたことで良しとする
                 return;
             }
             CustomBioMobEntity copy = reload(helper, mob);
             helper.assertTrue(copy.behaviors.equals(ids(List.of(behavior))), behavior + ": 読込後のビヘイビア " + copy.behaviors);
-            helper.assertTrue(goalCount(copy) == goals, behavior + ": 読込後の Goal 数 " + goalCount(copy) + " != " + goals);
+            helper.assertTrue(Objects.equals(copy.brain.rootSpec(), tree), behavior + ": 読込後も同じ木");
+            assertOnlyTreeGoals(helper, copy);
             helper.runAfterDelay(RUN_TICKS, () -> {
-                helper.assertTrue(copy.aiErrorCount == 0, behavior + ": 読込後の AI 部品エラー " + copy.aiErrorCount);
+                helper.assertTrue(copy.brain.errorCount() == 0, behavior + ": 読込後の木のエラー " + copy.brain.errorCount());
                 copy.discard();
                 helper.succeed();
             });
@@ -151,45 +154,41 @@ public class BioMobBehaviorGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void unknownBehaviorIsSkippedNotCrashing(GameTestHelper helper) {
         CustomBioMobEntity mob = spawn(helper, CENTER, List.of(), List.of("wander"), 0);
+        TreeSpec wanderOnly = mob.brain.rootSpec();
         CompoundTag tag = mob.saveWithoutId(new CompoundTag());
         net.minecraft.nbt.ListTag behaviors = new net.minecraft.nbt.ListTag();
         behaviors.add(net.minecraft.nbt.StringTag.valueOf("removed_behavior"));
         behaviors.add(net.minecraft.nbt.StringTag.valueOf("wander"));
         tag.put("Behaviors", behaviors);
         mob.load(tag); // 未登録のビヘイビアは WARN を出して無視し、読み込み自体は成功する
-        helper.assertTrue(goalCount(mob) == 4, "wander の Goal だけが組まれる: " + goalCount(mob));
+        helper.assertTrue(Objects.equals(mob.brain.rootSpec(), wanderOnly), "wander の木だけが組まれる: " + mob.brain.rootSpec());
         helper.succeed();
     }
 
     // ==========================================
-    // 部品の構築時検証（決定 LH）
+    // 木の検証と安全側の失敗（決定 LH）
     // ==========================================
 
-    @GameTest(template = TEMPLATE, timeoutTicks = 20)
-    public static void invalidComponentsFailClosed(GameTestHelper helper) {
-        // Lua からの定義は呼び出し時に LuaError で弾く（PX-4）。ここでは Java から直接組んだ不正な定義でも安全側に倒れることを確かめる
-        CustomBioMobEntity mob = spawn(helper, CENTER, List.of(), List.of("wait"), 0);
+    @GameTest(template = TEMPLATE, timeoutTicks = 40)
+    public static void invalidTreesFailClosed(GameTestHelper helper) {
+        // Lua からの木は mob.setTree の時点で LuaError にする（LedgerAddonGameTests）。ここでは検証を通さずに Java から直接
+        // 載せた不正な木でも、モブが壊れず、組み立てられない木だけを外す（ビヘイビアの木は残す）ことを確かめる
+        CustomBioMobEntity mob = spawn(helper, CENTER, List.of(), List.of("wander"), 0);
+        TreeSpec before = mob.brain.rootSpec();
+        mob.brain.setScriptTree(sequence(ENTITY_NEAR.with("type", "minecraft:no_such_mob")), false);
+        helper.assertTrue(mob.brain.errorCount() == 1, "組み立ての失敗を数える: " + mob.brain.errorCount());
+        helper.assertTrue(!mob.brain.hasScriptTree(), "組み立てられない Lua の木は外す");
+        helper.assertTrue(Objects.equals(mob.brain.rootSpec(), before), "ビヘイビアの木は動かし続ける");
 
-        DynamicComponentGoal unknownCondition = new DynamicComponentGoal(mob, GoalDefinition.builder()
-                .canUse(new Call(Kind.CONDITION, "Nope.Missing", false, Map.of(), List.of())).tick(MOVE_STOP.with()).build());
-        helper.assertTrue(!unknownCondition.canUse(), "未登録の条件は常に偽（PB 以前は捨てられて canUse が常に真だった）");
-
-        DynamicComponentGoal missingArg = new DynamicComponentGoal(mob, GoalDefinition.builder().canUse(SELF_IS_HEALTH_LOW.with()).build());
-        helper.assertTrue(!missingArg.canUse(), "必須引数の欠けた条件は常に偽");
-
-        mob.targetPos = helper.absolutePos(CENTER.north());
-        DynamicComponentGoal unknownAction = new DynamicComponentGoal(mob, GoalDefinition.builder()
-                .tick(new Call(Kind.ACTION, "Nope.Action", false, Map.of(), List.of()))
-                .tick(TARGET_BLOCK_CLEAR_TARGET.with(), TARGET_BLOCK_IS_SET.with())
-                .build());
-        unknownAction.tick();
-        helper.assertTrue(mob.targetPos == null, "未登録のアクションを除いた残りは実行される");
-        helper.assertTrue(mob.aiErrorCount == 0, "構築時に弾くため実行時エラーにならない");
-
-        mob.targetPos = helper.absolutePos(CENTER.north());
-        DynamicComponentGoal defaults = new DynamicComponentGoal(mob, GoalDefinition.builder().canUse(TARGET_BLOCK_IS_NEAR.with()).build());
-        helper.assertTrue(defaults.canUse(), "IsNear の distance は省略可能（0 = 操作可能距離）");
-        helper.succeed();
+        // near の distance は省略可能（0 = 操作可能距離）
+        mob.brain.blackboard().set("spot", helper.absolutePos(CENTER.north()));
+        mob.brain.setScriptTree(sequence(NEAR.with("key", "spot"), WAIT.with("ticks", 0)), true);
+        helper.runAfterDelay(10, () -> {
+            helper.assertTrue(mob.brain.runningPath().endsWith("wait"), "near（既定の距離）が成り立ち wait に進む: " + mob.brain.runningPath());
+            helper.assertTrue(mob.brain.errorCount() == 1, "実行時のエラーは増えない");
+            mob.discard();
+            helper.succeed();
+        });
     }
 
     // ==========================================
@@ -328,19 +327,16 @@ public class BioMobBehaviorGameTests {
     }
 
     @GameTest(template = TEMPLATE, timeoutTicks = 200)
-    public static void wanderMoves(GameTestHelper helper) {
+    public static void wanderLeafMoves(GameTestHelper helper) {
+        // ビヘイビア wander の歩き出しは確率的（平均 120 tick に 1 回。BehaviorScenarioGameTests で長めに確かめる）。
+        // ここでは葉 wander を SCRIPT 段に載せ、他の段に塞がれず実際に動くことを確かめる
         CustomBioMobEntity mob = spawn(helper, CENTER, List.of(), List.of("wander"), 0);
+        mob.brain.setScriptTree(loop(0, com.nishiyu.lunex.bio.entity.bt.BtActions.WANDER.with("speed", 1.0, "radius", 4)), false);
         Vec3 start = mob.position();
         helper.succeedWhen(() -> {
             double moved = mob.position().distanceTo(start);
-            if (moved <= 0.5) {
-                // 散歩の開始は確率的（平均 120 tick に 1 回）で、行き先がすぐ近くのこともあるため、
-                // 止まっている間は強制発火し直し、他の Goal に塞がれず実際に動くことを確かめる
-                mob.goalSelector.getAvailableGoals().stream()
-                        .filter(w -> !w.isRunning() && w.getGoal() instanceof RandomStrollGoal)
-                        .forEach(w -> ((RandomStrollGoal) w.getGoal()).trigger());
-            }
             helper.assertTrue(moved > 0.5, "移動する: " + moved);
+            helper.assertTrue(mob.brain.errorCount() == 0, "木のエラーなし");
             mob.discard();
         });
     }
@@ -372,7 +368,7 @@ public class BioMobBehaviorGameTests {
         CustomBioMobEntity mob = spawn(helper, new BlockPos(1, 2, 1), List.of(), List.of("farming"), 9);
         helper.succeedWhen(() -> {
             helper.assertBlockNotPresent(Blocks.WHEAT, wheat);
-            helper.assertTrue(mob.aiErrorCount == 0, "AI 部品エラーなし");
+            helper.assertTrue(mob.brain.errorCount() == 0, "木のエラーなし");
             mob.discard();
         });
     }
