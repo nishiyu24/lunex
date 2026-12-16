@@ -4,6 +4,8 @@ import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.grid.GridMath;
 import com.nishiyu.lunex.bio.entity.grid.MobEnergyBuffer;
 import com.nishiyu.lunex.bio.entity.grid.MobGridController;
+import com.nishiyu.lunex.bio.entity.goals.GoalDefinition;
+import com.nishiyu.lunex.bio.entity.goals.MobGoalRegistry;
 import com.nishiyu.lunex.lua.EntityServerLuaVM;
 import com.nishiyu.lunex.lua.ServerProgramData;
 import net.minecraft.core.BlockPos;
@@ -69,12 +71,15 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
     public final MobGridController grid = new MobGridController(this);
 
     public final Map<String, Object> aiBlackboard = new ConcurrentHashMap<>();
+    /** AI 部品の実行時例外の累計（{@link com.nishiyu.lunex.bio.entity.goals.DynamicComponentGoal}。テスト・診断用）。 */
+    public int aiErrorCount = 0;
 
     public SimpleContainer inventory;
     public int inventorySize = 0;
     public EntityServerLuaVM vm = null;
 
-    public boolean wasRunning = false;
+    /** 保存時に Lua プログラムが動いていた。ワールド参加後の最初の tick で 1 回だけ再開する（決定 LI）。 */
+    private boolean pendingAutoStart = false;
     public BlockPos targetPos = null;
     public net.minecraft.world.entity.Entity targetEntity = null;
 
@@ -186,9 +191,12 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
     public void initializeMob(List<String> traits, List<String> abilities, List<String> behaviors,
                               int invSize, BioMobGenerator.MobStatus status) {
+        this.traits.clear();
+        this.abilities.clear();
+        this.behaviors.clear();
         this.traits.addAll(traits);
         this.abilities.addAll(abilities);
-        this.behaviors.addAll(behaviors);
+        for (String b : behaviors) if (!this.behaviors.contains(b)) this.behaviors.add(b);
 
         this.traitManager.updateTraits(this.traits);
         this.traitManager.applyStatus(status);
@@ -224,14 +232,48 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
             if (this.vm == null) this.vm = new EntityServerLuaVM(this);
         }
 
+        CustomBehaviorRegistry.AiSink sink = new CustomBehaviorRegistry.AiSink() {
+            @Override
+            public void goal(int priority, java.util.function.Function<CustomBioMobEntity, net.minecraft.world.entity.ai.goal.Goal> factory) {
+                CustomBioMobEntity.this.goalSelector.addGoal(priority, factory.apply(CustomBioMobEntity.this));
+            }
+
+            @Override
+            public void target(int priority, java.util.function.Function<CustomBioMobEntity, net.minecraft.world.entity.ai.goal.Goal> factory) {
+                CustomBioMobEntity.this.targetSelector.addGoal(priority, factory.apply(CustomBioMobEntity.this));
+            }
+
+            @Override
+            public void named(int priority, String goalName, double speed, Map<String, ?> options) {
+                // 未登録の名前は WARN を出して飛ばす（NPE で生成・読み込みを失敗させない。決定 LH）
+                var goal = MobGoalRegistry.createGoal(goalName, CustomBioMobEntity.this, speed, GoalDefinition.Args.options(options));
+                if (goal == null) return;
+                if (MobGoalRegistry.isTargetGoal(goal)) CustomBioMobEntity.this.targetSelector.addGoal(priority, goal);
+                else CustomBioMobEntity.this.goalSelector.addGoal(priority, goal);
+            }
+        };
+
         int priority = 10;
         for (String behaviorKey : this.behaviors) {
             CustomBehaviorRegistry.BehaviorDef def = CustomBehaviorRegistry.getBehaviorByKey(behaviorKey);
-            if (def != null && def.aiSetup() != null) {
-                def.aiSetup().accept(this, priority);
-                priority += 10;
+            if (def == null) {
+                Lunex.LOGGER.warn("[BioMob] 未登録のビヘイビア '{}' を無視します（モブ {}）", behaviorKey, this.getUUID());
+                continue;
             }
+            def.aiSetup().apply(sink, priority);
+            priority += 10;
         }
+    }
+
+    /** 印刷されたモブは自然消滅しない（プレイヤーから離れても、放置時間が長くても残す）。 */
+    @Override
+    public boolean removeWhenFarAway(double distanceToClosestPlayer) {
+        return false;
+    }
+
+    @Override
+    public boolean requiresCustomPersistence() {
+        return true;
     }
 
     public boolean isMechanical() {
@@ -285,6 +327,10 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
             int staggeredTick = this.tickCount + this.getId();
 
             this.traitManager.tick(staggeredTick);
+            if (this.pendingAutoStart) {
+                this.pendingAutoStart = false;
+                this.autoStartProgram();
+            }
             if (this.isMechanical() && this.vm != null) {
                 this.vm.tick();
             }
@@ -297,8 +343,44 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         if (!this.level().isClientSide) {
             // 待機中の Lua（mob.forward() 等）を解放する
             this.grid.release();
+            this.shutdownVm();
         }
         super.remove(reason);
+    }
+
+    /**
+     * ワールドから外れた（除去・チャンクのアンロード・ディメンション移動）。VM・タイマー・待機中のメインスレッド呼び出しを止める（決定 LI）。
+     * チャンクのアンロードは {@link #remove} を経由しないため、ここでも止める。
+     */
+    @Override
+    public void onRemovedFromLevel() {
+        super.onRemovedFromLevel();
+        if (!this.level().isClientSide) {
+            this.grid.release();
+            this.shutdownVm();
+        }
+    }
+
+    private void shutdownVm() {
+        EntityServerLuaVM v = this.vm;
+        if (v != null && v.hasActiveThread()) v.shutdown();
+    }
+
+    /** 保存時に動いていたプログラムを再開する（ワールド参加後の最初の tick で 1 回だけ）。 */
+    private void autoStartProgram() {
+        if (!this.isMechanical() || this.vm == null || this.vm.isRunning || this.programName == null || this.programName.isEmpty()) return;
+        try {
+            String wsId = this.workspaceId != null && !this.workspaceId.isEmpty() ? this.workspaceId : "biomob_" + this.getUUID().toString().substring(0, 8);
+            ServerProgramData.load(wsId);
+            String code = ServerProgramData.getPrograms(wsId).get(this.programName);
+            if (code != null && !code.isEmpty()) {
+                this.vm.startCode(code, this.programName);
+            } else {
+                Lunex.LOGGER.warn("[BioMob] 自動再開するプログラム '{}' がワークスペース '{}' に見つかりません", this.programName, wsId);
+            }
+        } catch (Exception e) {
+            Lunex.LOGGER.error("[BioMob] Auto-start failed", e);
+        }
     }
 
     @Override
@@ -532,6 +614,10 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         for (String behavior : behaviors) behaviorsTag.add(StringTag.valueOf(behavior));
         tag.put("Behaviors", behaviorsTag);
 
+        ListTag abilitiesTag = new ListTag();
+        for (String ability : abilities) abilitiesTag.add(StringTag.valueOf(ability));
+        tag.put("Abilities", abilitiesTag);
+
         tag.putInt("InventorySize", this.inventorySize);
         if (this.inventorySize > 0) tag.put("Inventory", this.inventory.createTag(this.registryAccess()));
 
@@ -541,7 +627,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         tag.putString("Appearance", this.getAppearance());
         tag.putInt("Energy", this.energy.getEnergyStored());
         this.grid.save(tag);
-        tag.putBoolean("WasRunning", (this.vm != null && this.vm.isRunning) || this.wasRunning);
+        tag.putBoolean("WasRunning", (this.vm != null && this.vm.isRunning) || this.pendingAutoStart);
     }
 
     public void resetForProgram() {
@@ -570,13 +656,24 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         if (tag.contains("ShearCooldown")) this.shearCooldown = tag.getInt("ShearCooldown");
         if (tag.contains("IsSaddled")) this.isSaddled = tag.getBoolean("IsSaddled");
 
+        // 読み込みは何度呼ばれても同じ結果にする（追記すると重複する）
+        this.traits.clear();
+        this.behaviors.clear();
+        this.abilities.clear();
         if (tag.contains("Traits")) {
             ListTag t = tag.getList("Traits", Tag.TAG_STRING);
             for (int i = 0; i < t.size(); i++) this.traits.add(t.getString(i));
         }
         if (tag.contains("Behaviors")) {
             ListTag b = tag.getList("Behaviors", Tag.TAG_STRING);
-            for (int i = 0; i < b.size(); i++) this.behaviors.add(b.getString(i));
+            for (int i = 0; i < b.size(); i++) {
+                String key = b.getString(i);
+                if (!this.behaviors.contains(key)) this.behaviors.add(key);
+            }
+        }
+        if (tag.contains("Abilities")) {
+            ListTag a = tag.getList("Abilities", Tag.TAG_STRING);
+            for (int i = 0; i < a.size(); i++) this.abilities.add(a.getString(i));
         }
 
         this.traitManager.updateTraits(this.traits);
@@ -601,25 +698,12 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         this.energy.setStored(tag.getInt("Energy"));
         this.grid.load(tag);
 
-        this.wasRunning = tag.getBoolean("WasRunning");
-
         setupAI();
         syncDataToClient();
 
-        if (!this.level().isClientSide && this.isMechanical() && this.programName != null && !this.programName.isEmpty() && this.wasRunning) {
-            if (this.vm != null && !this.vm.isRunning) {
-                try {
-                    String wsId = this.workspaceId != null && !this.workspaceId.isEmpty() ? this.workspaceId : "biomob_" + this.getUUID().toString().substring(0, 8);
-                    ServerProgramData.load(wsId);
-                    String code = ServerProgramData.getPrograms(wsId).get(this.programName);
-                    if (code != null && !code.isEmpty()) {
-                        this.vm.startCode(code, this.programName);
-                    }
-                } catch (Exception e) {
-                    Lunex.LOGGER.error("[BioMob] Auto-start failed", e);
-                }
-            }
-        }
+        // VM の再開は読み込み処理中ではなく、ワールドに参加した後の最初の tick で行う（決定 LI）
+        this.pendingAutoStart = !this.level().isClientSide && tag.getBoolean("WasRunning")
+                && this.isMechanical() && this.programName != null && !this.programName.isEmpty();
     }
 
     public String getCustomSkinName() {

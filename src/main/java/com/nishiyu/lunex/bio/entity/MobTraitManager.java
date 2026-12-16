@@ -99,8 +99,18 @@ public class MobTraitManager {
     public double getKnockbackResistance() { return this.knockbackResistance; }
     public float getStealthMultiplier() { return this.stealthMultiplier; }
 
+    /** 発光が次の周期（20 tick）までに切れる対象だけ掛け直す（付け直しの重複を避けつつ点滅させない）。 */
+    private static boolean needsGlowRefresh(LivingEntity e) {
+        MobEffectInstance glow = e.getEffect(MobEffects.GLOWING);
+        return glow == null || glow.getDuration() <= 25;
+    }
+
+    /** 範囲効果 1 回で作用させる対象の上限（PB-4）。 */
+    static final int MAX_AREA_TARGETS = 8;
+
     public void tick(int staggeredTick) {
-        if (this.isPhotosensitive) {
+        // 範囲効果はモブごとの位相（staggeredTick）に加え、効果ごとに周期内の位相をずらして同じ tick に重ねない（PB-4）
+        if (this.isPhotosensitive && staggeredTick % 20 == 5) {
             if (mob.level().isDay() && !mob.level().isRaining() && mob.level().canSeeSky(mob.blockPosition())) {
                 mob.igniteForSeconds(8.0F);
             }
@@ -127,32 +137,31 @@ public class MobTraitManager {
             if (this.hasBlindness) mob.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 220, 0, false, false));
             if (this.isGlowing) mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, 220, 0, false, false));
         }
-        if (this.hasEcholocation && staggeredTick % 20 == 0) {
-            mob.level().getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(16.0D), e -> e != mob)
+        if (this.hasEcholocation && staggeredTick % 20 == 10) {
+            mob.level().getEntitiesOfClass(LivingEntity.class, mob.getBoundingBox().inflate(16.0D), e -> e != mob && needsGlowRefresh(e))
+                    .stream().limit(MAX_AREA_TARGETS)
                     .forEach(e -> e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 40, 0, false, false)));
         }
-        if (this.hasFragrance && staggeredTick % 40 == 0) {
+        if (this.hasFragrance && staggeredTick % 40 == 15) {
             if (mob.level() instanceof ServerLevel sl) {
                 sl.sendParticles(net.minecraft.core.particles.ParticleTypes.HAPPY_VILLAGER, mob.getX(), mob.getY() + 1.0, mob.getZ(), 3, 0.5, 0.5, 0.5, 0);
             }
-            mob.level().getEntitiesOfClass(net.minecraft.world.entity.animal.Bee.class, mob.getBoundingBox().inflate(16.0D))
-                    .forEach(bee -> {
-                        if (bee.getTarget() == null && bee.getNavigation().isDone())
-                            bee.getNavigation().moveTo(mob, 1.0D);
-                    });
+            mob.level().getEntitiesOfClass(net.minecraft.world.entity.animal.Bee.class, mob.getBoundingBox().inflate(16.0D),
+                            bee -> bee.getTarget() == null && bee.getNavigation().isDone())
+                    .stream().limit(MAX_AREA_TARGETS)
+                    .forEach(bee -> bee.getNavigation().moveTo(mob, 1.0D));
         }
-        if (this.hasLuminousLure && staggeredTick % 40 == 0) {
-            mob.level().getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, mob.getBoundingBox().inflate(16.0D))
-                    .forEach(animal -> {
-                        if (animal.getTarget() == null && animal.getNavigation().isDone())
-                            animal.getNavigation().moveTo(mob, 1.0D);
-                    });
+        if (this.hasLuminousLure && staggeredTick % 40 == 25) {
+            mob.level().getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, mob.getBoundingBox().inflate(16.0D),
+                            animal -> animal.getTarget() == null && animal.getNavigation().isDone())
+                    .stream().limit(MAX_AREA_TARGETS)
+                    .forEach(animal -> animal.getNavigation().moveTo(mob, 1.0D));
         }
-        if (this.isNoisy && staggeredTick % 40 == 0) {
-            mob.level().getEntitiesOfClass(net.minecraft.world.entity.monster.Monster.class, mob.getBoundingBox().inflate(16.0D))
-                    .forEach(monster -> {
-                        if (monster.getTarget() == null) monster.setTarget(mob);
-                    });
+        if (this.isNoisy && staggeredTick % 40 == 35) {
+            mob.level().getEntitiesOfClass(net.minecraft.world.entity.monster.Monster.class, mob.getBoundingBox().inflate(16.0D),
+                            monster -> monster.getTarget() == null)
+                    .stream().limit(MAX_AREA_TARGETS)
+                    .forEach(monster -> monster.setTarget(mob));
         }
         if (this.isMagnetic && staggeredTick % 4 == 0) {
             List<ItemEntity> items = mob.level().getEntitiesOfClass(ItemEntity.class, mob.getBoundingBox().inflate(4.0D));

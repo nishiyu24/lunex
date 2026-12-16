@@ -204,14 +204,14 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 
 **目標は MOD 全体の軸を「`bio`（自律・Lua 制御モブ）」＋「`machine`（16×16×16 → 1×1×1 コンパイルブロック）」の 2 本柱へ集約し、柔軟な開発（Dynamic）と超軽量な量産（Sealed）・他 MOD 連携（Layer C）を両立すること。**
 
-**[P0](#p0)（`TurtleBot` の BioMob 統合・廃止）と [P1](#p1)（`common` / `bio` / `machine` / `lua` / `api` / `network` の大枠パッケージ整理・レジストリ分割）は完了。次は [P2](#p2)**（データ基盤と Basic コンパイル）。以降 [P2](#p2)〜[P5](#p5) でコンパイルブロック化を段階実装する。
+**[P0](#p0)（`TurtleBot` の BioMob 統合・廃止）・[P1](#p1)（`common` / `bio` / `machine` / `lua` / `api` / `network` の大枠パッケージ整理・レジストリ分割）・[PB](#pb)（BioMob の安定化・軽量化）は完了。次は [PX](#px)**（Lua API・Bio・Lua DSL の拡張基盤＝宣言台帳とレジストリ）。この 2 段の完了後に [P2](#p2)〜[P5](#p5) でコンパイルブロック化を段階実装する。P2 以降は新しい Lua API・イベント・VM 種別を大量に追加するため、追加先となる拡張基盤（PX）を先に整える。
 
 | 項目 | 2026-12-16 時点 |
 | --- | --- |
-| 完了済み | 化学要素（`chemistry` パッケージ / DNA 解析）の削除、Enderframe 依存 UI の切り離し退避（`src/enderframe-parked/`）、コンパイル仕様書 Draft v1.0 策定、**P0: `TurtleBot` の BioMob 統合・削除**、テスト基盤（JUnit 単体テスト＋GameTest）の導入、**P1: 6 大枠パッケージへの再編と `common/registry/` へのレジストリ分割** |
-| 現在の課題 | `MainframeScanner`（`9×9×9`・未登録ブロック拒否）と常時マルチブロック描画が、コンパイル（`16×16×16` → 1×1×1）の前提と合わない |
-| 次の着手 | **[P2](#p2)**: `machine/compile/` に `MachineBlueprint` / `CompiledMachineSpec` のデータモデルを追加するところから開始 |
-| 続く順 | ~~[P0](#p0)~~ → ~~[P1](#p1)~~ → [P2](#p2) → [P3](#p3) → [P4](#p4) → [P5](#p5) |
+| 完了済み | 化学要素（`chemistry` パッケージ / DNA 解析）の削除、Enderframe 依存 UI の切り離し退避（`src/enderframe-parked/`）、コンパイル仕様書 Draft v1.0 策定、**P0: `TurtleBot` の BioMob 統合・削除**、テスト基盤（JUnit 単体テスト＋GameTest）の導入、**P1: 6 大枠パッケージへの再編と `common/registry/` へのレジストリ分割**、**PB: BioMob の動作不能・クラッシュ・VM の停止漏れの解消、スレッド境界の整理、探索の分割**（全 20 ビヘイビアの生成・保存/読込・連続稼働を GameTest で常時検証） |
+| 現在の課題 | **Lua API・Bio・Lua DSL の追加がしにくい**（2026-12-16 調査）。1 つの API・特性・ビヘイビアを足すのに 3〜6 ファイルの手作業登録が要り、名前・番号のずれを検出する仕組みがない（詳細は [§10.5 PX](#px)）。マシン側では `MainframeScanner`（`9×9×9`・未登録ブロック拒否）と常時マルチブロック描画が、コンパイル（`16×16×16` → 1×1×1）の前提と合わない |
+| 次の着手 | **[PX](#px)**: PX-1（台帳の土台）から開始。PB で残した項目（`aiBlackboard` の内部キー・`buildGoal` の呼び出し時検証・`mob.*` の同期 API がメインスレッドを経由しない件）は PX-4・P3 で扱う（[PB の到達点](#pb)） |
+| 続く順 | ~~[P0](#p0)~~ → ~~[P1](#p1)~~ → ~~[PB](#pb)~~ → **[PX](#px)** → [P2](#p2) → [P3](#p3) → [P4](#p4) → [P5](#p5) |
 
 ---
 
@@ -225,6 +225,17 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 | --- | --- | --- |
 | ~~**P0**~~ [P0](#p0)（解消） | ~~`TurtleBotBlock` / `TurtleBotBlockEntity` / `TurtleCore` / `TurtleServerLuaVM` / `TurtleAPI` / `menu/turtle/*` / `TurtleBotRenderer` / `turtle_ide.html` 等~~ | 2026-12-16 解消。機能は `CustomBioMobEntity`＋`bio/entity/grid/`（`MobGridController` ほか）と `mob` Lua API へ移植し、一式を削除した |
 | ~~**P0**~~ [P1](#p1)（解消） | ~~`Lunex.java`（全 `DeferredRegister` 集中）・`block/`・`blockentity/`・`menu/`・`program/`・`api/`・`mcnet/`~~ | 2026-12-16 解消。6 大枠へ再編し、登録は `common/registry/` へ分割した（`PackageLayoutTest` で常時検証） |
+| ~~**P0**~~ [PB](#pb)（解消） | ~~`CustomBehaviorRegistry`・`MobGoalRegistry`・`DynamicComponentGoal`（AI 定義）~~ | 2026-12-16 解消（未登録 Goal 4 種を実装、部品名・引数を整合、無言フォールバックを廃止。`GoalComponentIntegrityTest`・`BioMobBehaviorGameTests` で常時検証）。旧状況: 未登録 Goal 4 種を `Objects.requireNonNull` で取得して NPE（生成・ワールド読込が失敗）。プリセット Goal が参照する部品名 14 種が実在せず黙って捨てられ、常時 `canUse` 真の Goal が MOVE/LOOK を占有して他の AI が動かない。必須引数欠落で毎 tick 例外ログ。→ 部品名・引数の整合と、無言フォールバックの廃止（決定 LH） |
+| ~~**P0**~~ [PB](#pb)（解消） | ~~`EntityServerLuaVM`・`EntitySystemAPI`・`CustomBioMobEntity#remove`~~ | 2026-12-16 解消（除去・アンロードで VM・タイマーを停止、待機を中断、自動再開はワールド参加後に 1 回）。旧状況: モブの除去・アンロード・ディメンション移動で VM を停止せず、VM/タイマースレッドが残る。`executeInMainThreadSync` はタイムアウトなしで待つため永久待機する。再読込のたびに VM が自動起動して重複する。→ VM 寿命をホストと一致させる（決定 LI） |
+| ~~**P1**~~ [PB](#pb)（解消） | ~~`EntityServerLuaVM`（`print`・エラー処理）・`DynamicComponentGoal`（`LuaTable` 保持）~~ | 2026-12-16 解消（`GoalDefinition` の不変スナップショットと VM の通知キュー）。旧状況: Lua スレッドが `getPersistentData()` を直接書き、メインスレッドが Lua の `LuaTable` を毎 tick 読む。→ 不変データとキューによる受け渡しへ（決定 LG） |
+| ~~**P1**~~ [PB](#pb)（解消） | ~~`GoalConditions`・`GoalActions`・`MobFakePlayerContext`・`GeckoRendererHelper`~~ | 2026-12-16 解消（`BlockSearch` による分割探索、ID の参照比較、FakePlayer の固定 UUID、アニメーション状態の解放）。旧状況: 最大約 27 万ブロックの探索、毎 tick の `ResourceLocation.parse`・文字列連結、FakePlayer の蓄積、クライアント側アニメーション状態のリーク。→ 引数の事前解析・探索の分割と上限・参照の解放 |
+| **P0** [PX](#px) | `IMainframeAPI.LuaAPIRegistry`・`MainframeComponentData#addLuaAPI` | `addLuaAPI` の呼び出しがコード全体にも git 履歴にもなく、`LuaAPIRegistry` は空のまま。マシン VM の `IMainframeAPI` 実装 14 種（`fs`・`net`・`inventory` 等）がグローバルへ登録される経路が静的には見当たらない（ゲーム内確認が必要）。→ Lua モジュール台帳へ一本化（決定 LJ） |
+| **P1** [PX](#px) | `APIRegistry`（`MachineAPIRegistry` / `EntityAPIRegistry`）・`ServerLuaVM.BASE_SYSTEM_GLOBALS`・`EntityServerLuaVM.SYSTEM_GLOBALS`・`MainframeConstants.API_*`・`ClientScriptManager#injectAPI` | VM への注入、エディタ補完、予約グローバル名、API 名定数を別々に手書きしている。`registerAPI` は `ServerLuaVM` と `EntityServerLuaVM` にコピーが 2 つある。VM 種別は `vmId` の接頭辞文字列（`biomob_` 等）で判定している。→ 宣言から派生させる（決定 LJ） |
+| **P1** [PX](#px) | Lua イベント（`triggerEvent("…")` の文字列リテラル） | Java は `"hurt"` を発火するが予約名は `on_hurt` で、ユーザーの `on_hurt` は呼ばれない。Entity VM の `on_tick` / `on_reach_target` はどこからも発火されない。エディタは Entity VM にもマシン用の `on_redstone` / `on_item_in` を補完する。→ イベント台帳（決定 LJ） |
+| **P1** [PX](#px) | `CustomBehaviorRegistry`（`int id`＋`1 << id` ビットマスク）・`TraitRegistry`（リスト添字が ID）・`AITab` のマジックナンバー `19` | ID が並び順・番号に依存し、BioPrinter の NBT（`SelectedBehaviors` / `SelectedTraits` の int 配列）に保存される。特性を途中に挿入すると保存済みの選択がずれる。ビヘイビアは 32 個が上限。→ `ResourceLocation` の安定 ID（決定 LK） |
+| **P1** [PX](#px) | `MobTraitManager`（37 個の boolean フラグ）・`CustomBioMobEntity`（19 箇所）・`MobInteractHandler`（6 箇所） | 特性の定義（`ModTraits`）はステータス補正だけを持ち、振る舞いは別ファイルの if 文に散らばる。振る舞いを持つ特性を 1 つ足すのに 4〜5 ファイルを触る。→ 特性フックを定義と同居させる（決定 LL） |
+| **P1** [PX](#px) | `MobGoalRegistry`（部品名を文字列で参照する Builder）・`GoalComponentRegistry`（`"str:name"` 文字列の引数定義＋`defaults`）・`AppearancePresets`＋`CustomBioMobRenderer` の if 連鎖 | プリセットが部品を文字列で参照するため、名前のずれ（PB で判明した 14 種）をコンパイル時には検出できない（PB で構築時の WARN と `GoalComponentIntegrityTest` による検出までは入れた）。`buildGoal` の誤りは呼び出し元へ返らず、WARN と常に偽の条件になる。→ 型付き宣言と構築時検証（決定 LL） |
+| **P2** [P3](#p3) | `EntityServerLuaVM`（1 モブ 1 Virtual Thread＋30ms ポーリング・実時間基準のスケジューラ）・`MobEntityAPI` の同期 API（`getEnergy` など一部はメインスレッドを経由せず Lua スレッドから読む） | PB ではリーク・停止漏れのみ解消した。tick 駆動のランナーへの移行は Sealed ランナーと共通基盤化して P3 で行う。メインスレッドを経由しない純 Lua の無限ループ（`while true do end`）はスレッド割り込みでは止まらず、モブ除去後も CPU を使い続ける（命令数予算で止める仕組みが必要。P3 で解消） |
 | **P1** [P2](#p2) | `MainframeScanner`（`9×9×9` 上限・未登録ブロック拒否）・`MachineFrameRenderer`（常時マルチブロック描画） | コンパイル時の `16×16×16` スキャンと `MachineBlueprint` / `CompiledMachineSpec` 化、Layer B 装飾許容、1/16 ミニチュア露出面カリング描画へ置換する |
 | **P1** [P3](#p3) | `CoreMachineServerLuaVM`（常時 `interpreterThread`・`commandQueue`・WebSocket 同期）＋ `ProbeBlockEntity` / `MainframeCapabilityHandler` | Dynamic 用と別に、共有 Flyweight＋イベント駆動＋対話機能ゼロの Sealed ランナーを新設し、6面 Probe Capability へ接続する |
 | **P2** [P5](#p5) | `MainframeAdapterBlockEntity`（外部ブロックのワールド保持） | 本番稼働でのワールド/別ディメンション常時 tick 負荷をなくすため、検証サンドボックス実測（`BehaviorProfile`）＋純データシミュレーションへ移行し縮退する |
@@ -239,6 +250,12 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 | **LD** | 本番ディメンション負荷ゼロ: Layer C（他 MOD 独自機械）はコンパイル時の検証空間 `lunex:sandbox` でのみ実測して即破棄し、本番時は `BehaviorProfile` に基づくデータシミュレーションのみで実行する | P5 |
 | **LE** | Sealed モードの軽量不変性: `specId` ハッシュ単位で Lua `Prototype`・事前パース UI・3D メッシュを Flyweight 共有し、`interpreterThread`・対話ログ・ポーリングを持たずイベント駆動のみで動作させる | P3 |
 | **LF** | 新経路切替と旧経路削除の同時実施: 移行完了した旧ブロック・旧レンダラ・退避コードを残置せず、対象段の完了条件として削除まで完結させる | P0・P1・P3 |
+| **LG** | Lua スレッドとワールドの分離: Lua 実行スレッドは Entity・World・NBT に直接触れず、メインスレッドとの受け渡しは不変データとキューに限る。メインスレッドは Lua 側の `LuaTable`・関数を保持・評価しない | PB・P3 |
+| **LH** | 無言フォールバックの禁止: 未登録の Goal 名・AI 部品名・必須引数の欠落は、黙って捨てたり NPE で落としたりせず、警告ログと自動テストで検出する | PB・全段 |
+| **LI** | VM の寿命はホストと一致: Entity / BlockEntity の除去・アンロードで、VM・タイマー・待機中のメインスレッド呼び出しを必ず停止・解放する。再起動はワールド参加後に 1 回だけ行う | PB・P3 |
+| **LJ** | 宣言台帳の一本化: 拡張点（Lua モジュール・Lua イベント・特性・ビヘイビア・Goal 部品・Goal プリセット・外観）は、1 つの宣言（Spec）を 1 つのレジストリへ登録するだけで追加できるようにする。VM への注入、予約グローバル名、エディタ補完、印刷機 UI、翻訳、整合テストはすべてレジストリから派生させ、手書きの一覧を持たない | PX・P2 以降の全段 |
+| **LK** | 安定 ID: 宣言の ID は `ResourceLocation`（`lunex:vitality` 等）とし、リスト添字・連番・ビットマスクを ID として保存・送信しない。旧形式の保存データは固定の対応表で読み替える | PX・全段 |
+| **LL** | 宣言と振る舞いの同居・構築時検証: 特性の効果は特性の宣言にフックとして持たせ、別ファイルの分岐に散らさない。Goal 部品・プリセット・Lua DSL の引数は型付きスキーマで宣言し、構築時（`buildGoal` 呼び出し時・起動時）に検証する。実行時（毎 tick）に文字列を解釈しない | PX・PB |
 
 ---
 
@@ -261,10 +278,12 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 | ---: | :--- | :--- | :--- |
 | 1 | **[P0](#p0)** | `TurtleAPI`・モデル・UI 資産を BioMob（`mechanical`）へ統合し、`TurtleBot` 関連コード・登録・アセット・退避物を完全削除する（決定 LA） | **完了**（2026-12-16） |
 | 2 | **[P1](#p1)** | コードベースを **`common` / `bio` / `machine` / `lua` / `api` / `network`** の大枠へ整理し、`Lunex.java` のレジストリを分割する（決定 LB） | **完了**（2026-12-16） |
-| 3 | **[P2](#p2)** | `MachineBlueprint` / `CompiledMachineSpec` / `CompiledMachineBlock` と Basic コンパイル（Layer A 畳み込み・Layer B 外装・1/16 ミニチュア描画・デコンパイル）を実装する（決定 LC） | **次に着手** |
-| 4 | **[P3](#p3)** | 6面 Probe Capability 統合と ① Dynamic / ② Sealed 2モード（Flyweight 共有・イベント駆動・差分 UI）を実装し、旧マルチブロック維持機構を縮退する（決定 LE・LF） | 未着手 |
-| 5 | **[P4](#p4)** | Advanced コンパイラ（仮想 `16×16×16` 空間エディタ・Blueprint 管理・Basic 互換・サバイバル資材精算）を実装する（決定 LC） | 未着手 |
-| 6 | **[P5](#p5)** | Layer C プロファイラ（`lunex:sandbox` 隔離ドライラン・`BehaviorProfile` キャッシュ・JSON 定義併用）と本番データシミュレータを実装する（決定 LD） | 未着手 |
+| 3 | **[PB](#pb)** | BioMob の安定化・軽量化。安全網テスト → 動作不能・クラッシュの解消 → スレッド境界の整理 → 軽量化の順で行い、全ビヘイビアが生成・保存/読込・連続稼働で例外なく動き、除去後に VM スレッドが残らないことを確認する（決定 LG・LH・LI） | **完了**（2026-12-16。spark 計測のみ未実施） |
+| 4 | **[PX](#px)** | Lua API・Lua イベント・特性・ビヘイビア・Goal 部品/プリセット・外観を、`ResourceLocation` ID の宣言（Spec）とレジストリ（宣言台帳）で追加できる構造へ移す。VM 注入・予約名・エディタ補完・印刷機 UI を宣言から派生させ、旧来の手書き登録経路を削除する（決定 LJ・LK・LL・LF） | **次に着手** |
+| 5 | **[P2](#p2)** | `MachineBlueprint` / `CompiledMachineSpec` / `CompiledMachineBlock` と Basic コンパイル（Layer A 畳み込み・Layer B 外装・1/16 ミニチュア描画・デコンパイル）を実装する（決定 LC） | PX 完了後 |
+| 6 | **[P3](#p3)** | 6面 Probe Capability 統合と ① Dynamic / ② Sealed 2モード（Flyweight 共有・イベント駆動・差分 UI）を実装し、旧マルチブロック維持機構を縮退する。Entity VM の tick 駆動ランナーへの移行も Sealed ランナーと共通基盤で行う（決定 LE・LF・LG・LI） | 未着手 |
+| 7 | **[P4](#p4)** | Advanced コンパイラ（仮想 `16×16×16` 空間エディタ・Blueprint 管理・Basic 互換・サバイバル資材精算）を実装する（決定 LC） | 未着手 |
+| 8 | **[P5](#p5)** | Layer C プロファイラ（`lunex:sandbox` 隔離ドライラン・`BehaviorProfile` キャッシュ・JSON 定義併用）と本番データシミュレータを実装する（決定 LD） | 未着手 |
 
 ### 10.4 凍結した例外・廃止予定台帳
 
@@ -278,6 +297,15 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 | ~~`menu/BioEntity/`（PascalCase）・`menu/utiles/`（タイポ）・`Lunex.java` 内の巨大レジストリ群~~ | `bio/menu/bioentity/`・`common/util/`・`common/registry/` へ解消済み（`PackageLayoutTest` で再発を検出） | ~~P1~~ |
 | `MainframeScanner`（`9×9×9`）・`MainframeCore` の常時ワールド展開前提部分 | Basic コンパイラ実装まで維持 | **P2〜P3** |
 | `MainframeAdapterBlock` / `MainframeAdapterBlockEntity` | 外部ブロック保持の旧方式 | **P3〜P5** |
+| ~~`MobGoalRegistry` 内の実在しない部品名参照（14 種）・`CustomBehaviorRegistry` の未登録 Goal 参照（`RangedAttack` / `Kamikaze` / `PlaceTorch` / `Fisher`）~~ | 解消済み（`GoalComponentIntegrityTest` で旧名 14 種の再発と未登録参照を常時検出） | ~~PB~~ |
+| `GoalConditions` / `GoalActions` の `aiBlackboard` 文字列キー方式（探索キャッシュ・タイマーのキーを毎回連結）・`"str:name"` 形式の部品引数定義（PB で `defaults` を追加）・`GoalDefinition.Args`（PB で `LuaTable` / `buildOptions` を置換した暫定の値コピー） | Goal 部品の宣言（`GoalComponentSpec`・`ParamSchema`）と型付き状態へ置換するまで維持 | **PX** |
+| `IMainframeAPI.LuaAPIRegistry`・`MainframeComponentData#addLuaAPI`・`MainframeConstants.API_*` | Lua モジュール台帳（`LuaModuleSpec`）へ移行後に削除 | **PX** |
+| `APIRegistry` の `MachineAPIRegistry` / `EntityAPIRegistry`・`registerEvents` / `registerBaseSuggestions` の手書き補完・`getRegistryFor(vmId)` の接頭辞判定 | エディタカタログ（台帳から生成）へ移行後に削除 | **PX** |
+| `ServerLuaVM.BASE_SYSTEM_GLOBALS`・`EntityServerLuaVM.SYSTEM_GLOBALS`・`EntityServerLuaVM#registerAPI`（`ServerLuaVM#registerAPI` の複製）・`ClientScriptManager#injectAPI` | 共通の `LuaBinder` と台帳からの派生へ移行後に削除 | **PX** |
+| `CustomBehaviorRegistry`（`int id`・`1 << id` マスク）・`TraitRegistry` の添字 ID・`AITab` の `19`・BioPrinter NBT の int 配列 | `ResourceLocation` ID へ移行し、旧 NBT は固定対応表で読み替える | **PX** |
+| `MobTraitManager` の boolean フラグ群と、`CustomBioMobEntity` / `MobInteractHandler` 内の特性分岐 | 特性フック（`TraitSpec`）へ移行後に削除 | **PX** |
+| `AppearancePresets` の固定リストと `CustomBioMobRenderer` の外観 if 連鎖 | 外観の宣言（`AppearanceSpec`）へ移行後に削除 | **PX** |
+| `EntityServerLuaVM` の 1 モブ 1 Virtual Thread＋30ms ポーリング・`EntitySystemAPI` のタイマー 1 本ごとの Virtual Thread・Lua スレッドから直接読む同期 API | PB で停止漏れ・リークを解消して維持（除去時の停止は GameTest で検証）。純 Lua の無限ループは止められない | **P3** |
 
 ---
 
@@ -287,7 +315,7 @@ Basic と Advanced でコンパイルパイプラインを分断せず、共通�
 
 <a id="p0"></a>
 
-#### P0（最優先）　機械式タートル（`TurtleBot`）の BioMob 統合・廃止
+#### P0（完了）　機械式タートル（`TurtleBot`）の BioMob 統合・廃止
 
 [§10.1](#plan-audit) の重複系統を解消し、移動型ロボットを `CustomBioMobEntity`（`mechanical`）へ一本化する（決定 LA・LF）。
 
@@ -455,9 +483,238 @@ P1 の分割で細かく分かれすぎたクラスを、役割の近いもの�
 
 ---
 
+<a id="pb"></a>
+
+#### PB（完了）　BioMob の安定化・軽量化
+
+P0 で Lua 制御も `CustomBioMobEntity` へ一本化したため、BioMob は 2 本柱の一方として常駐・量産される前提になった。しかし 2026-12-16 の静的調査で、挙動が不安定な原因は性能より先に **正しさ**（壊れた AI 定義・VM の停止漏れ・スレッド境界違反）にあると判明した。既存ワールドの読み込み失敗やスレッドの蓄積という実害があり、この状態では軽量化の効果も計測できないため、P2 より先に最優先で行う（決定 LG・LH・LI）。
+
+##### 調査結果（2026-12-16・コード読解のみ、ゲーム内計測は未実施）
+
+| 分類 | 箇所 | 症状 |
+| :--- | :--- | :--- |
+| クラッシュ | `CustomBehaviorRegistry`（archer / kamikaze / torch_placing / fisher） | 未登録の `RangedAttack` / `Kamikaze` / `PlaceTorch` / `Fisher` を `Objects.requireNonNull(MobGoalRegistry.createGoal(…))` で取得して NPE。`setupAI()` は生成時と `readAdditionalSaveData` の両方から呼ばれるため、これらの行動を持つモブは生成も読み込みも失敗する |
+| 動作不能 | `MobGoalRegistry` のプリセット（FollowPlayer / PickupItem / Farming / Lumberjack / Breeder / LoyalTarget / HitAndRun / MachineMove） | 参照する部品名 14 種が `GoalConditions` / `GoalActions` に存在せず、`DynamicComponentGoal` が黙って捨てる。`canUse` が空になって常に真となり、MOVE/LOOK フラグを握り続けて wander など低優先の Goal が動かない。ターゲットを決める部品も消えるため、追従・収集・農業・伐採・繁殖は実質何もしない |
+| ログ大量出力 | `Move.ToTargetEntity` / `Move.ToTargetBlock` | プリセットが `speed` しか渡さず、必須の `distance` を `checkdouble()` して毎 tick 例外ログ。`speed` も無視され移動速度は常に 1.0 |
+| VM の停止漏れ | `CustomBioMobEntity#remove`・`EntityServerLuaVM`・`EntitySystemAPI` | 除去・アンロード・ディメンション移動で `stopProgram()` が呼ばれず、VM スレッドとタイマースレッドが残る。`executeInMainThreadSync` は `future.get()` をタイムアウトなしで待つため、モブが tick しなくなると永久に待つ。`WasRunning` により再読込のたびに新しい VM が起動し、重複が増える |
+| 永続化 | `CustomBioMobEntity#readAdditionalSaveData` | `behaviors`（List）をクリアせず追記するため、2 回読むと重複する。`abilities` は保存されない。VM の自動再開がワールド参加前の読込処理中に走る |
+| スレッド境界 | `EntityServerLuaVM`（`print`・エラー処理）・`DynamicComponentGoal` | Lua スレッドが `mob.getPersistentData().putString("LastError")` を直接書く（メインスレッドの保存処理と競合）。メインスレッドが Lua 由来の `LuaTable` を保持して毎 tick `get()` する（LuaJ はスレッドセーフではない） |
+| 重い処理 | `TargetBlock.FindAndTarget`・`System.IsBlockNear` | 半径最大 32 で、20 tick ごとに最大約 27 万ブロック（`IsBlockNear` は約 2.1 万）を走査し、`getKey().toString().equals()` で比較。`FindAndTarget` は一致ごとに視線判定も行う |
+| 重い処理 | 条件・アクション全般 | 毎 tick の `ResourceLocation.parse`・`"sys_ent_time_" + id` などの文字列連結・boxing した値の `ConcurrentHashMap` 出し入れ |
+| リーク | `MobFakePlayerContext` | FakePlayer の UUID を毎回ランダムに作り保存しないため、`FakePlayerFactory` のキャッシュにモブの読込ごとに溜まる |
+| リーク（クライアント） | `CustomBioMobRenderer.GeckoRendererHelper` | `WeakHashMap<UUID, DummyAnimatable>` の値が Entity を強参照するため解放されない。static の `RENDERER` が最初の `Context` に固定され、リソース再読込後も古いまま |
+| 構造（P3 へ） | `EntityServerLuaVM` + `scheduler.lua` | 1 モブ 1 Virtual Thread で、待機中も 30ms 周期でポーリング（秒間約 33 回起床）。`system.getTime` / `sleep` / タイマーが実時間基準のため、サーバーのラグや一時停止とずれる |
+
+##### 実施手順
+
+1. **PB-1　安全網（現状の失敗をテストで固定する）**
+   - 単体テスト `GoalComponentIntegrityTest`: `MobGoalRegistry` の全プリセットが参照する部品名が `GoalComponentRegistry` に存在すること、全 `BehaviorDef` の `aiSetup` が参照する Goal 名が登録済みであることを検査する。
+   - GameTest `BioMobBehaviorGameTests`: 全 `BehaviorDef`（20 種）について「生成 → 200 tick 稼働 → 保存 → 読込 → 200 tick 稼働」が例外・ERROR ログなしで通ること。代表動作（follower がプレイヤーへ近づく・wander が移動する・collector がアイテムを拾う・farming が小麦を壊す）を確認する。
+   - 永続化の往復: 保存・読込を 2 回繰り返しても traits / behaviors / abilities が不変で重複しないこと。
+   - VM の寿命: Lua 実行中のモブを `discard()`／チャンクアンロードしたあと、`Lunex-Entity-VM-*` スレッドとタイマースレッドが残らないこと。
+   - `DynamicComponentGoal` は未知の部品名を捨てずに WARN を出す（決定 LH）。
+2. **PB-2　動作不能・クラッシュの解消**
+   - 未登録 Goal 4 種を実装する。間に合わないものは `BehaviorDef` を選択不可にする。`aiSetup` の `Objects.requireNonNull` は廃止し、Goal が得られない場合は警告してスキップする（既存ワールドの該当モブも読み込めるようにする）。
+   - プリセットの部品名を実在名へ合わせる（下表）。部品引数は省略可能にして既定値を持たせ（`Move.*` の `distance` 省略時は操作可能距離）、`speed` を Navigation へ反映する。
+   - `remove()`（または `onRemovedFromLevel`）で `stopProgram()` とタイマー停止を行う。`executeInMainThreadSync` はタイムアウト付きで待ち、VM 停止・モブ除去で中断する。
+   - 読込時は traits / behaviors / abilities をクリアしてから読み、`abilities` を保存する。VM の自動再開は読込処理中ではなくワールド参加後（初回 tick）に 1 回だけ行う（決定 LI）。
+3. **PB-3　スレッド境界の整理（決定 LG）**
+   - `buildGoal` / `addGoal` の定義は、呼び出し時に Java 側の不変スナップショットへ複製し、`LuaTable` を保持しない（実装では、`LuaTable` に触れてよい唯一のスレッドである Lua スレッド上で複製し、メインスレッドへは不変データだけを渡した）。型付きスキーマによる構築時検証は [PX-4](#px) で行う（PB では複製までに留め、作り直しを避ける）。
+   - `LastError`・デバッグ出力・エラートーストは VM 側のキューへ積み、モブの tick で反映する。Lua スレッドから `getPersistentData()` や Entity の状態に直接触れない。
+4. **PB-4　軽量化**
+   - 部品の引数解析を構築時へ移すことと、`aiBlackboard` の文字列キー（`"rem_blk_time_" + id` 等）を部品インスタンスごとの型付き状態へ置き換えることは、Goal 部品の宣言化と同時に [PX-4](#px) で行う。PB では、ホットパスにある `ResourceLocation.parse` と `getKey().toString().equals()` だけを参照比較へ置き換える。
+   - ブロック探索は、半径の上限を下げ、1 tick あたりの走査ブロック数に上限を設けて複数 tick に分割する。対象ブロックを含まないチャンクセクションはパレットでスキップし、視線判定は候補を決めたあとに 1 回だけ行う。
+   - FakePlayer の UUID はモブの UUID から決定的に作り、同じものを再利用する。
+   - Trait の範囲効果（echolocation・noisy・luminous_lure・fragrance）は周期をずらし、対象を絞る。
+   - クライアントは、Entity 除去時に `ANIMATABLES` から解放し（値から Entity への強参照を外す）、リソース再読込時に `RENDERER` を破棄する。
+   - 計測: spark で「BioMob 50 体（各ビヘイビア混在、うち Lua 制御 10 体）」の MSPT・スレッド数・探索スパイクを PB の前後で記録し、本節の到達点に残す。
+
+##### プリセット部品名の対応表（PB-2）
+
+| 現在の参照（実在しない） | 置換先（実在） | 備考 |
+| :--- | :--- | :--- |
+| `TargetEntity.HasTarget` / `TargetBlock.HasTarget` | `TargetEntity.IsSet` / `TargetBlock.IsSet` | — |
+| `TargetEntity.Forget` / `TargetBlock.Forget` | `TargetEntity.ClearTarget` / `TargetBlock.ClearTarget` | — |
+| `TargetEntity.DistanceLessThan` / `TargetBlock.DistanceLessThan` | `TargetEntity.IsNear` / `TargetBlock.IsNear` | 引数名 `distance` は同じ |
+| `TargetEntity.RememberNear` / `TargetBlock.RememberNear` | `TargetEntity.FindAndTarget` / `TargetBlock.FindAndTarget` | `FindAndTarget` に省略可能な `radius`（上限は感知範囲）を追加する |
+| `System.HasEntityNear` / `System.HasBlockTypeNear` | `System.IsEntityNear` / `System.IsBlockNear` | 引数 `radius` → `distance` |
+| `TargetEntity.RememberAttacker` | `TargetEntity.TargetAttacker` | — |
+| `TargetEntity.Attack` / `TargetEntity.PickUp` / `TargetEntity.Breed` | `TargetEntity.AttackMelee` / `TargetEntity.PickUpItem` / `TargetEntity.BreedAnimal` | — |
+
+##### PB の範囲外
+
+- Entity VM を「1 モブ 1 スレッド＋30ms ポーリング」から「サーバー tick で coroutine を予算付きで再開する tick 駆動ランナー」へ移すことと、時刻を game tick 基準にすることは、Sealed ランナー（決定 LE）と共通基盤にして [P3](#p3) で行う（§10.4 に記載）。PB では停止漏れとリークの解消に留める。
+- 既存 Lua API（`mob.*`・`goal.*`・`GoalCondition` / `GoalAction`）の名前と引数は変えない。プリセットの内部定義だけを直す。
+
+**完了条件**　PB-1 のテストがすべて成功し、全ビヘイビアのモブが生成・保存/読込・連続稼働で例外と ERROR ログなしに動作すること。Lua 実行中のモブを除去・アンロードしたあとに Entity VM・タイマースレッドが残らないこと。spark の前後比較で、BioMob 由来の tick 時間が減り、ブロック探索による単発スパイクがなくなっていること。
+
+**到達点**　完了（2026-12-16）。spark による前後計測だけは、ゲームクライアントでの実測が必要なため未実施（下記「未実施・残した課題」）。
+
+##### 実施内容
+
+| 手順 | 対象 | 内容 |
+| :--- | :--- | :--- |
+| PB-1 | `GoalComponentIntegrityTest`（単体・15 件）・`BioMobBehaviorGameTests`（GameTest・32 件） | 下記「PB で追加したテスト」。整合テストは、旧名を 1 つ戻す・Goal を 1 つ消すと失敗すること、VM 寿命の GameTest は停止処理を外すと失敗することを確認した |
+| PB-2 | `goals/BehaviorGoals`（新規） | 未登録だった Goal を Java の Goal として実装: `RangedAttack`（射程 12・30 tick 間隔で矢を撃つ）・`Kamikaze`（3 ブロック以内で 30 tick の導火線のあと爆発・自身は消滅）・`PlaceTorch`（暗所 < 8 でインベントリの松明を消費して設置。`EntityPlaceEvent` を発火）・`Fisher`（半径 8 の水源へ近づき、200〜600 tick 待って釣りのルートテーブルから 1 回分をインベントリへ。1 回の起動で 3 回まで） |
+| PB-2 | `MobGoalRegistry`（作り直し） | プリセットを部品名の対応表どおりに直し、Builder（`GoalDefinition.builder()`）で組む形へ変更。Java の Goal とプリセットを同じ名前空間で登録し、重複名は起動時に例外。未登録名は WARN を出して `null`（ビヘイビアの組み立てでは飛ばす）。`canUse` が空のプリセットをなくした（ターゲット Goal を除く） |
+| PB-2 | `CustomBehaviorRegistry` | `aiSetup` を `BiConsumer<Mob, Integer>` から `AiSetup`（`AiSink` へ `goal` / `target` / `named` を記録する宣言）へ変更し、`Objects.requireNonNull` を廃止。モブを作らずに構成を検査できるようにした。ID・マスク・翻訳キーは不変 |
+| PB-2 | `GoalComponentRegistry`・`GoalActionDef` / `GoalConditionDef` | 引数に既定値（`defaults = {"distance=0"}`）を宣言できるようにし、既定値のない引数を必須とした。`Move.ToTargetEntity` / `Move.ToTargetBlock` は `distance`（0 = 操作可能距離）・`speed`（既定 1.0）を省略可能にし、`speed` を `getSafeSpeed` 経由で Navigation へ渡す。`TargetEntity.FindAndTarget` / `TargetBlock.FindAndTarget` に省略可能な `radius`（0 = 感知範囲、上限は感知範囲）を追加 |
+| PB-2 | `DynamicComponentGoal`（作り直し） | 構築時に部品を 1 回だけ解決する。未登録・必須引数欠落の**条件は常に偽**（以前は捨てて `canUse` が常に真になった）、**アクションは除外**し、いずれも WARN を出す（決定 LH）。必要特性を持たない場合は DEBUG で無効化。実行時例外は部品ごとに初回だけ ERROR を出し、`CustomBioMobEntity#aiErrorCount` を加算する |
+| PB-2 | `CustomBioMobEntity` | `remove()` と `onRemovedFromLevel()`（チャンクのアンロード・ディメンション移動も通る）で VM を停止。読込時に traits / behaviors / abilities をクリアしてから読み、`Abilities` を保存。`WasRunning` は読込中に VM を起動せず、ワールド参加後の最初の tick で 1 回だけ再開する。未登録のビヘイビアは WARN を出して無視 |
+| PB-2 | `CustomBioMobEntity`（調査外で判明） | `removeWhenFarAway` を `false`、`requiresCustomPersistence` を `true` にした。`PathfinderMob` の既定のままだと、プレイヤーから 128 ブロック離れたモブは自然消滅し、放置時間（`noActionTime`）が溜まると散歩などの Goal も止まっていた |
+| PB-2 | `CustomBioMobEntity`（調査外で判明） | ユーザーが `stopProgram` で止めても `wasRunning` が真のまま保存され、以後読み込むたびに自動起動していた。保存値を「VM が動いている、または再開待ち」に限定した |
+| PB-2 | `EntityServerLuaVM`・`EntitySystemAPI` | `shutdown()`（ワールドに触れない停止）と `hasActiveThread()` を追加。`executeInMainThreadSync` は 50ms ごとに起きて、VM 停止・モブ除去・割り込みで `LuaError("VM Stopped")` を投げて抜ける。タイマーは生存数を数え（`liveTimerThreads()`）、`system.sleep` は割り込みを握りつぶさず VM 停止として扱う |
+| PB-3 | `GoalDefinition`（新規）・`MobEntityAPI#addGoal` / `#buildGoal` | `canUse` / `tick` / `condition`（単体・配列）を Lua スレッドで不変の `GoalDefinition` へ複製する。値は文字列・数値・真偽値だけを写し、関数は写さない（`onAction` は呼び出し元でイベントリスナーへ登録）。メインスレッドは `LuaTable` を保持しない（決定 LG） |
+| PB-3 | `EntityServerLuaVM` | `LastError`・デバッグ出力・エラートーストを通知キュー（上限 256 件・1 tick 64 件まで反映）へ積み、モブの tick で反映する。Lua スレッドは `getPersistentData()` に触れない。`DebugLog` の設定値はメインスレッドから `volatile` で写す |
+| PB-4 | `GoalDefinition.Args` | ブロック・アイテム・エンティティ種別・`ResourceLocation` の解決を引数ごとに 1 回だけ行ってキャッシュし、条件は参照比較（`state.is(block)`・`getType() == type`）にした。登録されていない ID は空気と誤一致させず `null`（条件は偽） |
+| PB-4 | `BlockSearch`（新規）・`System.IsBlockNear`・`TargetBlock.FindAndTarget` | 半径の上限 16（旧 32）・1 tick あたり 4,096 ブロックまでの分割探索。セクションを中心から近い順に走査し、空気だけのセクション・パレットに対象を含まないセクション・未読込チャンクを飛ばす。結果は近い順に 64 件まで保持し、視線判定は近い候補から最大 8 回。エンティティ探索も種別で絞った `getEntities` と、近い順の最大 8 回の視線判定に変更 |
+| PB-4 | `MobFakePlayerContext` | FakePlayer のプロファイルをモブの UUID から決定的に作る（`profileFor`。名前は `[Bot]` ＋ UUID 先頭 8 桁で 16 文字以内） |
+| PB-4 | `MobTraitManager` | photosensitive / echolocation / fragrance / luminous_lure / noisy の判定を、モブごとの位相に加えて効果ごとに周期内の位相をずらした。範囲効果は 1 回 8 体まで、作用済み（発光の残りが長い・既にターゲットあり・移動中）の対象は除く。photosensitive は毎 tick から 20 tick ごとへ |
+| PB-4 | `CustomBioMobRenderer.GeckoRendererHelper`・`ClientModEvents` | アニメーション状態はエンティティを弱参照し、クライアントの `EntityLeaveLevelEvent` で解放する。レンダラの作り直し（リソース再読込）で static の `RENDERER` を破棄する（GeckoLib 導入時のみ） |
+
+##### 仕様の変更点・計画からの逸脱
+
+- **`LoyalTarget` / `HitAndRun` は Java の Goal として実装した**（対応表の部品名置換では直らなかった）。`LoyalTarget` は「最後に攻撃した・攻撃してきた」の相手を部品で表せず、`HitAndRun` は離脱の移動先を部品で表せないため。`LoyalTarget` は半径 16 の最寄りプレイヤーを主人とみなし、主人を攻撃した相手・主人が攻撃した相手を狙う（プレイヤーと自身は除く）。`HitAndRun` は攻撃後 40 tick 離脱する。
+- **archer は矢を所持しなくても撃つ**（スケルトンと同じ）。撃った矢はプレイヤーが回収できない。torch_placing はインベントリの松明を消費し、持っていなければ置かない。
+- **`MachineMove` は到着後も目的地を保持する**（`mob.stop()` まで）。既存の `mob.moveTo` の挙動と GameTest に合わせた。
+- **Lua の誤った部品定義の扱いが変わった**: 未登録・必須引数欠落の条件は、以前は無視されて条件なし（常に実行）だったが、常に偽（実行しない）になる。呼び出し元へのエラー化は PX-4 で行う。
+- **Lua エラーの `LastError` 反映はモブの次の tick になる**（Lua スレッドから直接書かないため）。
+- 部品の引数は既定値を持てるようになったため、`GoalCondition.*` / `GoalAction.*` で `distance` / `speed` / `radius` を省略できる。既存の呼び出し方はそのまま動く。
+
+##### 破壊的変更（Java 側。Lua API の名前・引数は不変）
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| `GoalComponentRegistry.ConditionComponent#test(mob, blackboard, LuaTable)` / `ActionComponent#execute(…, LuaTable)` | `(mob, Map blackboard, GoalDefinition.Args)` |
+| `MobGoalRegistry.createGoal(name, mob, speed, LuaTable options, callbackId)`・`buildOptions` | `createGoal(name, mob, speed, Args)`・`buildPreset`・`isTargetGoal` |
+| `new DynamicComponentGoal(mob, LuaTable)` | `new DynamicComponentGoal(mob, GoalDefinition[, name])` |
+| `BehaviorDef#aiSetup`: `BiConsumer<CustomBioMobEntity, Integer>` | `CustomBehaviorRegistry.AiSetup`（`AiSink` への記録） |
+| `CustomBioMobEntity#wasRunning`（public） | 廃止（非公開の再開待ちフラグ）。`aiErrorCount` を追加 |
+| `EntityServerLuaVM#stopProgram` のみ | `shutdown()`（ワールドに触れない停止）・`hasActiveThread()`・`systemApi()` を追加 |
+
+##### PB で追加したテスト
+
+| テスト | 種別 | 検証内容 |
+| :--- | :--- | :--- |
+| `GoalComponentIntegrityTest` | 単体（15 件） | 全プリセットが既定オプションで組み立てられ、参照する部品がすべて登録済みで必須引数がそろう。旧名 14 種を参照しない。移動部品へ `speed` が渡る。ターゲット以外のプリセットの `canUse` が空でない。全ビヘイビアが登録済みの Goal だけを参照する（旧クラッシュ 4 種は Java の Goal）。ID・キーの一意性。引数宣言の型・重複。検証が未登録部品・必須引数欠落を報告する。`LuaTable` からの複製が独立・不変で関数を写さない。ID の参照解決と未登録 ID の `null`。FakePlayer プロファイルの決定性 |
+| `BioMobBehaviorGameTests` | GameTest（`@GameTestGenerator` の 20 件＋12 件） | 全 20 ビヘイビアで「生成 → 200 tick → 保存・除去・同じ UUID で再生成 → 200 tick」が AI 部品エラー 0・Goal 数不変で通る。2 回の往復で traits / behaviors / abilities が重複しない。未登録ビヘイビアを含む NBT を読める。誤った部品が fail-closed になる。`BlockSearch` が分割・近い順・セクション省略で動く。Lua 実行中のモブを除去すると VM スレッド・タイマースレッドが残らない（メインスレッド待ち中も解放される）。Lua エラーがモブの tick で `LastError` に記録される。読込後の自動再開がワールド参加後に 1 回だけ起き、停止後は再開しない。代表動作（follower がプレイヤーへ近づく・wander が移動する・collector がアイテムを拾う・farming が小麦を壊す） |
+
+検証: `./gradlew test`（97 件）・`./gradlew runGameTestServer`（51 件。最終形で連続 3 回成功。途中で見つかった wander テストの確率的な失敗は、止まっている間に散歩を発火し直す形へ直した）・`./gradlew runData`（生成物の差分なし）が通過。`RegistrySnapshotTest`・`CapabilitySnapshotGameTests` のスナップショットは不変。
+
+##### 未実施・残した課題
+
+- **spark による前後計測（BioMob 50 体）は未実施**。ゲームクライアントでの計測が必要なため、PX の作業中に実施して本欄へ追記する。探索の 1 tick あたり上限（4,096 ブロック）と範囲効果の上限（8 体）は、計測結果を見て調整する。
+- メインスレッドを経由しない純 Lua の無限ループ（`while true do end`）は、スレッド割り込みでは止まらず、モブ除去後も Virtual Thread が CPU を使い続ける。`mob.getEnergy()` など一部の同期 API は今もメインスレッドを経由せずに Lua スレッドから読む。いずれも命令数予算を持つ tick 駆動ランナーへ移す [P3](#p3) で解消する（§10.1・§10.4 に記載）。
+- `aiBlackboard` の内部キー（探索キャッシュ・タイマー）は文字列連結のまま。`CraftItem` の材料指定は 20 tick ごとに `ResourceLocation` を解析する。いずれも型付きの部品状態へ移す [PX-4](#px) で解消する。
+
+---
+
+<a id="px"></a>
+
+#### PX（次に着手）　拡張基盤: 宣言台帳とレジストリ（Lua API・Bio・Lua DSL）
+
+Lua API・Lua イベント・特性・ビヘイビア・Goal 部品・外観を、**「宣言（Spec）を 1 つ書いて登録 1 行を足すだけ」** で追加できる構造へ移す。VM への注入・予約グローバル名・エディタ補完・BioPrinter の UI・翻訳・整合テストは、すべてレジストリから派生させる（決定 LJ・LK・LL）。P2 以降はコンパイルブロック用の API・イベント・VM 種別（Sealed）を大量に追加するため、その受け皿としてコンパイル化より先に行う。
+
+##### 調査結果（2026-12-16・コード読解）
+
+**追加に必要な手作業**
+
+| 追加したいもの | 現在触る場所 | 抜けたときに起きること |
+| :--- | :--- | :--- |
+| マシン用 Lua API | ① API クラス（`@LuaFunction`）② `IMainframeAPI` 実装 ③ `MainframeComponentData#addLuaAPI` ④ `APIRegistry.MachineAPIRegistry#registerAPIs` ⑤ `ServerLuaVM.BASE_SYSTEM_GLOBALS` ⑥ `MainframeConstants.API_*` と `MainframeComponentRegistry#addApi`。`scheduler.lua` で包む関数は、補完を `APIRegistry` に別途手書きする | ③ は一度も呼ばれておらず、`LuaAPIRegistry` は空のまま（git 履歴にも呼び出しがない）。補完には出るのに実行時は存在しない。⑤ の漏れは、API テーブルがユーザーメモリとして NBT へ保存される原因になる（`extractMemoryToTag` が予約名で除外しているため） |
+| Entity 用 Lua API | ① API クラス ② `EntityServerLuaVM#initSandboxAndAPIs` への直書き ③ `APIRegistry.EntityAPIRegistry` ④ `EntityServerLuaVM.SYSTEM_GLOBALS` | ②〜④ の名前がずれても検出されない。`registerAPI` は `ServerLuaVM` からの複製で、修正が片方にしか入らない |
+| Lua イベント | Java の `triggerEvent("…")` 文字列、`APIRegistry#registerEvents`、各 VM の予約名一覧、`scheduler.lua` の配送 | `"hurt"` を発火しているが予約名は `on_hurt` で、ユーザーの `on_hurt` は呼ばれない。Entity VM の `on_tick` / `on_reach_target` は発火元がない。Entity VM の補完にマシン用イベントが出る |
+| 特性 | ① `ModTraits`（ステータス補正・ja/en 文言）② `MobTraitManager` のフラグと `updateTraits` ③ `CustomBioMobEntity`（`tick`・`hurt`・`doHurtTarget`・`die`・`causeFallDamage`・`travel`）④ `MobInteractHandler` | 振る舞いが 4〜5 ファイルに散る。ID がリスト添字のため、途中に挿入すると BioPrinter に保存済みの選択がずれる |
+| ビヘイビア | ① `CustomBehaviorRegistry`（手動の連番 `id`）② `MobGoalRegistry` のプリセット（部品名は文字列）③ 特殊扱いなら `AITab` のマジックナンバー（`19` = mechanical） | 未登録の Goal 名で NPE（PB で判明）。`1 << id` のため 32 個が上限 |
+| Goal 部品 | `GoalConditions` / `GoalActions` の static フィールド＋アノテーション（自動収集） | 収集は良い設計。ただし引数が `"str:name"` 文字列で型がなく、引数の解釈と誤りの検出が毎 tick の実行時になる |
+| 外観 | `AppearancePresets` の固定リスト、`CustomBioMobRenderer` の if 連鎖 | 描画とサーバー側の許可リストが別管理 |
+
+**活かす既存の仕組み**: `GoalComponentRegistry` のアノテーション自動収集、`@LuaFunction` のメタデータ（エディタのノード定義まで生成できている）、`MainframeComponentRegistry` の Builder、`DeviceAPIRegistry`、エディタがサーバーからカタログを取得する方式（JS 側に API 名の直書きがない）。
+
+##### 目標構造
+
+```text
+宣言（Spec）1 つ ──登録 1 行──▶ レジストリ（NeoForge カスタムレジストリ / ID = ResourceLocation）
+                                  │ 起動時に凍結し、参照の整合を検証する
+      ┌────────────┬──────────────┼──────────────┬──────────────┬────────────┐
+  VM への注入    予約グローバル名   エディタカタログ   BioPrinter UI・生成   翻訳（datagen）  整合テスト
+  （LuaBinder）  （メモリ保存除外）  （get_api_data）   （解放判定・保存）
+```
+
+| レジストリ（キー） | 宣言型（置き場所） | 主な項目 | 置き換える既存物 |
+| :--- | :--- | :--- | :--- |
+| `lunex:lua_module` | `LuaModuleSpec`（`lua/`） | 名前空間、対象 `VmKind`、必要機能（`requiredFeature`）、インスタンス生成、API クラス、Lua 前処理スクリプト（`scheduler.lua` から分割したラッパー）、定数表 | `IMainframeAPI` / `LuaAPIRegistry`、`APIRegistry` の各サブクラス、`EntityServerLuaVM` の直書き、`ClientScriptManager#injectAPI`、`MainframeConstants.API_*`、予約名一覧 |
+| `lunex:lua_event` | `LuaEventSpec`（`lua/`） | イベント名、ハンドラのグローバル名（`on_hurt` 等）、対象 `VmKind`、引数スキーマ、説明。Java からは `LuaEvents.HURT.fire(vm, …)` で発火する | `triggerEvent("…")` の文字列、`registerEvents` |
+| `lunex:bio_trait` | `TraitSpec`（`bio/entity/traits/`） | 分類、前提特性、必要素材、ステータス補正、**フック**（`onTick` / `onIncomingDamage` / `onHurtBy` / `onAttack` / `onDeath` / `onFall` / `onInteract` / `onTravel`）、説明 | `ModTraits`＋`TraitRegistry`、`MobTraitManager` のフラグ群、各ファイルの分岐 |
+| `lunex:bio_behavior` | `BehaviorSpec`（`bio/entity/`） | 既定で解放か、解放条件、排他グループ（mechanical 等）、AI 構成（Goal プリセットの参照） | `CustomBehaviorRegistry`、`1 << id` マスク、`AITab` の `19` |
+| `lunex:goal_component` | `GoalComponentSpec<P>`（`bio/entity/goals/`） | 種別（条件 / アクション）、引数スキーマ `ParamSchema`、必要特性、`compile(引数) → 型付き状態を持つ実行インスタンス`、説明 | `GoalComponentRegistry` の文字列引数、`aiBlackboard` の文字列キー |
+| `lunex:goal_preset` | `GoalPresetSpec`（`bio/entity/goals/`） | 部品の宣言定数を直接参照する型付き Builder で組む（例: `GoalPresetSpec.builder().canUse(Conditions.ENTITY_NEAR.with(…))`） | `MobGoalRegistry#buildOptions` の無型 `LuaTable` |
+| `lunex:bio_appearance` | `AppearanceSpec`（`bio/`）＋クライアント専用の描画登録（`bio/client/`） | 許可条件（shapeshifter / mechanical）、描画の割り当て | `AppearancePresets`、レンダラの if 連鎖 |
+
+**共通部品**
+
+- `VmKind`（`MACHINE` / `ENTITY` / `CLIENT`、P3 で `SEALED` を追加）: VM と WebSocket セッションが保持し、`vmId` の接頭辞判定を廃止する。
+- `LuaDoc`・`LuaType`・`ParamSchema`: 説明（ja/en）・引数・戻り値・非同期・実行ピンの共通モデル。`@LuaFunction`（メソッド用は今の書き方のまま）、イベント、Goal 部品のすべてがこのモデルへ変換される。`"str:name"` 形式は移行中だけ読み取り、`LuaType` 列挙へ置き換える。
+- `LuaBinder`（`lua/`）: Java オブジェクトを Lua テーブルへ結び付ける処理の唯一の実装。`ServerLuaVM` と `EntityServerLuaVM` の複製を統合する。
+- `EditorCatalog`: `get_api_data` の応答を、`VmKind` に応じて台帳から生成する。`LocalWebSocketServer` 内の Goal 部品の特別扱いもここへ統合する。
+- 起動時検証: 全レジストリの凍結後に参照（前提特性・プリセット→部品・ビヘイビア→プリセット・モジュール→マシン機能）を解決し、開発環境では解決失敗で起動を止める（決定 LH）。
+
+**配置と P1 の規則との関係**: レジストリのキーと `DeferredRegister` は `common/registry/ModRegistries` に置く（運用ルール 4 のまま）。宣言型はそれを使うドメイン（`lua/`・`bio/`）に置き、Lua 公開 API の実装クラスは今どおり `api/` に置く。NeoForge カスタムレジストリにすることで、他 MOD（アドオン）も自分の `DeferredRegister` から `lunex:*` レジストリへ追加できる。通信では数値 ID を使わず、ID 文字列で送る。
+
+##### 実施手順
+
+1. **PX-0　基準線の固定**
+   - `VmKind` ごとの `get_api_data` 応答と、VM 初期化直後のグローバル名一覧をスナップショット化する（`src/test/resources/snapshots/` または GameTest）。
+   - マシン VM で `fs` / `net` / `inventory` 等が実際に存在するかをゲーム内で確認し、結果を本節に記録する（静的には登録経路がない）。
+2. **PX-1　台帳基盤**
+   - 7 つのカスタムレジストリと、`LuaDoc` / `LuaType` / `ParamSchema` / `VmKind` を追加する。
+   - `DeclarationLedgerTest`（下記）の骨組みと、起動時検証を入れる。
+3. **PX-2　Lua モジュール・イベント**
+   - 既存の全 API（マシン 14 種＋`system`、Entity の `mob` / `goal` / `system`、クライアントの fetch）を `LuaModuleSpec` へ移し、`LuaBinder` で注入する。予約名と補完は台帳から派生させる。
+   - `scheduler.lua` を、中核（スケジューラ・`system.*`）と、モジュールごとの前処理（`http` / `fs` / `mcNet` / `mcLAN` のラッパー）へ分割し、それぞれの説明を同じ宣言に持たせる。
+   - イベントを `LuaEventSpec` へ移し、発火を宣言定数経由に限定する。`on_hurt` が呼ばれない問題と、Entity VM のイベント一覧を直す（`"hurt"` のリスナーも引き続き動くよう、リスナー名とハンドラ名を分けて宣言する）。
+   - マシン API の登録漏れを、この移行で解消する。
+   - 旧経路（§10.4 の PX 行）を削除する（決定 LF）。
+4. **PX-3　Bio の宣言化**
+   - 特性を `TraitSpec` へ移し、効果をフックとして同居させる。`MobTraitManager` は、有効な特性のフックをフック種別ごとに前計算した一覧へ配送するだけの役にする（効果を持たないフックは毎 tick 回さない）。
+   - ビヘイビアを `BehaviorSpec` へ移す。排他グループで mechanical の特殊扱いを表し、32 個の上限をなくす。
+   - 外観を `AppearanceSpec` へ移す。
+   - BioPrinter の NBT と通信を ID 文字列へ切り替える。旧 int 配列は、現在の並び順を固定した対応表（`LegacyBioIds`）で読み替える。モブの NBT の素の文字列（`vitality`）は `lunex:` 名前空間として読む。
+5. **PX-4　Goal 部品と Lua DSL**
+   - 部品を `GoalComponentSpec` へ移す。引数は `ParamSchema` で型・既定値・必須を宣言し、`compile` で型付きの実行インスタンスを作る。`aiBlackboard` の内部用文字列キーは、インスタンスの状態へ置き換える（ユーザーに見える `state_*` キーは残す）。
+   - プリセットを型付き Builder の `GoalPresetSpec` へ移し、部品を名前の文字列で参照しない。
+   - `GoalCondition.*` / `GoalAction.*`（Lua DSL）と `mob.buildGoal` は、呼び出し時に検証する。未知の部品・未知の引数・型違いは、部品名と引数名を含む `LuaError` として呼び出し元へ返す。
+6. **PX-5　追加手順の固定**
+   - 下の「追加手順」を本節で確定させる。
+   - GameTest 用 MOD（`lunex_gametest`）から `lunex_gametest:` 名前空間で、6 種類の拡張点（Lua モジュール・イベント・特性・ビヘイビア・Goal 部品・外観）を 1 つずつ宣言し、VM・カタログ・UI に現れることを確かめる（アドオン経路の証明）。
+   - `PackageLayoutTest` に、台帳を迂回する書き方の検出を追加する（`new SuggestionDef(`・`LuaBinder` 以外での `registerAPI`・`triggerEvent("` の文字列リテラル・`1 << def.id()` など）。
+
+##### 追加手順（PX 完了後の姿）
+
+| 追加するもの | 書くもの | 自動で反映されるもの |
+| :--- | :--- | :--- |
+| Lua API モジュール | API クラス（`@LuaFunction`）、`LuaModuleSpec` の宣言、`ModRegistries` に登録 1 行、翻訳 | 対象 VM への注入、必要機能による有効/無効、予約名、エディタ補完 |
+| Lua イベント | `LuaEventSpec` の宣言、登録 1 行、翻訳。発火は `SPEC.fire(…)` | ハンドラ呼び出し、予約名、補完、対象 VM の絞り込み |
+| 特性 | `TraitSpec`（ステータス補正＋フック）、登録 1 行、翻訳 | BioPrinter の一覧・前提ツリー・解放判定、生成、保存 |
+| ビヘイビア | `BehaviorSpec`、登録 1 行、翻訳 | AI タブ、解放判定、排他、生成、保存 |
+| Goal 部品・プリセット | `GoalComponentSpec` / `GoalPresetSpec`、登録 1 行、翻訳 | Lua DSL、補完、ノードエディタ、構築時検証 |
+| 外観 | `AppearanceSpec`、登録 1 行、クライアント描画の登録 1 行 | Model タブ、サーバー側の許可判定 |
+
+##### PX の範囲外
+
+- 既存の Lua 関数名・引数は変えない（`on_hurt` が呼ばれるようになるなど、PX-0 のスナップショットとの差分として明示する修正だけを行う）。
+- Entity VM の tick 駆動ランナーへの移行は [P3](#p3)（Sealed ランナーと共通基盤）。P3 の Sealed ランナーは `VmKind.SEALED` として、Lua モジュール台帳から使える API を選ぶ。
+- 特性・ビヘイビアをデータパック（JSON）で定義できるようにするのは将来の拡張とする。PX では Java の宣言だけを扱うが、宣言型は Codec 化できる形（純データ＋フック参照）にしておく。
+
+**完了条件**　6 種類の拡張点がそれぞれ「宣言・登録 1 行・翻訳」だけで追加でき、GameTest 用 MOD からのサンプル宣言が VM・エディタカタログ・BioPrinter UI に現れること。`DeclarationLedgerTest` が成功し、PX-0 のスナップショットとの差分が本節に挙げた意図的な修正だけであること。旧 NBT（BioPrinter の int 配列・素の特性キー）を持つワールドが同じ選択・同じ特性で読み込めること。§10.4 の PX 対象の旧経路が削除されていること。
+
+**到達点**　未着手（2026-12-16 に静的調査で課題と目標構造を確定）。
+
+---
+
 <a id="p2"></a>
 
-#### P2（次段）　データ基盤と Basic コンパイル（Layer A / B）
+#### P2（PX 完了後）　データ基盤と Basic コンパイル（Layer A / B）
 
 ワールド上の最大 `16×16×16` 構造をスキャンし、`MachineBlueprint` → `CompiledMachineSpec` へ畳み込んで 1×1×1 の `CompiledMachineBlock` として設置・描画・デコンパイルできる最小ループを確立する（決定 LC）。
 
@@ -482,7 +739,7 @@ P1 の分割で細かく分かれすぎたクラスを、役割の近いもの�
 2. **① Dynamic モード**: `lua/` の `CoreMachineServerLuaVM` を `CompiledMachineBlockEntity` 上で稼働させ、対話ターミナル・エディタ同期・動的 UI・ホットリロードを提供。
 3. **② Sealed モード**:
    - `specId` 単位でのコンパイル済み Lua `Prototype`・事前パース UI テンプレート・3D メッシュの Flyweight 共有。
-   - `interpreterThread`・`commandQueue`・`terminalLog`・`suggestions`・WebSocket 同期を生成しない専用軽量ランナーを `lua/` に追加。
+   - `interpreterThread`・`commandQueue`・`terminalLog`・`suggestions`・WebSocket 同期を生成しない専用軽量ランナーを `lua/` に追加。ランナーは `VmKind.SEALED` として、[PX](#px) の Lua モジュール台帳・イベント台帳から利用可能な API とイベントを選ぶ（専用の登録経路を作らない。決定 LJ）。
    - 外部 I/O・Redstone・タイマー・UI 操作イベント発生時のみ共有 Virtual Thread プールから実行するイベント駆動（Event-Driven Sleep）と、UI 状態変数の差分バインディング同期・ロック仕様（名前/アイコン/説明文設定、編集封印）を実装。
 4. **旧常時マルチブロック維持機構の縮退**: ワールド展開維持型の旧マルチブロック処理（`MainframeAdapterBlock` 等）をコンパイル方式へ一本化・縮退。
 
@@ -532,9 +789,10 @@ Layer A 未登録の他 MOD 独自機械を「コンパイル時のみ一時検�
 | 検証軸 | 判定方法 |
 | --- | --- |
 | ビルド・Datagen | 全段で Gradle ビルドおよび `runData`（言語・レシピ・モデル生成）がエラーなく通過すること |
-| 機能・仕様整合 | 各段の対象機能（P0: BioMob 採掘/建築、P2: コンパイル/デコンパイル、P3: 6面 I/O、P4: 資材精算、P5: 変換一致）について増殖・欠損・進行不能がないこと |
-| 性能・スレッド負荷 | P3（Sealed）以降は待機時に常駐スレッド増加や毎 tick ポーリングが発生しないこと。P5 は本番稼働中に `lunex:sandbox` を tick させないこと |
+| 機能・仕様整合 | 各段の対象機能（P0: BioMob 採掘/建築、PB: 全ビヘイビアの生成・保存/読込・連続稼働、P2: コンパイル/デコンパイル、P3: 6面 I/O、P4: 資材精算、P5: 変換一致）について増殖・欠損・進行不能がないこと。未登録の名前・必須引数の欠落を黙って捨てていないこと（決定 LH） |
+| 性能・スレッド負荷 | PB 以降は、ホスト（Entity / BlockEntity）の除去・アンロード後に VM・タイマースレッドが残らないこと、Lua スレッドがワールド・NBT に直接触れないこと（決定 LG・LI）。P3（Sealed）以降は待機時に常駐スレッド増加や毎 tick ポーリングが発生しないこと。P5 は本番稼働中に `lunex:sandbox` を tick させないこと |
 | 境界・削除確認 | `§10.4` の廃止対象が残置されていないこと、`Lunex.java` や単一ファイルへの無秩序な再集積が起きていないこと |
+| 宣言台帳 | PX 以降、Lua モジュール・イベント・特性・ビヘイビア・Goal 部品/プリセット・外観の追加が台帳経由だけで行われていること（`DeclarationLedgerTest`・`PackageLayoutTest`）。ID が `ResourceLocation` で、添字・連番を保存・送信していないこと（決定 LJ・LK） |
 | クライアント描画 | P0（BioMob タートル外観）および P2（1/16 露出面カリングと `specId` メッシュキャッシュ）で描画崩れやフレームごとの再ベイクが発生しないこと |
 | 自動テスト | `./gradlew test`（JUnit 単体テスト。ModDevGradle `unitTest` により FML 起動状態で Minecraft クラスを利用可）と `./gradlew runGameTestServer`（ワールド上の GameTest）が全件成功すること。破壊的変更を含む段は、旧仕様との対応・削除完了をテストで固定する |
 
@@ -543,7 +801,10 @@ Layer A 未登録の他 MOD 独自機械を「コンパイル時のみ一時検�
 | 種別 | 場所 | 対象 |
 | :--- | :--- | :--- |
 | 単体テスト | `src/test/java` | ワールド非依存のロジック（方向解決・補間・コスト・エネルギー・インベントリ・外観判定）、Lua API の公開面、`§10.4` 廃止台帳の削除ゲート（`TurtleBotRemovalGateTest`）、LuaJ 競合対策、パッケージ構成ゲート（`PackageLayoutTest`）、登録内容スナップショット（`RegistrySnapshotTest`） |
-| GameTest | `src/gametest`（開発用 MOD `lunex_gametest`、配布 jar には含まれない） | ワールド上の挙動（移動/衝突/旋回/採掘/設置/燃料/FE 受電/AI 調停/NBT 永続化/Lua 経由の統合）、Capability 公開面スナップショット（`CapabilitySnapshotGameTests`）。テンプレート `lunex:grid_floor`（7×6×7 の石床） |
+| GameTest | `src/gametest`（開発用 MOD `lunex_gametest`、配布 jar には含まれない） | ワールド上の挙動（移動/衝突/旋回/採掘/設置/燃料/FE 受電/AI 調停/NBT 永続化/Lua 経由の統合）、Capability 公開面スナップショット（`CapabilitySnapshotGameTests`）。テンプレート `lunex:grid_floor`（7×6×7 の石床）。`BioMobBehaviorGameTests`（PB で追加）: 全ビヘイビアの生成・保存/読込・連続稼働（`@GameTestGenerator` でビヘイビアごとに 1 件）、永続化の往復、部品の fail-closed、分割ブロック探索、Entity VM・タイマーの停止と自動再開、代表動作 |
+| 単体テスト（PB で追加） | `src/test/java`（`bio/entity/goals/`） | `GoalComponentIntegrityTest`: プリセット Goal とビヘイビアが参照する部品名・Goal 名がすべて登録済みで必須引数がそろうこと、旧部品名 14 種の再発防止、`LuaTable` から `GoalDefinition` への複製（PX-4 で `DeclarationLedgerTest` に吸収する） |
+| 単体テスト（PX で追加） | `src/test/java` | `DeclarationLedgerTest`: 全台帳の ID の一意性、参照（前提特性・プリセット→部品・ビヘイビア→プリセット・モジュール→マシン機能）の解決、ja/en 翻訳の存在、Java から発火するイベントがすべて宣言済みであること、予約グローバル名が台帳から派生していること。エディタカタログの `VmKind` 別スナップショット比較 |
+| GameTest（PX で追加） | `src/gametest` | 旧 NBT（BioPrinter の int 配列・素の特性キー）からの読み込み互換。`lunex_gametest:` 名前空間のサンプル宣言（6 種類）が VM・カタログ・UI に現れること（アドオン経路の証明） |
 | スナップショット | `src/test/resources/snapshots/`・`src/gametest/resources/snapshots/` | 登録・Capability を意図的に変更したときだけ `LUNEX_UPDATE_SNAPSHOTS=true` で再生成し、差分をレビューする |
 
 ---
@@ -556,5 +817,6 @@ Layer A 未登録の他 MOD 独自機械を「コンパイル時のみ一時検�
 2. パッケージ構成は `§10.5 P1` の大枠（`common` / `bio` / `machine` / `lua` / `api` / `network`）を維持し、必要が生じるまで無闇にサブパッケージを乱立させない。
 3. 新経路への切替と旧経路の削除は同一の段で完結させ、消す予定のクラス（`§10.4`）へ恒久的な機能追加を行わない。
 4. `Lunex.java` へ登録処理を戻さず、新規ブロック・アイテム・BE・Menu・Capability は `common/registry/ModRegistries` の該当セクションへ追加する（別のレジストリクラスは作らない。`PackageLayoutTest` が検出する）。
-5. 各段の完了時は [§10.0](#plan-status)・[§10.3](#plan-roadmap) の状態・該当段の **到達点** 欄を更新し、設計契約の変更があれば [§10.1](#plan-audit) も同期する。
-6. コミット・Pull Request には AI ツール（Claude 等）の共同作者表記（`Co-Authored-By:` トレーラー）や「Generated with …」等の生成表記を入れない。GitHub のコントリビューター／コラボレーターに AI ツールが表示されないようにするため。作者はリポジトリ所有者の Git 設定のみとする。
+5. PX 完了後、Lua モジュール・Lua イベント・特性・ビヘイビア・Goal 部品/プリセット・外観は、宣言（Spec）と `ModRegistries` の登録 1 行だけで追加する。VM への注入・予約名・補完・UI の一覧を手書きせず、ID には `ResourceLocation` を使う（[§10.5 PX](#px) の「追加手順」。`DeclarationLedgerTest`・`PackageLayoutTest` が検出する）。
+6. 各段の完了時は [§10.0](#plan-status)・[§10.3](#plan-roadmap) の状態・該当段の **到達点** 欄を更新し、設計契約の変更があれば [§10.1](#plan-audit) も同期する。
+7. コミット・Pull Request には AI ツール（Claude 等）の共同作者表記（`Co-Authored-By:` トレーラー）や「Generated with …」等の生成表記を入れない。GitHub のコントリビューター／コラボレーターに AI ツールが表示されないようにするため。作者はリポジトリ所有者の Git 設定のみとする。

@@ -15,7 +15,6 @@ public class MobFakePlayerContext {
     private FakePlayer fakePlayer;
     private BlockPos currentMiningPos = null;
     private float miningProgress = 0.0f;
-    private UUID fakePlayerUuid = null;
 
     private int lastSwingTick = 0;
 
@@ -23,13 +22,18 @@ public class MobFakePlayerContext {
         this.mob = mob;
     }
 
+    /** モブごとに一定の FakePlayer プロファイル。 */
+    public static GameProfile profileFor(UUID mobUuid) {
+        UUID id = UUID.nameUUIDFromBytes(("lunex:biomob_fake_player:" + mobUuid).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return new GameProfile(id, "[Bot]" + mobUuid.toString().substring(0, 8));
+    }
+
     public FakePlayer getFakePlayer() {
         if (mob.level() instanceof ServerLevel serverLevel) {
             if (this.fakePlayer == null) {
-                if (this.fakePlayerUuid == null) {
-                    this.fakePlayerUuid = UUID.randomUUID();
-                }
-                GameProfile profile = new GameProfile(this.fakePlayerUuid, "[Bot]" + mob.getName().getString());
+                // UUID と名前はモブの UUID から決定的に作る。毎回ランダムにすると、読み込みのたびに
+                // FakePlayerFactory のキャッシュ（と PlayerList の進捗表）へ新しい項目が溜まり続ける（PB-4）
+                GameProfile profile = profileFor(mob.getUUID());
                 this.fakePlayer = FakePlayerFactory.get(serverLevel, profile);
             }
             this.fakePlayer.setPos(mob.getX(), mob.getY(), mob.getZ());

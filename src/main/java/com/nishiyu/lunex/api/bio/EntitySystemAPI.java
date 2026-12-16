@@ -21,6 +21,8 @@ public class EntitySystemAPI implements AutoCloseable {
     private final CustomBioMobEntity mob;
     private final Map<Integer, Thread> activeTimers = new ConcurrentHashMap<>();
     private final AtomicInteger timerCounter = new AtomicInteger(0);
+    /** 生存中のタイマースレッド数（停止確認のテスト・診断用）。 */
+    private final AtomicInteger liveTimerThreads = new AtomicInteger(0);
 
     public EntitySystemAPI(EntityServerLuaVM vm, CustomBioMobEntity mob) {
         this.vm = vm;
@@ -38,6 +40,11 @@ public class EntitySystemAPI implements AutoCloseable {
         this.activeTimers.clear();
     }
 
+    /** まだ終了していないタイマースレッドの数。 */
+    public int liveTimerThreads() {
+        return liveTimerThreads.get();
+    }
+
     @LuaFunction(
             value = "指定した間隔（ミリ秒）で定期的にイベントを発火させるタイマーを開始します。",
             en = "Starts a timer that periodically triggers an event at the specified interval (in milliseconds).",
@@ -48,20 +55,26 @@ public class EntitySystemAPI implements AutoCloseable {
     )
     public int startTimer(int interval, String callbackName) {
         int timerId = timerCounter.incrementAndGet();
-        Thread t = Thread.startVirtualThread(() -> {
-            while (vm.isRunning && activeTimers.containsKey(timerId)) {
-                try {
-                    Thread.sleep(interval);
-                    if (vm.isRunning && activeTimers.containsKey(timerId)) {
-                        vm.triggerEvent(callbackName, timerId);
+        liveTimerThreads.incrementAndGet();
+        Thread t = Thread.ofVirtual().unstarted(() -> {
+            try {
+                while (vm.isRunning && activeTimers.containsKey(timerId)) {
+                    try {
+                        Thread.sleep(interval);
+                        if (vm.isRunning && activeTimers.containsKey(timerId)) {
+                            vm.triggerEvent(callbackName, timerId);
+                        }
+                    } catch (InterruptedException e) {
+                        break; // 割り込まれた場合は安全にループを抜けてスレッドを終了する
                     }
-                } catch (InterruptedException e) {
-                    break; // ★修正: 割り込まれた場合は安全にループを抜けてスレッドを終了する
                 }
+            } finally {
+                activeTimers.remove(timerId);
+                liveTimerThreads.decrementAndGet();
             }
-            activeTimers.remove(timerId);
         });
         activeTimers.put(timerId, t);
+        t.start();
         return timerId;
     }
 
@@ -75,7 +88,8 @@ public class EntitySystemAPI implements AutoCloseable {
     )
     public int startTimeout(int delay, String callbackName) {
         int timerId = timerCounter.incrementAndGet();
-        Thread t = Thread.startVirtualThread(() -> {
+        liveTimerThreads.incrementAndGet();
+        Thread t = Thread.ofVirtual().unstarted(() -> {
             try {
                 Thread.sleep(delay);
                 if (vm.isRunning && activeTimers.containsKey(timerId)) {
@@ -85,9 +99,11 @@ public class EntitySystemAPI implements AutoCloseable {
                 // 割り込み時は実行せずに終了
             } finally {
                 activeTimers.remove(timerId);
+                liveTimerThreads.decrementAndGet();
             }
         });
         activeTimers.put(timerId, t);
+        t.start();
         return timerId;
     }
 
@@ -157,7 +173,9 @@ public class EntitySystemAPI implements AutoCloseable {
         try {
             Thread.sleep(millis);
         } catch (InterruptedException e) {
+            // 停止要求: 割り込みを握りつぶしてプログラムを続行させない（決定 LI）
             Thread.currentThread().interrupt();
+            throw new org.luaj.vm2.LuaError("VM Stopped");
         }
     }
 

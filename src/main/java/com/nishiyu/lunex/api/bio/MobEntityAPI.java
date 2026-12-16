@@ -6,6 +6,7 @@ import com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection;
 import com.nishiyu.lunex.bio.entity.grid.GridMath.GridInventory;
 import com.nishiyu.lunex.bio.entity.grid.GridMath;
 import com.nishiyu.lunex.bio.entity.goals.DynamicComponentGoal;
+import com.nishiyu.lunex.bio.entity.goals.GoalDefinition;
 import com.nishiyu.lunex.bio.entity.goals.MobGoalRegistry;
 import com.nishiyu.lunex.lua.APIRegistry.LuaFunction;
 import com.nishiyu.lunex.lua.EntityServerLuaVM;
@@ -97,34 +98,27 @@ public class MobEntityAPI {
             rets = {}
     )
     public void addGoal(String name, LuaTable options) {
-        int priority = options == null || options.get("priority").isnil() ? 5 : options.get("priority").checkint();
+        // Lua テーブルは呼び出し元（Lua スレッド）で Java 側へ複製し、メインスレッドへは不変データだけを渡す（決定 LG）
+        GoalDefinition.Args opts = GoalDefinition.Args.fromLua(null, options);
+        int priority = opts.integer("priority", 5);
+        double speed = opts.num("speed", 1.0);
+
+        if (options != null && options.get("onAction").isfunction()) {
+            String callbackId = "goal_" + name.toLowerCase() + "_" + UUID.randomUUID();
+            eventListeners.computeIfAbsent(callbackId, k -> new CopyOnWriteArrayList<>()).add(options.get("onAction"));
+        }
 
         vm.executeInMainThreadSync(() -> {
             mob.grid.release(); // AI ゴール系 API を使ったらグリッドモードを抜ける
-            double speed = options == null || options.get("speed").isnil() ? 1.0 : options.get("speed").checkdouble();
-
-            String callbackId = null;
-            if (options != null && !options.get("onAction").isnil() && options.get("onAction").isfunction()) {
-                callbackId = "goal_" + name.toLowerCase() + "_" + UUID.randomUUID().toString();
-                eventListeners.computeIfAbsent(callbackId, k -> new CopyOnWriteArrayList<>()).add(options.get("onAction"));
-            }
-
-            Goal goal = MobGoalRegistry.createGoal(name, mob, speed, options, callbackId);
-
-            if (goal != null) {
-                boolean isTargetGoal = (goal instanceof DynamicComponentGoal &&
-                        options != null && !options.get("isTarget").isnil() && options.get("isTarget").toboolean())
-                        || name.equals("LoyalTarget");
-
-                if (isTargetGoal) {
-                    mob.targetSelector.addGoal(priority, goal);
-                } else {
-                    mob.goalSelector.addGoal(priority, goal);
-                }
+            Goal goal = MobGoalRegistry.createGoal(name, mob, speed, opts);
+            if (goal == null) return null; // createGoal が WARN を出す（呼び出し元へのエラー化は PX-4）
+            boolean isTargetGoal = MobGoalRegistry.isTargetGoal(goal)
+                    || (goal instanceof DynamicComponentGoal && opts.bool("isTarget", false));
+            if (isTargetGoal) {
+                mob.targetSelector.addGoal(priority, goal);
             } else {
-                Lunex.LOGGER.warn("[BioMob] Unknown AI Goal requested: " + name);
+                mob.goalSelector.addGoal(priority, goal);
             }
-
             return null;
         }, 0, false);
     }
@@ -137,13 +131,14 @@ public class MobEntityAPI {
     )
     public void buildGoal(LuaTable definition) {
         int priority = definition.get("priority").isnil() ? 5 : definition.get("priority").checkint();
-        boolean isTarget = !definition.get("isTarget").isnil() && definition.get("isTarget").toboolean();
+        // Lua スレッドで不変スナップショットへ複製する（メインスレッドは LuaTable を保持・評価しない。決定 LG）
+        GoalDefinition snapshot = GoalDefinition.fromLua(definition);
 
         vm.executeInMainThreadSync(() -> {
             mob.grid.release();
             // シンプルな Goal (canUse + tick) を生成
-            DynamicComponentGoal customGoal = new DynamicComponentGoal(mob, definition);
-            if (isTarget) {
+            DynamicComponentGoal customGoal = new DynamicComponentGoal(mob, snapshot);
+            if (snapshot.isTarget()) {
                 mob.targetSelector.addGoal(priority, customGoal);
             } else {
                 mob.goalSelector.addGoal(priority, customGoal);

@@ -40,7 +40,7 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.Map;
 import java.util.UUID;
-import java.util.WeakHashMap;
+import java.util.HashMap;
 
 public class CustomBioMobRenderer extends MobRenderer<CustomBioMobEntity, HumanoidModel<CustomBioMobEntity>> {
 
@@ -65,6 +65,16 @@ public class CustomBioMobRenderer extends MobRenderer<CustomBioMobEntity, Humano
         this.addLayer(new HumanoidArmorLayer<>(this, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)), new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)), context.getModelManager()));
         this.addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
         this.addLayer(new CustomHeadLayer<>(this, context.getModelSet(), context.getItemInHandRenderer()));
+
+        // レンダラはリソース再読込のたびに作り直される。古い Context に結び付いた GeckoLib レンダラを捨てる（PB-4）
+        if (ModList.get().isLoaded("geckolib")) GeckoRendererHelper.reset();
+    }
+
+    /** クライアントのワールドから外れた BioMob のアニメーション状態を解放する。 */
+    public static void onEntityLeaveLevel(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {
+        if (event.getLevel().isClientSide() && event.getEntity() instanceof CustomBioMobEntity mob && ModList.get().isLoaded("geckolib")) {
+            GeckoRendererHelper.forget(mob.getUUID());
+        }
     }
 
     @Override
@@ -240,8 +250,9 @@ public class CustomBioMobRenderer extends MobRenderer<CustomBioMobEntity, Humano
 
     public static class GeckoRendererHelper {
 
-        // エンティティごとの状態キャッシュ
-        private static final Map<UUID, DummyAnimatable> ANIMATABLES = new WeakHashMap<>();
+        // エンティティごとの状態キャッシュ。エンティティがワールドから外れたら forget で消す
+        // （旧実装は WeakHashMap だったが、値が Entity を強参照していたため一度も解放されなかった）
+        private static final Map<UUID, DummyAnimatable> ANIMATABLES = new HashMap<>();
 
         // ファイル名は決め打ち（.geo.json と .animation.json）に戻す
         private static final GeoModel<DummyAnimatable> DYNAMIC_MODEL = new GeoModel<>() {
@@ -263,6 +274,19 @@ public class CustomBioMobRenderer extends MobRenderer<CustomBioMobEntity, Humano
 
         private static DynamicGeckoRenderer RENDERER = null;
 
+        static void reset() {
+            RENDERER = null;
+        }
+
+        static void forget(UUID entityId) {
+            ANIMATABLES.remove(entityId);
+        }
+
+        /** テスト・診断用: 保持しているアニメーション状態の数。 */
+        public static int cachedAnimatables() {
+            return ANIMATABLES.size();
+        }
+
         public static void renderGeckoModel(EntityRendererProvider.Context context, CustomBioMobEntity entity, float entityYaw, float partialTicks, PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
 
             DummyAnimatable animatable = ANIMATABLES.computeIfAbsent(entity.getUUID(), k -> new DummyAnimatable());
@@ -274,7 +298,7 @@ public class CustomBioMobRenderer extends MobRenderer<CustomBioMobEntity, Humano
                 animatable.currentModelName = "default";
             }
 
-            animatable.currentEntity = entity;
+            animatable.entityRef = new java.lang.ref.WeakReference<>(entity);
 
             if (RENDERER == null) {
                 RENDERER = new DynamicGeckoRenderer(context, DYNAMIC_MODEL, animatable);
@@ -304,35 +328,37 @@ public class CustomBioMobRenderer extends MobRenderer<CustomBioMobEntity, Humano
         public static class DummyAnimatable implements GeoAnimatable {
             private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
             public String currentModelName = "default";
-            public CustomBioMobEntity currentEntity;
+            /** 描画中のエンティティ。弱参照にして、キャッシュがエンティティを生かし続けないようにする。 */
+            private java.lang.ref.WeakReference<CustomBioMobEntity> entityRef = new java.lang.ref.WeakReference<>(null);
 
             @Override
             public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
 
                 // 移動・待機用コントローラー
                 controllers.add(new AnimationController<>(this, "movement_controller", 5, state -> {
-                    if (this.currentEntity == null) {
+                    CustomBioMobEntity currentEntity = this.entityRef.get();
+                    if (currentEntity == null) {
                         return state.setAndContinue(RawAnimation.begin().thenLoop("idle"));
                     }
 
                     String prefix = this.currentModelName.equals("default") ? "" : this.currentModelName + ":";
 
-                    if (!this.currentEntity.isAlive()) {
+                    if (!currentEntity.isAlive()) {
                         return state.setAndContinue(RawAnimation.begin().thenPlayAndHold(prefix + "death"));
                     }
 
-                    if (this.currentEntity.isPassenger()) {
+                    if (currentEntity.isPassenger()) {
                         return state.setAndContinue(RawAnimation.begin().thenLoop(prefix + "sit"));
                     }
 
-                    if (this.currentEntity.isCrouching()) {
+                    if (currentEntity.isCrouching()) {
                         if (state.isMoving()) {
                             return state.setAndContinue(RawAnimation.begin().thenLoop(prefix + "sneak"));
                         }
                         return state.setAndContinue(RawAnimation.begin().thenLoop(prefix + "sneaking"));
                     }
 
-                    if (this.currentEntity.isSprinting()) {
+                    if (currentEntity.isSprinting()) {
                         return state.setAndContinue(RawAnimation.begin().thenLoop(prefix + "run"));
                     }
 
@@ -345,7 +371,8 @@ public class CustomBioMobRenderer extends MobRenderer<CustomBioMobEntity, Humano
 
                 // アクション用コントローラー
                 controllers.add(new AnimationController<>(this, "action_controller", 0, state -> {
-                    if (this.currentEntity != null && this.currentEntity.swinging) {
+                    CustomBioMobEntity currentEntity = this.entityRef.get();
+                    if (currentEntity != null && currentEntity.swinging) {
                         String prefix = this.currentModelName.equals("default") ? "" : this.currentModelName + ":";
                         return state.setAndContinue(RawAnimation.begin().thenPlay(prefix + "combo_a1"));
                     }

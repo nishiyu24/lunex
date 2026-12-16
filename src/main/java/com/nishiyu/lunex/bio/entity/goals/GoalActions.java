@@ -8,17 +8,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.List;
 import com.nishiyu.lunex.bio.entity.goals.GoalComponentRegistry.GoalActionDef;
 
 public class GoalActions {
@@ -26,7 +20,7 @@ public class GoalActions {
     // ==========================================
     // 1. ターゲット設定 (Targeting)
     // ==========================================
-    @GoalActionDef(value = "TargetEntity.FindAndTarget", args = {"str:entityId"}, desc = "視界内の指定モブを探してターゲットにする", descEn = "Find & Target near Entity")
+    @GoalActionDef(value = "TargetEntity.FindAndTarget", args = {"str:entityId", "num:radius"}, defaults = {"radius=0"}, desc = "視界内の指定モブを探してターゲットにする(半径0で感知範囲)", descEn = "Find & Target near Entity")
     public static final ActionComponent TARGET_ENTITY_FIND_AND_TARGET = (mob, blackboard, args) -> {
         if (mob.targetEntity != null) {
             if (!mob.targetEntity.isAlive()) {
@@ -36,18 +30,17 @@ public class GoalActions {
             }
         }
 
-        String entityId = args.get("entityId").checkjstring();
-        String timeKey = "rem_ent_time_" + entityId;
-        long lastTime = blackboard.containsKey(timeKey) ? (long) blackboard.get(timeKey) : 0;
-        if (mob.tickCount - lastTime < 20) return;
-        blackboard.put(timeKey, (long) mob.tickCount);
+        EntityType<?> type = args.entityType("entityId");
+        if (type == null) return;
+        double radius = GoalConditions.sensingRadius(mob, args.num("radius"));
+        String timeKey = "rem_ent_time_" + args.str("entityId");
+        int nextCheck = blackboard.get(timeKey) instanceof Integer i ? i : 0;
+        if (mob.tickCount < nextCheck) return;
+        blackboard.put(timeKey, mob.tickCount + GoalConditions.SEARCH_INTERVAL);
 
-        double radius = mob.traitManager.getSensingRangeMax();
-        List<Entity> entities = mob.level().getEntitiesOfClass(Entity.class, mob.getBoundingBox().inflate(radius),
-                e -> BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString().equals(entityId) && mob.canSeeEntity(e));
-
-        if (!entities.isEmpty()) {
-            mob.targetEntity = entities.get(0);
+        Entity found = GoalConditions.nearestVisible(mob, type, radius);
+        if (found != null) {
+            mob.targetEntity = found;
         }
     };
 
@@ -65,41 +58,25 @@ public class GoalActions {
         mob.targetEntity = null;
     };
 
-    @GoalActionDef(value = "TargetBlock.FindAndTarget", args = {"str:blockId"}, desc = "視界内の指定ブロックを探してターゲットにする", descEn = "Find & Target near Block")
+    @GoalActionDef(value = "TargetBlock.FindAndTarget", args = {"str:blockId", "num:radius"}, defaults = {"radius=0"}, desc = "視界内の指定ブロックを探してターゲットにする(半径0で感知範囲・上限16)", descEn = "Find & Target near Block")
     public static final ActionComponent TARGET_BLOCK_FIND_AND_TARGET = (mob, blackboard, args) -> {
         if (mob.targetPos != null) return;
 
-        String blockId = args.get("blockId").checkjstring();
-        String timeKey = "rem_blk_time_" + blockId;
-        long lastTime = blackboard.containsKey(timeKey) ? (long) blackboard.get(timeKey) : 0;
-        if (mob.tickCount - lastTime < 20) return;
-        blackboard.put(timeKey, (long) mob.tickCount);
+        Block block = args.block("blockId");
+        if (block == null) return;
+        int radius = (int) Math.min(GoalConditions.sensingRadius(mob, args.num("radius")), BlockSearch.MAX_RADIUS);
 
-        int maxR = (int) Math.min(mob.traitManager.getSensingRangeMax(), 32);
-        BlockPos pos = mob.blockPosition();
-        Level level = mob.level();
-        Vec3 eyePos = mob.getEyePosition();
-
-        for (int r = 1; r <= maxR; r++) {
-            for (int x = -r; x <= r; x++) {
-                for (int y = -r; y <= r; y++) {
-                    for (int z = -r; z <= r; z++) {
-                        if (Math.abs(x) < r && Math.abs(y) < r && Math.abs(z) < r) continue;
-
-                        BlockPos p = pos.offset(x, y, z);
-                        BlockState bs = level.getBlockState(p);
-                        if (BuiltInRegistries.BLOCK.getKey(bs.getBlock()).toString().equals(blockId)) {
-                            Vec3 targetPosCenter = Vec3.atCenterOf(p);
-                            BlockHitResult hit = level.clip(new ClipContext(eyePos, targetPosCenter, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob));
-
-                            if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(p)) {
-                                mob.targetPos = p;
-                                return;
-                            }
-                        }
-                    }
-                }
-            }
+        // 探索は複数 tick に分割して進め、終わってから視線判定を候補の近い順に行う（PB-4）
+        GoalConditions.NearCache cache = (GoalConditions.NearCache) blackboard.computeIfAbsent(
+                "rem_blk_" + args.str("blockId") + "@" + radius, k -> new GoalConditions.NearCache());
+        if (cache.search == null && mob.tickCount >= cache.nextCheck) {
+            cache.search = BlockSearch.forBlock(mob.blockPosition(), radius, radius, block);
+        }
+        if (cache.search != null && cache.search.step(mob.level(), BlockSearch.BLOCKS_PER_STEP)) {
+            BlockPos target = GoalConditions.nearestVisible(mob, cache.search.results());
+            cache.search = null;
+            cache.nextCheck = mob.tickCount + GoalConditions.SEARCH_INTERVAL;
+            if (target != null) mob.targetPos = target;
         }
     };
 
@@ -110,17 +87,17 @@ public class GoalActions {
 
     @GoalActionDef(value = "System.StartTimer", args = {"str:timerId", "num:ticks"}, desc = "Nチック後に発火するタイマーを開始する", descEn = "Start Timer (Ticks)")
     public static final ActionComponent SYSTEM_START_TIMER = (mob, blackboard, args) -> {
-        blackboard.put("timer_" + args.get("timerId").checkjstring(), args.get("ticks").checkint());
+        blackboard.put("timer_" + args.str("timerId"), args.integer("ticks"));
     };
 
 
     // ==========================================
     // 2. 移動・視点 (Movement & Look)
     // ==========================================
-    @GoalActionDef(value = "Move.ToTargetEntity", args = {"num:distance"}, desc = "ターゲットモブへ近づく(0で操作可能距離)", descEn = "Move To Target Entity")
+    @GoalActionDef(value = "Move.ToTargetEntity", args = {"num:distance", "num:speed"}, defaults = {"distance=0", "speed=1.0"}, desc = "ターゲットモブへ近づく(距離0で操作可能距離)", descEn = "Move To Target Entity")
     public static final ActionComponent MOVE_TO_TARGET_ENTITY = (mob, blackboard, args) -> {
         if (mob.targetEntity != null) {
-            double stopDist = args.get("distance").checkdouble();
+            double stopDist = args.num("distance");
             if (stopDist <= 0) stopDist = mob.traitManager.getInteractRange();
 
             double currentDist = mob.distanceTo(mob.targetEntity);
@@ -148,7 +125,7 @@ public class GoalActions {
                         blackboard.put("ent_fail_count", 0);
                     }
                     blackboard.put("ent_last_dist", currentDist);
-                    mob.getNavigation().moveTo(mob.targetEntity, 1.0D);
+                    mob.getNavigation().moveTo(mob.targetEntity, mob.getSafeSpeed(args.num("speed")));
                 }
             } else {
                 mob.getNavigation().stop();
@@ -157,10 +134,10 @@ public class GoalActions {
         }
     };
 
-    @GoalActionDef(value = "Move.ToTargetBlock", args = {"num:distance"}, desc = "ターゲットブロックへ近づく(0で操作可能距離)", descEn = "Move To Target Block")
+    @GoalActionDef(value = "Move.ToTargetBlock", args = {"num:distance", "num:speed"}, defaults = {"distance=0", "speed=1.0"}, desc = "ターゲットブロックへ近づく(距離0で操作可能距離)", descEn = "Move To Target Block")
     public static final ActionComponent MOVE_TO_TARGET_BLOCK = (mob, blackboard, args) -> {
         if (mob.targetPos != null) {
-            double stopDist = args.get("distance").checkdouble();
+            double stopDist = args.num("distance");
             if (stopDist <= 0) stopDist = mob.traitManager.getInteractRange();
 
             double currentDist = Math.sqrt(mob.distanceToSqr(Vec3.atCenterOf(mob.targetPos)));
@@ -188,7 +165,7 @@ public class GoalActions {
                         blackboard.put("blk_fail_count", 0);
                     }
                     blackboard.put("blk_last_dist", currentDist);
-                    mob.getNavigation().moveTo(mob.targetPos.getX() + 0.5D, mob.targetPos.getY(), mob.targetPos.getZ() + 0.5D, 1.0D);
+                    mob.getNavigation().moveTo(mob.targetPos.getX() + 0.5D, mob.targetPos.getY(), mob.targetPos.getZ() + 0.5D, mob.getSafeSpeed(args.num("speed")));
                 }
             } else {
                 mob.getNavigation().stop();
@@ -243,18 +220,7 @@ public class GoalActions {
                     }
                 }
                 if (consumed) {
-                    net.minecraft.world.entity.projectile.Arrow arrow = new net.minecraft.world.entity.projectile.Arrow(EntityType.ARROW, mob.level());
-                    arrow.setOwner(mob);
-                    arrow.setPos(mob.getX(), mob.getEyeY() - 0.1D, mob.getZ());
-                    double d0 = target.getX() - mob.getX(), d1 = target.getY(0.33D) - arrow.getY(), d2 = target.getZ() - mob.getZ();
-
-                    arrow.shoot(d0, d1 + Math.sqrt(d0 * d0 + d2 * d2) * 0.2D, d2, 1.6f, 1.0f);
-                    arrow.setBaseDamage(arrow.getBaseDamage() + mob.getAttributeValue(Attributes.ATTACK_DAMAGE));
-                    mob.level().addFreshEntity(arrow);
-
-                    // ★修正: バニラの swing を削除し、独自のイベントパケットのみを送信
-                    mob.swing(InteractionHand.MAIN_HAND, true);
-
+                    BehaviorGoals.shootArrow(mob, target);
                     blackboard.put("last_shoot_time", (long) mob.tickCount);
                 }
             }
@@ -318,7 +284,8 @@ public class GoalActions {
         if (mob.targetPos != null) {
             long lastPlace = blackboard.containsKey("last_place_time") ? (long) blackboard.get("last_place_time") : 0;
             if (mob.tickCount - lastPlace >= 10) {
-                net.minecraft.world.level.block.Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(args.get("blockId").checkjstring()));
+                Block block = args.block("blockId");
+                if (block == null) return;
                 Item blockItem = block.asItem();
 
                 boolean consumed = false;
@@ -375,7 +342,7 @@ public class GoalActions {
     public static final ActionComponent SELF_CRAFT_ITEM = (mob, blackboard, args) -> {
         long lastCraft = blackboard.containsKey("last_craft_time") ? (long) blackboard.get("last_craft_time") : 0;
         if (mob.tickCount - lastCraft >= 20) {
-            String[] parts = args.get("ingredients").checkjstring().split(",");
+            String[] parts = args.str("ingredients").split(",");
             boolean canCraft = true;
 
             for (String part : parts) {
@@ -412,8 +379,9 @@ public class GoalActions {
                         }
                     }
                 }
-                Item resultItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse(args.get("resultId").checkjstring()));
-                ItemStack resultStack = new ItemStack(resultItem, args.get("resultCount").checkint());
+                Item resultItem = args.item("resultId");
+                if (resultItem == null) return;
+                ItemStack resultStack = new ItemStack(resultItem, args.integer("resultCount"));
 
                 ItemStack remainder = mob.inventory.addItem(resultStack);
                 if (!remainder.isEmpty()) {
@@ -435,9 +403,10 @@ public class GoalActions {
             if (mob.tickCount - lastPut >= 10) {
                 net.minecraft.world.level.block.entity.BlockEntity be = mob.level().getBlockEntity(mob.targetPos);
                 if (be instanceof net.minecraft.world.Container furnace) {
-                    int targetSlot = args.get("slotType").checkjstring().equals("fuel") ? 1 : 0;
-                    Item targetItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse(args.get("itemId").checkjstring()));
-                    int required = args.get("count").checkint();
+                    int targetSlot = args.str("slotType").equals("fuel") ? 1 : 0;
+                    Item targetItem = args.item("itemId");
+                    if (targetItem == null) return;
+                    int required = args.integer("count");
 
                     for (int i = 0; i < mob.inventory.getContainerSize(); i++) {
                         if (required <= 0) break;
@@ -473,8 +442,9 @@ public class GoalActions {
             if (mob.tickCount - lastTake >= 10) {
                 net.minecraft.world.level.block.entity.BlockEntity be = mob.level().getBlockEntity(mob.targetPos);
                 if (be instanceof net.minecraft.world.Container chest) {
-                    Item targetItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse(args.get("itemId").checkjstring()));
-                    int amountNeeded = args.get("count").checkint();
+                    Item targetItem = args.item("itemId");
+                    if (targetItem == null) return;
+                    int amountNeeded = args.integer("count");
                     for (int j = 0; j < chest.getContainerSize(); j++) {
                         if (amountNeeded <= 0) break;
                         ItemStack chestStack = chest.getItem(j);
@@ -518,7 +488,7 @@ public class GoalActions {
         boolean isBusy = blackboard.containsKey("busy_until") && mob.tickCount < (int) blackboard.get("busy_until");
         if (isBusy) return;
 
-        String targetKey = args.get("key").checkjstring();
+        String targetKey = args.str("key");
         blackboard.keySet().removeIf(k -> k.startsWith("state_"));
         blackboard.put(targetKey, true);
     };

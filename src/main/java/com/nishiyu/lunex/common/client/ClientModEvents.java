@@ -47,6 +47,9 @@ public class ClientModEvents {
         boolean isWebServerEnabled = Config.ENABLE_WEB_SERVER.get();
         LocalWebSocketServer.start(isWebServerEnabled);
         LocalWebServer.start(isWebServerEnabled);
+        // BioMob の GeckoLib アニメーション状態を、エンティティがクライアントのワールドから外れたら解放する（PB-4）
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent.class, CustomBioMobRenderer::onEntityLeaveLevel);
 
         event.enqueueWork(() -> {
             MainframeUIRegistry.registerGlobal(
