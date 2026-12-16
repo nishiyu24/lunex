@@ -14,6 +14,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -103,7 +104,8 @@ public class LocalWebSocketServer {
 
         Thread serverThread = new Thread(() -> {
             try {
-                serverSocket = new ServerSocket(14321);
+                // ファイルの読み書き（save_file / delete_file）を受け付けるため、LAN には公開せずループバックにだけ公開する
+                serverSocket = new ServerSocket(14321, 50, InetAddress.getLoopbackAddress());
                 Lunex.LOGGER.info("MineFlow WebSocket Server started on port 14321");
 
                 while (!serverSocket.isClosed()) {

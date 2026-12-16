@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 
 public class LocalWebServer {
@@ -22,8 +23,8 @@ public class LocalWebServer {
             return;
         }
         try {
-            // ポート14320でHTTPサーバーを起動
-            server = HttpServer.create(new InetSocketAddress(PORT), 0);
+            // ポート14320でHTTPサーバーを起動。エディタは同じ PC のブラウザからだけ開くため、ループバックにだけ公開する
+            server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), PORT), 0);
             server.createContext("/", new ResourceFileHandler());
             server.setExecutor(null); // デフォルトのExecutor
             server.start();
