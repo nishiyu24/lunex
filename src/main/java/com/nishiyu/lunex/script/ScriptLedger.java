@@ -116,6 +116,8 @@ public final class ScriptLedger {
     private final List<Entry> entries = new ArrayList<>();
     /** BT のノードのうち、導けず台帳でも扱っていないもの（Lua 名 → 理由）。 */
     private final Map<String, String> underivable = new LinkedHashMap<>();
+    /** イベントの受け取る値の名前（{@code 宣言元|Mob.on("hurt")} → {@code [amount, source, attacker]}。ブロックのひな形に使う）。 */
+    private final Map<String, List<String>> eventParamNames = new java.util.HashMap<>();
     private final List<String> buildProblems = new ArrayList<>();
     private final Map<HostKind, Declarations> fullDeclarations = new java.util.EnumMap<>(HostKind.class);
 
@@ -172,8 +174,10 @@ public final class ScriptLedger {
                 mem.origins().forEach(o -> claimed.add(o.lua()));
             }
             for (EventDecl ev : s.events()) {
-                entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.EVENT, ev.owner(), ev.name(), ev.signature(),
-                        resolveDoc(ev.doc(), ev.origins()), ev.origins(), false));
+                Entry entry = new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.EVENT, ev.owner(), ev.name(), ev.signature(),
+                        resolveDoc(ev.doc(), ev.origins()), ev.origins(), false);
+                entries.add(entry);
+                eventParamNames.put(src + "|" + entry.qualified(), List.copyOf(ev.paramNames()));
                 ev.origins().forEach(o -> claimed.add(o.lua()));
             }
             s.migrations().forEach(mg -> claimed.add(mg.lua()));
@@ -412,9 +416,12 @@ public final class ScriptLedger {
 
     /**
      * 補完・パレット・API の説明 1 件。{@code signature} は宣言の書き方（{@code Task<HttpResponse> (string url)}。引数の名前と既定値を含む）。
-     * 別名の型は中身を展開して見せる。
+     * 別名の型は中身を展開して見せる。{@code paramNames} はイベントの受け取る値の名前（PL-5 のブロックのひな形。ほかは空）。
      */
-    public record CatalogEntry(Kind kind, String qualified, String signature, Doc doc, String source) {
+    public record CatalogEntry(Kind kind, String qualified, String signature, Doc doc, String source, List<String> paramNames) {
+        public CatalogEntry {
+            paramNames = List.copyOf(paramNames);
+        }
     }
 
     /** ホストで使える台帳の項目（標準の名前は含めない）。宣言と同じ条件で選ぶ。 */
@@ -431,7 +438,8 @@ public final class ScriptLedger {
                     yield e.signature(); // 引数の名前と既定値を残すため、宣言の書き方のまま見せる
                 }
             };
-            out.add(new CatalogEntry(e.kind(), e.qualified(), sig, e.doc(), e.source()));
+            List<String> names = e.kind() == Kind.EVENT ? eventParamNames.getOrDefault(e.source() + "|" + e.qualified(), List.of()) : List.of();
+            out.add(new CatalogEntry(e.kind(), e.qualified(), sig, e.doc(), e.source(), names));
         }
         return out;
     }

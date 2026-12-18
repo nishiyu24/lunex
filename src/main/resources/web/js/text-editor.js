@@ -105,6 +105,7 @@ export const TextEditor = {
             monaco.editor.setModelLanguage(model, lang);
             this.validateCode();
         }
+        LunexEditor.languageChanged(lang === LUNEX);
     },
 
     isLunex() {
@@ -411,6 +412,7 @@ export const TextEditor = {
 
     buildApiSidebar() {
         const apiListDiv = document.getElementById('api-list');
+        if (!apiListDiv) return; // エンティティのページには Lua の一覧がない（.lx の文字編集だけ。PL-5）
         const groups = {'events': [], 'tool': [], 'directions': []};
 
         this.apiSuggestions.forEach(def => {

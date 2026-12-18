@@ -1,0 +1,191 @@
+package com.nishiyu.lunex.script.editor;
+
+import com.nishiyu.lunex.script.ScriptLedger;
+import com.nishiyu.lunex.script.lang.Diagnostic;
+import com.nishiyu.lunex.script.lang.decl.Doc;
+import com.nishiyu.lunex.script.lang.decl.HostKind;
+import com.nishiyu.lunex.script.lang.syntax.Ast;
+import com.nishiyu.lunex.script.lang.syntax.Formatter;
+import com.nishiyu.lunex.script.lang.syntax.Parser;
+import com.nishiyu.lunex.script.lang.types.Declarations;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * ブロックのパレット（PL-5。SCRIPT_LANGUAGE.md §8.4）。制御・変数・関数の組み込みのひな形と、台帳の項目（イベント・関数・項目）から作る。
+ *
+ * <p>ひな形の文字は Java が作り、ブラウザは {@code script_apply} の {@code insert} でそのまま送る。引数は型に合う値
+ * （{@code 0}・{@code ""}・{@code false}・{@code null}・{@code []}・ラムダ）で埋め、決められない型（{@code Entity} など）は引数の名前を置く
+ * （未宣言の名前として診断が付き、埋める場所が分かる）。イベントは受け取る値の名前をラムダの引数にする。
+ */
+public final class BlockPalette {
+
+    /**
+     * パレットの 1 項目。{@code group} は見出し（{@code control}・{@code variable}・{@code event}・名前空間・型の名前）、
+     * {@code category} は色分け、{@code statement} は文の並びに足す文字、{@code expression} は式の欄に置く文字（置けなければ null）。
+     */
+    public record Item(String group, String category, String label, String statement, String expression, Doc doc, String signature) {
+    }
+
+    private BlockPalette() {
+    }
+
+    public static List<Item> build(HostKind host, List<ScriptLedger.CatalogEntry> catalog, Declarations decls) {
+        List<Item> out = new ArrayList<>(builtIns(host, decls));
+        Set<String> seen = new HashSet<>();
+        for (ScriptLedger.CatalogEntry e : catalog) {
+            if (!seen.add(e.kind() + " " + e.qualified())) continue; // 呼び方の違う宣言は最初の 1 つ
+            Item item = switch (e.kind()) {
+                case EVENT -> event(host, e);
+                case FUNCTION -> function(host, e);
+                case PROPERTY -> property(host, e);
+                default -> null;
+            };
+            if (item != null) out.add(item);
+        }
+        return out;
+    }
+
+    // ==========================================
+    // 組み込み
+    // ==========================================
+
+    private static List<Item> builtIns(HostKind host, Declarations decls) {
+        List<Item> out = new ArrayList<>();
+        out.add(stmt("control", "control", "if", "if (true) {\n}", "条件が成り立てば中を実行する", "Runs the body when the condition holds"));
+        out.add(stmt("control", "control", "if … else", "if (true) {\n} else {\n}", "条件で 2 つに分ける", "Chooses one of two bodies"));
+        out.add(stmt("control", "control", "while", "while (false) {\n}", "条件が成り立つ間くり返す", "Repeats while the condition holds"));
+        out.add(stmt("control", "control", "for", "for (int i = 0; i < 10; i++) {\n}", "回数を数えてくり返す（i は中だけで使える）",
+                "Counts and repeats (i is usable only inside)"));
+        out.add(stmt("control", "control", "foreach", "foreach (var item in [1, 2, 3]) {\n}", "並びの要素ごとにくり返す（item は中だけで使える）",
+                "Repeats for each element (item is usable only inside)"));
+        out.add(stmt("control", "control", "switch", "switch (0) {\n    case 0:\n        break;\n    default:\n        break;\n}",
+                "値で分ける", "Chooses by value"));
+        out.add(stmt("control", "control", "break", "break;", "くり返し・switch を抜ける", "Leaves the loop or switch"));
+        out.add(stmt("control", "control", "continue", "continue;", "くり返しの次の回へ進む", "Goes to the next iteration"));
+        out.add(stmt("control", "control", "return", "return;", "関数を終える", "Leaves the function"));
+        out.add(stmt("variable", "variable", "int", "int count = 0;", "整数の変数", "Integer variable"));
+        out.add(stmt("variable", "variable", "double", "double value = 0.0;", "小数の変数", "Decimal variable"));
+        out.add(stmt("variable", "variable", "string", "string text = \"\";", "文字列の変数", "String variable"));
+        out.add(stmt("variable", "variable", "bool", "bool flag = false;", "真偽の変数", "Boolean variable"));
+        out.add(stmt("variable", "variable", "var", "var data = 0;", "型を初期値から決める変数", "Variable typed by its initial value"));
+        out.add(stmt("variable", "variable", "const", "const int LIMIT = 10;", "変えない値", "Constant value"));
+        out.add(stmt("function", "function", "function", "void helper() {\n}", "関数を作る（引数と戻り値の型を書く）",
+                "Defines a function (write the parameter and return types)"));
+        out.add(stmt("function", "function", "function → int", "int compute(int x) {\n    return x;\n}", "値を返す関数", "Function returning a value"));
+        if (decls.globals().containsKey("console")) {
+            out.add(new Item("console", "call", "console.log", "console.log(\"\");", null,
+                    new Doc("文字を記録に出す", "Writes to the log"), "void (json value)"));
+        }
+        if (decls.globals().containsKey("wait")) {
+            boolean canAwait = host == HostKind.MOB;
+            out.add(new Item("control", "control", "wait", canAwait ? "await wait(20);" : "wait(20);", null,
+                    new Doc("tick 数だけ待つ（async の関数の中で await する）", "Waits for ticks (await it inside an async function)"), "Task (int ticks)"));
+        }
+        for (String[] v : new String[][]{{"0", "整数", "Integer"}, {"0.0", "小数", "Decimal"}, {"\"\"", "文字列", "String"},
+                {"true", "真", "True"}, {"false", "偽", "False"}, {"null", "値なし", "No value"}}) {
+            out.add(new Item("value", "value", v[0], null, v[0], new Doc(v[1], v[2]), ""));
+        }
+        for (String[] v : new String[][]{{"a + b", "0 + 0", "足す・つなげる", "Add or concatenate"}, {"a == b", "0 == 0", "等しい", "Equals"},
+                {"a < b", "0 < 0", "より小さい", "Less than"}, {"a && b", "true && true", "かつ", "And"},
+                {"a || b", "true || true", "または", "Or"}, {"!a", "!true", "でない", "Not"}}) {
+            out.add(new Item("operator", "operator", v[0], null, v[1], new Doc(v[2], v[3]), ""));
+        }
+        return out;
+    }
+
+    private static Item stmt(String group, String category, String label, String code, String ja, String en) {
+        return new Item(group, category, label, code, null, new Doc(ja, en), "");
+    }
+
+    // ==========================================
+    // 台帳から
+    // ==========================================
+
+    /** 型の名前の持ち主を、ホストの入口の引数の名前で受ける（{@code Mob} → {@code mob}）。 */
+    private static String receiver(String owner) {
+        if (owner == null || owner.isEmpty()) return "";
+        if (Character.isUpperCase(owner.charAt(0))) return Character.toLowerCase(owner.charAt(0)) + owner.substring(1) + ".";
+        return owner + ".";
+    }
+
+    private static Item event(HostKind host, ScriptLedger.CatalogEntry e) {
+        int paren = e.qualified().indexOf("on(\"");
+        String owner = paren > 0 ? e.qualified().substring(0, paren - 1) : "";
+        String name = e.qualified().substring(paren + 4, e.qualified().length() - 2);
+        List<String> params = e.paramNames();
+        String lambdaParams = params.size() == 1 ? params.get(0) : "(" + String.join(", ", params) + ")";
+        String code = receiver(owner) + "on(" + Formatter.quote(name) + ", " + lambdaParams + " => {\n});";
+        return new Item("event", "event", receiver(owner) + "on(\"" + name + "\")", code, null, e.doc(), e.signature());
+    }
+
+    private static Item function(HostKind host, ScriptLedger.CatalogEntry e) {
+        List<Diagnostic> diags = new ArrayList<>();
+        Ast.TypeNode t = Parser.parseType(e.signature(), true, diags);
+        boolean observer = false;
+        if (t instanceof Ast.ObservedType o) {
+            observer = true;
+            t = o.inner;
+        }
+        if (!(t instanceof Ast.FunctionSig sig) || !diags.isEmpty()) return null;
+        String[] parts = split(e.qualified());
+        List<String> args = new ArrayList<>();
+        for (Ast.TypeMember m : sig.params) {
+            if (m.optional || m.rest) continue;
+            args.add(placeholder(m.type, m.name));
+        }
+        String call = receiver(parts[0]) + parts[1] + "(" + String.join(", ", args) + ")";
+        boolean returnsValue = !(sig.result instanceof Ast.NamedType nt && nt.name.equals("void"));
+        String group = parts[0].isEmpty() ? "global" : parts[0];
+        return new Item(group, observer ? "operator" : "call", receiver(parts[0]) + parts[1], call + ";", returnsValue ? call : null,
+                e.doc(), e.signature());
+    }
+
+    private static Item property(HostKind host, ScriptLedger.CatalogEntry e) {
+        String[] parts = split(e.qualified());
+        String code = receiver(parts[0]) + parts[1];
+        return new Item(parts[0].isEmpty() ? "global" : parts[0], "variable", code, null, code, e.doc(), e.signature());
+    }
+
+    /** {@code http.get} → {@code [http, get]}、{@code wait} → {@code ["", wait]}。 */
+    private static String[] split(String qualified) {
+        int dot = qualified.lastIndexOf('.');
+        return dot < 0 ? new String[]{"", qualified} : new String[]{qualified.substring(0, dot), qualified.substring(dot + 1)};
+    }
+
+    /** 型に合う値。決められなければ引数の名前（未宣言の名前として診断が付く）。 */
+    static String placeholder(Ast.TypeNode type, String name) {
+        return switch (type) {
+            case Ast.NullableType n -> "null";
+            case Ast.ArrayType a -> "[]";
+            case Ast.LiteralType l -> Formatter.quote(l.value);
+            case Ast.NamedType n -> switch (n.name) {
+                case "int" -> "0";
+                case "double" -> "0.0";
+                case "string" -> "\"\"";
+                case "bool" -> "false";
+                case "json" -> "null";
+                case "Map" -> "new()";
+                case "Action", "Func" -> {
+                    int arity = n.args.size() - (n.name.equals("Func") ? 1 : 0);
+                    List<String> ps = new ArrayList<>();
+                    for (int i = 0; i < arity; i++) ps.add(arity == 1 ? "x" : "x" + (i + 1));
+                    String head = arity == 1 ? ps.get(0) : "(" + String.join(", ", ps) + ")";
+                    if (n.name.equals("Action")) yield head + " => {\n}";
+                    yield head + " => " + placeholder(n.args.get(n.args.size() - 1), "value");
+                }
+                default -> name;
+            };
+            default -> name;
+        };
+    }
+
+    /** 試験用: 文字の小文字の検索語。 */
+    static String searchText(Item i) {
+        return (i.label() + " " + i.group() + " " + i.doc().ja() + " " + i.doc().en()).toLowerCase(Locale.ROOT);
+    }
+}

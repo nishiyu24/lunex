@@ -16,6 +16,12 @@
         <input id="program-name-input" placeholder="Enter file name..." type="text" value="boot">
     </div>
     <div class="header-actions">
+        <!-- .lx の表示（PL-5）: 文字・文字とブロック・ブロック -->
+        <select class="btn-secondary hidden" id="lunex-view-select" title="Lunex Script view">
+            <option value="text">📝 Text</option>
+            <option value="split">📝🧩 Text + Blocks</option>
+            <option value="blocks">🧩 Blocks</option>
+        </select>
         <select class="btn-secondary" id="template-select">
             <option value="">📝 Templates...</option>
         </select>
@@ -33,8 +39,9 @@
         <div id="api-list"></div>
     </div>
 
-    <div id="editor-area" style="flex: 1; display: block;">
+    <div id="editor-area" style="flex: 1;">
         <div id="editor-container"></div>
+        <div class="hidden" id="blocks-container"></div>
     </div>
 </div>
 

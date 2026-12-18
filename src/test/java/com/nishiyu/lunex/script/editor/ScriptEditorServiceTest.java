@@ -391,6 +391,175 @@ class ScriptEditorServiceTest {
         }
     }
 
+    // ==========================================
+    // ブロック（PL-5）
+    // ==========================================
+
+    private JsonObject analyzeBlocks(EditorSession s, String docId, long version, String text) {
+        JsonObject r = req("script_analyze", "docId", docId, "version", version, "text", text, "lang", "en_us", "blocks", true);
+        return service.handle(s, r);
+    }
+
+    private static JsonObject op(Object... kv) {
+        JsonObject o = new JsonObject();
+        for (int i = 0; i < kv.length; i += 2) {
+            Object v = kv[i + 1];
+            if (v instanceof Number n) o.addProperty((String) kv[i], n);
+            else o.addProperty((String) kv[i], String.valueOf(v));
+        }
+        return o;
+    }
+
+    private JsonObject apply(EditorSession s, String docId, long version, JsonObject analyzed, String text, JsonObject op) {
+        JsonObject r = req("script_apply", "docId", docId, "version", version, "text", text, "viewKey", analyzed.get("viewKey").getAsString());
+        r.add("op", op);
+        return service.handle(s, r);
+    }
+
+    /** {@code main} の本体の並びの ref（ブロックの JSON から探す）。 */
+    private static String mainBody(JsonObject analyzed) {
+        JsonObject program = analyzed.getAsJsonObject("blocks");
+        for (JsonElement fe : program.getAsJsonArray("rows").get(0).getAsJsonArray().get(0).getAsJsonObject().getAsJsonArray("items")) {
+            JsonObject fn = fe.getAsJsonObject();
+            boolean isMain = false;
+            for (JsonElement row : fn.getAsJsonArray("rows")) {
+                for (JsonElement pe : row.getAsJsonArray()) {
+                    JsonObject p = pe.getAsJsonObject();
+                    if (p.get("t").getAsString().equals("var") && p.get("v").getAsString().equals("main")) isMain = true;
+                    if (isMain && p.get("t").getAsString().equals("body")) return p.get("list").getAsString();
+                }
+            }
+        }
+        throw new AssertionError("no main body");
+    }
+
+    @Test
+    void blocksAreReturnedWithTheAnalysisAndOperationsRoundTrip() {
+        EditorSession s = machine();
+        open(s, "ws1/a.lx");
+        String text = "void main() {\n    int x = \"a\";\n}\n";
+        JsonObject a = analyzeBlocks(s, "ws1/a.lx", 1, text);
+        assertEquals(ScriptEditorService.viewKey(text), a.get("viewKey").getAsString());
+        assertEquals("Program", a.getAsJsonObject("blocks").get("k").getAsString());
+        JsonObject d = a.getAsJsonArray("diagnostics").get(0).getAsJsonObject();
+        assertTrue(d.has("node"), "診断にブロックの ID");
+        // 文字だけの解析（PL-4 のまま）にはブロックを付けない
+        assertFalse(analyze(s, "ws1/a.lx", 1, text).has("blocks"));
+        // 構文エラーならブロックなし
+        assertFalse(analyzeBlocks(s, "ws1/a.lx", 1, "void main() {\n    int x = 1\n}\n").has("blocks"));
+
+        JsonObject res = apply(s, "ws1/a.lx", 2, a, text, op("kind", "insert", "list", mainBody(a), "index", 1, "code", "console.log(x);"));
+        assertEquals("script_applied", res.get("type").getAsString(), res.toString());
+        assertEquals("void main() {\n    int x = \"a\";\n    console.log(x);\n}\n", res.get("text").getAsString());
+        assertEquals(ScriptEditorService.viewKey(res.get("text").getAsString()), res.get("viewKey").getAsString());
+        assertTrue(res.has("blocks") && res.getAsJsonArray("diagnostics").size() == 1);
+
+        // 表示に使った文字と違う文字・古い版・構文エラーの文字
+        JsonObject other = req("script_apply", "docId", "ws1/a.lx", "version", 3, "text", text + "\n", "viewKey", a.get("viewKey").getAsString());
+        other.add("op", op("kind", "delete", "node", 3));
+        assertEquals("stale_view", reason(service.handle(s, other)));
+        assertTrue(apply(s, "ws1/a.lx", 1, a, text, op("kind", "delete", "node", 3)).get("stale").getAsBoolean());
+        JsonObject broken = req("script_apply", "docId", "ws1/a.lx", "version", 4, "text", "void main() {", "viewKey", "");
+        broken.add("op", op("kind", "delete", "node", 3));
+        assertEquals("syntax", reason(service.handle(s, broken)));
+        // 形の合わない文字は当てずに理由を返す
+        JsonObject bad = apply(s, "ws1/a.lx", 5, a, text, op("kind", "insert", "list", mainBody(a), "index", 0, "code", "}"));
+        assertEquals("script_apply_rejected", bad.get("type").getAsString());
+        assertEquals("bad_code", reason(bad));
+        // 置いた先で構文が成り立たない（ループの外の break）
+        JsonObject brk = apply(s, "ws1/a.lx", 6, a, text, op("kind", "insert", "list", mainBody(a), "index", 0, "code", "break;"));
+        assertEquals("syntax", reason(brk));
+        assertTrue(brk.getAsJsonArray("diagnostics").size() > 0);
+        JsonObject noKind = apply(s, "ws1/a.lx", 7, a, text, op("kind", "explode"));
+        assertEquals("bad_request", reason(noKind));
+    }
+
+    @Test
+    void refactorRequestsExtractAndRename() {
+        EditorSession s = machine();
+        open(s, "ws1/a.lx");
+        String text = "void main() {\n    int total = 2;\n    console.log(total);\n    console.log(total * 2);\n}\n";
+        JsonObject a = analyzeBlocks(s, "ws1/a.lx", 1, text);
+        JsonObject ex = req("script_refactor", "docId", "ws1/a.lx", "version", 2, "text", text, "viewKey", a.get("viewKey").getAsString(),
+                "kind", "extract", "list", mainBody(a), "from", 1, "to", 2, "name", "report");
+        JsonObject r = service.handle(s, ex);
+        assertEquals("script_refactored", r.get("type").getAsString(), r.toString());
+        assertTrue(r.get("text").getAsString().contains("    report(total);\n"));
+        assertEquals(0, r.getAsJsonArray("diagnostics").size());
+        JsonObject bad = req("script_refactor", "docId", "ws1/a.lx", "version", 3, "text", text, "viewKey", a.get("viewKey").getAsString(),
+                "kind", "extract", "list", mainBody(a), "from", 0, "to", 0, "name", "f");
+        JsonObject rej = service.handle(s, bad);
+        assertEquals("script_refactor_rejected", rej.get("type").getAsString());
+        assertEquals("used_after", reason(rej));
+        // 名前の変更（宣言の札の ID）
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{\"t\":\"var\",\"v\":\"total\",\"node\":(\\d+)").matcher(a.toString());
+        assertTrue(m.find());
+        int declId = Integer.parseInt(m.group(1));
+        JsonObject rn = service.handle(s, req("script_refactor", "docId", "ws1/a.lx", "version", 4, "text", text,
+                "viewKey", a.get("viewKey").getAsString(), "kind", "rename", "node", declId, "name", "sum"));
+        assertEquals("script_refactored", rn.get("type").getAsString(), rn.toString());
+        assertFalse(rn.get("text").getAsString().contains("total"));
+        assertEquals("bad_request", reason(service.handle(s, req("script_refactor", "docId", "ws1/a.lx", "version", 5, "text", text,
+                "viewKey", "", "kind", "inline"))));
+    }
+
+    @Test
+    void everyPaletteItemFitsIntoTheHostTemplate() {
+        Set<String> mayFailToParse = Set.of("break", "continue");
+        Set<String> groupsWithoutErrors = Set.of("control", "variable", "function", "event", "console", "value", "operator");
+        int inserted = 0;
+        for (HostKind host : HostKind.values()) {
+            EditorSession s = host == HostKind.MOB || host == HostKind.AI ? new EditorSession(EditorSession.Kind.ENTITY, "biomob_1", "") : machine();
+            String ws = s.workspace();
+            String docId = ws + "/p.lx";
+            JsonObject opened = service.handle(s, req("script_open", "docId", docId, "host", host.id()));
+            assertEquals("script_opened", opened.get("type").getAsString(), opened.toString());
+            JsonObject cat = service.handle(s, req("script_catalog", "host", host.id()));
+            JsonArray palette = cat.getAsJsonArray("palette");
+            assertTrue(palette.size() > 20, host + " のパレット " + palette.size());
+            String text = ScriptEditorService.template(host);
+            JsonObject a = analyzeBlocks(s, docId, 1, text);
+            String body = mainBody(a);
+            long version = 2;
+            Set<String> labels = new java.util.HashSet<>();
+            for (JsonElement e : palette) {
+                JsonObject item = e.getAsJsonObject();
+                String label = item.get("label").getAsString();
+                assertTrue(labels.add(item.get("group").getAsString() + "/" + label), "重複 " + label);
+                assertTrue(item.has("stmt") || item.has("expr"), label);
+                if (!item.has("stmt")) continue;
+                if (host == HostKind.AI && label.equals("return")) continue; // Node を返す main では値が要る
+                JsonObject res = apply(s, docId, version++, a, text, op("kind", "insert", "list", body, "index", 0, "code", item.get("stmt").getAsString()));
+                if (mayFailToParse.contains(label)) {
+                    assertEquals("syntax", reason(res), label);
+                    continue;
+                }
+                assertEquals("script_applied", res.get("type").getAsString(), host + " " + label + ": " + res);
+                inserted++;
+                if (groupsWithoutErrors.contains(item.get("group").getAsString())) {
+                    List<String> errors = new ArrayList<>();
+                    for (JsonElement d : res.getAsJsonArray("diagnostics")) {
+                        if (d.getAsJsonObject().get("severity").getAsString().equals("error")) errors.add(d.getAsJsonObject().get("message").getAsString());
+                    }
+                    assertEquals(List.of(), errors, host + " " + label + ":\n" + res.get("text").getAsString());
+                }
+            }
+            // 式の項目は式の欄に置ける（構文が成り立つ）
+            int lit = -1;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{\"t\":\"name\",\"v\":\"[^\"]*\",\"node\":(\\d+),\"role\":\"(lit|callee)\"").matcher(a.toString());
+            if (m.find()) lit = Integer.parseInt(m.group(1));
+            assertTrue(lit >= 0, host.toString());
+            for (JsonElement e : palette) {
+                JsonObject item = e.getAsJsonObject();
+                if (!item.has("expr")) continue;
+                JsonObject res = apply(s, docId, version++, a, text, op("kind", "replace", "node", lit, "code", item.get("expr").getAsString()));
+                assertEquals("script_applied", res.get("type").getAsString(), host + " " + item.get("label") + ": " + res);
+                inserted++;
+            }
+        }
+        assertTrue(inserted > 200, "置いた項目の数 " + inserted);
+    }
+
     private static JsonObject find(JsonArray items, String label) {
         for (JsonElement e : items) if (e.getAsJsonObject().get("label").getAsString().equals(label)) return e.getAsJsonObject();
         return null;

@@ -4,6 +4,8 @@
 // 応答の逆転・まとめ送り・stale の破棄・競合・下書き・unknown_document からの開き直し・診断の形を確かめる。
 import assert from 'node:assert/strict';
 import {MemoryStorage, ScriptDocument, draftKey, toMarkers} from '../../main/resources/web/js/lunex-script.js';
+import {BlockSession, Ops, canDropVar, diagnosticsByNode, indexView, paletteGroups, reasonText, varsInScope} from '../../main/resources/web/js/lunex-blocks-model.js';
+import {readFileSync} from 'node:fs';
 
 let failures = 0;
 const tests = [];
@@ -268,6 +270,167 @@ test("閉じたセッションの理由を覚え、閉じた文書は何もし�
 test("開けないときは理由付きの例外", async () => {
     const doc = new ScriptDocument({request: fakeServer(() => ({type: "script_error", reason: "outside_workspace"})).request, docId: "x/a.lx"});
     await assert.rejects(doc.open(), e => e.reason === "outside_workspace");
+});
+
+// ---------- ブロック表示（PL-5） ----------
+// LunexScriptJsTest が Java（ScriptEditorService）の実際の応答を LUNEX_BLOCKS_FIXTURE に書いて渡す。単独で動かすときは小さな手書きの形を使う。
+
+const FIXTURE_TEXT = "void main() {\n    int total = 0;\n    for (int i = 0; i < 3; i++) {\n        total += i;\n    }\n    console.log(total + undefinedName);\n}\n";
+
+function handMadeFixture() {
+    const t = FIXTURE_TEXT;
+    const at = s => t.indexOf(s);
+    const name = (v, node, role = "ref") => ({t: "name", v, node, role});
+    const expr = (id, s, len, rows, extra = {}) => ({id, k: "Expr", c: "variable", s, e: s + len, st: false, rows, ...extra});
+    const iUse = expr(20, at("+= i") + 3, 1, [[name("i", 20)]]);
+    const totalUse = expr(30, at("total + undefinedName"), 5, [[name("total", 30)]]);
+    const undef = expr(31, at("undefinedName"), 13, [[name("undefinedName", 31)]]);
+    const loopBody = {t: "body", role: "body", list: "12:body", items: [{id: 15, k: "ExprStmt", c: "variable", s: at("total += i"), e: at("total += i") + 11, st: true,
+        rows: [[{t: "slot", role: "target", b: expr(17, at("total += i"), 5, [[name("total", 17)]])}, {t: "text", v: "+=", style: "op"}, {t: "slot", role: "value", b: iUse}]]}]};
+    const forStmt = {id: 5, k: "For", c: "control", s: at("for"), e: at("    }\n    console") + 5, st: true, rows: [
+        [{t: "text", v: "for", style: "kw"}, {t: "slot", role: "init", b: {id: 6, k: "VarDecl", c: "variable", s: at("int i"), e: at("i < 3"), st: true,
+            rows: [[{t: "name", v: "int", node: 7, role: "type"}, {t: "var", v: "i", node: 9, kind: "local", ty: "int", from: at("i < 3") - 2, to: at("    }\n    console") + 5}]]}}],
+        [loopBody]]};
+    const log = {id: 25, k: "ExprStmt", c: "call", s: at("console.log"), e: at("console.log") + 35, st: true, rows: [[name("console.log", 26, "callee"),
+        {t: "slot", role: "arg", b: {id: 29, k: "Binary", c: "operator", s: at("total + und"), e: at("total + und") + 21, st: false,
+            rows: [[{t: "slot", role: "left", b: totalUse}, {t: "text", v: "+", style: "op"}, {t: "slot", role: "right", b: undef}]]}}]]};
+    const mainBody = {t: "body", role: "body", list: "4:body", items: [
+        {id: 2, k: "VarDecl", c: "variable", s: at("int total"), e: at("int total") + 14, st: true,
+            rows: [[{t: "name", v: "int", node: 3, role: "type"}, {t: "var", v: "total", node: 8, kind: "local", ty: "int", from: at("int total") + 14, to: t.lastIndexOf("}")}]]},
+        forStmt, log]};
+    const main = {id: 1, k: "FunctionDecl", c: "function", s: 0, e: t.length - 1, st: true,
+        rows: [[{t: "name", v: "void", node: 40, role: "type"}, {t: "var", v: "main", node: 41, kind: "function", from: 0, to: t.length}], [mainBody]]};
+    return {
+        analyzed: {type: "script_diagnostics", version: 1, viewKey: "k1", syntaxOk: true,
+            diagnostics: [{code: "undeclared", severity: "error", message: "undefinedName is not declared", node: 31, range: {}}],
+            blocks: {id: 0, k: "Program", c: "program", s: 0, e: t.length, st: true, rows: [[{t: "body", role: "body", list: "0:body", items: [main]}]]}},
+        catalog: {palette: [
+            {group: "control", c: "control", label: "if", stmt: "if (true) {\n}", doc: {ja: "条件", en: "Condition"}},
+            {group: "event", c: "event", label: "on(\"redstone\")", stmt: "on(\"redstone\", (side, power) => {\n});", doc: {ja: "", en: "Redstone"}},
+            {group: "value", c: "value", label: "0", expr: "0", doc: {ja: "整数", en: "Integer"}},
+            {group: "Math", c: "operator", label: "Math.abs", stmt: "Math.abs(0);", expr: "Math.abs(0)", doc: {ja: "", en: "Absolute"}},
+        ]},
+    };
+}
+
+const FIXTURE = process.env.LUNEX_BLOCKS_FIXTURE ? JSON.parse(readFileSync(process.env.LUNEX_BLOCKS_FIXTURE, "utf8")) : handMadeFixture();
+
+/** 名前 v の札と、文字 needle の位置にある欄。 */
+const findVar = (index, v) => index.vars.find(x => x.v === v);
+const slotAt = (index, needle, nth = 0) => {
+    const at = FIXTURE_TEXT.split(needle, nth + 1).join(needle).length;
+    return index.slots.find(sl => sl.view.s === at);
+};
+
+test("ブロックの表示用データを索引し、並び・札・欄・診断を引ける", () => {
+    const index = indexView(FIXTURE.analyzed.blocks);
+    assert.ok(index.lists.size >= 3, "一番外側・main・for の並び");
+    for (const [ref, l] of index.lists) assert.match(ref, /^\d+:(body|then|else)$/), assert.ok(Array.isArray(l.items));
+    assert.ok(findVar(index, "total") && findVar(index, "i"));
+    const diags = diagnosticsByNode(FIXTURE.analyzed.diagnostics);
+    const undef = FIXTURE.analyzed.diagnostics.find(d => d.message.includes("undefinedName"));
+    assert.ok(undef, "診断");
+    assert.ok(index.byId.has(undef.node), "診断の付け先はブロックか名前");
+    assert.equal(diags.get(undef.node)[0], undef);
+});
+
+test("変数の札は範囲の中の欄にだけ置ける（for の i はループの外に置けない）", () => {
+    const index = indexView(FIXTURE.analyzed.blocks);
+    const i = findVar(index, "i");
+    const total = findVar(index, "total");
+    const inLoop = slotAt(index, "i;\n    }", 0) || index.slots.find(sl => FIXTURE_TEXT.slice(sl.view.s, sl.view.e) === "i" && sl.view.s > FIXTURE_TEXT.indexOf("+="));
+    const afterLoop = index.slots.find(sl => FIXTURE_TEXT.slice(sl.view.s, sl.view.e) === "undefinedName");
+    assert.ok(inLoop && afterLoop, "欄");
+    assert.ok(canDropVar(i, inLoop.view));
+    assert.ok(!canDropVar(i, afterLoop.view), "ループの後");
+    assert.ok(canDropVar(total, inLoop.view) && canDropVar(total, afterLoop.view));
+    assert.deepEqual(varsInScope(index, afterLoop.view).map(v => v.v).filter(v => v !== "main"), ["total"]);
+    assert.ok(varsInScope(index, inLoop.view).some(v => v.v === "i"));
+    assert.ok(!canDropVar(null, inLoop.view));
+});
+
+test("パレットは置く場所と検索語で絞る", () => {
+    const palette = FIXTURE.catalog.palette;
+    const stmtGroups = paletteGroups(palette, {place: "stmt"});
+    assert.ok(stmtGroups.every(g => g.items.every(i => i.stmt)));
+    const exprGroups = paletteGroups(palette, {place: "expr"});
+    assert.ok(exprGroups.length > 0 && exprGroups.every(g => g.items.every(i => i.expr)));
+    const red = paletteGroups(palette, {place: "stmt", query: "REDSTONE on"}).flatMap(g => g.items);
+    assert.ok(red.some(i => i.label === 'on("redstone")'), JSON.stringify(red.map(i => i.label)));
+    assert.ok(red.every(i => JSON.stringify(i).toLowerCase().includes("redstone")));
+    assert.deepEqual(paletteGroups(palette, {place: "stmt", query: "no-such-thing"}), []);
+    assert.ok(paletteGroups(palette, {place: "stmt", query: "条件", lang: "ja_jp"}).length > 0, "日本語の説明も検索する");
+});
+
+function fakeEditor(text) {
+    let version = 1;
+    return {
+        text, sets: [],
+        getText() { return this.text; },
+        getVersion() { return version; },
+        setText(t) { this.text = t; this.sets.push(t); version++; },
+        type(t) { this.text = t; version++; },
+    };
+}
+
+test("ブロックの操作は表示に使った文字と鍵で送り、書式化した文字に置き換える", async () => {
+    const after = FIXTURE_TEXT.replace("    int total = 0;\n", "    int total = 0;\n    console.log(1);\n");
+    const srv = fakeServer((a, p) => {
+        if (a === "script_open") return opened(FIXTURE_TEXT, "r0");
+        if (a === "script_apply") return {type: "script_applied", version: p.version, stale: false, text: after, viewKey: "k2", diagnostics: [], blocks: FIXTURE.analyzed.blocks};
+        if (a === "script_refactor") return {type: "script_refactor_rejected", version: p.version, reason: "used_after", detail: "total"};
+    });
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx"});
+    await doc.open();
+    const editor = fakeEditor(FIXTURE_TEXT);
+    const session = new BlockSession({doc, editor});
+    assert.equal((await session.apply(Ops.remove(2))).reason, "stale_view", "表示がまだない");
+    assert.ok(session.accept(FIXTURE.analyzed, FIXTURE_TEXT));
+    const r = await session.apply(Ops.insert("4:body", 1, "console.log(1);"));
+    assert.ok(r.ok, JSON.stringify(r));
+    const call = srv.calls.find(c => c.action === "script_apply");
+    assert.equal(call.text, FIXTURE_TEXT);
+    assert.equal(call.viewKey, FIXTURE.analyzed.viewKey);
+    assert.deepEqual(call.op, {kind: "insert", list: "4:body", index: 1, code: "console.log(1);"});
+    assert.deepEqual(editor.sets, [after]);
+    assert.equal(session.viewKey, "k2");
+    assert.equal(session.text, after);
+    // 文字の表示で入力した後は、次の解析まで送らない
+    editor.type(after + "// typing");
+    assert.equal((await session.apply(Ops.remove(2))).reason, "stale_view");
+    assert.equal(srv.calls.filter(c => c.action === "script_apply").length, 1);
+    // 書き換えが拒まれたら理由を返し、文字は変えない
+    editor.type(after);
+    const rej = await session.extract("4:body", 0, 0, "f");
+    assert.deepEqual([rej.ok, rej.reason, rej.detail], [false, "used_after", "total"]);
+    assert.equal(editor.text, after);
+    assert.match(reasonText("used_after", "ja_jp"), /後で使/);
+});
+
+test("応答を待つ間に入力があれば、操作の結果で上書きしない", async () => {
+    const srv = fakeServer((a, p) => a === "script_open" ? opened(FIXTURE_TEXT, "r0")
+        : {type: "script_applied", version: p.version, stale: false, text: "void main() {}\n", viewKey: "k9", diagnostics: [], blocks: FIXTURE.analyzed.blocks});
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx"});
+    await doc.open();
+    const editor = fakeEditor(FIXTURE_TEXT);
+    const session = new BlockSession({doc, editor});
+    session.accept(FIXTURE.analyzed, FIXTURE_TEXT);
+    srv.holdReplies();
+    const pending = session.apply(Ops.remove(2));
+    assert.equal((await session.apply(Ops.remove(2))).reason, "busy", "応答を待つ間の 2 つ目");
+    editor.type(FIXTURE_TEXT + "\n// new input");
+    await srv.release([0]);
+    const r = await pending;
+    assert.equal(r.ok, false);
+    assert.deepEqual(editor.sets, [], "入力を上書きしない");
+});
+
+test("折りたたみは道筋で覚える", () => {
+    const session = new BlockSession({doc: null, editor: fakeEditor("")});
+    session.toggleFold("/0.0/0");
+    assert.ok(session.isFolded("/0.0/0"));
+    session.toggleFold("/0.0/0");
+    assert.ok(!session.isFolded("/0.0/0"));
 });
 
 for (const t of tests) {

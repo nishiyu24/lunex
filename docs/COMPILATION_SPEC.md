@@ -145,12 +145,13 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 ### 10.0 現在地
 
-**PE-4 と PL-4 まで実装済み（2026-12-19）。次は PL-5。** PL-0 の言語の判断は、はじめ「なるべく JS に近づける」方針で決め、同日に C# に近い書き方（型を前に書く宣言、必須の `;`、`main` から実行、`int` と `double`）へ改めた（[SCRIPT_LANGUAGE.md §2.1](SCRIPT_LANGUAGE.md#pl0-decisions)。LO-4・LO-6 を変更）。PL-0〜1 で Lunex Script の構文解析・書式化・型検査を、PL-2 で命令列・実行器・タスク・保存と復元を作った（[実行の規則](SCRIPT_LANGUAGE.md#pl2-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl2-results)）。PL-3 でゲームの API の型付き台帳（`lunex:script_module`）と、Lua の公開項目 438 件の[対応表](SCRIPT_API_MIGRATION.md)を作った（[台帳の規則](SCRIPT_LANGUAGE.md#pl3-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。宣言の部品を移したので、アドオンには破壊的変更になる（[付録](#pl3-history)）。PL-4 でマシンのページの文字の編集器が `.lx` を扱えるようにした。診断・補完・説明は Java が返し、保存では内容の版を比べる（[やり取りの規則](SCRIPT_LANGUAGE.md#pl4-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl4-results)）。あわせてエディタの接続を検証するようにしたので、旧来の Lua の編集にも破壊的変更になる（[付録](#pl4-history)）。関数の実装はゲームのホストにまだつないでいないので、`.lx` を保存してもゲームの中では動かない。PE はイベント駆動 AI、PL は言語移行、P2〜P5 はコンパイルブロックを扱う。実装済みの段にも目視・計測の残件がある。次の段の成果と混ぜずに記録する。
+**PE-4 と PL-5 まで実装済み（2026-12-19）。次は PE-5。** PL-0 の言語の判断は、はじめ「なるべく JS に近づける」方針で決め、同日に C# に近い書き方（型を前に書く宣言、必須の `;`、`main` から実行、`int` と `double`）へ改めた（[SCRIPT_LANGUAGE.md §2.1](SCRIPT_LANGUAGE.md#pl0-decisions)。LO-4・LO-6 を変更）。PL-0〜1 で Lunex Script の構文解析・書式化・型検査を、PL-2 で命令列・実行器・タスク・保存と復元を作った（[実行の規則](SCRIPT_LANGUAGE.md#pl2-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl2-results)）。PL-3 でゲームの API の型付き台帳（`lunex:script_module`）と、Lua の公開項目 438 件の[対応表](SCRIPT_API_MIGRATION.md)を作った（[台帳の規則](SCRIPT_LANGUAGE.md#pl3-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。宣言の部品を移したので、アドオンには破壊的変更になる（[付録](#pl3-history)）。PL-4 でマシンのページの文字の編集器が `.lx` を扱えるようにした。診断・補完・説明は Java が返し、保存では内容の版を比べる（[やり取りの規則](SCRIPT_LANGUAGE.md#pl4-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl4-results)）。あわせてエディタの接続を検証するようにしたので、旧来の Lua の編集にも破壊的変更になる（[付録](#pl4-history)）。PL-5 で `.lx` を文字とブロックの 2 つの表示で編集できるようにした。ブロックは Java が AST から作り、操作（追加・移動・削除・書き換え）と関数への切り出し・名前の変更は Java が文字に当てて正規形を返す。エンティティのページでも `.lx` を編集できる（[ブロックの規則](SCRIPT_LANGUAGE.md#pl5-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl5-results)、[破壊的変更](#pl5-history)）。関数の実装はゲームのホストにまだつないでいないので、`.lx` を保存してもゲームの中では動かない。PE はイベント駆動 AI、PL は言語移行、P2〜P5 はコンパイルブロックを扱う。実装済みの段にも目視・計測の残件がある。次の段の成果と混ぜずに記録する。
 
 - P0・P1 のタートル外観、ダッシュボード、WebIDE 連携と、PT の「防衛＋伐採＋追従」「追従中の収集」、ツリーエディタのブラウザ操作は、PE-0 でも目視していない（PE-0 は GameTest サーバーでの計測と自動試験だけ）。「防衛＋伐採＋追従」「追従中の収集」は GameTest のシナリオとしては PE-4 後も成功している。実機・ブラウザでの確認は未実施のまま残す。
 - PB の spark 前後比較は未実施。PE-0 の基準は GameTest サーバーでの計測（[PE の実装結果](#pe-results)）で、spark の値ではない。
 - 現行 Lua の停止・同期処理は [移行台帳](#plan-retire) で追う。`count` 引数の不具合は PE-0 で修正した。
 - PL-4 のブラウザ側（Monaco への登録と画面の流れ）は、ブラウザとゲームのクライアントで確かめていない。自動試験は、DOM のない文書の状態（Node）と Java・ソケットの側だけ。
+- PL-5 のブロック表示は、ヘッドレスのブラウザで偽の文書を使って描画とクリックの操作を確かめただけ。ゲームにつないだブラウザでの操作（運ぶ操作、文字との同時表示、エンティティのページ、元に戻す操作）と、[SCRIPT_LANGUAGE.md §1.2](SCRIPT_LANGUAGE.md#audit) の 4 項目の実機確認は残件。
 - PL-2 の記録時、`runGameTestServer` を 3 回動かして 1 回だけ `BehaviorScenarioGameTests` の歩き回り（移動距離 0.0）が失敗した。PL-2 はゲームから呼ばれないので別の不安定さとして残す（原因は未調査）。
 
 <a id="plan-audit"></a>
@@ -185,7 +186,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 ### 10.2 完了した段の記録
 
-PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4 は 2026-12-19 の記録。件数は各段の当時の結果であり、累計ではない。PE-0〜4 の GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する 12 件）を含まない。移行表・実測条件は[付録](#history)に残した。
+PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5 は 2026-12-19 の記録。件数は各段の当時の結果であり、累計ではない。PE-0〜4 の GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する 12 件）を含まない。移行表・実測条件は[付録](#history)に残した。
 
 | 段 | 到達点 | 単体 ／ GameTest |
 | --- | --- | ---: |
@@ -200,6 +201,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4 は 2026-1
 | [PL-2](SCRIPT_LANGUAGE.md#pl2-results) | 命令列、実行器、タスク、予算と公平さ、保存と復元（`script/lang/compile/`・`run/`）。1 命令 約 6〜8 ns。他のスレッドからの通知・完了。ゲームのホストには未接続 | 260 ／ 95 |
 | [PL-3](SCRIPT_LANGUAGE.md#pl3-results) | 型付き台帳（9 台帳目 `lunex:script_module`、本体の宣言 21 件）と、Lua の公開項目 438 件の対応表（同等 130・変更 151・廃止 157）。宣言の部品を `script/lang/decl/` へ移した（[破壊的変更](#pl3-history)）。関数の実装はゲームのホストに未接続 | 279 ／ 96 |
 | [PL-4](SCRIPT_LANGUAGE.md#pl4-results) | 文字の編集器で `.lx` の診断・補完・説明を Java が返す（`script_*`）。入力の版で古い応答を捨て、保存は内容の版で競合を拒む。エディタの接続元・名前・大きさ・接続の数を検証（[破壊的変更](#pl4-history)）。ブラウザでの実機確認は未実施 | 317 ／ 98 |
+| [PL-5](SCRIPT_LANGUAGE.md#pl5-results) | ブロックの表示（Java が AST から作り、自前の DOM で描く）と操作（`script_apply`）、関数への切り出し・名前の変更（`script_refactor`）、パレット。変数の札は参照できる範囲の欄にだけ置ける。エンティティのページで `.lx` を編集（[破壊的変更](#pl5-history)）。ゲームにつないだブラウザでの実機確認は未実施 | 336 ／ 98 |
 
 <a id="plan-roadmap"></a>
 
@@ -212,8 +214,8 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4 は 2026-1
 | 1 | [PE-0](#pe) | PT | 現行シナリオ・性能・残件の再確認 | 完了（2026-12-18。目視の残件は §10.0） |
 | 2 | [PE-1〜4](#pe) | PE-0、各段は順次 | 経路、感覚、行動、Java のイベント駆動 BT | 完了（2026-12-18。[実装結果](#pe-results)） |
 | 3 | [PL-0〜2](SCRIPT_LANGUAGE.md#phases) | [言語の事前判断](SCRIPT_LANGUAGE.md#open)、各段は順次 | 構文、検査、予算付き実行と復元。PE の進行と独立に試作可能 | 完了（2026-12-18。[PL-0〜1](SCRIPT_LANGUAGE.md#pl-results)・[PL-2](SCRIPT_LANGUAGE.md#pl2-results) の実装結果） |
-| 4 | [PL-3〜5](SCRIPT_LANGUAGE.md#phases) | PL-2 完了、PE-4 の行動・イベント契約を確定 | 台帳、文字編集、ブロック編集。実行先未接続の機能は試験用に限定 | PL-3 完了（2026-12-18。[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。PL-4 完了（2026-12-19。[実装結果](SCRIPT_LANGUAGE.md#pl4-results)。ブラウザでの実機確認は残件）。PL-5 が次 |
-| 5 | [PE-5](#pe) | PE-4、PL-5、LN の変更判断 | Lunex Script による共有 AI と個体の隔離 | 未着手 |
+| 4 | [PL-3〜5](SCRIPT_LANGUAGE.md#phases) | PL-2 完了、PE-4 の行動・イベント契約を確定 | 台帳、文字編集、ブロック編集。実行先未接続の機能は試験用に限定 | PL-3 完了（2026-12-18。[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。PL-4 完了（2026-12-19。[実装結果](SCRIPT_LANGUAGE.md#pl4-results)。ブラウザでの実機確認は残件）。PL-5 完了（2026-12-19。[実装結果](SCRIPT_LANGUAGE.md#pl5-results)。ゲームにつないだブラウザでの実機確認は残件） |
+| 5 | [PE-5](#pe) | PE-4、PL-5、LN の変更判断 | Lunex Script による共有 AI と個体の隔離 | 次（前提の PE-4・PL-5 は完了。LN の変更判断が要る） |
 | 6 | [PE-6](#pe) | PE-5 | 見本、実機、性能、移行ガイド | 未着手 |
 | 7 | [PL-6〜7](SCRIPT_LANGUAGE.md#phases) | PE-6、撤去は全ホスト移行後 | 現行マシン、個別プログラム、クライアント、対話を移し、LuaJ を撤去 | 未着手 |
 | 8 | [P2](#p2) | PL-7、保存・復旧方式の決定 | Basic と A/B の往復 | 未着手 |
@@ -237,7 +239,8 @@ P2 の前提に PL-7 を置くのは、既存マシンと新マシンで Lua 対
 | `lua/`、旧エディタ、LuaJ と Lua 用テスト | [言語移行表](SCRIPT_LANGUAGE.md#migration)で移行先を確認。現行の使い方は切替まで残す | PL-7。退避コードは現役依存と区別し、再統合条件を明記 |
 | Lua の公開項目 438 件（[API 対応表](SCRIPT_API_MIGRATION.md)） | 変更 151 件・廃止 157 件は書き直しが要る。台帳（`ScriptModules`）の宣言は型検査まで。関数の実装は未接続で、呼ぶと「このホストで使えません」。`LuaSurface`（対応表の左側）は Lua の台帳から数える | PL-6 でホストごとに関数をつなぎ、対応表の行ごとに実ホストで試験する。PL-7 で `LuaSurface` と移行の列を撤去 |
 | エディタの保存の権限 | PL-4 でワークスペースの外への読み書きは拒むようにした。プレイヤーがそのワークスペースを編集してよいかは、従来どおり確かめていない（マルチプレイでは他人のワークスペースへ書ける） | PL-6 で権限と合わせて決め、`ProgramSync` で検査する |
-| エディタの機能・権限（`EditorSession.setCapabilities`） | PL-4 ではマシンのページが仮にすべての機能・権限を持つ（`provisional`）。補完に使えない名前が出る | PL-6 でマシンごとに絞る |
+| エディタの機能・権限（`EditorSession.setCapabilities`） | PL-4 ではマシンのページが仮にすべての機能・権限を持つ（`provisional`）。補完に使えない名前が出る（PL-5 のパレットも同じ） | PL-6 でマシンごとに絞る |
+| エンティティのページの BT のノードの画面 | PL-5 で `.lx` は文字とブロックの編集器で開くようにした。`.lx` 以外（Lua）は従来どおりノードの画面で編集する。ノードの内容を `.lx` に変換する道具は作らない | PL-6 で AI・個体のプログラムが Lunex Script に移った後、PL-7 でノードの画面と Lua の生成を撤去する |
 | 権限（network・file・command） | 宣言だけ。権限がなければ名前が宣言・関数の結び付けに出ない。どのマシンに与えるかは未定（現行の Lua には制限がない） | PL-6 で付与の規則と UI を決める |
 | `MainframeScanner`、常時展開と描画、`MainframeAdapterBlock` 系 | P2 では既存ワールドを維持。P3 で変換、回収、読込専用のいずれかを状態別に決定 | P3 で旧稼働経路を停止。未対応の外部機器は内容を回収できるまで読込経路を残し、P5 で再判定 |
 
@@ -382,7 +385,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 | BioMob | `BtCoreTest`、`BehaviorTreeTest`、`BioMobGridGameTests`、`BioMobBehaviorGameTests`、`BehaviorScenarioGameTests` の 19 件と `BehaviorTreeGameTests`。行動結果・中断・保存を比較 |
 | イベント駆動 AI | `BtRunnerTest`（参照実装との一致、結末の一度きり、契機、間引き、確率、技）、`PathBudgetTest`、`EventDrivenBrainGameTests`、`PathBudgetGameTests`。性能は `LUNEX_BENCH=true` の `BrainBenchGameTests`（`LUNEX_BENCH_MODE=reference` で毎 tick 評価と比較） |
 | 文書と編集 | `BehaviorTreeDocTest`、`TreeEditorOutputTest`。Lua の実行例を削除する前に新言語の検査と往復試験で対象を引き継ぐ |
-| エディタとの接続 | `ScriptEditTest`（補完・説明・位置）、`ScriptEditorServiceTest`（`script_*`、版、競合、セッション、名前）、`EditorConnectionTest`（WebSocket のフレームと接続元、実際のソケット、旧来の Lua の要求の回帰）、`LunexScriptJsTest`（`src/test/js/lunex_script_check.mjs` を Node で。Node がなければ飛ばす）、`ProgramSyncGameTests`（サーバーの保存）。Monaco の画面はブラウザで目視する（PL-4 は未実施） |
+| エディタとの接続 | `ScriptEditTest`（補完・説明・位置）、`ScriptEditorServiceTest`（`script_*`、版、競合、セッション、名前）、`EditorConnectionTest`（WebSocket のフレームと接続元、実際のソケット、旧来の Lua の要求の回帰）、`LunexScriptJsTest`（`src/test/js/lunex_script_check.mjs` を Node で。Node がなければ飛ばす）、`ProgramSyncGameTests`（サーバーの保存）。ブロック表示は `ScriptBlockTest`（表示・往復・札の範囲・操作・乱数の操作列）、`ScriptRefactorTest`（切り出しと名前の変更。偽のホストで実行の結果が元と同じこと）、`ScriptEditorServiceTest`（`script_apply`・`script_refactor`、すべてのホストのパレット）、`LunexScriptJsTest`（Java の実際の応答をブラウザの `lunex-blocks-model.js` で読む）。Monaco とブロックの画面はブラウザで目視する（PL-4・PL-5 は未実施。PL-5 はヘッドレスのブラウザでの描画だけ） |
 | Lunex Script | `ScriptSyntaxTest`、`ScriptTypeTest`、`ScriptExecTest`、`ScriptTaskTest`、`ScriptConcurrencyTest`。`docs/` の `lunex` 例はすべて、正規形のまま書き、台帳の宣言（PL-3 から。`LedgerDeclarations`）で診断 0 件にし、コンパイルできることを確かめる。実行は偽の時刻とホストで試す。単価は `LUNEX_BENCH=true` の `ScriptBenchTest`。`PackageLayoutTest` で `script/lang/` が JDK 以外に依存しないことを確認 |
 | 資源と寿命 | アンロード後の VM、予約、通信、購読、描画資源の解放と、再起動後の一度だけの再開。失敗時の診断・復旧・資源総量を確認 |
 
@@ -707,3 +710,19 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 | C2S `editor_request_program` の応答（`file_content`）は `programName`・`content` | `revision`（内容の SHA-256）、名前が不正なら `error`、要求に `requestId` があればそれを足す |
 | C2S `sync_program` は常に上書きし、応答しなかった | `baseRevision` があれば今の版と比べ、違えば書かない。`requestId` があれば S2C `save_result`（`requestId`・`status`（`saved`・`conflict`・`rejected`）・`revision`・`reason`）を返す。どちらもなければ従来どおり |
 | ブラウザの `.lx` は Lua として構文検査した | 言語 ID `lunex`。診断・補完・説明は Java（`script_*`）。保存は `script_save`（誤りがあれば拒む。保存した文字は Java の正規形） |
+
+<a id="pl5-history"></a>
+
+### PL-5　ブロック編集と関数抽出
+
+規則と結果は [SCRIPT_LANGUAGE.md §8.4](SCRIPT_LANGUAGE.md#pl5-rules)・[§10.5](SCRIPT_LANGUAGE.md#pl5-results)。保存形式（NBT・ワークスペースのファイル）は変えていない。ブロックの配置注記は持たないので、`.lx` の中身にブロック用の情報は増えない。
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| エンティティのページで `.lx` を開くと、中身を Lua として BT のノードの画面に読み込んだ（読めない）。保存するとノードから作った Lua を `.lx` に書いた | `.lx` の名前なら文字とブロックの編集器を出し、`script_open`・`script_save` で読み書きする（ホストは `mob`・`ai` を選ぶ）。`.lx` 以外は従来どおりノードの画面。エンティティのページは Monaco を読み込むようになった |
+| `.lx` はブロックで編集できなかった | 「文字」「文字とブロック」「ブロック」を選べる。ブロックの操作（`script_apply`）・切り出しと名前の変更（`script_refactor`）は、その時点の文字全体を Java の正規形に書式化して置き換える（利用者が整えた空白・改行は消える。元に戻す操作で戻せる） |
+| `script_analyze` の応答は診断だけ | `blocks: true` を付けると、構文が正しいときに `blocks`・`viewKey` と、診断ごとの付け先 `node` を足す。付けなければ従来どおり |
+| `script_catalog` は `entries` など | `palette`（パレットの項目）を足す |
+| — | 新しい要求 `script_apply`（`script_applied`・`script_apply_rejected`）と `script_refactor`（`script_refactored`・`script_refactor_rejected`）。古い文字・表示への操作は `stale`・`stale_view` で拒む |
+| `ScriptLedger.CatalogEntry` は 5 項目（`kind`・`qualified`・`signature`・`doc`・`source`） | 6 項目目 `paramNames`（イベントの値の名前。イベント以外は空）を足した。このレコードを直接作る Java のコード（アドオンを含む）は直す。読むだけなら影響しない |
+| `Symbol`（`script/lang/check`）に代入の有無・一番外側かを返す公開の手段がなかった | `reassigned()`・`topLevel()` を足した（追加だけ） |

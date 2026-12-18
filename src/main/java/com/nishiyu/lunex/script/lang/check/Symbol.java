@@ -54,6 +54,16 @@ public final class Symbol {
         return type;
     }
 
+    /** 宣言の後で代入される（関数の本体と内側の関数のどこかで。PL-5 の関数への切り出しで使う）。 */
+    public boolean reassigned() {
+        return reassigned;
+    }
+
+    /** 一番外側の宣言（関数・const）かホストの名前。どの関数からも引数なしで参照できる。 */
+    public boolean topLevel() {
+        return owner == null || (owner.parent == null && !owner.isFunction);
+    }
+
     @Override
     public String toString() {
         return kind + " " + name;

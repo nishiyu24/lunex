@@ -3,8 +3,13 @@
 // Monaco からは色分け（Monarch）と表示だけを使う。JS／TS の言語サービスは使わない（独自の言語 ID "lunex" で登録するので、
 // TS の診断・補完は動かない）。診断・補完・説明は Java（script_analyze / script_complete / script_hover）が返す。
 // 文書ごとのやり取りは lunex-script.js の ScriptDocument。
+//
+// ブロック表示（PL-5）: 表示の切り替え（文字・文字とブロック・ブロック）は #lunex-view-select。ブロックが見えている間は解析に
+// ブロックの表示用データを付けてもらい、lunex-blocks.js の BlockEditor に渡す。ブロックの操作の結果は Monaco の文字の置き換えになるので、
+// 元に戻す操作（Ctrl+Z）は文字とブロックで共通。
 
 import {ScriptDocument} from './lunex-script.js';
+import {BlockEditor} from './lunex-blocks.js';
 
 export const LANGUAGE_ID = "lunex";
 const MARKER_OWNER = "lunex";
@@ -82,6 +87,9 @@ export const LunexEditor = {
     lang: "en_us",
     notify: () => {
     },
+    blockEditor: null,  // ブロック表示（#blocks-container があるページだけ）
+    viewMode: sessionStorage.getItem("lunex.viewMode") || "text", // text | split | blocks
+    paletteHost: null,
 
     /** 言語と補完・説明を Monaco に 1 度だけ登録する。 */
     register(monaco, {editor, api, lang, notify}) {
@@ -91,6 +99,7 @@ export const LunexEditor = {
         if (notify) this.notify = notify;
         if (this.registered) return;
         this.registered = true;
+        this.mountBlocks();
         monaco.languages.register({id: LANGUAGE_ID, extensions: [".lx"]});
         monaco.languages.setMonarchTokensProvider(LANGUAGE_ID, MONARCH);
         monaco.languages.setLanguageConfiguration(LANGUAGE_ID, {
@@ -139,24 +148,110 @@ export const LunexEditor = {
         });
     },
 
-    /** 文書を切り替える（前の文書は閉じる）。keepText は編集中の文字（あれば保つ）。 */
-    async bind(docId, {keepText = null} = {}) {
-        if (this.doc && this.doc.docId === docId) return null;
+    /** 文書を切り替える（前の文書は閉じる）。keepText は編集中の文字（あれば保つ）。host はホスト（エンティティのページの mob・ai）。 */
+    async bind(docId, {keepText = null, host = ""} = {}) {
+        if (this.doc && this.doc.docId === docId && (!host || this.doc.host === host)) return null;
         this.unbind();
         const doc = new ScriptDocument({
             request: (action, payload) => this.api.sendRequest(action, payload),
-            docId, lang: this.lang, storage: sessionStorage,
+            docId, host, lang: this.lang, storage: sessionStorage,
         });
         this.doc = doc;
+        doc.blocks = this.viewMode !== "text";
         const opened = await doc.open({keepText});
         if (this.doc !== doc) return null; // 開いている間に別の文書へ切り替わった
+        // 書式化した文字（Java の正規形）は LF。ブロックの操作は表示に使った文字と比べるので、改行を揃える
+        if (this.editor && window.monaco) this.editor.getModel().setEOL(monaco.editor.EndOfLineSequence.LF);
+        if (this.blockEditor) {
+            this.blockEditor.attach(doc, this.editorAdapter());
+            this.loadPalette(doc.host);
+        }
         return opened;
     },
 
     unbind() {
         if (this.doc) this.doc.dispose();
         this.doc = null;
+        if (this.blockEditor) this.blockEditor.attach(null, null);
         if (this.editor && window.monaco) monaco.editor.setModelMarkers(this.editor.getModel(), MARKER_OWNER, []);
+    },
+
+    // ---------- ブロック表示（PL-5） ----------
+
+    /** ブロック表示を置く（ページに #blocks-container があれば）。 */
+    mountBlocks() {
+        const container = document.getElementById('blocks-container');
+        if (!container || this.blockEditor) return;
+        this.blockEditor = new BlockEditor(container, {notify: (m, t) => this.notify(m, t), lang: this.lang});
+        const select = document.getElementById('lunex-view-select');
+        if (select) {
+            select.value = this.viewMode;
+            select.addEventListener('change', () => this.setViewMode(select.value));
+        }
+        this.applyViewMode();
+    },
+
+    editorAdapter() {
+        const editor = this.editor;
+        return {
+            getText: () => editor.getModel().getValue(),
+            getVersion: () => editor.getModel().getVersionId(),
+            setText: text => this.replaceText(text),
+            undo: () => editor.trigger('lunex-blocks', 'undo', null),
+            redo: () => editor.trigger('lunex-blocks', 'redo', null),
+        };
+    },
+
+    async loadPalette(host) {
+        if (!this.blockEditor || this.paletteHost === host) return;
+        this.paletteHost = host;
+        try {
+            const res = await this.api.sendRequest("script_catalog", {host});
+            if (res.type === "script_catalog") this.blockEditor.setPalette(res.palette || []);
+        } catch (e) {
+            this.paletteHost = null;
+        }
+    },
+
+    setViewMode(mode) {
+        this.viewMode = mode;
+        sessionStorage.setItem("lunex.viewMode", mode);
+        if (this.doc) this.doc.blocks = mode !== "text";
+        this.applyViewMode();
+        if (mode !== "text") this.refreshBlocks();
+    },
+
+    /** 文字の表示とブロック表示の見せ方。.lx でなければ文字だけ。 */
+    applyViewMode() {
+        const area = document.getElementById('editor-area');
+        const blocks = document.getElementById('blocks-container');
+        const text = document.getElementById('editor-container');
+        const select = document.getElementById('lunex-view-select');
+        const lunex = !!this.doc || (this.editor && this.editor.getModel().getLanguageId() === LANGUAGE_ID);
+        const mode = lunex ? this.viewMode : "text";
+        if (select) select.classList.toggle('hidden', !lunex);
+        if (!area || !blocks || !text) return;
+        area.classList.toggle('lx-split', mode === "split");
+        blocks.classList.toggle('hidden', mode === "text");
+        text.classList.toggle('hidden', mode === "blocks");
+        if (this.editor) setTimeout(() => this.editor.layout(), 0);
+    },
+
+    languageChanged(isLunex) {
+        this.applyViewMode();
+    },
+
+    /** 今の文字ですぐ解析し、ブロックを描き直す。 */
+    async refreshBlocks() {
+        const doc = this.doc;
+        if (!doc || !this.editor || !this.blockEditor) return;
+        const model = this.editor.getModel();
+        const text = model.getValue();
+        const r = await doc.analyzeNow(text, model.getVersionId());
+        if (r && this.doc === doc) {
+            this.applyMarkers(r.markers);
+            this.blockEditor.update(r.response, text);
+        }
     },
 
     /** 入力のたびに呼ぶ（下書きを残し、止まってから解析する）。 */
@@ -166,7 +261,10 @@ export const LunexEditor = {
         const model = this.editor.getModel();
         const text = model.getValue();
         doc.noteEdit(text);
-        doc.scheduleAnalyze(text, model.getVersionId(), markers => this.applyMarkers(markers));
+        doc.scheduleAnalyze(text, model.getVersionId(), (markers, response) => {
+            this.applyMarkers(markers);
+            if (this.blockEditor && doc.blocks && this.doc === doc) this.blockEditor.update(response, text);
+        });
     },
 
     applyMarkers(markers) {

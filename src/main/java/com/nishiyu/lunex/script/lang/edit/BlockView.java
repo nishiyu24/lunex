@@ -1,0 +1,510 @@
+package com.nishiyu.lunex.script.lang.edit;
+
+import com.nishiyu.lunex.script.lang.Diagnostic;
+import com.nishiyu.lunex.script.lang.Span;
+import com.nishiyu.lunex.script.lang.check.CheckResult;
+import com.nishiyu.lunex.script.lang.check.Symbol;
+import com.nishiyu.lunex.script.lang.syntax.Ast;
+import com.nishiyu.lunex.script.lang.syntax.Ast.*;
+import com.nishiyu.lunex.script.lang.syntax.Comment;
+import com.nishiyu.lunex.script.lang.syntax.Formatter;
+import com.nishiyu.lunex.script.lang.types.Type;
+import com.nishiyu.lunex.script.lang.types.Types;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * ブロック表示の表示用データ（PL-5。SCRIPT_LANGUAGE.md §8.4）。ブロックの形・引数欄・変数の札・診断の付け先は Java が決め、
+ * ブラウザは描くだけにする（Java と別の型判定やコード生成をブラウザに置かない）。
+ *
+ * <p>1 つのブロック（{@link View}）は行の並びで、行は部品（{@link Part}）の並び。部品は
+ * 文字（{@link Text}）、書き換えられる名前（{@link Name}）、式の欄（{@link Slot}）、文の並び（{@link Body}）、
+ * 変数の札（{@link Var}。宣言した名前と、それを参照できる範囲）。
+ * 範囲（{@code start}・{@code end}）は表示に使った文字の添字（UTF-16）で、ブラウザは同じ文字から欄の文字を切り出す。
+ * 構文の全部を表せる（専用の形がない書き方はない）。コメントは付いたブロックに残す。
+ */
+public final class BlockView {
+
+    /** ブロック 1 つ。{@code type} は式の型の表示（文なら null）。 */
+    public record View(int id, String kind, String category, int start, int end, boolean statement, List<List<Part>> rows,
+                       List<String> leading, List<String> trailing, List<String> dangling, String type) {
+    }
+
+    public sealed interface Part permits Text, Name, Slot, Body, Var {
+    }
+
+    /** 文字。{@code style} は {@code kw}（予約語）・{@code op}（演算子）・{@code punct}・{@code lit}（値）。 */
+    public record Text(String text, String style) implements Part {
+    }
+
+    /**
+     * 書き換えられる名前・型・値（{@code node} のノードを文字で置き換える）。{@code role} は {@code ref}（名前の参照）・
+     * {@code callee}（呼ぶ関数）・{@code member}・{@code type}・{@code key}・{@code lit}。
+     */
+    public record Name(String text, int node, String role) implements Part {
+    }
+
+    /** 式（または for の初期化の文）を置く欄。{@code child} が null なら空（{@code return;} の値など）。 */
+    public record Slot(String role, View child) implements Part {
+    }
+
+    /** 文の並び（{@link BlockTree.StmtList} の {@code ref}）。 */
+    public record Body(String role, String list, List<View> items) implements Part {
+    }
+
+    /**
+     * 変数の札（宣言した名前）。{@code from}〜{@code to} が参照できる範囲（宣言の後からブロックの終わりまで、引数なら本体）。
+     * ブラウザは札を欄へ運ぶとき、範囲の外の欄には置かせない（置いた後の誤りは型検査が出す）。
+     */
+    public record Var(String name, int node, String kind, String type, int from, int to) implements Part {
+    }
+
+    private final BlockTree tree;
+    private final CheckResult check;
+    private final String text;
+    /** ブロックにしたノードの ID（1 回目に集める）。 */
+    private final java.util.Set<Integer> viewIds = new java.util.HashSet<>();
+    /** ブロックにならないノード（型・宣言の名前・名前だけの式の途中など）のコメント → 最も近い外側のブロックの ID。 */
+    private final java.util.Map<Integer, List<String>> forwarded = new java.util.HashMap<>();
+
+    private BlockView(BlockTree tree, CheckResult check) {
+        this.tree = tree;
+        this.check = check;
+        this.text = tree.source().text();
+    }
+
+    /**
+     * 一番外側（{@code Program}）のブロック。{@code check} は型の表示と名前の種類に使う（null なら付けない）。
+     * ブロックにならないノードに付いたコメントは、最も近い外側のブロックの「中のコメント」に足す（表示から消さない）。
+     */
+    public static View build(BlockTree tree, CheckResult check) {
+        BlockView first = new BlockView(tree, check);
+        first.program(tree.program());
+        BlockView second = new BlockView(tree, check);
+        for (int i = 0; i < tree.size(); i++) {
+            Node n = tree.node(i);
+            if (!n.hasComments() || first.viewIds.contains(i)) continue;
+            Node owner = tree.parent(n);
+            while (owner != null && !first.viewIds.contains(tree.id(owner))) owner = tree.parent(owner);
+            int ownerId = owner == null ? 0 : tree.id(owner);
+            List<String> list = second.forwarded.computeIfAbsent(ownerId, k -> new ArrayList<>());
+            list.addAll(comments(n.leading()));
+            list.addAll(comments(n.trailing()));
+            list.addAll(comments(n.dangling()));
+        }
+        return second.program(tree.program());
+    }
+
+    /** 診断の付け先: 範囲を含む最も内側のノードの ID（どれにも含まれなければ 0 = プログラム）。 */
+    public static int nodeOf(BlockTree tree, Diagnostic d) {
+        Span s = d.span();
+        int best = 0;
+        int bestLen = Integer.MAX_VALUE;
+        for (int i = 0; i < tree.size(); i++) {
+            Span n = tree.node(i).span();
+            boolean contains = s.length() == 0 ? n.start() <= s.start() && s.start() < Math.max(n.end(), n.start() + 1) : n.contains(s);
+            if (contains && n.length() <= bestLen) {
+                best = i;
+                bestLen = n.length();
+            }
+        }
+        return best;
+    }
+
+    // ==========================================
+    // 共通
+    // ==========================================
+
+    private static final class Rows {
+        final List<List<Part>> rows = new ArrayList<>();
+        List<Part> row = new ArrayList<>();
+
+        Rows add(Part p) {
+            row.add(p);
+            return this;
+        }
+
+        Rows kw(String s) {
+            return add(new Text(s, "kw"));
+        }
+
+        Rows op(String s) {
+            return add(new Text(s, "op"));
+        }
+
+        Rows punct(String s) {
+            return add(new Text(s, "punct"));
+        }
+
+        /** 文の並びは 1 行を占める。 */
+        Rows body(Body b) {
+            newRow();
+            row.add(b);
+            newRow();
+            return this;
+        }
+
+        void newRow() {
+            if (!row.isEmpty()) rows.add(row);
+            row = new ArrayList<>();
+        }
+
+        List<List<Part>> done() {
+            newRow();
+            return rows;
+        }
+    }
+
+    private View view(Node n, String category, boolean statement, Rows r) {
+        String type = null;
+        if (!statement && n instanceof Expr && check != null) {
+            Type t = check.typeOf(n);
+            if (t != null && t != Types.ERROR) type = Types.display(t);
+        }
+        int id = tree.id(n);
+        viewIds.add(id);
+        List<String> dangling = comments(n.dangling());
+        List<String> extra = forwarded.get(id);
+        if (extra != null) {
+            dangling = new ArrayList<>(dangling);
+            dangling.addAll(extra);
+        }
+        return new View(id, BlockTree.kindName(n), category, n.span().start(), n.span().end(), statement, r.done(),
+                comments(n.leading()), comments(n.trailing()), dangling, type);
+    }
+
+    private static List<String> comments(List<Comment> cs) {
+        if (cs.isEmpty()) return List.of();
+        List<String> out = new ArrayList<>(cs.size());
+        for (Comment c : cs) out.add(c.content());
+        return out;
+    }
+
+    private String slice(Node n) {
+        return text.substring(n.span().start(), n.span().end());
+    }
+
+    private View program(Program p) {
+        Rows r = new Rows();
+        r.body(body("body", tree.list(tree.id(p) + ":body")));
+        return view(p, "program", true, r);
+    }
+
+    private Body body(String role, BlockTree.StmtList list) {
+        List<View> items = new ArrayList<>();
+        for (Stmt s : list.items()) items.add(stmt(s));
+        return new Body(role, list.ref(), items);
+    }
+
+    private Body body(Node owner, String role, Stmt s) {
+        return body(role, tree.bodyList(owner, role, s));
+    }
+
+    private Slot slot(String role, Expr e) {
+        return new Slot(role, e == null ? null : expr(e));
+    }
+
+    private Name type(TypeNode t) {
+        return new Name(slice(t), tree.id(t), "type");
+    }
+
+    // ==========================================
+    // 文
+    // ==========================================
+
+    private View stmt(Stmt s) {
+        Rows r = new Rows();
+        String cat = "control";
+        switch (s) {
+            case VarDecl v -> {
+                cat = "variable";
+                varDecl(v, r);
+            }
+            case FunctionDecl f -> {
+                cat = "function";
+                if (f.async) r.kw("async");
+                r.add(type(f.returnType));
+                r.add(new Var(f.name.name, tree.id(f.name), "function", typeOf(f.name), scopeOfFunction(f)[0], scopeOfFunction(f)[1]));
+                params(r, f.params, f.body);
+                if (f.body instanceof Block b) {
+                    r.body(body("body", tree.list(tree.id(b) + ":body")));
+                } else {
+                    r.op("=>").add(slot("body", (Expr) f.body));
+                }
+            }
+            case Return ret -> {
+                r.kw("return");
+                if (ret.value != null) r.add(slot("value", ret.value));
+            }
+            case If i -> {
+                r.kw("if").add(slot("test", i.test));
+                r.body(body(i, "then", i.then));
+                if (i.otherwise != null) {
+                    r.kw("else");
+                    r.body(body(i, "else", i.otherwise));
+                }
+            }
+            case Switch sw -> {
+                r.kw("switch").add(slot("value", sw.discriminant));
+                for (SwitchCase c : sw.cases) {
+                    r.newRow();
+                    if (c.test == null) r.kw("default");
+                    else r.kw("case").add(slot("case", c.test));
+                    r.body(body("body", tree.list(tree.id(c) + ":body")));
+                }
+            }
+            case For f -> {
+                r.kw("for");
+                r.add(new Slot("init", f.init == null ? null : stmt(f.init)));
+                r.punct(";").add(slot("test", f.test)).punct(";").add(slot("update", f.update));
+                r.body(body(f, "body", f.body));
+            }
+            case ForEach f -> {
+                r.kw("foreach");
+                if (f.type == null) r.kw("var");
+                else r.add(type(f.type));
+                r.add(new Var(f.name.name, tree.id(f.name), "local", typeOf(f.name), f.body.span().start(), f.body.span().end()));
+                r.kw("in").add(slot("items", f.iterable));
+                r.body(body(f, "body", f.body));
+            }
+            case While w -> {
+                r.kw("while").add(slot("test", w.test));
+                r.body(body(w, "body", w.body));
+            }
+            case DoWhile d -> {
+                r.kw("do");
+                r.body(body(d, "body", d.body));
+                r.kw("while").add(slot("test", d.test));
+            }
+            case Break b -> r.kw("break");
+            case Continue c -> r.kw("continue");
+            case Block b -> r.body(body("body", tree.list(tree.id(b) + ":body")));
+            case ExprStmt e -> {
+                View inner = expr(e.expr);
+                viewIds.remove(inner.id()); // 式のブロックは出さない（そのコメントは文のブロックへ回す）
+                cat = inner.category();
+                // 文のブロックとして式の行をそのまま見せる（呼び出しなら関数名と引数）
+                for (List<Part> row : inner.rows()) {
+                    r.newRow();
+                    row.forEach(r::add);
+                }
+            }
+            case Empty e -> r.punct(";");
+            case ErrorStmt e -> {
+                cat = "error";
+                r.add(new Text(e.text, "lit"));
+            }
+        }
+        return view(s, cat, true, r);
+    }
+
+    private void varDecl(VarDecl v, Rows r) {
+        if (v.kind == VarKind.CONST) r.kw("const");
+        if (v.type == null) r.kw("var");
+        else r.add(type(v.type));
+        int[] scope = scopeOfDeclaration(v);
+        for (int i = 0; i < v.declarators.size(); i++) {
+            Declarator d = v.declarators.get(i);
+            if (i > 0) r.punct(",");
+            String kind = v.kind == VarKind.CONST ? "const" : "local";
+            r.add(new Var(d.name.name, tree.id(d.name), kind, typeOf(d.name), scope[0], scope[1]));
+            if (d.init != null) r.op("=").add(slot("init", d.init));
+        }
+    }
+
+    private void params(Rows r, List<Ast.Param> params, Node body) {
+        r.punct("(");
+        for (int i = 0; i < params.size(); i++) {
+            Ast.Param p = params.get(i);
+            if (i > 0) r.punct(",");
+            if (p.type != null) r.add(type(p.type));
+            r.add(new Var(p.name.name, tree.id(p.name), "param", typeOf(p.name), body.span().start(), body.span().end()));
+            if (p.defaultValue != null) r.op("=").add(slot("default", p.defaultValue));
+        }
+        r.punct(")");
+    }
+
+    private String typeOf(Ident name) {
+        if (check == null) return null;
+        Symbol sym = check.resolutions().get(name);
+        if (sym == null || sym.type() == null || sym.type() == Types.ERROR) return null;
+        return Types.display(sym.type());
+    }
+
+    /** 変数の宣言を参照できる範囲: 宣言の文の後から、並びの終わり（ブロックの閉じ括弧の前）まで。 */
+    private int[] scopeOfDeclaration(VarDecl v) {
+        Node parent = tree.parent(v);
+        if (parent instanceof For f && f.init == v) return new int[]{v.span().end(), f.span().end()};
+        BlockTree.StmtList list = tree.listOf(v);
+        if (list == null) return new int[]{v.span().end(), v.span().end()};
+        if (list.kind() == BlockTree.ListKind.PROGRAM) return new int[]{0, text.length()};
+        return new int[]{v.span().end(), containerEnd(list)};
+    }
+
+    /** 関数の名前を参照できる範囲（持ち上げるので並びの全体。一番外側ならプログラム全体）。 */
+    private int[] scopeOfFunction(FunctionDecl f) {
+        BlockTree.StmtList list = tree.listOf(f);
+        if (list == null || list.kind() == BlockTree.ListKind.PROGRAM) return new int[]{0, text.length()};
+        return new int[]{containerStart(list), containerEnd(list)};
+    }
+
+    private int containerStart(BlockTree.StmtList list) {
+        Node owner = list.owner();
+        if (list.kind() == BlockTree.ListKind.CASE) owner = tree.parent(owner);
+        return owner.span().start();
+    }
+
+    private int containerEnd(BlockTree.StmtList list) {
+        Node owner = list.owner();
+        // switch の節で宣言した変数は switch 全体（C# と同じ）
+        if (list.kind() == BlockTree.ListKind.CASE) owner = tree.parent(owner);
+        int end = owner.span().end();
+        return list.kind() == BlockTree.ListKind.SINGLE ? end : Math.max(owner.span().start(), end - 1);
+    }
+
+    // ==========================================
+    // 式
+    // ==========================================
+
+    /** {@code a.b.c} のように名前だけでできた式の文字（そうでなければ null）。 */
+    static String dotted(Expr e) {
+        if (e.parenthesized) return null;
+        if (e instanceof Ident id) return id.name;
+        if (e instanceof Member m && !m.optional) {
+            String left = dotted(m.object);
+            return left == null ? null : left + "." + m.property.name;
+        }
+        return null;
+    }
+
+    private View expr(Expr e) {
+        Rows r = new Rows();
+        String cat = "operator";
+        switch (e) {
+            case Ident id -> {
+                Symbol sym = check == null ? null : check.resolutions().get(id);
+                cat = sym != null && (sym.kind() == Symbol.Kind.FUNCTION || sym.kind() == Symbol.Kind.GLOBAL) ? "call" : "variable";
+                r.add(new Name(id.name, tree.id(id), "ref"));
+            }
+            case NumberLit n -> {
+                cat = "value";
+                r.add(new Name(n.raw, tree.id(n), "lit"));
+            }
+            case StringLit s -> {
+                cat = "value";
+                r.add(new Name(Formatter.quote(s.value), tree.id(s), "lit"));
+            }
+            case InterpolatedString s -> {
+                cat = "value";
+                r.add(new Name(slice(s), tree.id(s), "lit"));
+            }
+            case BoolLit b -> {
+                cat = "value";
+                r.add(new Name(String.valueOf(b.value), tree.id(b), "lit"));
+            }
+            case NullLit n -> {
+                cat = "value";
+                r.add(new Name("null", tree.id(n), "lit"));
+            }
+            case ArrayLit a -> {
+                cat = "value";
+                r.punct("[");
+                list(r, a.elements, a.multiline, "item");
+                r.punct("]");
+            }
+            case ObjectLit o -> {
+                cat = "value";
+                r.punct("{");
+                boolean rows = o.multiline || o.properties.size() > 2;
+                for (int i = 0; i < o.properties.size(); i++) {
+                    Property p = o.properties.get(i);
+                    if (rows) r.newRow();
+                    else if (i > 0) r.punct(",");
+                    String key = p.key instanceof Ident k ? k.name : Formatter.quote(p.keyName());
+                    r.add(new Name(key, tree.id(p.key), "key")).punct(":").add(slot("value", p.value));
+                }
+                if (rows) r.newRow();
+                r.punct("}");
+            }
+            case Lambda l -> {
+                cat = "function";
+                if (l.async) r.kw("async");
+                params(r, l.params, l.body);
+                r.op("=>");
+                if (l.body instanceof Block b) r.body(body("body", tree.list(tree.id(b) + ":body")));
+                else r.add(slot("body", (Expr) l.body));
+            }
+            case Unary u -> r.op(u.op).add(slot("operand", u.operand));
+            case Update u -> {
+                cat = "variable";
+                if (u.prefix) r.op(u.op).add(slot("target", u.target));
+                else r.add(slot("target", u.target)).op(u.op);
+            }
+            case Binary b -> r.add(slot("left", b.left)).op(b.op).add(slot("right", b.right));
+            case Assign a -> {
+                cat = "variable";
+                r.add(slot("target", a.target)).op(a.op).add(slot("value", a.value));
+            }
+            case Conditional c -> r.add(slot("test", c.test)).op("?").add(slot("then", c.then)).op(":").add(slot("else", c.otherwise));
+            case Call c -> {
+                String name = dotted(c.callee);
+                cat = isEventCall(c, name) ? "event" : "call";
+                if (name != null) r.add(new Name(name, tree.id(c.callee), "callee"));
+                else r.add(slot("callee", c.callee));
+                r.punct(c.optional ? "?.(" : "(");
+                list(r, c.args, c.multiline, "arg");
+                r.punct(")");
+            }
+            case Member m -> {
+                String name = dotted(m);
+                if (name != null) {
+                    cat = "variable";
+                    r.add(new Name(name, tree.id(m), "ref"));
+                } else {
+                    r.add(slot("object", m.object)).punct(m.optional ? "?." : ".").add(new Name(m.property.name, tree.id(m.property), "member"));
+                }
+            }
+            case Index i -> r.add(slot("object", i.object)).punct(i.optional ? "?[" : "[").add(slot("index", i.index)).punct("]");
+            case New n -> {
+                cat = "call";
+                r.kw("new");
+                if (n.callee != null) {
+                    StringBuilder t = new StringBuilder(n.callee.name);
+                    if (!n.typeArgs.isEmpty()) {
+                        t.append('<');
+                        for (int k = 0; k < n.typeArgs.size(); k++) {
+                            if (k > 0) t.append(", ");
+                            t.append(slice(n.typeArgs.get(k)));
+                        }
+                        t.append('>');
+                    }
+                    r.add(new Name(t.toString(), tree.id(n.callee), "type"));
+                }
+                r.punct("(");
+                list(r, n.args, false, "arg");
+                r.punct(")");
+            }
+            case Cast c -> r.punct("(").add(type(c.type)).punct(")").add(slot("operand", c.operand));
+            case Await a -> r.kw("await").add(slot("operand", a.operand));
+            case ErrorExpr x -> {
+                cat = "error";
+                r.add(new Text(slice(x), "lit"));
+            }
+        }
+        return view(e, cat, false, r);
+    }
+
+    private void list(Rows r, List<Expr> items, boolean multiline, String role) {
+        for (int i = 0; i < items.size(); i++) {
+            if (multiline) r.newRow();
+            else if (i > 0) r.punct(",");
+            r.add(slot(role, items.get(i)));
+        }
+        if (multiline && !items.isEmpty()) r.newRow();
+    }
+
+    private static boolean isEventCall(Call c, String name) {
+        return name != null && (name.equals("on") || name.endsWith(".on")) && !c.args.isEmpty() && c.args.get(0) instanceof StringLit;
+    }
+}

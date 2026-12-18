@@ -12,9 +12,15 @@ import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.decl.Doc;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.decl.Permission;
+import com.nishiyu.lunex.script.lang.check.Checker;
+import com.nishiyu.lunex.script.lang.edit.BlockEdit;
+import com.nishiyu.lunex.script.lang.edit.BlockTree;
+import com.nishiyu.lunex.script.lang.edit.BlockView;
 import com.nishiyu.lunex.script.lang.edit.Completion;
 import com.nishiyu.lunex.script.lang.edit.Hover;
 import com.nishiyu.lunex.script.lang.edit.Ranges;
+import com.nishiyu.lunex.script.lang.edit.Refactor;
+import com.nishiyu.lunex.script.lang.syntax.Parser;
 import com.nishiyu.lunex.script.lang.types.Declarations;
 
 import java.util.HashMap;
@@ -42,11 +48,16 @@ import java.util.function.Supplier;
  *   <tr><td>{@code script_hover}</td><td>同上</td><td>{@code script_hover}</td></tr>
  *   <tr><td>{@code script_save}</td><td>{@code docId}、{@code baseRevision}、{@code text}</td><td>{@code script_saved}（書式化した文字と新しい版）か {@code script_save_rejected}</td></tr>
  *   <tr><td>{@code script_close}</td><td>{@code docId}</td><td>{@code script_closed}</td></tr>
+ *   <tr><td>{@code script_apply}</td><td>{@code docId}、{@code version}、{@code text}、{@code viewKey}、{@code op}</td>
+ *       <td>{@code script_applied}（書式化した文字・診断・ブロック）か {@code script_apply_rejected}（PL-5）</td></tr>
+ *   <tr><td>{@code script_refactor}</td><td>同上と {@code kind}（{@code extract}・{@code rename}）</td>
+ *       <td>{@code script_refactored} か {@code script_refactor_rejected}（PL-5）</td></tr>
  * </table>
  *
  * 拒むときは {@code script_error} と理由（{@code session_closed}・{@code unknown_document}・{@code bad_name}・{@code not_lunex_script}・
  * {@code outside_workspace}・{@code locked}・{@code host_not_allowed}・{@code too_large}・{@code bad_request}・{@code load_failed}）。
- * {@code script_apply}（ブロック操作）と {@code script_refactor}（関数への切り出し）は PL-5。
+ * {@code script_analyze} に {@code blocks: true} を付けると、構文が正しいときにブロック表示の表示用データ（{@code blocks}）と、その文字の
+ * 鍵（{@code viewKey}）を返し、診断に付け先のノード（{@code node}）を足す。ブロックの操作はその文字と鍵を送り返す（PL-5。§8.4）。
  */
 public final class ScriptEditorService {
 
@@ -121,6 +132,8 @@ public final class ScriptEditorService {
                 case "script_hover" -> hover(session, req);
                 case "script_save" -> save(session, req);
                 case "script_close" -> close(session, req);
+                case "script_apply" -> apply(session, req);
+                case "script_refactor" -> refactor(session, req);
                 default -> error(action, null, "bad_request", "unknown action");
             };
         } catch (Rejected r) {
@@ -174,8 +187,120 @@ public final class ScriptEditorService {
         LunexScript.Analysis a = LunexScript.analyze(source, declarations(session, doc.host));
         res.addProperty("stale", false);
         res.addProperty("syntaxOk", !a.syntax().hasErrors());
-        res.add("diagnostics", diagnostics(source, a.diagnostics(), locale(req)));
+        boolean blocks = req.has("blocks") && req.get("blocks").isJsonPrimitive() && req.get("blocks").getAsBoolean();
+        BlockTree tree = blocks && !a.syntax().hasErrors() ? BlockTree.of(a.syntax()) : null;
+        res.add("diagnostics", diagnostics(source, a.diagnostics(), locale(req), tree));
+        if (tree != null) addBlocks(res, tree, a);
         return res;
+    }
+
+    // ==========================================
+    // ブロック（PL-5）
+    // ==========================================
+
+    /** 表示に使った文字の鍵（ブロックの操作で送り返す。ID はこの文字でだけ意味を持つ）。 */
+    public static String viewKey(String text) {
+        return ProgramFiles.revision(text).substring(0, 16);
+    }
+
+    private static void addBlocks(JsonObject res, BlockTree tree, LunexScript.Analysis a) {
+        res.addProperty("viewKey", viewKey(tree.source().text()));
+        res.add("blocks", BlockJson.view(BlockView.build(tree, a.check())));
+    }
+
+    /** 操作の対象の文字（版と鍵を確かめる）。古い版なら null。 */
+    private BlockTree target(EditorSession.Doc doc, JsonObject req, JsonObject res) {
+        long version = version(req, doc);
+        res.addProperty("version", version);
+        if (!accept(doc, version)) return null;
+        String text = text(req, doc.docId);
+        String key = str(req, "viewKey");
+        if (!key.isEmpty() && !key.equals(viewKey(text))) throw new Rejected(doc.docId, "stale_view", "viewKey");
+        Parser.Result parsed = Parser.parse(new Source(doc.path, text));
+        if (parsed.hasErrors()) throw new Rejected(doc.docId, "syntax", "the text has syntax errors");
+        return BlockTree.of(parsed);
+    }
+
+    private JsonObject apply(EditorSession session, JsonObject req) {
+        EditorSession.Doc doc = doc(session, req);
+        JsonObject res = response("script_applied", doc.docId);
+        BlockTree tree = target(doc, req, res);
+        if (tree == null) return stale(res);
+        BlockEdit.Op op = op(doc.docId, req.get("op"));
+        BlockEdit.Result r = BlockEdit.apply(tree, op);
+        if (!r.ok()) {
+            JsonObject rej = response("script_apply_rejected", doc.docId);
+            rej.add("version", res.get("version"));
+            rej.addProperty("reason", r.reason());
+            if (r.detail() != null) rej.addProperty("detail", r.detail());
+            if (r.attempted() != null) {
+                rej.add("diagnostics", diagnostics(new Source(doc.path, r.attempted()), r.diagnostics(), locale(req), null));
+            }
+            return rej;
+        }
+        return edited(session, doc, req, res, r.text());
+    }
+
+    private JsonObject refactor(EditorSession session, JsonObject req) {
+        EditorSession.Doc doc = doc(session, req);
+        JsonObject res = response("script_refactored", doc.docId);
+        BlockTree tree = target(doc, req, res);
+        if (tree == null) return stale(res);
+        Declarations decls = declarations(session, doc.host);
+        // 名前解決は表示に使った構文木そのものに対して行う（ID と参照の対応を保つ）
+        LunexScript.Analysis a = new LunexScript.Analysis(tree.parsed(), Checker.check(tree.parsed(), decls));
+        Refactor.Result r = switch (str(req, "kind")) {
+            case "extract" -> Refactor.extract(tree, a.check(), decls, str(req, "list"), integer(req, "from", doc.docId),
+                    integer(req, "to", doc.docId), str(req, "name"));
+            case "rename" -> Refactor.rename(tree, a.check(), decls, integer(req, "node", doc.docId), str(req, "name"));
+            default -> throw new Rejected(doc.docId, "bad_request", "kind");
+        };
+        if (!r.ok()) {
+            JsonObject rej = response("script_refactor_rejected", doc.docId);
+            rej.add("version", res.get("version"));
+            rej.addProperty("reason", r.reason());
+            if (r.detail() != null && !r.detail().isEmpty()) rej.addProperty("detail", r.detail());
+            return rej;
+        }
+        return edited(session, doc, req, res, r.text());
+    }
+
+    /** 書き換えた文字の診断とブロックを返す。 */
+    private JsonObject edited(EditorSession session, EditorSession.Doc doc, JsonObject req, JsonObject res, String text) {
+        Source source = new Source(doc.path, text);
+        LunexScript.Analysis a = LunexScript.analyze(source, declarations(session, doc.host));
+        BlockTree tree = BlockTree.of(a.syntax());
+        res.addProperty("stale", false);
+        res.addProperty("text", text);
+        res.addProperty("syntaxOk", true);
+        res.add("diagnostics", diagnostics(source, a.diagnostics(), locale(req), tree));
+        addBlocks(res, tree, a);
+        return res;
+    }
+
+    private static BlockEdit.Op op(String docId, JsonElement e) {
+        if (!(e instanceof JsonObject o)) throw new Rejected(docId, "bad_request", "op");
+        return switch (str(o, "kind")) {
+            case "insert" -> new BlockEdit.Insert(str(o, "list"), integer(o, "index", docId), code(o, docId));
+            case "delete" -> new BlockEdit.Delete(integer(o, "node", docId));
+            case "move" -> new BlockEdit.Move(integer(o, "node", docId), str(o, "list"), integer(o, "index", docId));
+            case "replace" -> new BlockEdit.Replace(integer(o, "node", docId), code(o, docId));
+            default -> throw new Rejected(docId, "bad_request", "op.kind");
+        };
+    }
+
+    private static String code(JsonObject o, String docId) {
+        JsonElement c = o.get("code");
+        if (c == null || !c.isJsonPrimitive()) throw new Rejected(docId, "bad_request", "code");
+        String s = c.getAsString();
+        if (s.length() > MAX_TEXT_LENGTH) throw new Rejected(docId, "too_large", String.valueOf(s.length()));
+        return s;
+    }
+
+    private static int integer(JsonObject o, String key, String docId) {
+        JsonElement e = o.get(key);
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber()) throw new Rejected(docId, "bad_request", key);
+        return e.getAsInt();
     }
 
     private JsonObject complete(EditorSession session, JsonObject req) {
@@ -244,7 +369,7 @@ public final class ScriptEditorService {
             // 誤りのある版は保存しない（保存先は実行する版。下書きはブラウザが持つ。§8.1）
             JsonObject res = response("script_save_rejected", doc.docId);
             res.addProperty("reason", a.syntax().hasErrors() ? "syntax" : "errors");
-            res.add("diagnostics", diagnostics(source, a.diagnostics(), locale(req)));
+            res.add("diagnostics", diagnostics(source, a.diagnostics(), locale(req), null));
             return res;
         }
         String formatted = LunexScript.format(source);
@@ -415,6 +540,7 @@ public final class ScriptEditorService {
         declarations(ctx).namedTypes().keySet().forEach(typeNames::add);
         o.add("types", typeNames);
         o.addProperty("version", ProgramFiles.revision(fingerprint.toString()).substring(0, 16));
+        o.add("palette", BlockJson.palette(BlockPalette.build(ctx.host(), ledger().catalog(ctx), declarations(ctx))));
         return o;
     }
 
@@ -431,7 +557,8 @@ public final class ScriptEditorService {
     // JSON
     // ==========================================
 
-    static JsonArray diagnostics(Source source, List<Diagnostic> diags, Locale locale) {
+    /** 診断。{@code tree} があれば付け先のノードの ID（{@code node}）を足す（ブロック表示で同じ診断を指す）。 */
+    static JsonArray diagnostics(Source source, List<Diagnostic> diags, Locale locale, BlockTree tree) {
         JsonArray out = new JsonArray();
         for (Diagnostic d : diags) {
             JsonObject o = new JsonObject();
@@ -439,6 +566,7 @@ public final class ScriptEditorService {
             o.addProperty("severity", d.isError() ? "error" : "warning");
             o.addProperty("message", d.message(locale));
             o.add("range", range(Ranges.display(source, d.span())));
+            if (tree != null) o.addProperty("node", BlockView.nodeOf(tree, d));
             out.add(o);
         }
         return out;

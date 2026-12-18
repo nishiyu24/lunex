@@ -705,3 +705,347 @@ input[type="text"]:disabled, input[type="number"]:disabled {
 .toast.info {
     border-left-color: var(--accent-blue);
 }
+/* ==========================================================
+   9. Lunex Script blocks (PL-5。lunex-blocks.js)
+   文字とブロックは同じプログラムの 2 つの表示。色は種類（制御・変数・関数・イベント・呼び出し・演算・値）
+========================================================== */
+#editor-area.lx-split {
+    flex-direction: row;
+}
+
+#editor-area.lx-split #editor-container {
+    width: 50%;
+    flex: 0 0 50%;
+}
+
+#blocks-container {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+}
+
+.lx-blocks {
+    display: flex;
+    height: 100%;
+    font-size: 13px;
+    border-left: 1px solid var(--border-color);
+}
+
+.lx-palette {
+    width: 220px;
+    flex: 0 0 220px;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border-color);
+}
+
+.lx-search {
+    margin: 8px;
+    box-sizing: border-box;
+}
+
+.lx-palette-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 6px 8px;
+}
+
+.lx-palette-group {
+    color: var(--text-muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    margin: 10px 2px 4px;
+}
+
+.lx-palette-item, .lx-popup-item {
+    padding: 4px 8px;
+    margin: 3px 0;
+    border-radius: 6px;
+    cursor: grab;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.lx-popup-item {
+    cursor: pointer;
+}
+
+.lx-trash {
+    margin: 8px;
+    padding: 10px;
+    text-align: center;
+    border: 2px dashed #555;
+    border-radius: 6px;
+    color: var(--text-muted);
+}
+
+.lx-canvas {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.lx-toolbar {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-panel);
+}
+
+.lx-btn {
+    padding: 3px 10px;
+    font-size: 12px;
+}
+
+.lx-status, .lx-note {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.lx-note {
+    padding: 8px;
+}
+
+.lx-warn {
+    color: #fbbf24;
+}
+
+.lx-program {
+    flex: 1;
+    overflow: auto;
+    padding: 10px 14px 40px;
+}
+
+.lx-block {
+    position: relative;
+    border-radius: 6px;
+    color: #fff;
+    box-sizing: border-box;
+}
+
+.lx-stmt {
+    padding: 4px 8px 4px 8px;
+    margin: 0;
+    border-left: 6px solid rgba(0, 0, 0, 0.25);
+    cursor: grab;
+}
+
+.lx-expr {
+    display: inline-flex;
+    flex-direction: column;
+    padding: 1px 7px;
+    border-radius: 12px;
+    border: 1px solid rgba(0, 0, 0, 0.35);
+    vertical-align: middle;
+}
+
+.lx-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-height: 22px;
+}
+
+.lx-body {
+    margin: 2px 0 2px 14px;
+    padding: 2px 0 2px 6px;
+    border-left: 3px solid rgba(255, 255, 255, 0.25);
+    background: rgba(0, 0, 0, 0.18);
+    border-radius: 0 6px 6px 0;
+    min-height: 14px;
+}
+
+.lx-drop {
+    height: 6px;
+    margin: 1px 0;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.lx-drop:hover {
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.lx-drop-ok {
+    height: 14px;
+    background: rgba(255, 255, 255, 0.45) !important;
+}
+
+.lx-slot {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 12px;
+    gap: 1px;
+}
+
+.lx-slot.lx-drop-ok {
+    outline: 2px solid #fff;
+}
+
+.lx-slot-empty {
+    min-width: 18px;
+    min-height: 14px;
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.lx-slot-menu {
+    visibility: hidden;
+    padding: 0 3px;
+    font-size: 11px;
+    line-height: 14px;
+    background: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.6);
+    cursor: pointer;
+}
+
+.lx-kw {
+    font-weight: bold;
+}
+
+.lx-op, .lx-punct {
+    opacity: 0.85;
+}
+
+.lx-slot:hover > .lx-slot-menu {
+    visibility: visible;
+}
+
+.lx-name {
+    padding: 0 3px;
+    border-radius: 4px;
+    cursor: text;
+}
+
+.lx-name:hover {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+.lx-name-lit {
+    background: rgba(255, 255, 255, 0.9);
+    color: #222;
+    border-radius: 10px;
+    padding: 0 6px;
+}
+
+.lx-name-type {
+    font-style: italic;
+    color: #e0f2fe;
+}
+
+.lx-var {
+    background: #f59e0b;
+    color: #1f1300;
+    border-radius: 10px;
+    padding: 0 7px;
+    font-weight: bold;
+    cursor: grab;
+}
+
+.lx-comment {
+    color: #a7f3d0;
+    font-style: italic;
+    font-size: 12px;
+    opacity: 0.9;
+}
+
+.lx-folded {
+    margin-left: 14px;
+    color: rgba(255, 255, 255, 0.7);
+    font-style: italic;
+}
+
+.lx-tools {
+    float: right;
+    display: none;
+    gap: 2px;
+}
+
+.lx-stmt:hover > .lx-tools {
+    display: inline-flex;
+}
+
+.lx-tool {
+    padding: 0 5px;
+    font-size: 11px;
+    line-height: 16px;
+    background: rgba(0, 0, 0, 0.3);
+    border: none;
+    color: #fff;
+}
+
+.lx-selected {
+    outline: 2px solid #fde047;
+    outline-offset: 1px;
+}
+
+.lx-has-error {
+    box-shadow: 0 0 0 2px var(--color-error);
+}
+
+.lx-has-warning {
+    box-shadow: 0 0 0 2px #fbbf24;
+}
+
+.lx-diag {
+    position: absolute;
+    top: -7px;
+    left: -7px;
+    z-index: 1;
+    font-size: 11px;
+    line-height: 14px;
+    background: var(--color-error);
+    color: #fff;
+    border-radius: 8px;
+    padding: 0 5px;
+    margin-right: 4px;
+    font-weight: bold;
+    cursor: help;
+}
+
+.lx-inline {
+    font: inherit;
+    padding: 0 4px;
+}
+
+.lx-inline-area {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+}
+
+.lx-popup {
+    position: absolute;
+    z-index: 50;
+    width: 260px;
+    max-height: 320px;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-modal);
+    border: 1px solid #555;
+    border-radius: 6px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+
+.lx-popup-list {
+    overflow-y: auto;
+    padding: 0 6px 6px;
+}
+
+.lx-cat-control { background: #b7791f; }
+.lx-cat-variable { background: #c2410c; }
+.lx-cat-function { background: #be185d; }
+.lx-cat-event { background: #ca8a04; }
+.lx-cat-call { background: #2563eb; }
+.lx-cat-operator { background: #16a34a; }
+.lx-cat-value { background: #0891b2; }
+.lx-cat-error { background: #7f1d1d; }
+.lx-cat-program { background: transparent; }

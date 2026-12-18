@@ -1,0 +1,286 @@
+package com.nishiyu.lunex.script.lang;
+
+import com.nishiyu.lunex.script.lang.edit.BlockTree;
+import com.nishiyu.lunex.script.lang.edit.Refactor;
+import com.nishiyu.lunex.script.lang.syntax.Ast;
+import com.nishiyu.lunex.script.lang.types.Declarations;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * 関数への切り出しと名前の変更（PL-5。SCRIPT_LANGUAGE.md §8.1）。
+ * <ul>
+ *   <li>切り出した結果は診断 0 件で、偽のホストで動かすと元と同じ記録・同じ時刻になる（{@code await} を含む）</li>
+ *   <li>意味を保てない範囲（外側への代入、範囲の外へ抜ける文、後で使う宣言、ローカル関数、後で変わる変数の捕捉、書けない型）は理由を示して中止する</li>
+ *   <li>null の絞り込みの中から切り出すと、絞り込んだ型の引数にする</li>
+ *   <li>名前の変更は宣言と参照をすべて変え、別の名前を隠す・隠される変更は中止する</li>
+ * </ul>
+ */
+class ScriptRefactorTest {
+
+    private record Target(BlockTree tree, LunexScript.Analysis analysis) {
+    }
+
+    private static Target target(String src, Declarations decls) {
+        ScriptTestSupport.parseClean(src);
+        LunexScript.Analysis a = LunexScript.analyze(src, decls);
+        return new Target(BlockTree.of(a.syntax()), a);
+    }
+
+    private static Declarations decls(String src) {
+        return src.contains("async Task main(") ? ScriptRunner.ASYNC_DECLS : ScriptRunner.DECLS;
+    }
+
+    /** {@code main} の本体（または {@code n} 番目に見つかったブロック）の並び。 */
+    private static String block(BlockTree t, int n) {
+        int seen = 0;
+        for (int i = 0; i < t.size(); i++) {
+            if (t.node(i) instanceof Ast.Block && seen++ == n) return i + ":body";
+        }
+        throw new AssertionError("no block " + n);
+    }
+
+    private static Refactor.Result extract(String src, int blockIndex, int from, int to, String name) {
+        Target t = target(src, decls(src));
+        return Refactor.extract(t.tree(), t.analysis().check(), decls(src), block(t.tree(), blockIndex), from, to, name);
+    }
+
+    /** 動かした記録（時刻:文字）。 */
+    private static List<String> run(String src, Consumer<ScriptRunner> drive) {
+        ScriptRunner r = ScriptRunner.start(src);
+        drive.accept(r);
+        assertEquals(List.of(), r.errorIds(), "実行時の誤り");
+        return new ArrayList<>(r.timeline);
+    }
+
+    private static String extractAndCompare(String src, int blockIndex, int from, int to, String name, Consumer<ScriptRunner> drive) {
+        List<String> before = run(src, drive);
+        Refactor.Result r = extract(src, blockIndex, from, to, name);
+        assertTrue(r.ok(), () -> r.reason() + ": " + r.detail());
+        assertEquals(before, run(r.text(), drive), () -> "結果が変わった:\n" + r.text());
+        assertFalse(before.isEmpty());
+        return r.text();
+    }
+
+    // ==========================================
+    // 切り出し
+    // ==========================================
+
+    @Test
+    void extractedStatementsTakeOuterVariablesAsParametersAndBehaveTheSame() {
+        String src = """
+                void main() {
+                    int total = 0;
+                    var label = "sum";
+                    for (int i = 0; i < 4; i++) {
+                        total += i;
+                    }
+                    // 結果を出す
+                    console.log($"{label}: {total}");
+                    for (int k = 0; k < 2; k++) {
+                        if (k == 1) break;
+                        console.log(total * k);
+                    }
+                }
+                """;
+        String out = extractAndCompare(src, 0, 3, 4, "report", r -> r.ticks(3));
+        assertTrue(out.contains("    report(label, total);\n"), out);
+        assertTrue(out.contains("void report(string label, int total) {\n    // 結果を出す\n    console.log($\"{label}: {total}\");\n"), out);
+        // ループの中の break はループごと切り出せば保てる
+        assertTrue(out.contains("\n        if (k == 1) break;\n"), out);
+    }
+
+    @Test
+    void awaitMakesAnAsyncFunctionThatIsAwaited() {
+        String src = """
+                async Task main() {
+                    int n = 3;
+                    console.log("start");
+                    await wait(2);
+                    console.log(n);
+                    await wait(1);
+                    console.log("end");
+                }
+                """;
+        String out = extractAndCompare(src, 0, 2, 4, "middle", r -> r.ticks(10));
+        assertTrue(out.contains("    await middle(n);\n"), out);
+        assertTrue(out.contains("async Task middle(int n) {\n    await wait(2);\n"), out);
+    }
+
+    @Test
+    void eventHandlersAndClosuresStillSeeTheSameValues() {
+        String src = """
+                void main() {
+                    int[] seen = [0];
+                    int offset = 10;
+                    on("ping", v => {
+                        seen[0] = v + offset;
+                        console.log(seen[0]);
+                    });
+                    echo("x");
+                }
+                """;
+        String out = extractAndCompare(src, 0, 2, 2, "listen", r -> {
+            r.ticks(1);
+            r.dispatch("ping", 5);
+            r.ticks(2);
+            r.dispatch("ping", 7);
+            r.ticks(2);
+        });
+        assertTrue(out.contains("listen(seen, offset);"), out);
+    }
+
+    @Test
+    void narrowedNullableVariablesBecomeNonNullParameters() {
+        String src = """
+                string? pick(int n) {
+                    return n > 0 ? "abc" : null;
+                }
+
+                void main() {
+                    string? s = pick(1);
+                    if (s != null) {
+                        console.log(s.length);
+                        console.log(s);
+                    }
+                }
+                """;
+        String out = extractAndCompare(src, 2, 0, 1, "show", r -> r.ticks(2));
+        assertTrue(out.contains("void show(string s) {"), out);
+        // 絞り込みが中にあるなら null を許す型のまま
+        String out2 = extractAndCompare(src, 1, 1, 1, "maybeShow", r -> r.ticks(2));
+        assertTrue(out2.contains("void maybeShow(string? s) {"), out2);
+    }
+
+    @Test
+    void extractionThatWouldChangeTheMeaningIsRefused() {
+        String assigns = "void main() {\n    int total = 0;\n    total += 1;\n    console.log(total);\n}\n";
+        assertEquals("assigns_outer", extract(assigns, 0, 1, 1, "f").reason());
+        String usedAfter = "void main() {\n    int a = 1;\n    console.log(a);\n}\n";
+        assertEquals("used_after", extract(usedAfter, 0, 0, 0, "f").reason());
+        String returns = "int g() {\n    console.log(1);\n    return 2;\n}\n\nvoid main() {\n    console.log(g());\n}\n";
+        assertEquals("return", extract(returns, 0, 0, 1, "f").reason());
+        String breaks = "void main() {\n    for (int i = 0; i < 3; i++) {\n        console.log(i);\n        break;\n    }\n}\n";
+        assertEquals("jump", extract(breaks, 1, 0, 1, "f").reason());
+        String continues = "void main() {\n    for (int i = 0; i < 3; i++) {\n        continue;\n    }\n}\n";
+        assertEquals("jump", extract(continues, 1, 0, 0, "f").reason());
+        String localFn = "void main() {\n    void hello() {\n        console.log(1);\n    }\n    hello();\n}\n";
+        assertEquals("local_function", extract(localFn, 0, 1, 1, "f").reason());
+        // ラムダが捕まえる変数が後で変わる（元は新しい値を見る）
+        String captured = """
+                void main() {
+                    int n = 1;
+                    on("ping", v => {
+                        console.log(n + v);
+                    });
+                    n = 2;
+                }
+                """;
+        assertEquals("reassigned_outer", extract(captured, 0, 1, 1, "f").reason());
+        // await の後で読む変数が他のタスクで変わりうる
+        String waits = """
+                async Task main() {
+                    int n = 1;
+                    on("ping", v => {
+                        n = v;
+                    });
+                    await wait(5);
+                    console.log(n);
+                }
+                """;
+        assertEquals("reassigned_outer", extract(waits, 0, 2, 3, "f").reason());
+        // 書けない型（オブジェクトの形）
+        String shaped = "void main() {\n    var o = { radius: 1 };\n    console.log(o.radius);\n}\n";
+        assertEquals("unnamed_type", extract(shaped, 0, 1, 1, "f").reason());
+        // 名前と場所
+        String ok = "void main() {\n    console.log(1);\n}\n";
+        assertEquals("name_in_use", extract(ok, 0, 0, 0, "main").reason());
+        assertEquals("name_in_use", extract(ok, 0, 0, 0, "console").reason());
+        assertEquals("bad_name", extract(ok, 0, 0, 0, "1x").reason());
+        assertEquals("bad_name", extract(ok, 0, 0, 0, "while").reason());
+        assertEquals("top_level", Refactor.extract(target(ok, ScriptRunner.DECLS).tree(), target(ok, ScriptRunner.DECLS).analysis().check(),
+                ScriptRunner.DECLS, "0:body", 0, 0, "f").reason());
+        String broken = "void main() {\n    console.log(undefinedName);\n}\n";
+        assertEquals("has_errors", extract(broken, 0, 0, 0, "f").reason());
+        assertEquals("bad_index", extract(ok, 0, 0, 3, "f").reason());
+    }
+
+    @Test
+    void everySingleStatementOfTheDocExamplesEitherExtractsCleanlyOrGivesAReason() throws Exception {
+        Set<String> reasons = Set.of("assigns_outer", "used_after", "return", "jump", "local_function", "reassigned_outer", "unnamed_type",
+                "type_changed", "top_level");
+        int extracted = 0;
+        java.util.Map<String, Integer> why = new java.util.TreeMap<>();
+        for (ScriptTestSupport.DocExample ex : ScriptTestSupport.docExamples()) {
+            Declarations d = LedgerDeclarations.forExample(ex.code());
+            Target t = target(ex.code(), d);
+            if (t.analysis().hasErrors()) continue;
+            for (BlockTree.StmtList list : t.tree().lists()) {
+                for (int i = 0; i < list.items().size(); i++) {
+                    Refactor.Result r = Refactor.extract(t.tree(), t.analysis().check(), d, list.ref(), i, i, "extractedPart");
+                    if (r.ok()) {
+                        LunexScript.Analysis again = LunexScript.analyze(r.text(), d);
+                        assertFalse(again.hasErrors(), () -> again.diagnostics() + "\n" + r.text());
+                        extracted++;
+                    } else {
+                        assertTrue(reasons.contains(r.reason()), () -> ex + " " + list.ref() + "[" + "]: " + r.reason() + " " + r.detail());
+                        why.merge(r.reason(), 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        assertTrue(extracted >= 2, "切り出せた文の数 " + extracted + " " + why);
+    }
+
+    // ==========================================
+    // 名前の変更
+    // ==========================================
+
+    private static Refactor.Result rename(String src, String oldName, int occurrence, String newName) {
+        Target t = target(src, decls(src));
+        int seen = 0;
+        for (int i = 0; i < t.tree().size(); i++) {
+            if (t.tree().node(i) instanceof Ast.Ident id && id.name.equals(oldName) && seen++ == occurrence) {
+                return Refactor.rename(t.tree(), t.analysis().check(), decls(src), i, newName);
+            }
+        }
+        throw new AssertionError("no " + oldName);
+    }
+
+    @Test
+    void renameChangesTheDeclarationAndEveryReferenceOnly() {
+        String src = """
+                int helper(int x) => x + 1;
+
+                void main() {
+                    int total = 0;
+                    foreach (var item in [1, 2]) {
+                        total += helper(item);
+                    }
+                    var o = { total: 1 };
+                    console.log(total + o.total);
+                }
+                """;
+        Refactor.Result r = rename(src, "total", 1, "sum"); // 参照から
+        assertTrue(r.ok(), r::reason);
+        assertTrue(r.text().contains("int sum = 0;") && r.text().contains("sum += helper(item);") && r.text().contains("console.log(sum + o.total);"), r.text());
+        assertTrue(r.text().contains("{ total: 1 }"), "オブジェクトの鍵は変えない");
+        assertEquals(run(src, x -> x.ticks(1)), run(r.text(), x -> x.ticks(1)));
+        assertTrue(rename(src, "item", 0, "value").text().contains("helper(value)"));
+        assertTrue(rename(src, "helper", 0, "plusOne").text().contains("total += plusOne(item);"));
+        assertTrue(rename(src, "x", 0, "n").text().contains("int helper(int n) => n + 1;"));
+        // 別の名前を隠す・隠される
+        assertEquals("captured", rename(src, "item", 0, "total").reason(), "外側の total を隠す");
+        assertEquals("captured", rename(src, "total", 0, "helper").reason(), "一番外側の helper を隠す");
+        assertEquals("not_renamable", rename(src, "main", 0, "start").reason());
+        assertEquals("not_renamable", rename(src, "console", 0, "out").reason());
+        assertEquals("bad_name", rename(src, "total", 0, "for").reason());
+        assertEquals(src.replace("\n\n\n", "\n\n"), rename(src, "total", 0, "total").text());
+    }
+}

@@ -15,6 +15,16 @@
         <input id="program-name-input" placeholder="Enter file name..." type="text" value="boot">
     </div>
     <div class="header-actions">
+        <!-- .lx（PL-5）: ホスト（この個体のプログラム・AI の定義）と表示 -->
+        <select class="btn-secondary hidden" id="lunex-host-select" title="What this .lx file is for">
+            <option value="mob">🐾 This mob's program (mob)</option>
+            <option value="ai">🧠 AI definition (ai)</option>
+        </select>
+        <select class="btn-secondary hidden" id="lunex-view-select" title="Lunex Script view">
+            <option value="text">📝 Text</option>
+            <option value="split">📝🧩 Text + Blocks</option>
+            <option value="blocks">🧩 Blocks</option>
+        </select>
         <button class="btn-orange" id="explorer-btn">Explorer 📁</button>
         <button class="btn-primary" id="send-btn">Send 🚀</button>
     </div>
@@ -26,6 +36,11 @@
             <!-- Toolbar is dynamically generated in JS -->
         </div>
         <div id="node-container" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 2;"></div>
+    </div>
+    <!-- .lx の文字とブロックの編集器（PL-5。名前が .lx のときだけ見せる） -->
+    <div class="hidden" id="editor-area" style="flex: 1;">
+        <div id="editor-container"></div>
+        <div class="hidden" id="blocks-container"></div>
     </div>
 </div>
 
@@ -50,6 +65,10 @@
 <!-- JS側でモードを判定するためのグローバル変数 -->
 <script>window.EDITOR_TYPE = 'entity';</script>
 
+<script src="./vs/loader.js"></script>
+<script>
+    require.config({paths: {'vs': './vs'}});
+</script>
 <script src="js/main.js" type="module"></script>
 </body>
 </html>

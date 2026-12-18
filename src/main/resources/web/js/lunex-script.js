@@ -7,6 +7,8 @@
 //   - 保存の基準の版（baseRevision）を持ち、競合（conflict）を呼び出し元へ返す。保存した文字は Java が書式化した正規形
 //   - 未保存の入力を文書ごとに下書きとして残す（編集対象の切替・再接続・ページの再読込で消さない）
 //   - unknown_document（対象の切替・再接続の後）なら開き直して 1 回だけやり直す
+//   - ブロック表示（PL-5）: blocks を立てると解析にブロックの表示用データを付けてもらう。ブロックの操作（script_apply）と
+//     書き換え（script_refactor）は、表示に使った文字と鍵（viewKey）を送り返し、Java が書式化した文字を受け取る
 
 export const ANALYZE_DELAY_MS = 150;
 
@@ -66,6 +68,7 @@ export class ScriptDocument {
         this.timer = null;
         this.disposed = false;
         this.closedReason = "";           // session_closed の理由（replaced なら開き直さない）
+        this.blocks = false;              // 解析にブロックの表示用データを付けるか（ブロック表示が見えている間）
     }
 
     // ---------- 開く ----------
@@ -153,7 +156,7 @@ export class ScriptDocument {
     /** すぐ解析する。古い版になった・stale なら null。 */
     async analyzeNow(text, version) {
         this.latestVersion = Math.max(this.latestVersion, version);
-        const res = await this.call("script_analyze", {version, text});
+        const res = await this.call("script_analyze", this.blocks ? {version, text, blocks: true} : {version, text});
         if (this.disposed || res.type !== "script_diagnostics" || res.stale || !this.isCurrent(version)) return null;
         return {markers: toMarkers(res.diagnostics), response: res};
     }
@@ -170,6 +173,39 @@ export class ScriptDocument {
         const res = await this.call("script_hover", {version, text, line, column});
         if (this.disposed || res.type !== "script_hover" || res.stale || !res.found || !this.isCurrent(version)) return null;
         return res;
+    }
+
+    // ---------- ブロックの操作（PL-5） ----------
+
+    /**
+     * ブロックの操作を送る。text・viewKey は表示に使った文字と鍵（その版のノード ID だけが通じる）。
+     * 成功なら {ok: true, text（書式化した文字）, response}。古い版なら null。拒まれたら {ok: false, reason, detail, diagnostics}。
+     */
+    async apply(text, version, viewKey, op) {
+        this.latestVersion = Math.max(this.latestVersion, version);
+        const res = await this.call("script_apply", {version, text, viewKey, op});
+        return this.editResult(res, "script_applied", version);
+    }
+
+    /** 書き換え（kind: extract は list・from・to・name、rename は node・name）。 */
+    async refactor(text, version, viewKey, payload) {
+        this.latestVersion = Math.max(this.latestVersion, version);
+        const res = await this.call("script_refactor", {version, text, viewKey, ...payload});
+        return this.editResult(res, "script_refactored", version);
+    }
+
+    editResult(res, okType, version) {
+        if (this.disposed) return null;
+        if (res.type === okType) {
+            if (res.stale || !this.isCurrent(version)) return null;
+            return {ok: true, text: res.text, response: res};
+        }
+        return {
+            ok: false,
+            reason: res.reason || res.type,
+            detail: res.detail || "",
+            diagnostics: res.diagnostics ? toMarkers(res.diagnostics) : null,
+        };
     }
 
     // ---------- 下書き ----------
