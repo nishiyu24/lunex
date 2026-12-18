@@ -85,8 +85,19 @@ function lunexHost() {
     return isEntityMode && select ? select.value : "";
 }
 
+/** 共有 AI の定義の置き場所（PE-5。ワールドのフォルダ lunex_ai。保存はサーバーの OP だけ）。 */
+const AI_WORKSPACE = "lunex_ai";
+
+/** ホストが ai なら、ワークスペースを lunex_ai に替えた名前（AI の定義は個体のワークスペースに置かない）。 */
+function lunexDocName(fullName) {
+    if (lunexHost() !== "ai" || fullName.startsWith(`${AI_WORKSPACE}/`)) return fullName;
+    const i = fullName.indexOf("/");
+    return `${AI_WORKSPACE}/${i < 0 ? fullName : fullName.substring(i + 1)}`;
+}
+
 /** .lx の文書を開いて編集器に入れる。keepText を渡すと編集中の文字を保つ（名前を入れ替えた・再接続した）。 */
 async function openLunex(fullName, {keepText = null} = {}) {
+    fullName = lunexDocName(fullName);
     if (!TextEditor.editorInstance) {
         showToast("The text editor is not ready yet.", "error");
         return false;
@@ -121,6 +132,7 @@ async function openLunex(fullName, {keepText = null} = {}) {
 }
 
 async function saveLunex(programName) {
+    programName = lunexDocName(programName);
     const doc = LunexEditor.doc;
     if (!doc || doc.docId !== programName) {
         if (!await openLunex(programName, {keepText: TextEditor.getCode()})) return;
@@ -135,6 +147,10 @@ async function saveLunex(programName) {
         }
         LunexEditor.doc.acceptRevision(result.currentRevision);
         result = await LunexEditor.doc.save(TextEditor.getCode());
+    }
+    if (!result.ok && result.reason === "permission") {
+        showToast(`Only server operators can save AI definitions ("${programName}").`, "error");
+        return;
     }
     if (result.ok) {
         LunexEditor.replaceText(result.text);

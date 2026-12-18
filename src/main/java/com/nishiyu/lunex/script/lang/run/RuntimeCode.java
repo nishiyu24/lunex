@@ -25,6 +25,7 @@ public enum RuntimeCode {
     TASK_INTERRUPTED("待っていた処理 {0} は再開できないため中断しました", "The awaited operation {0} could not be resumed and was interrupted"),
     HOST_ERROR("{0} が失敗しました: {1}", "{0} failed: {1}"),
     MISSING_NATIVE("{0} はこのホストで使えません", "{0} is not available on this host"),
+    NOT_READY("{0} の値はまだありません（ホストが用意してからやり直します）", "{0} has no value yet (retried once the host provides it)"),
     STOPPED("プログラムを停止しました", "The program was stopped");
 
     private final String ja;

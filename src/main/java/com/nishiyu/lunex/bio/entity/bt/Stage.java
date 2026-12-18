@@ -10,6 +10,8 @@ package com.nishiyu.lunex.bio.entity.bt;
 public enum Stage {
     /** Lua の {@code mob.setTree} で載せた木。 */
     SCRIPT,
+    /** Lunex Script の共有 AI（PE-5。{@code lunex_ai} の定義）。ビヘイビアの段より優先し、失敗・何もしないときはビヘイビアの段が動く。 */
+    AI,
     /** 身を守る（逃げる・消火）。 */
     SURVIVAL,
     /** 戦う。 */

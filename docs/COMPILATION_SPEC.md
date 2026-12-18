@@ -145,13 +145,14 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 ### 10.0 現在地
 
-**PE-4 と PL-5 まで実装済み（2026-12-19）。次は PE-5。** PL-0 の言語の判断は、はじめ「なるべく JS に近づける」方針で決め、同日に C# に近い書き方（型を前に書く宣言、必須の `;`、`main` から実行、`int` と `double`）へ改めた（[SCRIPT_LANGUAGE.md §2.1](SCRIPT_LANGUAGE.md#pl0-decisions)。LO-4・LO-6 を変更）。PL-0〜1 で Lunex Script の構文解析・書式化・型検査を、PL-2 で命令列・実行器・タスク・保存と復元を作った（[実行の規則](SCRIPT_LANGUAGE.md#pl2-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl2-results)）。PL-3 でゲームの API の型付き台帳（`lunex:script_module`）と、Lua の公開項目 438 件の[対応表](SCRIPT_API_MIGRATION.md)を作った（[台帳の規則](SCRIPT_LANGUAGE.md#pl3-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。宣言の部品を移したので、アドオンには破壊的変更になる（[付録](#pl3-history)）。PL-4 でマシンのページの文字の編集器が `.lx` を扱えるようにした。診断・補完・説明は Java が返し、保存では内容の版を比べる（[やり取りの規則](SCRIPT_LANGUAGE.md#pl4-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl4-results)）。あわせてエディタの接続を検証するようにしたので、旧来の Lua の編集にも破壊的変更になる（[付録](#pl4-history)）。PL-5 で `.lx` を文字とブロックの 2 つの表示で編集できるようにした。ブロックは Java が AST から作り、操作（追加・移動・削除・書き換え）と関数への切り出し・名前の変更は Java が文字に当てて正規形を返す。エンティティのページでも `.lx` を編集できる（[ブロックの規則](SCRIPT_LANGUAGE.md#pl5-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl5-results)、[破壊的変更](#pl5-history)）。関数の実装はゲームのホストにまだつないでいないので、`.lx` を保存してもゲームの中では動かない。PE はイベント駆動 AI、PL は言語移行、P2〜P5 はコンパイルブロックを扱う。実装済みの段にも目視・計測の残件がある。次の段の成果と混ぜずに記録する。
+**PE-5 まで実装済み（2026-12-19）。次は PE-6。** PL-0 の言語の判断は、はじめ「なるべく JS に近づける」方針で決め、同日に C# に近い書き方（型を前に書く宣言、必須の `;`、`main` から実行、`int` と `double`）へ改めた（[SCRIPT_LANGUAGE.md §2.1](SCRIPT_LANGUAGE.md#pl0-decisions)。LO-4・LO-6 を変更）。PL-0〜1 で Lunex Script の構文解析・書式化・型検査を、PL-2 で命令列・実行器・タスク・保存と復元を作った（[実行の規則](SCRIPT_LANGUAGE.md#pl2-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl2-results)）。PL-3 でゲームの API の型付き台帳（`lunex:script_module`）と、Lua の公開項目 438 件の[対応表](SCRIPT_API_MIGRATION.md)を作った（[台帳の規則](SCRIPT_LANGUAGE.md#pl3-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。宣言の部品を移したので、アドオンには破壊的変更になる（[付録](#pl3-history)）。PL-4 でマシンのページの文字の編集器が `.lx` を扱えるようにした。診断・補完・説明は Java が返し、保存では内容の版を比べる（[やり取りの規則](SCRIPT_LANGUAGE.md#pl4-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl4-results)）。あわせてエディタの接続を検証するようにしたので、旧来の Lua の編集にも破壊的変更になる（[付録](#pl4-history)）。PL-5 で `.lx` を文字とブロックの 2 つの表示で編集できるようにした。ブロックは Java が AST から作り、操作（追加・移動・削除・書き換え）と関数への切り出し・名前の変更は Java が文字に当てて正規形を返す。エンティティのページでも `.lx` を編集できる（[ブロックの規則](SCRIPT_LANGUAGE.md#pl5-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl5-results)、[破壊的変更](#pl5-history)）。PE-5 で、Lunex Script の共有 AI（`lunex_ai` の定義）をゲームにつないだ。定義 1 件の命令列を N 体が共有し、変数・購読・失敗は個体ごとに持つ。スクリプトの判断はサーバーの tick の終わりに固定数のスレッドで並列に動かし、ワールドの観測と行動は主スレッドで行う（判断は約 1 tick 遅れる）。定義はデータパックとワールドのフォルダに置き、AI 段はビヘイビアの段より優先する（[実装結果](#pe5-results)、[破壊的変更](#pe5-history)）。マシン・個体のプログラム・画面のホストはまだつないでいないので、それらの `.lx` はゲームの中では動かない（PL-6）。PE はイベント駆動 AI、PL は言語移行、P2〜P5 はコンパイルブロックを扱う。実装済みの段にも目視・計測の残件がある。次の段の成果と混ぜずに記録する。
 
 - P0・P1 のタートル外観、ダッシュボード、WebIDE 連携と、PT の「防衛＋伐採＋追従」「追従中の収集」、ツリーエディタのブラウザ操作は、PE-0 でも目視していない（PE-0 は GameTest サーバーでの計測と自動試験だけ）。「防衛＋伐採＋追従」「追従中の収集」は GameTest のシナリオとしては PE-4 後も成功している。実機・ブラウザでの確認は未実施のまま残す。
 - PB の spark 前後比較は未実施。PE-0 の基準は GameTest サーバーでの計測（[PE の実装結果](#pe-results)）で、spark の値ではない。
 - 現行 Lua の停止・同期処理は [移行台帳](#plan-retire) で追う。`count` 引数の不具合は PE-0 で修正した。
 - PL-4 のブラウザ側（Monaco への登録と画面の流れ）は、ブラウザとゲームのクライアントで確かめていない。自動試験は、DOM のない文書の状態（Node）と Java・ソケットの側だけ。
 - PL-5 のブロック表示は、ヘッドレスのブラウザで偽の文書を使って描画とクリックの操作を確かめただけ。ゲームにつないだブラウザでの操作（運ぶ操作、文字との同時表示、エンティティのページ、元に戻す操作）と、[SCRIPT_LANGUAGE.md §1.2](SCRIPT_LANGUAGE.md#audit) の 4 項目の実機確認は残件。
+- PE-5 の共有 AI は GameTest と単体試験だけで確かめた。エンティティのページで AI の定義（ワールドのフォルダ `lunex_ai`）を編集・保存する流れ、BioPrinter からの割り当て（未実装。割り当てはコマンドと Java の API だけ）、実機での性能は残件。
 - PL-2 の記録時、`runGameTestServer` を 3 回動かして 1 回だけ `BehaviorScenarioGameTests` の歩き回り（移動距離 0.0）が失敗した。PL-2 はゲームから呼ばれないので別の不安定さとして残す（原因は未調査）。
 
 <a id="plan-audit"></a>
@@ -162,7 +163,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 | 重要度 | 旧稿の問題と根拠 | 推奨する修正と確認時期 |
 | --- | --- | --- |
-| 高 | PL-7 で Lua を削除する一方、旧 PE-5 は Lua VM、旧 P3 は Lua の `Prototype` と仮想スレッドを要求 | PL の命令列を共用する。PE-5 着手前に LN と LO-5 の差分を確定する |
+| 高 | PL-7 で Lua を削除する一方、旧 PE-5 は Lua VM、旧 P3 は Lua の `Prototype` と仮想スレッドを要求 | PL の命令列を共用する。PE-5 着手前に LN と LO-5 の差分を確定する（2026-12-19 に確定。下の LN と [PE-5 の実装結果](#pe5-results)） |
 | 高 | [BtNodeSpec](../src/main/java/com/nishiyu/lunex/bio/entity/bt/BtNodeSpec.java) は `LuaSchema` を参照。PE-0〜4 の成果も現行の Lua API と接続している | PE-4 で PT の Lua 利用者を切り捨てず、PL-3 で型と説明を分離する。切替までは現行テストを維持 |
 | 高 | 旧 P2 は変換前の消去と未登録ブロックの一律受理を許し、共有設計に個別 NBT が混ざり得る | [変換手順](#pipeline)と[データの分離](#models)を先行。失敗・再起動・再試行でも資源総量と所有者が一致するまで破壊的変換を公開しない |
 | 高 | プログラムごとの命令数では、多数の個体や重い Java 呼び出しの合計時間を制御できない | PE-0 で負荷を分解し、PE-1 と PL-2 で全体予算・呼び出し上限・公平性を検証 |
@@ -180,13 +181,13 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 | LG・LH・LI | ワールド操作のスレッド境界、無言の失敗の禁止、ホストと VM の寿命の一致 | 旧 Lua では不変データをキュー経由で渡す。PL では所有スレッドで実行し、非同期 I/O に同じ境界を適用 |
 | LJ・LK・LL | 宣言台帳から公開面を導出。安定 ID、振る舞いと宣言の同居、構築時の検証 | ID は `ResourceLocation`。旧 ID は固定表で読む。アドオンも同じ経路を通す |
 | LM | PT は個体ごとに BT、段ごとの優先順位、記憶、Java の葉を使う | PE-4 で評価の契機を移行。段内は選択順、段間は定義した優先順位 |
-| LN | PE はイベント駆動、種類ごとの定義共有、個体ごとの変数、関数による条件、Java の技、経路予算。判断に約 1 tick の遅れを許容 | 当初の合意には Lua 専用スレッドと tick ごとの受け渡しも含む。後発の [LO-1〜6](SCRIPT_LANGUAGE.md#decisions) に合わせ、実行方式を更新する案は未承認 |
+| LN | PE はイベント駆動、種類ごとの定義共有、個体ごとの変数、関数による条件、Java の技、経路予算。判断に約 1 tick の遅れを許容 | 当初の合意の Lua 専用スレッドは、利用者の判断で次のとおり改めた（2026-12-19。Lua を前提にしない）。判断は Lunex Script の命令列で、サーバーの tick の終わりに固定数のワーカーと主スレッドで並列に動かす。ワールドの観測と行動は主スレッド。個体ごとのスレッドは持たない。並列と小さなメモリを両立し、約 1 tick の遅れを許す（[規則](SCRIPT_LANGUAGE.md#pe5-rules)） |
 
 <a id="plan-done"></a>
 
 ### 10.2 完了した段の記録
 
-PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5 は 2026-12-19 の記録。件数は各段の当時の結果であり、累計ではない。PE-0〜4 の GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する 12 件）を含まない。移行表・実測条件は[付録](#history)に残した。
+PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5 は 2026-12-19 の記録。件数は各段の当時の結果であり、累計ではない。PE-0〜4 の GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する 12 件）を含まない。移行表・実測条件は[付録](#history)に残した。
 
 | 段 | 到達点 | 単体 ／ GameTest |
 | --- | --- | ---: |
@@ -202,6 +203,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5 は
 | [PL-3](SCRIPT_LANGUAGE.md#pl3-results) | 型付き台帳（9 台帳目 `lunex:script_module`、本体の宣言 21 件）と、Lua の公開項目 438 件の対応表（同等 130・変更 151・廃止 157）。宣言の部品を `script/lang/decl/` へ移した（[破壊的変更](#pl3-history)）。関数の実装はゲームのホストに未接続 | 279 ／ 96 |
 | [PL-4](SCRIPT_LANGUAGE.md#pl4-results) | 文字の編集器で `.lx` の診断・補完・説明を Java が返す（`script_*`）。入力の版で古い応答を捨て、保存は内容の版で競合を拒む。エディタの接続元・名前・大きさ・接続の数を検証（[破壊的変更](#pl4-history)）。ブラウザでの実機確認は未実施 | 317 ／ 98 |
 | [PL-5](SCRIPT_LANGUAGE.md#pl5-results) | ブロックの表示（Java が AST から作り、自前の DOM で描く）と操作（`script_apply`）、関数への切り出し・名前の変更（`script_refactor`）、パレット。変数の札は参照できる範囲の欄にだけ置ける。エンティティのページで `.lx` を編集（[破壊的変更](#pl5-history)）。ゲームにつないだブラウザでの実機確認は未実施 | 336 ／ 98 |
+| [PE-5](#pe5-results) | Lunex Script の共有 AI（`script/ai/`）。定義 1 件の命令列を N 体が共有し、判断は tick の終わりに並列、観測と行動は主スレッド。データパック・ワールドのフォルダの定義、AI 段、保存と復元、世代交代、`/lunex ai`（[破壊的変更](#pe5-history)）。実機・ブラウザでの確認は未実施 | 348 ／ 105 |
 
 <a id="plan-roadmap"></a>
 
@@ -215,8 +217,8 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5 は
 | 2 | [PE-1〜4](#pe) | PE-0、各段は順次 | 経路、感覚、行動、Java のイベント駆動 BT | 完了（2026-12-18。[実装結果](#pe-results)） |
 | 3 | [PL-0〜2](SCRIPT_LANGUAGE.md#phases) | [言語の事前判断](SCRIPT_LANGUAGE.md#open)、各段は順次 | 構文、検査、予算付き実行と復元。PE の進行と独立に試作可能 | 完了（2026-12-18。[PL-0〜1](SCRIPT_LANGUAGE.md#pl-results)・[PL-2](SCRIPT_LANGUAGE.md#pl2-results) の実装結果） |
 | 4 | [PL-3〜5](SCRIPT_LANGUAGE.md#phases) | PL-2 完了、PE-4 の行動・イベント契約を確定 | 台帳、文字編集、ブロック編集。実行先未接続の機能は試験用に限定 | PL-3 完了（2026-12-18。[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。PL-4 完了（2026-12-19。[実装結果](SCRIPT_LANGUAGE.md#pl4-results)。ブラウザでの実機確認は残件）。PL-5 完了（2026-12-19。[実装結果](SCRIPT_LANGUAGE.md#pl5-results)。ゲームにつないだブラウザでの実機確認は残件） |
-| 5 | [PE-5](#pe) | PE-4、PL-5、LN の変更判断 | Lunex Script による共有 AI と個体の隔離 | 次（前提の PE-4・PL-5 は完了。LN の変更判断が要る） |
-| 6 | [PE-6](#pe) | PE-5 | 見本、実機、性能、移行ガイド | 未着手 |
+| 5 | [PE-5](#pe) | PE-4、PL-5、LN の変更判断 | Lunex Script による共有 AI と個体の隔離 | 完了（2026-12-19。[実装結果](#pe5-results)。実機・ブラウザでの確認は残件） |
+| 6 | [PE-6](#pe) | PE-5 | 見本、実機、性能、移行ガイド | 次 |
 | 7 | [PL-6〜7](SCRIPT_LANGUAGE.md#phases) | PE-6、撤去は全ホスト移行後 | 現行マシン、個別プログラム、クライアント、対話を移し、LuaJ を撤去 | 未着手 |
 | 8 | [P2](#p2) | PL-7、保存・復旧方式の決定 | Basic と A/B の往復 | 未着手 |
 | 9 | [P3](#p3) | P2 | 2 モード、6 面 I/O、旧マシンの移行 | 未着手 |
@@ -241,6 +243,9 @@ P2 の前提に PL-7 を置くのは、既存マシンと新マシンで Lua 対
 | エディタの保存の権限 | PL-4 でワークスペースの外への読み書きは拒むようにした。プレイヤーがそのワークスペースを編集してよいかは、従来どおり確かめていない（マルチプレイでは他人のワークスペースへ書ける） | PL-6 で権限と合わせて決め、`ProgramSync` で検査する |
 | エディタの機能・権限（`EditorSession.setCapabilities`） | PL-4 ではマシンのページが仮にすべての機能・権限を持つ（`provisional`）。補完に使えない名前が出る（PL-5 のパレットも同じ） | PL-6 でマシンごとに絞る |
 | エンティティのページの BT のノードの画面 | PL-5 で `.lx` は文字とブロックの編集器で開くようにした。`.lx` 以外（Lua）は従来どおりノードの画面で編集する。ノードの内容を `.lx` に変換する道具は作らない | PL-6 で AI・個体のプログラムが Lunex Script に移った後、PL-7 でノードの画面と Lua の生成を撤去する |
+| 共有 AI の定義の編集（ワールドのフォルダ `lunex_ai`） | PE-5 で、エディタのワークスペース `lunex_ai` をワールドのフォルダに向けた。保存・削除は OP（権限 2）だけ。読むのは誰でもできる。データパックの定義はエディタから編集できない（読み取りもできない） | PL-6 でエディタの権限と合わせて見直す。エンティティのページのファイル一覧には `lunex_ai` の中身が出ない（名前を入れて開く）。PE-6 で一覧と割り当ての UI を作る |
+| 共有 AI の割り当て | PE-5 では `/lunex ai set`・`MobAi.assign`（Java）だけ。BioPrinter・NBT の生成時の指定・自然発生の種類ごとの既定はない | PE-6 で BioPrinter と種類ごとの既定を決める |
+| Lua の `mob.setTree`（SCRIPT 段）と AI 段の併用 | 両方あれば SCRIPT 段 → AI 段 → ビヘイビアの段の順。`setTree(tree, true)`（置き換え）なら AI 段も外れる | PL-6 で個体のプログラムを Lunex Script に移すとき、SCRIPT 段の扱いを決め直す。PL-7 で Lua の `setTree` を撤去 |
 | 権限（network・file・command） | 宣言だけ。権限がなければ名前が宣言・関数の結び付けに出ない。どのマシンに与えるかは未定（現行の Lua には制限がない） | PL-6 で付与の規則と UI を決める |
 | `MainframeScanner`、常時展開と描画、`MainframeAdapterBlock` 系 | P2 では既存ワールドを維持。P3 で変換、回収、読込専用のいずれかを状態別に決定 | P3 で旧稼働経路を停止。未対応の外部機器は内容を回収できるまで読込経路を残し、P5 で再判定 |
 
@@ -324,11 +329,44 @@ GameTest は、通常の 95 件を `LUNEX_BENCH_MODE=reference`（毎 tick 評�
 - **満たしていない目標**: 「感覚の通知がない tick で木の再評価が 0 回」は満たしていない。`wander` の 500 体では、評価の約半分（13 回 ／ tick）が依存先の無い葉・完了の翌 tick の評価（`volatile`）だった。防衛＋伐採＋追従の 500 体では、評価のすべてが `find_block` の再探索の予約（20 tick ごと）だった。どちらも毎 tick 評価との一致を保つために残している。
 - **効果の大きさ**: 評価回数は 1/19〜1/250 に減った。それでも AI 全体の時間はあまり減っていない。PT と PB の時点で木の評価が既に軽く（1 体 1 回あたり 0.3〜0.8 µs）、時間の大半は経路計算とセンサーの見回り（`wander` で約 0.05 ms）が占めるため。経路 1 回の最長は 3.5〜5.8 ms で、開始数の上限では抑えられない。外れ値（`wander` の最大 8.3 ms、防衛＋伐採＋追従の最大 7.0 ms）の原因は特定していない。
 
+<a id="pe5-results"></a>
+
+##### PE-5 の実装結果（2026-12-19）
+
+規則（実行の区間、観測、失敗、保存）は [SCRIPT_LANGUAGE.md §5.5](SCRIPT_LANGUAGE.md#pe5-rules)。実装は `script/ai/`。ワールドに依存しない部分（`AiAgent`・`AiNatives`・`AiRunner`・`AiLibrary`・`AiValues`・`AiTree`・`EntityRef`）と、ゲームにつなぐ部分（`MobAi`・`AiNodes`・`AiScheduler`・`AiDefinitions`・`AiCommands`）に分けた。
+
+- **共有と個体**　定義 1 件（ID と版）につき命令列（`CompiledProgram`）は 1 組。ホストの関数の表（`Natives`）は全定義で 1 つ。個体は実行状態（`ScriptInstance`）と、木・条件の値・観測・取っ手の小さな表だけを持つ。`main` の返す `Node` は位置で並べた配列で、実行状態に留める（`ScriptInstance.pin`）ので保存できる。
+- **実行の区間**　サーバーの tick の終わり（`ServerTickEvent.Post`）に 3 区間で動かす。(1) 主スレッドがワールドを読み、取っ手の写し・`mob.sense`・観測の値・イベントを個体に渡す。(2) 仕事のある個体のスクリプトを、固定数のワーカーと主スレッドで並列に動かす（ワールドには触らない）。(3) 主スレッドが木を組んで AI 段に載せ、条件が変わった個体の木を `MobEvent`（`SCRIPT`）で起こし、`bt.run` の行動を渡す。結果は次の tick の木の評価で使うので、判断は約 1 tick 遅れる。スレッド数は `aiWorkerThreads`（既定 0 = 自動。コア数 − 1、最大 4。主スレッドを含む）。仕事のある個体が 8 体未満なら主スレッドだけで動かす。
+- **再計算の契機**　条件（`bt.check`・`bt.when`）は、イベント・行動の関数・観測の値・取っ手の写し（体力など）が変わったときだけ計算し直す。変化のない tick には個体を動かさない（`AiAgentTest#conditionsAreRecomputedOnlyWhenInputsChange`）。
+- **AI 段**　`Stage.AI` を SCRIPT 段の次、ビヘイビアの段の前に置いた。AI 段が失敗・何もしないときはビヘイビアの木が動く。AI の失敗・定義の消滅・読み込みの失敗では AI 段を外し、ビヘイビアの木だけで動く。
+- **定義の置き場所**　データパック `data/<ns>/lunex_ai/<path>.lx`（ID `<ns>:<path>`）とワールドのフォルダ `<ワールド>/lunex_ai/<path>.lx`（ID `world:<path>`）。読み直しは全候補をコンパイルしてからまとめて差し替える。内容が同じ定義は版を変えない。誤りのある定義は今の版を使い続ける。版が変わった定義の個体は次の tick に実行状態を作り直す（世代交代。プログラムが同じなら変数を引き継ぐ）。エディタの `lunex_ai` ワークスペースはワールドのフォルダに読み書きし、保存は OP だけで、保存すると読み直す。
+- **コマンド**　`/lunex ai list|reload|set|clear|reset|command|status`（権限 2）。
+
+| 試験（件数） | 確認したこと |
+| --- | --- |
+| `AiAgentTest`（11） | [§3.1](SCRIPT_LANGUAGE.md#examples) の例から組んだ木の形（`priority`・`guard`・`timeout`・`behavior`・検査と行動の番号）。3 体が命令列と関数の表を共有し、実行状態は別。変数・イベント・条件は個体ごと。入力が変わらなければ計算し直さない・購読していないイベントは積まない。`bt.run` の行動は記憶のキーではなく値（取っ手）を渡し、取り消した要求は呼ばない。`findBlock` の位置を関数へ返し、古い行動の結果は捨てる。観測の値がなければ誤りにせず主スレッドに求め、届いた区間でやり直す・同じ値では計算し直さない。無限ループ（`SYNC_BUDGET`）と添字の誤りはその個体だけを止め、同じ定義のほかの個体は動き続ける。全体の予算が足りなければ受付順に次の区間へ回す。保存と復元で変数・木・購読・`mob.sense` が戻る。コメントだけの違いは続きから、プログラムが変われば `main` からやり直す。200 体・30 区間で、1 スレッドと 4 スレッドの結果（条件と行動の列）が一致する |
+| `ScriptTaskTest`（+1） | ホストが留めた値（`pin`）が保存形式 2 で往復し、形式 1 の保存データも読めること |
+| `SharedAiGameTests`（7） | データパックの定義 1 件を 3 体が共有し（命令列は 1 組）、実行中の枝が `root > AI` で始まる。`mob.sense` で敵に気付いて攻撃する。命令は送った個体だけを切り替え、戦闘の枝は命令より優先される。誤りのある定義・ない定義の個体は AI 段を持たずビヘイビアの木で動く。予算超過の個体だけが止まり AI 段を外す。定義の差し替えで世代交代する。保存して読み込み直すと続きから（変数が戻る）。除去で実行状態を解放する |
+
+`./gradlew build` は合格した。`./gradlew test` は 348 件（計測用の 2 件は既定で飛ばす）、`./gradlew runGameTestServer` は 105 件すべて合格した。`./gradlew runData` の生成差分はない。
+
+**参考値（開発機、単体試験の JVM での一時計測。試験には入れていない）**　§3.1 の例の個体 2,000 体を初期化した後、個体あたりの増えたヒープは約 4.3〜4.6 KB（命令列・関数の表は含まない）。全員に命令 1 件と行動の要求 1 件を渡した区間（合計 34,000 命令）は、1 スレッドで約 2.2 ms、4 スレッドで約 0.56 ms。命令の単価より、個体ごとの受け渡し（約 1 µs ／ 体）が大きい。ゲームの中での計測（spark、`BrainBenchGameTests` と同じ条件）は PE-6 で行う。
+
+**残件と制約**
+
+- 実機（クライアント）とブラウザでは確かめていない。エンティティのページで「AI definition (ai)」を選ぶと、名前は `lunex_ai/<名前>` になる。ファイル一覧には出ない。
+- 判断は約 1 tick 遅れる。`bt.run` は始めた次の tick に行動を始める（関数を呼ぶ区間を待つ）。PE-4 の Java のビヘイビアより 1 tick 遅い。
+- 観測（`mob.healthBelow(0.5)` など）は、初めて呼ばれたときに主スレッドに求め、値が届くまで呼び出し全体をやり直す（`NOT_READY`）。そのため、行動の関数・イベントのハンドラーの中で観測の前に書いた代入は、やり直しで 2 度動く。条件の関数は代入できないので影響しない。
+- 予算の超過・実行時の誤りは、その個体の AI を止める（ハンドラーのタスクだけを止める個別プログラムとは違う）。やり直すのは定義の版が変わったとき・`/lunex ai reset` のとき。
+- 全体の予算は、動かす前に個体の上限（20,000 命令）を確保する方式。並列のとき、予算が尽きる境目でどの個体が次の区間に回るかはスレッドの進み方で変わりうる（単体試験は 1 スレッドで確かめた）。
+- 一番外側の `const` に `Node`・行動の値を入れると、保存データを復元できず `main` からやり直す（木は `main` の戻り値として持つ）。
+- 群れの共有変数、BioPrinter からの割り当て、種類ごとの既定の AI はない。
+
 **イベントの処理案**　初回に一度評価する。以後は tick の受付境界までの通知を順序付きで取り出し、個体の変数を更新してから対象の木を評価する。高優先の枝への切替時は旧行動を中断し、次の行動を開始する。評価中の通知は次回に回す。タスク ID と世代が古い完了は無視する。初期値、時刻、乱数、外部状態の変化を監視できない条件は、依存先を宣言するか期限付きで再評価する。
 
-**共有 AI の配布案**　`data/<namespace>/lunex_ai/<path>.lx` と定義 ID の一致を検証し、BioPrinter、コマンド、NBT の `AiDefinition` から参照する。`/reload` は全候補を検証してから tick 境界で切り替える。失敗なら現行版を維持し、削除された定義は診断して組み込みに戻す。作成した定義の保存先と編集権限は PE-5 前に決める。群れの共有変数は対象外。
+**共有 AI の配布案**　`data/<namespace>/lunex_ai/<path>.lx` と定義 ID の一致を検証し、BioPrinter、コマンド、NBT の `AiDefinition` から参照する。`/reload` は全候補を検証してから tick 境界で切り替える。失敗なら現行版を維持し、削除された定義は診断して組み込みに戻す。作成した定義の保存先と編集権限は PE-5 前に決める。群れの共有変数は対象外。→ PE-5 で実装した。保存先はデータパックとワールドのフォルダ（`world:<path>`）、編集は OP だけ。BioPrinter からの参照は未実装（[実装結果](#pe5-results)）。
 
-**PT からの移行**　`bt.cond.entity_near` の `store` は `mob.sense` の通知で個体変数に代入し、`key` は行動の引数に移す。`guard` は `bt.when`、条件は `bt.check`、行動は `bt.run`、既存の部分木は `bt.behavior` で表す。`priority`、`sequence`、`selector`、`parallel` と修飾の中断規則を比較する。個別プログラムの `mob.setTree` との優先関係を PE-5 までに決める。
+**PT からの移行**　`bt.cond.entity_near` の `store` は `mob.sense` の通知で個体変数に代入し、`key` は行動の引数に移す。`guard` は `bt.when`、条件は `bt.check`、行動は `bt.run`、既存の部分木は `bt.behavior` で表す。`priority`、`sequence`、`selector`、`parallel` と修飾の中断規則を比較する。個別プログラムの `mob.setTree` との優先関係を PE-5 までに決める。→ PE-5 で、SCRIPT 段（`mob.setTree`）→ AI 段 → ビヘイビアの段の順に決めた。
 
 ##### 性能目標と測定方法
 
@@ -384,6 +422,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 | 互換と拡張 | `LedgerAddonGameTests`、`CapabilitySnapshotGameTests`、`EditorCatalogSnapshotTest`、`LuaGlobalsSnapshotGameTests`。旧 NBT、拡張 MOD、実行時の公開面と候補の一致を確認。Lunex Script の台帳は `ScriptLedgerTest`（未分類 0 件、補完・宣言・結び付け・説明の一致、権限、アドオン、台帳のスナップショットと生成した [API 対応表](SCRIPT_API_MIGRATION.md)）と `LedgerAddonGameTests#addonJoinsTheScriptLedger` |
 | BioMob | `BtCoreTest`、`BehaviorTreeTest`、`BioMobGridGameTests`、`BioMobBehaviorGameTests`、`BehaviorScenarioGameTests` の 19 件と `BehaviorTreeGameTests`。行動結果・中断・保存を比較 |
 | イベント駆動 AI | `BtRunnerTest`（参照実装との一致、結末の一度きり、契機、間引き、確率、技）、`PathBudgetTest`、`EventDrivenBrainGameTests`、`PathBudgetGameTests`。性能は `LUNEX_BENCH=true` の `BrainBenchGameTests`（`LUNEX_BENCH_MODE=reference` で毎 tick 評価と比較） |
+| 共有 AI | `AiAgentTest`（ワールドなしで共有・隔離・再計算・観測・失敗・予算・保存・並列の一致）、`SharedAiGameTests`（データパックの定義、AI 段、感知と命令、読み込みの失敗、予算超過、世代交代、保存と読み込み、除去） |
 | 文書と編集 | `BehaviorTreeDocTest`、`TreeEditorOutputTest`。Lua の実行例を削除する前に新言語の検査と往復試験で対象を引き継ぐ |
 | エディタとの接続 | `ScriptEditTest`（補完・説明・位置）、`ScriptEditorServiceTest`（`script_*`、版、競合、セッション、名前）、`EditorConnectionTest`（WebSocket のフレームと接続元、実際のソケット、旧来の Lua の要求の回帰）、`LunexScriptJsTest`（`src/test/js/lunex_script_check.mjs` を Node で。Node がなければ飛ばす）、`ProgramSyncGameTests`（サーバーの保存）。ブロック表示は `ScriptBlockTest`（表示・往復・札の範囲・操作・乱数の操作列）、`ScriptRefactorTest`（切り出しと名前の変更。偽のホストで実行の結果が元と同じこと）、`ScriptEditorServiceTest`（`script_apply`・`script_refactor`、すべてのホストのパレット）、`LunexScriptJsTest`（Java の実際の応答をブラウザの `lunex-blocks-model.js` で読む）。Monaco とブロックの画面はブラウザで目視する（PL-4・PL-5 は未実施。PL-5 はヘッドレスのブラウザでの描画だけ） |
 | Lunex Script | `ScriptSyntaxTest`、`ScriptTypeTest`、`ScriptExecTest`、`ScriptTaskTest`、`ScriptConcurrencyTest`。`docs/` の `lunex` 例はすべて、正規形のまま書き、台帳の宣言（PL-3 から。`LedgerDeclarations`）で診断 0 件にし、コンパイルできることを確かめる。実行は偽の時刻とホストで試す。単価は `LUNEX_BENCH=true` の `ScriptBenchTest`。`PackageLayoutTest` で `script/lang/` が JDK 以外に依存しないことを確認 |
@@ -406,7 +445,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 
 ## 付録　完了した段の移行資料
 
-この付録は、PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18 時点の対応表・破壊的変更・試験記録を抜粋したもの。各段の実装には後続の段で置き換えたものがある。以後の作業は[移行台帳](#plan-retire)を参照する。旧稿の調査メモと段別の全作業記録は `git show df59db6:docs/COMPILATION_SPEC.md` で参照できる。
+この付録は、PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5 は 2026-12-19 時点の対応表・破壊的変更・試験記録を抜粋したもの。各段の実装には後続の段で置き換えたものがある。以後の作業は[移行台帳](#plan-retire)を参照する。旧稿の調査メモと段別の全作業記録は `git show df59db6:docs/COMPILATION_SPEC.md` で参照できる。
 
 <a id="p0"></a>
 
@@ -726,3 +765,21 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 | — | 新しい要求 `script_apply`（`script_applied`・`script_apply_rejected`）と `script_refactor`（`script_refactored`・`script_refactor_rejected`）。古い文字・表示への操作は `stale`・`stale_view` で拒む |
 | `ScriptLedger.CatalogEntry` は 5 項目（`kind`・`qualified`・`signature`・`doc`・`source`） | 6 項目目 `paramNames`（イベントの値の名前。イベント以外は空）を足した。このレコードを直接作る Java のコード（アドオンを含む）は直す。読むだけなら影響しない |
 | `Symbol`（`script/lang/check`）に代入の有無・一番外側かを返す公開の手段がなかった | `reassigned()`・`topLevel()` を足した（追加だけ） |
+
+<a id="pe5-history"></a>
+
+### PE-5　Lunex Script の共有 AI
+
+規則と結果は [SCRIPT_LANGUAGE.md §5.5](SCRIPT_LANGUAGE.md#pe5-rules)・[§10.6](SCRIPT_LANGUAGE.md#pe5-results-lang)。AI を割り当てていないモブの動きは変わらない。
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| `Stage` は SCRIPT・SURVIVAL・COMBAT・WORK・FOLLOW・IDLE・AMBIENT | SCRIPT の次に `AI` を足した。`Stage.values()` の添字・順序に頼る Java のコード（アドオンを含む）は直す。`BehaviorSpec.Builder.tree(Stage.AI, …)` は拒む（共有 AI 専用） |
+| `MobEvent.Kind` は HURT・INTERACT・COMMAND | `SCRIPT`（共有 AI の条件の値が変わった）を足した。`switch` で全種を扱う Java のコードは直す |
+| 実行中の枝は `root > SURVIVAL > …` など | AI を載せたモブは `root > AI > …`。AI を載せていなければ従来どおり |
+| エンティティのページで「AI definition (ai)」を選んで保存した `.lx` は、そのモブのワークスペースに書いた | ワールドのフォルダ `lunex_ai` に書く（名前は `lunex_ai/<名前>`）。保存・削除は OP（権限 2）だけで、ほかのプレイヤーには `reason: "permission"`。保存すると定義を読み直す。PL-5 の間に個体のワークスペースへ保存した AI の `.lx` は移さない（手で移す） |
+| C2S `editor_request_program`・`sync_program`・`delete_program` は、どのワークスペースも `ProgramSync` で読み書きした | ワークスペース名 `lunex_ai` はワールドのフォルダ（共有 AI の定義）を指す。名前は小文字・数字・`_ - . /` の `.lx` だけ（ID に使える文字）。誤りのある定義は保存しない（`reason: "errors"`） |
+| 保存形式（`Snapshot`）は版 1 | 版 2。本体の最後にホストが留めた値（`pin`）を足した。版 1 も読める。版 2 の保存データは PL-5 以前の版では読めない（`FORMAT_VERSION` で拒む） |
+| `RuntimeCode` は 21 種 | `NOT_READY`（ホストの値がまだない。共有 AI の観測でやり直しに使う）を足した |
+| エンティティの NBT | AI を載せたモブに `LunexAi`（`Id` と、動いていれば `State`（実行状態のバイト列））を足した。読み込みで `State` を復元できなければ `main` からやり直す |
+| — | 設定 `aiWorkerThreads`（既定 0 = 自動）、コマンド `/lunex ai …`、データパックのフォルダ `lunex_ai`、Java の API `CustomBioMobEntity.ai`（`MobAi`。`assign`・`clear`・`command`・`fire`）、`MobBrain.setAiTree`、`BtNode.stepInner` |

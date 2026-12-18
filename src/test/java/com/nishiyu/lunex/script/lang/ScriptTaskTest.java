@@ -464,6 +464,43 @@ class ScriptTaskTest {
     }
 
     @Test
+    void pinsSurviveSaveAndVersionOneSnapshotsStillLoad() throws java.io.IOException {
+        String src = "async Task main() {\n    await wait(100);\n}\n";
+        ScriptRunner r = ScriptRunner.start(src);
+        r.ticks(1);
+        r.inst.pin("tree", List.of("priority", 2.0));
+        byte[] pinned = r.inst.save();
+        Snapshot.Restored back = assertInstanceOf(Snapshot.Restored.class, ScriptInstance.restore(r.program, r.natives, r, r.limits, pinned));
+        assertEquals(1, back.instance().pins().size(), "ホストが留めた値も保存する（PE-5。形式 2）");
+        assertEquals("tree", back.instance().pins().get(0).tag());
+        assertNotNull(back.instance().pinned("tree"));
+
+        // 形式 1（PL-2〜PL-5）: 留めた値の欄がない。今の版でも読める
+        ScriptRunner plain = ScriptRunner.start(src);
+        plain.ticks(1);
+        java.io.DataInputStream in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(plain.inst.save()));
+        int magic = in.readInt();
+        assertEquals(Snapshot.FORMAT_VERSION, in.readInt());
+        String id = in.readUTF();
+        byte[] payload = new byte[in.readInt()];
+        in.readFully(payload);
+        byte[] v1 = java.util.Arrays.copyOf(payload, payload.length - 4); // 末尾の留めた値の数（0）を除く
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream out = new java.io.DataOutputStream(bytes);
+        out.writeInt(magic);
+        out.writeInt(1);
+        out.writeUTF(id);
+        out.writeInt(v1.length);
+        out.write(v1);
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(v1);
+        out.writeLong(crc.getValue());
+        Snapshot.Restored old = assertInstanceOf(Snapshot.Restored.class,
+                ScriptInstance.restore(plain.program, plain.natives, plain, plain.limits, bytes.toByteArray()));
+        assertTrue(old.instance().pins().isEmpty());
+    }
+
+    @Test
     void restoreRejectsCorruptOrForeignData() {
         ScriptRunner r = ScriptRunner.start("async Task main() {\n    await wait(5);\n}\n");
         r.ticks(1);

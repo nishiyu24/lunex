@@ -11,8 +11,9 @@ import java.util.*;
 /**
  * モブ 1 体のビヘイビアツリー（COMPILATION_SPEC §10.5 PT・PE・決定 LM）。メインスレッド専用。
  * <p>
- * 根は {@link Stage} の順の {@code priority}（SCRIPT → SURVIVAL → COMBAT → WORK → FOLLOW → IDLE）。各段には、モブのビヘイビアのうち
- * その段の木を持つものを選んだ順に並べる。Lua の {@code mob.setTree(tree)} は SCRIPT 段に載り（{@code replace = true} なら根を置き換え）、
+ * 根は {@link Stage} の順の {@code priority}（SCRIPT → AI → SURVIVAL → COMBAT → WORK → FOLLOW → IDLE）。各段には、モブのビヘイビアのうち
+ * その段の木を持つものを選んだ順に並べる。Lunex Script の共有 AI（PE-5）は AI 段に載る（{@link #setAiTree}）。
+ * Lua の {@code mob.setTree(tree)} は SCRIPT 段に載り（{@code replace = true} なら根を置き換え）、
  * {@link Stage#AMBIENT} の木は根の外で毎 tick 並行に動く。
  * <p>
  * {@link BehaviorTreeRunner}（モブの唯一の移動・視線の Goal）が毎 tick {@link #tick} を呼ぶ。評価するかどうかは {@link BtRunner}
@@ -39,6 +40,9 @@ public final class MobBrain extends BtRunner {
     @Nullable
     private TreeSpec scriptTree;
     private boolean scriptReplaces;
+    /** 共有 AI の木（PE-5。ノードは AI の個体が作る。宣言の形を持たないので {@link #rootSpec} には現れない）。 */
+    @Nullable
+    private BtNode aiTree;
 
     @Nullable
     private TreeSpec rootSpec;
@@ -110,6 +114,17 @@ public final class MobBrain extends BtRunner {
         return scriptTree != null;
     }
 
+    /** 共有 AI の木を AI 段に載せる（null で外し、ビヘイビアの木だけに戻す）。実行中の行動は中断する。 */
+    public void setAiTree(@Nullable BtNode tree) {
+        if (tree == null && aiTree == null) return;
+        this.aiTree = tree;
+        rebuild();
+    }
+
+    public boolean hasAiTree() {
+        return aiTree != null;
+    }
+
     /** 根の宣言（テスト・表示用。木が無ければ null）。 */
     @Nullable
     public TreeSpec rootSpec() {
@@ -130,6 +145,7 @@ public final class MobBrain extends BtRunner {
             rootSpec = assemble();
             if (rootSpec != null) root = compileOrLog(rootSpec);
         }
+        if (aiTree != null && !scriptReplaces) root = withAiStage();
         if (!scriptReplaces) {
             for (TreeSpec t : behaviorStages.getOrDefault(Stage.AMBIENT, List.of())) {
                 BtNode n = compileOrLog(t);
@@ -147,13 +163,31 @@ public final class MobBrain extends BtRunner {
         List<TreeSpec> stages = new ArrayList<>();
         if (scriptTree != null) stages.add(BtNodes.priority(scriptTree).named(Stage.SCRIPT.name()));
         for (Stage stage : Stage.values()) {
-            if (stage == Stage.SCRIPT || stage == Stage.AMBIENT) continue;
+            if (stage == Stage.SCRIPT || stage == Stage.AI || stage == Stage.AMBIENT) continue;
             List<TreeSpec> trees = behaviorStages.get(stage);
             if (trees == null || trees.isEmpty()) continue;
             stages.add(BtNodes.priority(trees).named(stage.name()));
         }
         if (stages.isEmpty()) return null;
         return BtNodes.priority(stages).named("root");
+    }
+
+    /** 段ごとに組み、SCRIPT 段の次に AI 段を入れた根（実行中の枝は {@code root > AI > …}）。 */
+    private BtNode withAiStage() {
+        List<BtNode> stages = new ArrayList<>();
+        if (scriptTree != null) {
+            BtNode s = compileOrLog(BtNodes.priority(scriptTree).named(Stage.SCRIPT.name()));
+            if (s != null) stages.add(s);
+        }
+        stages.add(new BtComposites.Priority(List.of(aiTree)).label(Stage.AI.name()));
+        for (Stage stage : Stage.values()) {
+            if (stage == Stage.SCRIPT || stage == Stage.AI || stage == Stage.AMBIENT) continue;
+            List<TreeSpec> trees = behaviorStages.get(stage);
+            if (trees == null || trees.isEmpty()) continue;
+            BtNode n = compileOrLog(BtNodes.priority(trees).named(stage.name()));
+            if (n != null) stages.add(n);
+        }
+        return new BtComposites.Priority(stages).label("root");
     }
 
     @Nullable

@@ -456,8 +456,25 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         return new String[]{wsId, pName};
     }
 
+    /** 共有 AI の定義（PE-5）のワークスペース。ワールドのフォルダ {@code lunex_ai} に読み書きし、保存・削除は権限 2 だけ。 */
+    private static boolean isAiWorkspace(String[] target) {
+        return com.nishiyu.lunex.script.ai.AiDefinitions.FOLDER.equals(target[0]);
+    }
+
     private void handleEditorRequest(ServerPlayer player, CompoundTag tag, String responseAction) {
         String[] target = resolveProgram(player, tag);
+        if (isAiWorkspace(target)) {
+            boolean ok = com.nishiyu.lunex.script.ai.AiDefinitions.idOfWorldFile(target[1]) != null;
+            String data = ok ? com.nishiyu.lunex.script.ai.AiDefinitions.readWorldFile(player.getServer(), target[1]) : "";
+            CompoundTag replyTag = new CompoundTag();
+            replyTag.putString("programName", target[1]);
+            replyTag.putString("content", data);
+            replyTag.putString("revision", ProgramFiles.revision(data));
+            if (!ok) replyTag.putString("error", "bad_name");
+            if (tag.contains("requestId")) replyTag.putString("requestId", tag.getString("requestId"));
+            PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", responseAction, replyTag));
+            return;
+        }
         String normalized = ProgramSync.normalize(target[0], target[1]);
         String data = normalized == null ? "" : ProgramSync.read(player.getServer(), target[0], normalized);
 
@@ -473,19 +490,36 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
     private void handleSyncProgram(ServerPlayer player, CompoundTag tag) {
         String[] target = resolveProgram(player, tag);
         String base = tag.contains("baseRevision") ? tag.getString("baseRevision") : null;
-        ProgramSync.SaveResult result = ProgramSync.save(player.getServer(), target[0], target[1], tag.getString("code"), base);
+        String status, revision, reason;
+        if (isAiWorkspace(target)) {
+            com.nishiyu.lunex.script.ai.AiDefinitions.SaveResult r = player.hasPermissions(2)
+                    ? com.nishiyu.lunex.script.ai.AiDefinitions.saveWorldFile(player.getServer(), target[1], tag.getString("code"), base)
+                    : new com.nishiyu.lunex.script.ai.AiDefinitions.SaveResult("rejected", "", "permission");
+            status = r.status();
+            revision = r.revision();
+            reason = r.reason();
+        } else {
+            ProgramSync.SaveResult result = ProgramSync.save(player.getServer(), target[0], target[1], tag.getString("code"), base);
+            status = result.status().name().toLowerCase(java.util.Locale.ROOT);
+            revision = result.revision();
+            reason = result.reason();
+        }
         if (tag.contains("requestId")) {
             CompoundTag reply = new CompoundTag();
             reply.putString("requestId", tag.getString("requestId"));
-            reply.putString("status", result.status().name().toLowerCase(java.util.Locale.ROOT));
-            reply.putString("revision", result.revision());
-            reply.putString("reason", result.reason());
+            reply.putString("status", status);
+            reply.putString("revision", revision);
+            reply.putString("reason", reason);
             PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "save_result", reply));
         }
     }
 
     private void handleDeleteProgram(ServerPlayer player, CompoundTag tag) {
         String[] target = resolveProgram(player, tag);
+        if (isAiWorkspace(target)) {
+            if (player.hasPermissions(2)) com.nishiyu.lunex.script.ai.AiDefinitions.deleteWorldFile(player.getServer(), target[1]);
+            return;
+        }
         ProgramSync.delete(player.getServer(), target[0], target[1]);
     }
 

@@ -1,0 +1,436 @@
+package com.nishiyu.lunex.script.ai;
+
+import com.nishiyu.lunex.script.lang.run.Limits;
+import com.nishiyu.lunex.script.lang.run.RuntimeCode;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * 共有 AI の個体（PE-5。{@link AiAgent}・{@link AiRunner}）をワールドなしで確かめる。
+ * <ul>
+ *   <li>定義 1 件（命令列 1 組）を N 体が共有し、変数・イベント・条件・失敗は個体ごと</li>
+ *   <li>条件は入力（イベント・行動・観測の値）が変わったときだけ計算し直す</li>
+ *   <li>観測の値がまだなければ誤りにせず、値が届いた次の区間でやり直す</li>
+ *   <li>予算超過・実行時の誤りはその個体だけを止める。全体の予算が尽きたら次の区間に回す</li>
+ *   <li>保存と復元で変数・木・購読が戻る。定義が変わったら main からやり直す（コメントだけの違いなら続きから）</li>
+ *   <li>並列に動かしても 1 スレッドと同じ結果</li>
+ * </ul>
+ */
+class AiAgentTest {
+
+    /** SCRIPT_LANGUAGE.md §3.1 の例。 */
+    static final String MAID = """
+            Node main(Mob mob) {
+                Entity? enemy = null;
+                var task = "idle";
+
+                mob.sense("@monster", { radius: 12, filter: "attackable" }, {
+                    found: e => { enemy = e; },
+                    lost: e => {
+                        if (enemy == e) {
+                            enemy = null;
+                        }
+                    }
+                });
+                mob.on("command", name => { task = name; });
+
+                return bt.priority(
+                    bt.when(() => enemy != null, bt.timeout(300, bt.run(() => {
+                        var target = enemy;
+                        if (target == null) {
+                            return mob.lookAround();
+                        }
+                        return mob.attackMelee(target, { speed: 1.2 });
+                    }))),
+                    bt.when(() => task == "harvest", bt.behavior("lunex:farming")),
+                    bt.run(() => mob.lookAround())
+                );
+            }
+            """;
+
+    private static long versions = 1;
+
+    static AiDefinition define(String id, String text) {
+        AiLibrary.Compiled c = AiLibrary.get().compile(id, "test", text, versions++);
+        assertTrue(c.ok(), () -> id + ": " + c.problem());
+        return c.definition();
+    }
+
+    static AiAgent agent(AiDefinition def, int n) {
+        return agent(def, n, null);
+    }
+
+    static AiAgent agent(AiDefinition def, int n, byte[] saved) {
+        return new AiAgent(def, new EntityRef("Mob", "00000000-0000-0000-0000-" + String.format("%012d", n)), saved, Limits.DEFAULT);
+    }
+
+    static void pass(AiAgent... agents) {
+        for (AiAgent a : agents) if (a.needsWork()) a.work(Limits.DEFAULT.instanceBudget());
+    }
+
+    // ==========================================
+    // 共有と個体ごとの状態
+    // ==========================================
+
+    @Test
+    void oneDefinitionIsSharedAndTheTreeIsBuiltOnce() {
+        AiDefinition def = define("test:maid", MAID);
+        List<AiAgent> agents = new ArrayList<>();
+        for (int i = 0; i < 3; i++) agents.add(agent(def, i));
+        pass(agents.toArray(AiAgent[]::new));
+        for (AiAgent a : agents) {
+            assertEquals(AiAgent.State.ACTIVE, a.state(), a.failure());
+            assertSame(def.program(), a.instance().program(), "命令列は定義の 1 組を共有する");
+            assertSame(def.natives(), a.instance().natives());
+            AiTree t = a.takeTree();
+            assertNotNull(t);
+            assertNull(a.takeTree(), "木は 1 度だけ渡す");
+            assertEquals("lunex:composite/priority", t.kind());
+            assertEquals(3, t.children().size());
+            AiTree guard = t.children().get(0);
+            assertEquals("lunex:decorator/guard", guard.kind());
+            assertEquals(AiTree.CHECK, guard.children().get(0).kind());
+            assertEquals(0, guard.children().get(0).slot());
+            AiTree timeout = guard.children().get(1);
+            assertEquals("lunex:decorator/timeout", timeout.kind());
+            assertEquals(300, ((Number) timeout.params().get("ticks")).intValue());
+            assertEquals(AiTree.RUN, timeout.children().get(0).kind());
+            assertEquals("lunex:composite/behavior", t.children().get(1).children().get(1).kind());
+            assertEquals("lunex:farming", t.children().get(1).children().get(1).params().get("id"));
+            assertEquals(1, t.children().get(2).slot());
+            assertEquals(List.of(new AiAgent.Sense(0, "@monster", 12, "attackable")), a.takeNewSenses());
+            assertTrue(a.subscribed().contains("command"));
+        }
+        assertNotSame(agents.get(0).instance(), agents.get(1).instance(), "実行状態は個体ごと");
+    }
+
+    @Test
+    void variablesEventsAndConditionsBelongToEachAgent() {
+        AiDefinition def = define("test:maid", MAID);
+        AiAgent a = agent(def, 1);
+        AiAgent b = agent(def, 2);
+        pass(a, b);
+        pass(a, b);
+        assertFalse(a.condition(0));
+        assertEquals(bits(0, 1), a.takeChangedConditions(), "初めて計算した条件は変わったものとして渡す");
+        EntityRef zombie = a.handle("11111111-0000-0000-0000-000000000000", "Entity");
+        a.sensed(0, true, zombie);
+        b.post("command", "harvest");
+        pass(a, b);
+        assertTrue(a.condition(0), "敵を見つけた個体だけ");
+        assertFalse(b.condition(0));
+        assertFalse(a.condition(1));
+        assertTrue(b.condition(1), "命令を受けた個体だけ");
+        assertEquals(bits(0), a.takeChangedConditions());
+        a.sensed(0, false, zombie);
+        pass(a);
+        assertFalse(a.condition(0), "見失ったら null に戻る");
+    }
+
+    @Test
+    void conditionsAreRecomputedOnlyWhenInputsChange() {
+        AiDefinition def = define("test:maid", MAID);
+        AiAgent a = agent(def, 1);
+        pass(a);
+        pass(a);
+        long passes = a.conditionPasses();
+        assertFalse(a.needsWork(), "入力がなければ仕事はない");
+        for (int i = 0; i < 10; i++) pass(a);
+        assertEquals(passes, a.conditionPasses());
+        a.post("not_subscribed", 1);
+        assertFalse(a.needsWork(), "購読していないイベントは積まない");
+        a.post("command", "harvest");
+        assertTrue(a.needsWork());
+        pass(a);
+        assertEquals(passes + 1, a.conditionPasses());
+    }
+
+    // ==========================================
+    // 行動
+    // ==========================================
+
+    @Test
+    void runRequestsProduceActsWithValuesNotMemoryKeys() {
+        AiDefinition def = define("test:maid", MAID);
+        AiAgent a = agent(def, 1);
+        pass(a);
+        long idle = a.requestRun(1);
+        pass(a);
+        List<AiAgent.ActResult> acts = a.takeActs();
+        assertEquals(1, acts.size());
+        assertEquals(idle, acts.get(0).requestId());
+        assertEquals("lunex:action/look_around", acts.get(0).act().spec());
+
+        EntityRef zombie = a.handle("22222222-0000-0000-0000-000000000000", "Entity");
+        a.sensed(0, true, zombie);
+        long attack = a.requestRun(0);
+        long cancelled = a.requestRun(1);
+        a.cancelRun(cancelled);
+        pass(a);
+        acts = a.takeActs();
+        assertEquals(1, acts.size(), "取り消した要求は呼ばない");
+        AiAgent.Act act = acts.get(0).act();
+        assertEquals(attack, acts.get(0).requestId());
+        assertEquals("lunex:action/attack_melee", act.spec());
+        assertSame(zombie, act.target(), "記憶のキーではなく値（取っ手）を渡す");
+        assertEquals(1.2, ((Number) act.params().get("speed")).doubleValue());
+        assertFalse(act.params().containsKey("key"), "キーの引数は主スレッドが決める");
+    }
+
+    @Test
+    void findBlockReturnsThePositionThroughTheFunction() {
+        AiDefinition def = define("test:finder", """
+                Node main(Mob mob) {
+                    Pos? log = null;
+                    return bt.sequence(
+                        bt.run(() => mob.findBlock("minecraft:oak_log", p => { log = p; }, { radius: 8 })),
+                        bt.check(() => log != null)
+                    );
+                }
+                """);
+        AiAgent a = agent(def, 1);
+        pass(a);
+        long req = a.requestRun(0);
+        pass(a);
+        AiAgent.Act act = a.takeActs().get(0).act();
+        assertEquals("lunex:action/find_block", act.spec());
+        assertEquals("store", act.store());
+        assertEquals(8, ((Number) act.params().get("radius")).intValue());
+        assertNotEquals(0, act.callback());
+        assertFalse(a.condition(0));
+        a.found(0, act.callback() + 99, 1, 2, 3);
+        pass(a);
+        assertFalse(a.condition(0), "古い行動の結果は捨てる");
+        a.found(0, act.callback(), 1, 2, 3);
+        pass(a);
+        assertTrue(a.condition(0));
+        assertTrue(req > 0);
+    }
+
+    // ==========================================
+    // 観測
+    // ==========================================
+
+    @Test
+    void observationsAreRequestedAndRetriedInsteadOfGuessed() {
+        AiDefinition def = define("test:observe", """
+                Node main(Mob mob) {
+                    return bt.when(() => !mob.healthBelow(0.5), bt.run(() => mob.lookAround()));
+                }
+                """);
+        AiAgent a = agent(def, 1);
+        pass(a);
+        pass(a);
+        assertFalse(a.condition(0), "値がない間は偽（推測で真にしない）");
+        List<AiAgent.ObsRequest> req = a.takeObservationRequests();
+        assertEquals(1, req.size());
+        assertEquals("lunex:condition/health_below", req.get(0).spec());
+        assertEquals(0.5, ((Number) req.get(0).params().get("percent")).doubleValue());
+        assertEquals(AiAgent.State.ACTIVE, a.state(), "値がないのは誤りではない");
+        assertTrue(a.needsWork(), "値が届くまで待つ");
+        a.setObservation(req.get(0).key(), false);
+        pass(a);
+        assertTrue(a.condition(0));
+        assertFalse(a.needsWork());
+        a.setObservation(req.get(0).key(), false);
+        assertFalse(a.needsWork(), "同じ値では計算し直さない");
+        a.setObservation(req.get(0).key(), true);
+        pass(a);
+        assertFalse(a.condition(0));
+        assertTrue(a.takeObservationRequests().isEmpty(), "同じ観測は 1 度だけ求める");
+    }
+
+    // ==========================================
+    // 失敗と予算
+    // ==========================================
+
+    static final String FRAGILE = """
+            Node main(Mob mob) {
+                var mode = "idle";
+                mob.on("command", name => {
+                    if (name == "loop") {
+                        var i = 0;
+                        while (true) {
+                            i++;
+                        }
+                    }
+                    if (name == "crash") {
+                        int[] xs = [];
+                        mode = $"{xs[3]}";
+                    }
+                    mode = name;
+                });
+                return bt.when(() => mode == "go", bt.run(() => mob.lookAround()));
+            }
+            """;
+
+    @Test
+    void budgetOverflowAndErrorsStopOnlyThatAgent() {
+        AiDefinition def = define("test:fragile", FRAGILE);
+        AiAgent looping = agent(def, 1);
+        AiAgent crashing = agent(def, 2);
+        AiAgent healthy = agent(def, 3);
+        pass(looping, crashing, healthy);
+        looping.post("command", "loop");
+        crashing.post("command", "crash");
+        healthy.post("command", "go");
+        pass(looping, crashing, healthy);
+        assertEquals(AiAgent.State.FAILED, looping.state());
+        assertTrue(looping.failure().contains("sync_budget") || looping.failure().contains(RuntimeCode.SYNC_BUDGET.id()), looping.failure());
+        assertEquals(AiAgent.State.FAILED, crashing.state());
+        assertTrue(crashing.failure().contains(RuntimeCode.INDEX_OUT_OF_RANGE.id()), crashing.failure());
+        assertTrue(crashing.failure().contains(":"), "位置付き: " + crashing.failure());
+        assertEquals(AiAgent.State.ACTIVE, healthy.state(), "同じ定義のほかの個体は動き続ける");
+        assertTrue(healthy.condition(0));
+        assertTrue(looping.instance().isStopped(), "止めた個体の実行状態は解放する");
+        assertFalse(looping.needsWork());
+        looping.post("command", "go");
+        assertFalse(looping.needsWork(), "止めた個体はイベントを受けない");
+    }
+
+    @Test
+    void theGlobalBudgetDefersAgentsToTheNextPass() {
+        AiDefinition def = define("test:heavy", """
+                Node main(Mob mob) {
+                    var total = 0;
+                    for (int i = 0; i < 100; i++) {
+                        total += i;
+                    }
+                    return bt.check(() => total > 0);
+                }
+                """);
+        AiAgent probe = agent(def, 99);
+        long u = probe.work(Long.MAX_VALUE);
+        assertTrue(u > 100, "初期化の命令数: " + u);
+        // 1 体の上限 I = u + 10。全体 T は 2 体ぶん確保できて 3 体目は確保できない量
+        Limits tight = Limits.DEFAULT.withInstanceBudget(u + 10).withTickBudget(2 * u + 10 + u / 2);
+        List<AiAgent> agents = new ArrayList<>();
+        for (int i = 0; i < 5; i++) agents.add(agent(def, i));
+        try (AiRunner runner = new AiRunner(1)) {
+            AiRunner.Result r = runner.run(agents, tight);
+            assertEquals(2, r.ran());
+            assertEquals(List.of(agents.get(2), agents.get(3), agents.get(4)), r.deferred(), "受付順に回す");
+            assertEquals(AiAgent.State.NEW, agents.get(2).state(), "回した個体は動かしていない");
+            AiRunner.Result r2 = runner.run(r.deferred(), tight);
+            assertEquals(2, r2.ran());
+            AiRunner.Result r3 = runner.run(r2.deferred(), tight);
+            assertEquals(1, r3.ran());
+            assertTrue(r3.deferred().isEmpty());
+        }
+        for (AiAgent a : agents) assertEquals(AiAgent.State.ACTIVE, a.state());
+    }
+
+    // ==========================================
+    // 保存と復元
+    // ==========================================
+
+    @Test
+    void saveAndRestoreKeepVariablesTreeAndSubscriptions() {
+        AiDefinition def = define("test:maid", MAID);
+        AiAgent a = agent(def, 1);
+        pass(a);
+        a.post("command", "harvest");
+        pass(a);
+        assertTrue(a.condition(1));
+        byte[] saved = a.save();
+        a.stop();
+        assertTrue(a.instance().isStopped());
+
+        AiAgent b = agent(def, 1, saved);
+        pass(b);
+        assertTrue(b.restored(), b.restoreNote());
+        assertEquals(AiAgent.State.ACTIVE, b.state());
+        AiTree t = b.takeTree();
+        assertNotNull(t);
+        assertEquals(3, t.children().size());
+        assertEquals(1, b.takeNewSenses().size(), "mob.sense の登録も戻る（main はやり直さない）");
+        assertTrue(b.subscribed().contains("command"));
+        assertFalse(b.condition(1), "復元の直後は条件を計算していない");
+        pass(b);
+        assertTrue(b.condition(1), "変数 task が戻る");
+        b.post("command", "idle");
+        pass(b);
+        assertFalse(b.condition(1), "購読も戻る");
+    }
+
+    @Test
+    void aChangedDefinitionStartsOverButCommentsDoNot() {
+        AiDefinition v1 = define("test:maid", MAID);
+        AiAgent a = agent(v1, 1);
+        pass(a);
+        a.post("command", "harvest");
+        pass(a);
+        byte[] saved = a.save();
+
+        AiDefinition commented = define("test:maid", "// 説明を足しただけ\n" + MAID);
+        assertEquals(v1.programId(), commented.programId());
+        AiAgent b = agent(commented, 1, saved);
+        pass(b);
+        pass(b);
+        assertTrue(b.restored());
+        assertTrue(b.condition(1), "続きから");
+
+        AiDefinition v2 = define("test:maid", MAID.replace("\"idle\"", "\"rest\""));
+        assertNotEquals(v1.programId(), v2.programId());
+        AiAgent c = agent(v2, 1, saved);
+        pass(c);
+        pass(c);
+        assertFalse(c.restored());
+        assertTrue(c.restoreNote().startsWith("PROGRAM_CHANGED"), c.restoreNote());
+        assertEquals(AiAgent.State.ACTIVE, c.state(), "main からやり直す");
+        assertFalse(c.condition(1), "変数は初期値");
+    }
+
+    // ==========================================
+    // 並列
+    // ==========================================
+
+    @Test
+    void parallelPassesGiveTheSameResultsAsOneThread() {
+        AiDefinition def = define("test:maid", MAID);
+        int n = 200;
+        List<String> sequential = simulate(def, n, 1);
+        List<String> parallel = simulate(def, n, 4);
+        assertEquals(sequential, parallel);
+    }
+
+    private static List<String> simulate(AiDefinition def, int n, int threads) {
+        List<AiAgent> agents = new ArrayList<>();
+        for (int i = 0; i < n; i++) agents.add(agent(def, i));
+        Random rnd = new Random(20261219);
+        String[] commands = {"harvest", "idle", "rest"};
+        List<String> log = new ArrayList<>();
+        try (AiRunner runner = new AiRunner(threads)) {
+            for (int step = 0; step < 30; step++) {
+                for (AiAgent a : agents) {
+                    int r = rnd.nextInt(10);
+                    if (r == 0) a.post("command", commands[rnd.nextInt(commands.length)]);
+                    else if (r == 1) a.sensed(0, true, a.handle("33333333-0000-0000-0000-00000000000" + rnd.nextInt(5), "Entity"));
+                    else if (r == 2) a.requestRun(rnd.nextInt(2));
+                }
+                List<AiAgent> busy = agents.stream().filter(AiAgent::needsWork).toList();
+                AiRunner.Result res = runner.run(busy, Limits.DEFAULT.withTickBudget(Long.MAX_VALUE / 4));
+                assertTrue(res.deferred().isEmpty());
+                for (int i = 0; i < n; i++) {
+                    AiAgent a = agents.get(i);
+                    StringBuilder sb = new StringBuilder().append(i).append(':').append(a.condition(0)).append(a.condition(1));
+                    for (AiAgent.ActResult act : a.takeActs()) sb.append(' ').append(act.requestId()).append(act.act().spec()).append(act.act().target());
+                    log.add(sb.toString());
+                }
+            }
+        }
+        return log;
+    }
+
+    private static BitSet bits(int... i) {
+        BitSet b = new BitSet();
+        for (int x : i) b.set(x);
+        return b;
+    }
+}

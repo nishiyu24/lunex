@@ -53,6 +53,10 @@ public class Config {
             .comment("Re-evaluate Bio Mob behavior trees only on events, sensor changes, timers and finished actions (PE-4).",
                     "Set to false to evaluate every tick like before (for comparison and troubleshooting).")
             .define("bioBrainEventDriven", true);
+    public static final ModConfigSpec.IntValue AI_WORKER_THREADS = BUILDER
+            .comment("Threads that run shared Lunex Script AI (lunex_ai) in parallel at the end of each server tick, including the server thread (PE-5).",
+                    "0 = automatic (cores - 1, at most 4). 1 = run on the server thread only. Takes effect on the next server start.")
+            .defineInRange("aiWorkerThreads", 0, 0, 64);
     // -----------------------------------------------------------------
     public static final ModConfigSpec SPEC = BUILDER.build();
 

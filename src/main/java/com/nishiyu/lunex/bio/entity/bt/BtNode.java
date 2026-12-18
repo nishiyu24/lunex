@@ -243,6 +243,15 @@ public abstract class BtNode {
         return s;
     }
 
+    /**
+     * 別のノードの中で動かす葉を 1 回進める（PE-5。Lunex Script の {@code bt.run} が、関数の返した行動の葉を自分の中で動かす）。
+     * 開始・更新・終了と例外の扱いは {@link #tick} と同じだが、タスクとしては数えない（タスクは包む側のノード）。
+     * 中断は {@link #halt(Context, String)}。
+     */
+    public static Status stepInner(BtNode inner, Context ctx) {
+        return inner.step(ctx);
+    }
+
     /** 実行中なら中断する（子から順に {@code stop(…, true)} を呼ぶ）。評価の間に終わっていた結果も捨てる。 */
     public final void halt(Context ctx) {
         halt(ctx, "interrupted");

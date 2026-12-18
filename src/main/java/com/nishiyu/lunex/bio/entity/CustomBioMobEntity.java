@@ -83,6 +83,8 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
      * 黒板（{@link MobBrain#blackboard}）で行動の間の値を受け渡す。旧 {@code targetPos} / {@code targetEntity} / {@code aiBlackboard} を置き換える。
      */
     public final MobBrain brain = new MobBrain(this);
+    /** Lunex Script の共有 AI（PE-5。{@code lunex_ai} の定義を載せたときだけ動く）。 */
+    public final com.nishiyu.lunex.script.ai.MobAi ai = new com.nishiyu.lunex.script.ai.MobAi(this);
 
     public SimpleContainer inventory;
     public int inventorySize = 0;
@@ -360,6 +362,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
                 this.vm.tick();
             }
             this.grid.tick();
+            this.ai.tick();
         }
     }
 
@@ -370,6 +373,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
             this.grid.release();
             this.shutdownVm();
             PathBudget.cancelAll(this);
+            this.ai.onRemoved();
         }
         super.remove(reason);
     }
@@ -385,6 +389,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
             this.grid.release();
             this.shutdownVm();
             PathBudget.cancelAll(this);
+            this.ai.onRemoved();
         }
     }
 
@@ -447,6 +452,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         if (wasHurt && !this.level().isClientSide()) {
             this.brain.post(new com.nishiyu.lunex.bio.entity.bt.MobEvent(com.nishiyu.lunex.bio.entity.bt.MobEvent.Kind.HURT,
                     this.tickCount, source.getEntity(), source.getMsgId()));
+            this.ai.onHurt(amount, source);
         }
 
         // 実際にダメージが入ったときだけ通知する（無敵時間中に弾かれた呼び出し・窒息の毎 tick の判定では出さない）
@@ -575,6 +581,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         if (!this.level().isClientSide()) {
             this.brain.post(new com.nishiyu.lunex.bio.entity.bt.MobEvent(com.nishiyu.lunex.bio.entity.bt.MobEvent.Kind.INTERACT,
                     this.tickCount, player, hand.name()));
+            if (hand == InteractionHand.MAIN_HAND) this.ai.onClick(player);
         }
         InteractionResult result = MobInteractHandler.handleInteract(this, player, hand);
         if (result != InteractionResult.PASS) return result;
@@ -624,6 +631,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         tag.putString("Appearance", this.getAppearance());
         tag.putInt("Energy", this.energy.getEnergyStored());
         this.grid.save(tag);
+        this.ai.save(tag);
         tag.putBoolean("WasRunning", (this.vm != null && this.vm.isRunning) || this.pendingAutoStart);
     }
 
@@ -689,6 +697,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         if (tag.contains("Appearance")) this.setAppearance(tag.getString("Appearance"));
         this.energy.setStored(tag.getInt("Energy"));
         this.grid.load(tag);
+        this.ai.load(tag);
 
         setupAI();
         syncDataToClient();

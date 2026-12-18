@@ -54,6 +54,13 @@ public final class ScriptInstance {
     record Subscription(long id, String event, Object function) {
     }
 
+    /**
+     * ホストが持ち続ける値（PE-5）。AI の木（{@code main} が返した値）・イベントの関数など、スクリプトの変数からは届かないが
+     * ホストが後で使う値を、名前（{@code tag}）付きで個体に結び付ける。保存・復元される（共有と循環も保つ）。
+     */
+    public record Pin(String tag, Object value) {
+    }
+
     sealed interface Intake permits EventIntake, CompletionIntake {
     }
 
@@ -89,6 +96,7 @@ public final class ScriptInstance {
     /** 結果を待っている外部の処理（ID → タスク）。 */
     final LinkedHashMap<Long, ScriptTask> hostOps = new LinkedHashMap<>();
     final List<Subscription> subscriptions = new ArrayList<>();
+    final List<Pin> pins = new ArrayList<>();
     final ConcurrentLinkedQueue<Intake> intake = new ConcurrentLinkedQueue<>();
     private final AtomicInteger intakeCount = new AtomicInteger();
     /** 待ち行列にあるイベントの数（完了は上限に数えない。完了を捨てると待っているタスクが止まったままになるため）。 */
@@ -98,6 +106,8 @@ public final class ScriptInstance {
 
     private final List<ScriptError> errors = new ArrayList<>();
     private long errorCount;
+    /** 実行した命令の累計（{@link #invoke} と {@link #runReady}。所有スレッドだけが書く）。 */
+    private long instructions;
     private final AtomicInteger staleCompletions = new AtomicInteger();
     private int duplicateCompletions;
 
@@ -225,6 +235,7 @@ public final class ScriptInstance {
         Fiber f = syncFiber();
         f.frames.add(Interpreter.newFrame(c, a));
         interp.run(f, b);
+        instructions += limits.syncBudget() - Math.max(0, b.remaining);
         ScriptTask t = f.task;
         if (t.state == ScriptTask.State.DONE) return new InvokeResult(true, t.result, null);
         return new InvokeResult(false, null, t.error);
@@ -281,6 +292,7 @@ public final class ScriptInstance {
         timers.clear();
         hostOps.clear();
         subscriptions.clear();
+        pins.clear();
         intake.clear();
         intakeCount.set(0);
         queuedEvents.set(0);
@@ -326,6 +338,32 @@ public final class ScriptInstance {
 
     public int pendingTimers() {
         return timers.size();
+    }
+
+    /** 実行した命令の累計（同期の呼び出しとタスク。予算を超えた分は数えない）。 */
+    public long instructions() {
+        return instructions;
+    }
+
+    // ==================================================================
+    // ホストが持ち続ける値（PE-5）
+    // ==================================================================
+
+    /** 値を名前付きで結び付ける（保存・復元される）。上限は {@link Limits#maxTasks()} 個。 */
+    public void pin(String tag, Object value) {
+        if (pins.size() >= limits.maxTasks()) throw new ScriptError(RuntimeCode.TOO_MANY_TASKS, limits.maxTasks());
+        pins.add(new Pin(tag, Values.fromJava(value)));
+    }
+
+    /** 結び付けた値（結び付けた順）。 */
+    public List<Pin> pins() {
+        return List.copyOf(pins);
+    }
+
+    /** 名前の値（最初のもの。なければ null）。 */
+    public Object pinned(String tag) {
+        for (Pin p : pins) if (p.tag().equals(tag)) return p.value();
+        return null;
     }
 
     /** 古い世代から届いて捨てた完了の数。 */
@@ -433,6 +471,7 @@ public final class ScriptInstance {
             used += slice - b.remaining;
         }
         ready.addAll(deferred);
+        instructions += used;
         return used;
     }
 

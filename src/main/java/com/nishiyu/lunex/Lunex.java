@@ -38,6 +38,9 @@ public class Lunex {
 
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
         com.nishiyu.lunex.bio.entity.bt.PathBudget.register();
+        com.nishiyu.lunex.script.ai.AiDefinitions.register();
+        com.nishiyu.lunex.script.ai.AiScheduler.register();
+        com.nishiyu.lunex.script.ai.AiCommands.register();
     }
 
     private void setup(final FMLCommonSetupEvent event) {
