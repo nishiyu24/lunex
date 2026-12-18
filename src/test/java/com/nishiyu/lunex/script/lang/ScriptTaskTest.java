@@ -1,0 +1,527 @@
+package com.nishiyu.lunex.script.lang;
+
+import com.nishiyu.lunex.script.lang.compile.CompiledProgram;
+import com.nishiyu.lunex.script.lang.run.HostOp;
+import com.nishiyu.lunex.script.lang.run.Limits;
+import com.nishiyu.lunex.script.lang.run.RuntimeCode;
+import com.nishiyu.lunex.script.lang.run.ScriptHost;
+import com.nishiyu.lunex.script.lang.run.ScriptInstance;
+import com.nishiyu.lunex.script.lang.run.ScriptScheduler;
+import com.nishiyu.lunex.script.lang.run.Snapshot;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * PL-2: タスク・予算・公平さ・保存と復元（SCRIPT_LANGUAGE.md §5・§6、§10 の PL-2 の試験）。時刻とホストは偽物。
+ */
+class ScriptTaskTest {
+
+    private static final Limits SMALL = Limits.DEFAULT.withTaskBudget(500).withInstanceBudget(2_000).withTickBudget(10_000);
+
+    // ------------------------------------------------------------------
+    // 予算と公平さ
+    // ------------------------------------------------------------------
+
+    @Test
+    void infiniteLoopIsSuspendedAndOtherTasksStillRun() {
+        ScriptRunner r = ScriptRunner.start("""
+                void main() {
+                    on("ping", n => {
+                        console.log($"ping {n}");
+                    });
+                    while (true) {
+                    }
+                }
+                """, SMALL);
+        r.ticks(3);
+        r.dispatch("ping", 1);
+        r.ticks(1);
+        assertEquals(List.of("ping 1"), r.logs, "無限ループ中でもイベントのタスクは動く");
+        assertEquals(List.of(), r.reported, "予算切れは誤りではない");
+        assertTrue(r.scheduler.lastUsed() <= SMALL.instanceBudget());
+        r.inst.stop();
+        r.ticks(1);
+        assertEquals(0, r.inst.liveTasks());
+    }
+
+    @Test
+    void oneInstanceCannotStarveAnother() {
+        Limits limits = SMALL.withTickBudget(1_000).withInstanceBudget(800);
+        ScriptRunner busy = ScriptRunner.start("void main() {\n    while (true) {\n    }\n}\n", limits);
+        ScriptRunner other = new ScriptRunner(limits);
+        other.program = ScriptRunner.compile("""
+                async Task main() {
+                    for (int i = 0; i < 3; i++) {
+                        console.log($"tick {i}");
+                        await wait(1);
+                    }
+                }
+                """);
+        other.inst = ScriptInstance.create(other.program, other.natives, other, limits);
+        other.inst.start();
+        ScriptScheduler s = new ScriptScheduler(limits);
+        s.add(busy.inst);
+        s.add(other.inst);
+        for (int i = 0; i < 8; i++) s.tick();
+        assertEquals(List.of("tick 0", "tick 1", "tick 2"), other.logs, "全体の予算を使い切っても次の tick に回る");
+        assertTrue(s.lastUsed() <= limits.tickBudget());
+    }
+
+    @Test
+    void sharedVariablesInterleaveAtBudgetBoundaries() {
+        // 2 つのタスクが同じ変数を数える。予算切れで交互に止まるが、1 命令の中では割り込まれない
+        ScriptRunner r = ScriptRunner.start("""
+                async Task main() {
+                    int counter = 0;
+                    async Task Count(string name) {
+                        for (int i = 0; i < 300; i++) {
+                            counter++;
+                        }
+                        console.log($"{name} done");
+                    }
+                    var a = Count("a");
+                    var b = Count("b");
+                    await a;
+                    await b;
+                    console.log($"counter {counter}");
+                }
+                """, Limits.DEFAULT.withTaskBudget(400));
+        r.ticks(20);
+        assertEquals(List.of(), r.reported);
+        assertEquals("counter 600", r.logs.get(r.logs.size() - 1));
+        assertEquals(List.of("a done", "b done", "counter 600"), r.logs);
+    }
+
+    @Test
+    void asyncCallsRunSynchronouslyUntilTheFirstAwait() {
+        ScriptRunner r = ScriptRunner.start("""
+                async Task main() {
+                    async Task<int> Work() {
+                        console.log("work start");
+                        await wait(2);
+                        console.log("work end");
+                        return 7;
+                    }
+                    var t = Work();
+                    console.log("after call");
+                    int v = await t;
+                    console.log($"got {v}");
+                }
+                """);
+        r.ticks(1);
+        assertEquals(List.of("1:work start", "1:after call"), r.timeline);
+        r.ticks(2);
+        assertEquals(List.of("1:work start", "1:after call", "3:work end", "3:got 7"), r.timeline);
+    }
+
+    @Test
+    void waitResumesAfterExactlyNTicksAndRejectsZero() {
+        ScriptRunner r = ScriptRunner.start("""
+                async Task main() {
+                    console.log("a");
+                    await wait(1);
+                    console.log("b");
+                    await wait(5);
+                    console.log("c");
+                    await wait(0);
+                    console.log("unreachable");
+                }
+                """);
+        r.ticks(10);
+        assertEquals(List.of("1:a", "2:b", "7:c"), r.timeline);
+        assertEquals(List.of("WAIT_NOT_POSITIVE"), r.reported.stream().map(e -> e.code().name()).toList());
+    }
+
+    @Test
+    void failuresPropagateToAwaitersButAreReportedOnce() {
+        ScriptRunner r = ScriptRunner.start("""
+                async Task main() {
+                    async Task<int> Bad() {
+                        await wait(1);
+                        int zero = 0;
+                        return 1 / zero;
+                    }
+                    var t = Bad();
+                    int v = await t;
+                    console.log("unreachable");
+                }
+                """);
+        r.ticks(5);
+        assertEquals(List.of(RuntimeCode.DIVIDE_BY_ZERO), r.reported.stream().map(e -> e.code()).toList());
+        assertEquals(List.of(), r.logs);
+        assertEquals(0, r.inst.liveTasks());
+    }
+
+    @Test
+    void eventsAreDeliveredInAcceptanceOrderAtTheNextTick() {
+        ScriptRunner r = ScriptRunner.start("""
+                void main() {
+                    on("message", s => {
+                        console.log(s);
+                        if (s == "first") {
+                            echo("from handler");
+                        }
+                    });
+                    on("ping", n => {
+                        console.log($"ping {n}");
+                    });
+                }
+                """);
+        r.ticks(1);
+        r.dispatch("message", "first");
+        r.dispatch("ping", 1);
+        r.dispatch("ping", 2);
+        r.ticks(1);
+        assertEquals(List.of("2:first", "2:ping 1", "2:ping 2"), r.timeline, "処理中に届いた通知は次の tick");
+        r.ticks(1);
+        assertEquals("3:from handler", r.timeline.get(3));
+    }
+
+    @Test
+    void eventQueueOverflowIsReportedNotDropped() {
+        ScriptRunner r = ScriptRunner.start("void main() {\n    on(\"ping\", n => {\n    });\n}\n",
+                Limits.DEFAULT.withMaxQueuedEvents(2));
+        r.ticks(1);
+        assertTrue(r.inst.dispatch("ping", 1));
+        assertTrue(r.inst.dispatch("ping", 2));
+        assertFalse(r.inst.dispatch("ping", 3));
+        assertFalse(r.inst.dispatch("ping", 4));
+        assertEquals(List.of(), r.reported, "通知は所有スレッドの次の tick で");
+        r.ticks(1);
+        assertEquals(List.of("EVENT_QUEUE_FULL"), r.reported.stream().map(e -> e.code().name()).toList());
+        assertEquals(List.of("ping", "2", "2"), r.reported.get(0).args());
+    }
+
+    @Test
+    void tooManyTasksIsAnError() {
+        ScriptRunner r = ScriptRunner.start("""
+                void main() {
+                    async Task Sleep() {
+                        await wait(100);
+                    }
+                    for (int i = 0; i < 10; i++) {
+                        Sleep();
+                    }
+                }
+                """, Limits.DEFAULT.withMaxTasks(4));
+        r.ticks(2);
+        assertEquals(List.of("TOO_MANY_TASKS"), r.reported.stream().map(e -> e.code().name()).toList());
+    }
+
+    // ------------------------------------------------------------------
+    // 同期の呼び出し（AI の条件・判断）
+    // ------------------------------------------------------------------
+
+    @Test
+    void syncInvokeHasItsOwnBudgetAndCannotAwait() {
+        ScriptRunner r = new ScriptRunner(Limits.DEFAULT.withSyncBudget(1_000));
+        r.program = ScriptRunner.compile("""
+                int Square(int x) => x * x;
+                int Spin() {
+                    while (true) {
+                    }
+                }
+                async Task<int> Later() {
+                    await wait(1);
+                    return 1;
+                }
+                int Blocks() {
+                    var t = Later();
+                    return 0;
+                }
+                void main() {
+                }
+                """);
+        r.inst = ScriptInstance.create(r.program, r.natives, r, r.limits);
+        // 一番外側の関数は main と同じく module の値として取り出せる（ここでは名前からではなく、試験用に invokeMain の代わりに直接）
+        ScriptInstance.InvokeResult main = r.inst.invokeMain();
+        assertTrue(main.ok());
+        assertEquals(List.of(), r.reported);
+        ScriptRunner spin = new ScriptRunner(Limits.DEFAULT.withSyncBudget(1_000));
+        spin.program = ScriptRunner.compile("void main() {\n    while (true) {\n    }\n}\n");
+        spin.inst = ScriptInstance.create(spin.program, spin.natives, spin, spin.limits);
+        ScriptInstance.InvokeResult res = spin.inst.invokeMain();
+        assertFalse(res.ok());
+        assertEquals(RuntimeCode.SYNC_BUDGET, res.error().code());
+        ScriptRunner await = new ScriptRunner(Limits.DEFAULT);
+        await.program = ScriptRunner.compile("async Task main() {\n    await wait(1);\n}\n");
+        await.inst = ScriptInstance.create(await.program, await.natives, await, await.limits);
+        ScriptInstance.InvokeResult res2 = await.inst.invokeMain();
+        assertFalse(res2.ok());
+        assertEquals(RuntimeCode.AWAIT_IN_SYNC, res2.error().code());
+    }
+
+    // ------------------------------------------------------------------
+    // 外部の処理（HTTP）の完了
+    // ------------------------------------------------------------------
+
+    private static final String HTTP_PROGRAM = """
+            async Task main() {
+                console.log("request");
+                var res = await http.get("https://example.com/a");
+                console.log($"status {res.status}");
+            }
+            """;
+
+    @Test
+    void hostCompletionsArriveAtTheNextTickAndOnlyOnce() {
+        ScriptRunner r = ScriptRunner.start(HTTP_PROGRAM);
+        r.ticks(2);
+        assertEquals(1, r.httpOps.size());
+        HostOp op = r.httpOps.get(0);
+        assertEquals("http", op.kind());
+        assertEquals("https://example.com/a", op.payload());
+        op.complete(ScriptRunner.response(true, 200, "ok", ""));
+        op.complete(ScriptRunner.response(true, 500, "again", ""));
+        assertEquals(List.of("1:request"), r.timeline, "完了は次の tick まで反映しない");
+        r.ticks(1);
+        assertEquals(List.of("1:request", "3:status 200"), r.timeline);
+        assertEquals(1, r.inst.duplicateCompletions(), "2 度目の完了は捨てる");
+    }
+
+    @Test
+    void completionsFromAStoppedGenerationAreDiscarded() {
+        ScriptRunner r = ScriptRunner.start(HTTP_PROGRAM);
+        r.ticks(1);
+        HostOp op = r.httpOps.get(0);
+        ScriptInstance old = r.inst;
+        int before = r.inst.generation();
+        r.restorePolicy = x -> new ScriptHost.Reattach();
+        r.saveAndRestore();
+        assertNotEquals(before, r.inst.generation());
+        op.complete(ScriptRunner.response(true, 200, "late", ""));
+        assertEquals(1, old.staleCompletions(), "止めた個体へ届いた完了は捨てる");
+        r.inst.completeHostOp(op.opId(), before, ScriptRunner.response(true, 200, "late", ""));
+        r.ticks(2);
+        assertEquals(1, r.inst.staleCompletions(), "復元前の世代の完了は捨てる");
+        assertEquals(List.of("request"), r.logs, "古い完了で再開しない");
+        assertEquals(1, r.inst.pendingHostOps(), "まだ再接続した処理の完了を待っている");
+    }
+
+    @Test
+    void pendingHttpBecomesAFailureOnRestoreByDefault() {
+        ScriptRunner r = ScriptRunner.start(HTTP_PROGRAM);
+        r.ticks(1);
+        r.saveAndRestore();
+        assertEquals(1, r.restoredOps.size());
+        assertEquals("https://example.com/a", r.restoredOps.get(0).payload());
+        r.ticks(1);
+        assertEquals(List.of("TASK_INTERRUPTED"), r.reported.stream().map(e -> e.code().name()).toList(),
+                "結果の分からない要求は再送しない");
+        assertEquals(List.of("request"), r.logs);
+    }
+
+    @Test
+    void restoredHttpCanBeReattachedByTheHost() {
+        ScriptRunner r = ScriptRunner.start(HTTP_PROGRAM);
+        r.ticks(1);
+        List<HostOp> reattached = new ArrayList<>();
+        r.restorePolicy = op -> {
+            reattached.add(op.op());
+            return new ScriptHost.Reattach();
+        };
+        r.saveAndRestore();
+        reattached.get(0).complete(ScriptRunner.response(true, 204, "", ""));
+        r.ticks(1);
+        assertEquals(List.of("request", "status 204"), r.logs);
+        assertEquals(List.of(), r.reported);
+    }
+
+    // ------------------------------------------------------------------
+    // 保存と復元
+    // ------------------------------------------------------------------
+
+    @Test
+    void restoreContinuesMidLoopWithoutRerunningMain() {
+        ScriptRunner r = ScriptRunner.start("""
+                const int STEPS = 4;
+                async Task main() {
+                    console.log("init");
+                    for (int i = 0; i < STEPS; i++) {
+                        console.log($"step {i}");
+                        await wait(2);
+                    }
+                    console.log("done");
+                }
+                """);
+        r.ticks(3);
+        assertEquals(List.of("init", "step 0", "step 1"), r.logs);
+        r.saveAndRestore();
+        r.ticks(10);
+        assertEquals(List.of("init", "step 0", "step 1", "step 2", "step 3", "done"), r.logs, "init を 2 度しない");
+        assertEquals(List.of("1:init", "1:step 0", "3:step 1", "5:step 2", "7:step 3", "9:done"), r.timeline, "時間待ちの残りを保つ");
+    }
+
+    @Test
+    void restoreKeepsSharedCapturesAndCycles() {
+        ScriptRunner r = ScriptRunner.start("""
+                async Task main() {
+                    int count = 0;
+                    Action inc = () => { count++; };
+                    Func<int> get = () => count;
+                    int Loop(int n) => n == 0 ? get() : Loop(n - 1);
+                    var self = { name: "self", child: { value: 1 } };
+                    var list = [self.child, self.child];
+                    while (true) {
+                        inc();
+                        await wait(1);
+                        list[0].value += 1;
+                        console.log($"{Loop(3)} {list[1].value}");
+                    }
+                }
+                """);
+        r.ticks(2);
+        assertEquals(List.of("1 2"), r.logs);
+        r.saveAndRestore();
+        r.ticks(2);
+        assertEquals(List.of("1 2", "2 3", "3 4"), r.logs, "同じ変数を捕捉した 2 つの関数と、同じオブジェクトへの 2 つの参照が共有のまま");
+    }
+
+    @Test
+    void restoreKeepsSubscriptionsWithoutDuplicating() {
+        ScriptRunner r = ScriptRunner.start("""
+                void main() {
+                    int seen = 0;
+                    on("ping", n => {
+                        seen += n;
+                        console.log($"seen {seen}");
+                    });
+                }
+                """);
+        r.ticks(1);
+        r.dispatch("ping", 1);
+        r.ticks(1);
+        r.dispatch("ping", 10); // 受け付け待ちのまま保存する
+        r.saveAndRestore();
+        assertEquals(1, r.inst.subscriptionCount());
+        r.ticks(1);
+        r.dispatch("ping", 100);
+        r.ticks(1);
+        assertEquals(List.of("seen 1", "seen 11", "seen 111"), r.logs);
+    }
+
+    @Test
+    void restoreInsideArrayCallbacksAndNestedAsync() {
+        ScriptRunner r = ScriptRunner.start("""
+                async Task main() {
+                    async Task<int> Slow(int x) {
+                        await wait(1);
+                        return x * 10;
+                    }
+                    int[] xs = [1, 2, 3];
+                    var tasks = xs.map(x => Slow(x));
+                    int total = 0;
+                    foreach (var t in tasks) {
+                        total += await t;
+                    }
+                    console.log($"total {total}");
+                    int[] big = [];
+                    for (int i = 0; i < 600; i++) {
+                        big.push(i);
+                    }
+                    console.log($"sum {big.filter(v => v % 2 == 0).map(v => v / 2).length}");
+                }
+                """, Limits.DEFAULT.withTaskBudget(300).withInstanceBudget(300));
+        r.ticks(3);
+        r.saveAndRestore();
+        int restores = 0;
+        for (int i = 0; i < 3_000 && r.inst.liveTasks() > 0; i++) {
+            r.ticks(1);
+            if (i % 3 == 0) {
+                r.saveAndRestore();
+                restores++;
+            }
+        }
+        assertTrue(restores > 10, "何度も途中で保存した: " + restores);
+        assertEquals(List.of(), r.reported);
+        assertEquals(List.of("total 60", "sum 300"), r.logs, "配列の関数の途中で止めて保存しても続きから動く");
+    }
+
+    @Test
+    void restoreRejectsChangedProgramsButIgnoresComments() {
+        String src = """
+                async Task main() {
+                    while (true) {
+                        console.log("x");
+                        await wait(1);
+                    }
+                }
+                """;
+        ScriptRunner r = ScriptRunner.start(src);
+        r.ticks(1);
+        byte[] data = r.inst.save();
+        CompiledProgram commented = ScriptRunner.compile("// 説明を足した\n" + src.replace("while (true)", "while (true) /* ずっと */"));
+        assertInstanceOf(Snapshot.Restored.class, ScriptInstance.restore(commented, r.natives, r, r.limits, data));
+        CompiledProgram changed = ScriptRunner.compile(src.replace("\"x\"", "\"y\""));
+        Snapshot.Result res = ScriptInstance.restore(changed, r.natives, r, r.limits, data);
+        Snapshot.Rejected rejected = assertInstanceOf(Snapshot.Rejected.class, res);
+        assertEquals(Snapshot.Reason.PROGRAM_CHANGED, rejected.reason());
+        assertArrayEquals(data, rejected.data(), "拒んでも原データを残す");
+    }
+
+    @Test
+    void restoreRejectsCorruptOrForeignData() {
+        ScriptRunner r = ScriptRunner.start("async Task main() {\n    await wait(5);\n}\n");
+        r.ticks(1);
+        byte[] data = r.inst.save();
+        byte[] flipped = data.clone();
+        flipped[data.length / 2] ^= 0x5A;
+        Snapshot.Rejected bad = assertInstanceOf(Snapshot.Rejected.class, ScriptInstance.restore(r.program, r.natives, r, r.limits, flipped));
+        assertTrue(bad.reason() == Snapshot.Reason.CORRUPT || bad.reason() == Snapshot.Reason.PROGRAM_CHANGED, bad.toString());
+        Snapshot.Rejected foreign = assertInstanceOf(Snapshot.Rejected.class,
+                ScriptInstance.restore(r.program, r.natives, r, r.limits, new byte[]{1, 2, 3, 4, 5, 6, 7, 8, 9}));
+        assertEquals(Snapshot.Reason.NOT_A_SNAPSHOT, foreign.reason());
+        byte[] truncated = java.util.Arrays.copyOf(data, data.length - 3);
+        assertEquals(Snapshot.Reason.CORRUPT,
+                assertInstanceOf(Snapshot.Rejected.class, ScriptInstance.restore(r.program, r.natives, r, r.limits, truncated)).reason());
+        // どの 1 バイトを壊しても、例外ではなく拒否か復元になる
+        for (int i = 0; i < data.length; i++) {
+            byte[] copy = data.clone();
+            copy[i] ^= (byte) 0xFF;
+            Snapshot.Result res = ScriptInstance.restore(r.program, r.natives, r, r.limits, copy);
+            assertNotNull(res);
+        }
+    }
+
+    @Test
+    void restoreResolvesHostValuesAgain() {
+        ScriptRunner r = ScriptRunner.start("""
+                void main() {
+                    on("redstone", (side, power) => {
+                        console.log($"power {power}");
+                    });
+                }
+                """);
+        r.ticks(1);
+        r.dispatch("redstone", r.world.get("north"), 15);
+        r.saveAndRestore();
+        r.ticks(1);
+        assertEquals(List.of("power 15"), r.logs);
+        r.dispatch("redstone", r.world.get("north"), 3);
+        byte[] data = r.inst.save();
+        r.world.clear();
+        Snapshot.Rejected gone = assertInstanceOf(Snapshot.Rejected.class, ScriptInstance.restore(r.program, r.natives, r, r.limits, data));
+        assertEquals(Snapshot.Reason.UNRESOLVED_REFERENCE, gone.reason());
+    }
+
+    @Test
+    void savedStateIsDeterministic() {
+        ScriptRunner a = ScriptRunner.start("""
+                async Task main() {
+                    var m = new Map<string, int>();
+                    m.set("a", 1);
+                    m.set("b", 2);
+                    await wait(3);
+                    console.log(m.size);
+                }
+                """);
+        a.ticks(1);
+        byte[] first = a.inst.save();
+        byte[] second = a.inst.save();
+        assertArrayEquals(first, second);
+    }
+}

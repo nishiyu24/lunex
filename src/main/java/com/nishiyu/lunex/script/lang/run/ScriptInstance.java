@@ -1,0 +1,569 @@
+package com.nishiyu.lunex.script.lang.run;
+
+import com.nishiyu.lunex.script.lang.compile.CompiledProgram;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * プログラムを動かす 1 個体（マシン 1 台・モブ 1 体など、ホスト 1 つ）の実行状態。命令列は個体どうしで共有し、変数・タスク・購読は個体に閉じる。
+ *
+ * <p>所有スレッド（サーバーならサーバースレッド）だけが進める。他のスレッド（HTTP などの仮想スレッド）から呼べるのは {@link #dispatch}、
+ * {@link HostOp} の完了、{@link #completeHostOp}・{@link #failHostOp} だけで、どれも受付順に待ち行列へ入り、次の tick の開始時に
+ * 所有スレッドで反映する（処理中に届いた通知は次の tick に回る。§5.2）。ホストへの誤りの通知も所有スレッドだけから行う。
+ * 完了の値は渡した後に書き換えないこと（Lunex の値への変換は所有スレッドで行う）。
+ *
+ * <p>個体どうしは {@link CompiledProgram} と {@link Natives} を共有するだけなので、別々の個体を別々のスレッドが同時に進めてもよい
+ * （登録した関数がスレッド安全である限り）。1 つの個体を 2 つのスレッドから進めてはいけない。
+ *
+ * <pre>{@code
+ * ScriptInstance inst = ScriptInstance.create(program, natives, host, Limits.DEFAULT);
+ * inst.start();               // void main() をタスクとして動かす
+ * scheduler.add(inst);
+ * scheduler.tick();            // tick ごと
+ * byte[] saved = inst.save(); // tick の間で保存
+ * }</pre>
+ */
+public final class ScriptInstance {
+
+    /** 同期の呼び出しの結果。 */
+    public record InvokeResult(boolean ok, Object value, ScriptError error) {
+    }
+
+    /** 読み込めない（プログラムが使う関数がホストにない）。 */
+    public static final class LinkException extends IllegalStateException {
+        private final Set<String> missing;
+
+        LinkException(Set<String> missing) {
+            super("missing natives: " + missing);
+            this.missing = missing;
+        }
+
+        public Set<String> missing() {
+            return missing;
+        }
+    }
+
+    record Subscription(long id, String event, Object function) {
+    }
+
+    sealed interface Intake permits EventIntake, CompletionIntake {
+    }
+
+    record EventIntake(String event, Object[] args) implements Intake {
+    }
+
+    record CompletionIntake(long opId, int generation, Object value, String error) implements Intake {
+    }
+
+    private static final int MAX_ERROR_LOG = 64;
+
+    private final CompiledProgram program;
+    private final Natives natives;
+    private final ScriptHost host;
+    private final Limits limits;
+    final Interpreter interp;
+
+    final Object[] module;
+    long clock;
+    volatile int generation;
+    long nextFiberId = 1;
+    long nextTaskId = 1;
+    long nextOpId = 1;
+    long nextSubscriptionId = 1;
+    long rng;
+    boolean started;
+    volatile boolean stopped;
+
+    final ArrayDeque<Fiber> ready = new ArrayDeque<>();
+    /** 動いている（完了していない）タスク。 */
+    final LinkedHashMap<Long, Fiber> fibers = new LinkedHashMap<>();
+    final TreeSet<ScriptTask> timers = new TreeSet<>(Comparator.comparingLong((ScriptTask t) -> t.deadline).thenComparingLong(t -> t.id));
+    /** 結果を待っている外部の処理（ID → タスク）。 */
+    final LinkedHashMap<Long, ScriptTask> hostOps = new LinkedHashMap<>();
+    final List<Subscription> subscriptions = new ArrayList<>();
+    final ConcurrentLinkedQueue<Intake> intake = new ConcurrentLinkedQueue<>();
+    private final AtomicInteger intakeCount = new AtomicInteger();
+    /** 待ち行列にあるイベントの数（完了は上限に数えない。完了を捨てると待っているタスクが止まったままになるため）。 */
+    private final AtomicInteger queuedEvents = new AtomicInteger();
+    private final AtomicInteger rejectedEvents = new AtomicInteger();
+    private volatile String firstRejectedEvent;
+
+    private final List<ScriptError> errors = new ArrayList<>();
+    private long errorCount;
+    private final AtomicInteger staleCompletions = new AtomicInteger();
+    private int duplicateCompletions;
+
+    private ScriptInstance(CompiledProgram program, Natives natives, ScriptHost host, Limits limits) {
+        this.program = program;
+        this.natives = natives;
+        this.host = host;
+        this.limits = limits;
+        this.module = new Object[program.moduleSlots()];
+        java.util.Arrays.fill(module, Values.UNSET);
+        this.interp = new Interpreter(this);
+    }
+
+    /**
+     * 個体を作り、一番外側の const と関数を用意する（{@code main} はまだ呼ばない）。
+     *
+     * @throws LinkException プログラムが使う関数がホストにない
+     * @throws ScriptError   一番外側の const の計算に失敗した
+     */
+    public static ScriptInstance create(CompiledProgram program, Natives natives, ScriptHost host, Limits limits) {
+        ScriptInstance inst = blank(program, natives, host, limits);
+        Closure init = new Closure(program.function(0), new Cell[0]);
+        InvokeResult r = inst.invoke(init);
+        if (!r.ok()) throw r.error();
+        return inst;
+    }
+
+    /** 中身のない個体（復元で使う）。 */
+    static ScriptInstance blank(CompiledProgram program, Natives natives, ScriptHost host, Limits limits) {
+        Set<String> missing = natives.missing(program.requiredNatives());
+        if (!missing.isEmpty()) throw new LinkException(missing);
+        return new ScriptInstance(program, natives, host == null ? new ScriptHost() {
+        } : host, limits);
+    }
+
+    // ==================================================================
+    // 外から使う
+    // ==================================================================
+
+    public CompiledProgram program() {
+        return program;
+    }
+
+    public Natives natives() {
+        return natives;
+    }
+
+    public ScriptHost host() {
+        return host;
+    }
+
+    public Limits limits() {
+        return limits;
+    }
+
+    /** 個体の時刻（ホストが動いた tick の数）。{@code wait(n)} はこの時刻で n 後に再開できる。 */
+    public long clock() {
+        return clock;
+    }
+
+    /** 世代。停止と復元で変わり、古い世代の完了は捨てる。 */
+    public int generation() {
+        return generation;
+    }
+
+    public boolean isStopped() {
+        return stopped;
+    }
+
+    public boolean isStarted() {
+        return started;
+    }
+
+    /** 乱数の種（{@code Math.random}。状態は保存される）。 */
+    public void setRandomSeed(long seed) {
+        rng = seed;
+    }
+
+    /**
+     * {@code main} をタスクとして始める（マシンの {@code void main()} など）。最初の tick から動く。
+     * 復元した個体はもう始まっているので呼べない（初期化を 2 度しない）。
+     */
+    public ScriptTask start(Object... args) {
+        Closure main = entry();
+        started = true;
+        Fiber f = newFiber(main, convert(args));
+        makeReady(f);
+        return f.task;
+    }
+
+    /** {@code main} を同期で呼ぶ（AI の {@code Node main(Mob mob)} など。await は使えず、{@link Limits#syncBudget()} を超えたら誤り）。 */
+    public InvokeResult invokeMain(Object... args) {
+        Closure main = entry();
+        started = true;
+        return invoke(main, args);
+    }
+
+    private Closure entry() {
+        if (stopped) throw new IllegalStateException("stopped");
+        if (started) throw new IllegalStateException("already started");
+        if (program.entrySlot() < 0) throw new IllegalStateException("the program has no main");
+        return (Closure) module[program.entrySlot()];
+    }
+
+    /**
+     * 関数の値を同期で呼ぶ（AI の条件・判断など）。完了していない処理は待てない。命令数が {@link Limits#syncBudget()} を超えたら誤り。
+     * 誤りはホストへ通知したうえで結果にも入る。
+     */
+    public InvokeResult invoke(Object function, Object... args) {
+        if (stopped) return new InvokeResult(false, null, new ScriptError(RuntimeCode.STOPPED));
+        Object[] a = convert(args);
+        Interpreter.Budget b = new Interpreter.Budget(limits.syncBudget());
+        if (function instanceof MethodRef m) {
+            Fiber f = syncFiber();
+            try {
+                Object r = interp.invoke(f, m, a);
+                if (f.frames.isEmpty()) return new InvokeResult(true, r, null);
+            } catch (ScriptError e) {
+                report(e);
+                return new InvokeResult(false, null, e);
+            }
+            throw new IllegalArgumentException("cannot invoke " + m.name() + " synchronously");
+        }
+        if (!(function instanceof Closure c)) throw new IllegalArgumentException("not a function: " + function);
+        Fiber f = syncFiber();
+        f.frames.add(Interpreter.newFrame(c, a));
+        interp.run(f, b);
+        ScriptTask t = f.task;
+        if (t.state == ScriptTask.State.DONE) return new InvokeResult(true, t.result, null);
+        return new InvokeResult(false, null, t.error);
+    }
+
+    private Fiber syncFiber() {
+        Fiber f = new Fiber(0, new ScriptTask(0, ScriptTask.Kind.FIBER));
+        f.sync = true;
+        return f;
+    }
+
+    private static Object[] convert(Object[] args) {
+        Object[] a = new Object[args.length];
+        for (int i = 0; i < args.length; i++) a[i] = Values.fromJava(args[i]);
+        return a;
+    }
+
+    /**
+     * イベントを通知する（他のスレッドからでもよい）。次の tick の開始時に、購読した関数を受付順にタスクとして動かす。
+     * 待ち行列が満杯なら受け付けず、誤りを通知して false を返す（黙って捨てない）。
+     */
+    public boolean dispatch(String event, Object... args) {
+        if (stopped) return false;
+        Object[] converted = convert(args);
+        while (true) {
+            int n = queuedEvents.get();
+            if (n >= limits.maxQueuedEvents()) {
+                // 他のスレッドからホストへ通知しない。数えておき、次の tick の開始時に所有スレッドでまとめて通知する
+                if (rejectedEvents.getAndIncrement() == 0) firstRejectedEvent = event;
+                return false;
+            }
+            if (queuedEvents.compareAndSet(n, n + 1)) break;
+        }
+        intakeCount.incrementAndGet();
+        intake.add(new EventIntake(event, converted));
+        return true;
+    }
+
+    /** 受け付けて、まだ tick に反映していないイベント・完了があるか。 */
+    public boolean hasPendingIntake() {
+        return intakeCount.get() > 0;
+    }
+
+    /** 停止する。タスク・時間待ち・購読・外部の処理の待ちを解放し、世代を変える（後から届く完了は捨てる）。 */
+    public void stop() {
+        stopped = true;
+        generation++;
+        ready.clear();
+        for (Fiber f : fibers.values()) {
+            f.state = Fiber.State.DONE;
+            f.frames.clear();
+        }
+        fibers.clear();
+        timers.clear();
+        hostOps.clear();
+        subscriptions.clear();
+        intake.clear();
+        intakeCount.set(0);
+        queuedEvents.set(0);
+        rejectedEvents.set(0);
+    }
+
+    /** 実行状態を保存する（tick の間に呼ぶ）。 */
+    public byte[] save() {
+        return Snapshot.save(this);
+    }
+
+    /** 保存した実行状態から個体を作り直す。{@code main} と一番外側の初期化はやり直さない。 */
+    public static Snapshot.Result restore(CompiledProgram program, Natives natives, ScriptHost host, Limits limits, byte[] data) {
+        return Snapshot.restore(program, natives, host, limits, data);
+    }
+
+    /** これまでの実行時の誤り（新しい 64 件まで）。 */
+    public List<ScriptError> errors() {
+        return List.copyOf(errors);
+    }
+
+    public long errorCount() {
+        return errorCount;
+    }
+
+    /** 動いている（完了していない）タスクの数。 */
+    public int liveTasks() {
+        return fibers.size();
+    }
+
+    /** 次の tick に動けるタスクがあるか。 */
+    public boolean hasReadyTasks() {
+        return !ready.isEmpty();
+    }
+
+    public int subscriptionCount() {
+        return subscriptions.size();
+    }
+
+    public int pendingHostOps() {
+        return hostOps.size();
+    }
+
+    public int pendingTimers() {
+        return timers.size();
+    }
+
+    /** 古い世代から届いて捨てた完了の数。 */
+    public int staleCompletions() {
+        return staleCompletions.get();
+    }
+
+    /** 同じ処理の 2 度目以降の完了として捨てた数。 */
+    public int duplicateCompletions() {
+        return duplicateCompletions;
+    }
+
+    // ==================================================================
+    // tick（ScriptScheduler から）
+    // ==================================================================
+
+    /** tick の開始: 時刻を進め、期限の来た時間待ちと、受付順のイベント・完了を受け取る。 */
+    void beginTick() {
+        if (stopped) return;
+        clock++;
+        while (!timers.isEmpty() && timers.first().deadline <= clock) {
+            ScriptTask t = timers.pollFirst();
+            if (t.state != ScriptTask.State.PENDING) continue;
+            t.state = ScriptTask.State.DONE;
+            wakeTask(t);
+        }
+        int rejected = rejectedEvents.getAndSet(0);
+        if (rejected > 0) {
+            report(new ScriptError(RuntimeCode.EVENT_QUEUE_FULL, firstRejectedEvent, limits.maxQueuedEvents(), rejected));
+        }
+        int n = intakeCount.get();
+        for (int i = 0; i < n; i++) {
+            Intake x = intake.poll();
+            if (x == null) break;
+            intakeCount.decrementAndGet();
+            switch (x) {
+                case EventIntake e -> {
+                    queuedEvents.decrementAndGet();
+                    deliverEvent(e);
+                }
+                case CompletionIntake c -> deliverCompletion(c);
+            }
+        }
+    }
+
+    private void deliverEvent(EventIntake e) {
+        for (Subscription s : List.copyOf(subscriptions)) {
+            if (!s.event().equals(e.event())) continue;
+            if (s.function() instanceof Closure c) {
+                try {
+                    makeReady(newFiber(c, e.args().clone()));
+                } catch (ScriptError err) {
+                    report(err);
+                }
+            } else {
+                invoke(s.function(), e.args());
+            }
+        }
+    }
+
+    private void deliverCompletion(CompletionIntake c) {
+        if (c.generation() != generation) {
+            staleCompletions.incrementAndGet();
+            return;
+        }
+        ScriptTask t = hostOps.remove(c.opId());
+        if (t == null || t.state != ScriptTask.State.PENDING) {
+            duplicateCompletions++;
+            return;
+        }
+        if (c.error() != null) {
+            t.state = ScriptTask.State.FAILED;
+            t.error = new ScriptError(RuntimeCode.HOST_ERROR, t.hostKind, c.error());
+        } else {
+            try {
+                t.result = Values.fromJava(c.value());
+                t.state = ScriptTask.State.DONE;
+            } catch (IllegalArgumentException ex) {
+                t.state = ScriptTask.State.FAILED;
+                t.error = new ScriptError(RuntimeCode.HOST_ERROR, t.hostKind, ex.getMessage());
+            }
+        }
+        wakeTask(t);
+    }
+
+    /**
+     * 動けるタスクを、予算 {@code allowance} の範囲で受付順に進める。1 タスクは 1 tick に {@link Limits#taskBudget()} まで。
+     * 予算切れで止めたタスクは次の tick に続きから動く。使った命令数を返す。
+     */
+    long runReady(long allowance) {
+        if (stopped) return 0;
+        long used = 0;
+        List<Fiber> deferred = new ArrayList<>();
+        while (used < allowance && !ready.isEmpty() && !stopped) {
+            Fiber f = ready.poll();
+            if (f.state != Fiber.State.READY || fibers.get(f.id) != f) continue;
+            if (f.lastRunTick == clock) {
+                deferred.add(f);
+                continue;
+            }
+            f.lastRunTick = clock;
+            long slice = Math.min(limits.taskBudget(), allowance - used);
+            Interpreter.Budget b = new Interpreter.Budget(slice);
+            interp.run(f, b);
+            used += slice - b.remaining;
+        }
+        ready.addAll(deferred);
+        return used;
+    }
+
+    // ==================================================================
+    // 実行器から
+    // ==================================================================
+
+    Fiber newFiber(Closure c, Object[] args) {
+        if (fibers.size() >= limits.maxTasks()) throw new ScriptError(RuntimeCode.TOO_MANY_TASKS, limits.maxTasks());
+        ScriptTask t = new ScriptTask(nextTaskId++, ScriptTask.Kind.FIBER);
+        Fiber f = new Fiber(nextFiberId++, t);
+        f.frames.add(Interpreter.newFrame(c, args));
+        fibers.put(f.id, f);
+        return f;
+    }
+
+    void makeReady(Fiber f) {
+        f.state = Fiber.State.READY;
+        ready.add(f);
+    }
+
+    void completeFiber(Fiber f, Object value) {
+        f.state = Fiber.State.DONE;
+        fibers.remove(f.id);
+        f.task.state = ScriptTask.State.DONE;
+        f.task.result = value;
+        wakeTask(f.task);
+    }
+
+    void failFiber(Fiber f, ScriptError e) {
+        f.state = Fiber.State.DONE;
+        f.frames.clear();
+        if (f.waitingOn != null) {
+            f.waitingOn.waiters.remove(f);
+            f.waitingOn = null;
+        }
+        if (!f.sync) fibers.remove(f.id);
+        f.task.state = ScriptTask.State.FAILED;
+        f.task.error = e;
+        if (!e.reported) report(e);
+        wakeTask(f.task);
+    }
+
+    void wakeTask(ScriptTask t) {
+        if (t.waiters.isEmpty()) return;
+        List<Fiber> ws = new ArrayList<>(t.waiters);
+        t.waiters.clear();
+        for (Fiber w : ws) {
+            w.waitingOn = null;
+            if (t.state == ScriptTask.State.DONE) w.resumeValue = t.result;
+            else w.resumeError = t.error;
+            makeReady(w);
+        }
+    }
+
+    void report(ScriptError e) {
+        e.reported = true;
+        errorCount++;
+        errors.add(e);
+        if (errors.size() > MAX_ERROR_LOG) errors.remove(0);
+        host.reportError(e);
+    }
+
+    ScriptTask timer(int ticks) {
+        ScriptTask t = new ScriptTask(nextTaskId++, ScriptTask.Kind.TIMER);
+        t.deadline = clock + ticks;
+        timers.add(t);
+        return t;
+    }
+
+    HostOp beginHostOp(String kind, String payload) {
+        ScriptTask t = new ScriptTask(nextTaskId++, ScriptTask.Kind.HOST);
+        t.hostKind = kind;
+        t.payload = payload;
+        t.opId = nextOpId++;
+        hostOps.put(t.opId, t);
+        return new HostOp(this, t, generation);
+    }
+
+    void enqueueCompletion(long opId, int generation, Object value, String error) {
+        if (stopped || generation != this.generation) {
+            staleCompletions.incrementAndGet(); // 停止・復元より前の世代（待ち行列に積まない）
+            return;
+        }
+        intakeCount.incrementAndGet();
+        intake.add(new CompletionIntake(opId, generation, value, error));
+    }
+
+    long subscribe(String event, Object function) {
+        if (!(function instanceof Closure) && !(function instanceof MethodRef)) {
+            throw new ScriptError(RuntimeCode.NULL_REFERENCE, "handler");
+        }
+        if (subscriptions.size() >= limits.maxTasks()) throw new ScriptError(RuntimeCode.TOO_MANY_TASKS, limits.maxTasks());
+        long id = nextSubscriptionId++;
+        subscriptions.add(new Subscription(id, event, function));
+        return id;
+    }
+
+    void log(String text) {
+        host.log(text);
+    }
+
+    double nextRandom() {
+        rng += 0x9E3779B97F4A7C15L;
+        long z = rng;
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        z = z ^ (z >>> 31);
+        return (z >>> 11) * 0x1.0p-53;
+    }
+
+    void checkString(String s) {
+        if (s.length() > limits.maxStringLength()) throw new ScriptError(RuntimeCode.STRING_TOO_LONG, limits.maxStringLength());
+    }
+
+    /**
+     * 外部の処理の完了を ID と世代で届ける（{@link HostOp} を持たず、自分の記録から個体を引き直すホスト向け）。
+     * 世代が違えば捨てる（停止・復元より前に始めた処理の完了）。
+     */
+    public void completeHostOp(long opId, int generation, Object value) {
+        enqueueCompletion(opId, generation, value, null);
+    }
+
+    public void failHostOp(long opId, int generation, String message) {
+        enqueueCompletion(opId, generation, null, message == null ? "failed" : message);
+    }
+
+    /** 復元: 受け付け待ちのイベントを戻す。 */
+    void restoreIntake(EventIntake e) {
+        queuedEvents.incrementAndGet();
+        intakeCount.incrementAndGet();
+        intake.add(e);
+    }
+}

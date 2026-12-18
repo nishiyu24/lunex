@@ -1,0 +1,69 @@
+package com.nishiyu.lunex.script.lang.run;
+
+import java.util.List;
+import java.util.Locale;
+
+/** 実行時の誤りの種類と日英の文言（{@code {0}}・{@code {1}}… を {@link ScriptError#args()} で埋める）。 */
+public enum RuntimeCode {
+    NULL_REFERENCE("{0} は null です", "{0} is null"),
+    DIVIDE_BY_ZERO("0 で割りました", "Division by zero"),
+    OVERFLOW("int の範囲を超えました（{0}）", "Arithmetic overflow ({0})"),
+    INDEX_OUT_OF_RANGE("添字 {0} は範囲外です（長さ {1}）", "Index {0} is out of range (length {1})"),
+    JSON_TYPE("{0} は {1} のはずですが {2} でした", "{0} was expected to be {1} but was {2}"),
+    JSON_NOT_CONTAINER("{0} は {1} なので、項目や添字をたどれません", "{0} is {1}, so it has no members or elements"),
+    JSON_SYNTAX("JSON を読めません（{0} 文字目: {1}）", "Invalid JSON at character {0}: {1}"),
+    JSON_UNSUPPORTED("{0} は JSON にできません", "{0} cannot be converted to JSON"),
+    RECURSION_LIMIT("呼び出しが深すぎます（上限 {0} 段）", "Call depth limit exceeded ({0} frames)"),
+    SYNC_BUDGET("同期の処理が命令数の上限 {0} を超えました", "Synchronous call exceeded the instruction limit {0}"),
+    AWAIT_IN_SYNC("同期の呼び出しの中では、完了していない処理を待てません", "Cannot await an unfinished task inside a synchronous call"),
+    WAIT_NOT_POSITIVE("wait の tick 数は 1 以上にしてください（{0}）", "wait needs a positive number of ticks ({0})"),
+    STRING_TOO_LONG("文字列が長すぎます（上限 {0} 文字）", "String is too long (limit {0} characters)"),
+    COLLECTION_TOO_LARGE("配列・Map が大きすぎます（上限 {0} 個）", "Array or map is too large (limit {0} elements)"),
+    TOO_MANY_TASKS("同時に動く処理が多すぎます（上限 {0}）", "Too many running tasks (limit {0})"),
+    EVENT_QUEUE_FULL("イベント {0} などを受け取れませんでした（待ち行列の上限 {1}、{2} 件）", "Event {0} and others were rejected (queue limit {1}, {2} in total)"),
+    UNINITIALIZED("値を入れる前の変数を使いました", "A variable was used before it was assigned"),
+    TASK_INTERRUPTED("待っていた処理 {0} は再開できないため中断しました", "The awaited operation {0} could not be resumed and was interrupted"),
+    HOST_ERROR("{0} が失敗しました: {1}", "{0} failed: {1}"),
+    MISSING_NATIVE("{0} はこのホストで使えません", "{0} is not available on this host"),
+    STOPPED("プログラムを停止しました", "The program was stopped");
+
+    private final String ja;
+    private final String en;
+
+    RuntimeCode(String ja, String en) {
+        this.ja = ja;
+        this.en = en;
+    }
+
+    public String id() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+
+    public String template(Locale locale) {
+        return "ja".equals(locale.getLanguage()) ? ja : en;
+    }
+
+    /** 引数の数（文言中の {@code {n}} の最大値 + 1）。日英で一致することを試験で確かめる。 */
+    public int arity(Locale locale) {
+        String t = template(locale);
+        int max = -1;
+        for (int i = 0; i < 10; i++) if (t.contains("{" + i + "}")) max = i;
+        return max + 1;
+    }
+
+    public String format(Locale locale, List<String> args) {
+        String t = template(locale);
+        StringBuilder sb = new StringBuilder(t.length() + 16);
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c == '{' && i + 2 < t.length() && Character.isDigit(t.charAt(i + 1)) && t.charAt(i + 2) == '}') {
+                int n = t.charAt(i + 1) - '0';
+                sb.append(n < args.size() ? args.get(n) : "?");
+                i += 2;
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+}

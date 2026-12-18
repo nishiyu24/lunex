@@ -1,0 +1,1220 @@
+package com.nishiyu.lunex.script.lang.compile;
+
+import com.nishiyu.lunex.script.lang.LunexScript;
+import com.nishiyu.lunex.script.lang.Span;
+import com.nishiyu.lunex.script.lang.check.CheckResult;
+import com.nishiyu.lunex.script.lang.check.Symbol;
+import com.nishiyu.lunex.script.lang.syntax.Ast;
+import com.nishiyu.lunex.script.lang.syntax.Ast.*;
+import com.nishiyu.lunex.script.lang.syntax.Formatter;
+import com.nishiyu.lunex.script.lang.types.Declarations;
+import com.nishiyu.lunex.script.lang.types.Type;
+import com.nishiyu.lunex.script.lang.types.Types;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+/**
+ * 型検査に通った構文木を命令列にする（PL-2）。
+ *
+ * <ul>
+ *   <li>変数: 関数ごとの枠に置く。内側の関数が捕捉する変数だけを格納場所（セル）に入れる。ブロックに入るたびに新しい格納場所を作るので、
+ *       ループの本体で宣言した変数と {@code foreach} の変数は反復ごとに別になる（C# と同じ。{@code for} の頭の変数はループ全体で 1 つ）</li>
+ *   <li>数値: 演算は型から int と double の命令を選ぶ。int → double の暗黙の変換は、値を入れる場所（変数・引数・戻り値・要素）で行う</li>
+ *   <li>json: 検査器が記録した境界に {@link Op#CHECK_TYPE} を置く。経路（{@code data.items[0].price}）は構文木から作る</li>
+ * </ul>
+ */
+public final class Compiler {
+
+    /** 誤りのあるプログラムはコンパイルしない。 */
+    public static final class CompileException extends RuntimeException {
+        public CompileException(String message) {
+            super(message);
+        }
+    }
+
+    private static final class Label {
+        int target = -1;
+        final List<Integer> refs = new ArrayList<>();
+    }
+
+    /** 命令を書き出す。 */
+    private static final class Emitter {
+        int[] code = new int[64];
+        Span[] spans = new Span[64];
+        int size;
+        Span span = Span.NONE;
+
+        void ensure(int n) {
+            if (size + n > code.length) {
+                int cap = Math.max(code.length * 2, size + n);
+                code = Arrays.copyOf(code, cap);
+                spans = Arrays.copyOf(spans, cap);
+            }
+        }
+
+        int emit(int op, int... args) {
+            ensure(1 + args.length);
+            int at = size;
+            spans[size] = span;
+            code[size++] = op;
+            for (int a : args) code[size++] = a;
+            return at;
+        }
+
+        void jump(int op, Label label) {
+            emit(op, 0);
+            ref(label, size - 1);
+        }
+
+        void ref(Label label, int operandPos) {
+            if (label.target >= 0) code[operandPos] = label.target;
+            else label.refs.add(operandPos);
+        }
+
+        void place(Label label) {
+            label.target = size;
+            for (int r : label.refs) code[r] = size;
+            label.refs.clear();
+        }
+    }
+
+    /** ループ・switch の飛び先。{@code cont} が null なら continue の対象ではない（switch）。 */
+    private record Loop(Label brk, Label cont) {
+    }
+
+    /** コンパイル中の関数。 */
+    private final class Fn {
+        final Fn parent;
+        final Node node;
+        final int index;
+        final Emitter out = new Emitter();
+        final Map<Symbol, Integer> slots = new HashMap<>();
+        int nextSlot;
+        final List<Symbol> captureSyms = new ArrayList<>();
+        final List<int[]> captureSources = new ArrayList<>();
+        /** return の値を入れる型（変換に使う）。 */
+        Type returnType;
+        final Deque<Loop> loops = new ArrayDeque<>();
+
+        Fn(Fn parent, Node node) {
+            this.parent = parent;
+            this.node = node;
+            this.index = functions.size();
+            functions.add(null);
+        }
+
+        int allocate(Symbol sym) {
+            Integer existing = slots.get(sym);
+            if (existing != null) return existing;
+            int s = nextSlot++;
+            slots.put(sym, s);
+            return s;
+        }
+
+        int temp() {
+            return nextSlot++;
+        }
+    }
+
+    private final CheckResult check;
+    private final LunexScript.Analysis analysis;
+    private final List<FunctionProto> functions = new ArrayList<>();
+    private final List<Object> constants = new ArrayList<>();
+    private final Map<Object, Integer> constantIndex = new HashMap<>();
+    private final List<String> names = new ArrayList<>();
+    private final Map<String, Integer> nameIndex = new HashMap<>();
+    private final List<Type> checkTypes = new ArrayList<>();
+    private final Map<Type, Integer> checkTypeIndex = new HashMap<>();
+    private final Map<Symbol, Integer> moduleSlots = new LinkedHashMap<>();
+    /** 宣言した関数（一番外側は {@link Program}）。 */
+    private final Map<Symbol, Node> declaredIn = new IdentityHashMap<>();
+    /** 宣言した関数の外から参照される名前。 */
+    private final Set<Symbol> captured = new HashSet<>();
+    private final Set<String> requiredNatives = new TreeSet<>();
+    private final Map<String, String> contract = new TreeMap<>();
+    private Fn cur;
+
+    private Compiler(LunexScript.Analysis analysis) {
+        this.analysis = analysis;
+        this.check = analysis.check();
+    }
+
+    /** 検査に通ったプログラムをコンパイルする。誤りがあれば {@link CompileException}。 */
+    public static CompiledProgram compile(LunexScript.Analysis analysis) {
+        if (analysis.hasErrors()) {
+            throw new CompileException("program has errors: " + analysis.diagnostics());
+        }
+        return new Compiler(analysis).compileProgram(analysis.syntax().program());
+    }
+
+    // ==================================================================
+    // 捕捉の解析
+    // ==================================================================
+
+    private void analyzeCaptures(Program program) {
+        List<Object[]> refs = new ArrayList<>();
+        walk(program, program, refs);
+        for (Object[] r : refs) {
+            Symbol s = (Symbol) r[0];
+            Node owner = declaredIn.get(s);
+            if (owner != null && !(owner instanceof Program) && owner != r[1]) captured.add(s);
+        }
+    }
+
+    private void declareIn(Ident name, Node fn) {
+        Symbol s = check.resolutions().get(name);
+        if (s != null) declaredIn.put(s, fn);
+    }
+
+    private void walk(Node n, Node fn, List<Object[]> refs) {
+        switch (n) {
+            case FunctionDecl f -> {
+                declareIn(f.name, fn);
+                for (Param p : f.params) {
+                    declareIn(p.name, f);
+                    if (p.defaultValue != null) walk(p.defaultValue, f, refs);
+                }
+                walk(f.body, f, refs);
+                return;
+            }
+            case Lambda l -> {
+                for (Param p : l.params) declareIn(p.name, l);
+                walk(l.body, l, refs);
+                return;
+            }
+            case Declarator d -> {
+                declareIn(d.name, fn);
+                if (d.init != null) walk(d.init, fn, refs);
+                return;
+            }
+            case ForEach f -> {
+                declareIn(f.name, fn);
+                walk(f.iterable, fn, refs);
+                walk(f.body, fn, refs);
+                return;
+            }
+            case Member m -> {
+                walk(m.object, fn, refs); // 項目名は名前の参照ではない
+                return;
+            }
+            case Property p -> {
+                walk(p.value, fn, refs);
+                return;
+            }
+            case Ident id -> {
+                Symbol s = check.resolutions().get(id);
+                if (s != null) refs.add(new Object[]{s, fn});
+                return;
+            }
+            default -> {
+            }
+        }
+        for (Node c : n.children()) walk(c, fn, refs);
+    }
+
+    // ==================================================================
+    // 表
+    // ==================================================================
+
+    private int constant(Object value) {
+        Object key = value instanceof Double d ? "D" + Double.doubleToRawLongBits(d) : value.getClass().getSimpleName() + ":" + value;
+        return constantIndex.computeIfAbsent(key, k -> {
+            constants.add(value);
+            return constants.size() - 1;
+        });
+    }
+
+    private int name(String n) {
+        return nameIndex.computeIfAbsent(n, k -> {
+            names.add(k);
+            return names.size() - 1;
+        });
+    }
+
+    private int checkType(Type t) {
+        return checkTypeIndex.computeIfAbsent(t, k -> {
+            checkTypes.add(k);
+            return checkTypes.size() - 1;
+        });
+    }
+
+    private Emitter out() {
+        return cur.out;
+    }
+
+    private Type typeOf(Node n) {
+        return check.types().get(n);
+    }
+
+    private Symbol symbol(Ident id) {
+        return check.resolutions().get(id);
+    }
+
+    // ==================================================================
+    // プログラム
+    // ==================================================================
+
+    private CompiledProgram compileProgram(Program program) {
+        analyzeCaptures(program);
+        Fn init = new Fn(null, program);
+        cur = init;
+        int entry = -1;
+        for (Stmt s : program.body) {
+            if (s instanceof FunctionDecl f) {
+                int slot = moduleSlot(symbol(f.name));
+                if (f.name.name.equals(Declarations.ENTRY_NAME)) entry = slot;
+            } else if (s instanceof VarDecl v) {
+                for (Declarator d : v.declarators) moduleSlot(symbol(d.name));
+            }
+        }
+        for (Stmt s : program.body) {
+            if (s instanceof FunctionDecl f) {
+                out().span = f.name.span();
+                int idx = compileFunction(f, (Type.Function) symbol(f.name).type());
+                emitClosure(idx);
+                store(symbol(f.name));
+            }
+        }
+        for (Stmt s : program.body) {
+            if (s instanceof VarDecl v) compileStmt(v);
+        }
+        out().emit(Op.NULL);
+        out().emit(Op.RETURN);
+        finish(init, "<module>", 0, false);
+        int slots = moduleSlots.size();
+        List<String> contractList = new ArrayList<>();
+        contract.forEach((k, v) -> contractList.add(k + ": " + v));
+        return new CompiledProgram(functions, constants, names, checkTypes, slots, entry, requiredNatives, contractList,
+                analysis.syntax().source());
+    }
+
+    private int moduleSlot(Symbol s) {
+        return moduleSlots.computeIfAbsent(s, k -> moduleSlots.size());
+    }
+
+    private void finish(Fn fn, String name, int params, boolean async) {
+        Emitter e = fn.out;
+        functions.set(fn.index, new FunctionProto(fn.index, name, params, async, fn.nextSlot, fn.captureSyms.size(),
+                Arrays.copyOf(e.code, e.size), Arrays.copyOf(e.spans, e.size)));
+    }
+
+    // ==================================================================
+    // 関数
+    // ==================================================================
+
+    private int compileFunction(FunctionLike f, Type.Function type) {
+        Fn saved = cur;
+        Fn fn = new Fn(saved, (Node) f);
+        cur = fn;
+        try {
+            out().span = f.span();
+            List<Param> params = f.params();
+            for (Param p : params) fn.allocate(symbol(p.name));
+            Type result = type.result();
+            if (f.isAsync() && result instanceof Type.Task t) result = t.result();
+            fn.returnType = result;
+            for (int i = 0; i < params.size(); i++) {
+                Param p = params.get(i);
+                Type pt = i < type.params().size() ? type.params().get(i).type() : null;
+                out().span = p.span();
+                if (p.defaultValue != null) {
+                    Label present = new Label();
+                    out().emit(Op.JUMP_IF_PRESENT, i, 0);
+                    out().ref(present, out().size - 1);
+                    exprTo(p.defaultValue, pt);
+                    out().emit(Op.STORE_LOCAL, i);
+                    out().place(present);
+                }
+                if (pt != null && isDoubleTarget(pt)) {
+                    out().emit(Op.LOAD_LOCAL, i);
+                    out().emit(Op.I2D);
+                    out().emit(Op.STORE_LOCAL, i);
+                }
+                if (captured.contains(symbol(p.name))) out().emit(Op.BOX_LOCAL, i);
+            }
+            Node body = f.body();
+            if (body instanceof Block b) {
+                compileBlock(b.body);
+                out().span = endOf(b);
+                out().emit(Op.NULL);
+                out().emit(Op.RETURN);
+            } else {
+                Expr e = (Expr) body;
+                if (result == Types.VOID) {
+                    expr(e);
+                    out().emit(Op.POP);
+                    out().emit(Op.NULL);
+                } else {
+                    exprTo(e, result);
+                }
+                out().emit(Op.RETURN);
+            }
+            String name = f.name() != null ? f.name().name : "<lambda>";
+            finish(fn, name, params.size(), f.isAsync());
+            finishedChildren.put(fn.index, fn);
+            return fn.index;
+        } finally {
+            cur = saved;
+        }
+    }
+
+    private static Span endOf(Node n) {
+        int end = Math.max(n.span().start(), n.span().end() - 1);
+        return new Span(end, n.span().end());
+    }
+
+    /** 直前にコンパイルした関数の値を作る（捕捉する格納場所を並べる）。 */
+    private void emitClosure(int index) {
+        // 捕捉の一覧は子の Fn が持つ（子はコンパイル済み）
+        Fn child = finishedChildren.get(index);
+        int n = child == null ? 0 : child.captureSyms.size();
+        int[] args = new int[2 + 2 * n];
+        args[0] = index;
+        args[1] = n;
+        for (int i = 0; i < n; i++) {
+            Symbol s = child.captureSyms.get(i);
+            Integer slot = cur.slots.get(s);
+            if (slot != null) {
+                args[2 + 2 * i] = 0;
+                args[3 + 2 * i] = slot;
+            } else {
+                args[2 + 2 * i] = 1;
+                args[3 + 2 * i] = resolveCapture(cur, s);
+            }
+        }
+        out().emit(Op.MAKE_CLOSURE, args);
+    }
+
+    private final Map<Integer, Fn> finishedChildren = new HashMap<>();
+
+    private int resolveCapture(Fn f, Symbol s) {
+        int i = f.captureSyms.indexOf(s);
+        if (i >= 0) return i;
+        Fn p = f.parent;
+        if (p == null || p.node instanceof Program) throw new IllegalStateException("cannot capture " + s);
+        if (!p.slots.containsKey(s)) resolveCapture(p, s);
+        f.captureSyms.add(s);
+        return f.captureSyms.size() - 1;
+    }
+
+    // ==================================================================
+    // 変数
+    // ==================================================================
+
+    private void load(Symbol s) {
+        if (s.kind() == Symbol.Kind.GLOBAL) {
+            if (!(s.type() instanceof Type.Opaque o && o.isNamespace())) requireGlobal(s.name(), s.type());
+            out().emit(Op.LOAD_GLOBAL, name(s.name()));
+            return;
+        }
+        Integer m = moduleSlots.get(s);
+        if (m != null) {
+            out().emit(Op.LOAD_MODULE, m);
+            return;
+        }
+        Integer slot = cur.slots.get(s);
+        if (slot != null) {
+            out().emit(captured.contains(s) ? Op.LOAD_CELL : Op.LOAD_LOCAL, slot);
+        } else {
+            out().emit(Op.LOAD_CAPTURE, resolveCapture(cur, s));
+        }
+    }
+
+    private void store(Symbol s) {
+        Integer m = moduleSlots.get(s);
+        if (m != null) {
+            out().emit(Op.STORE_MODULE, m);
+            return;
+        }
+        Integer slot = cur.slots.get(s);
+        if (slot != null) {
+            out().emit(captured.contains(s) ? Op.STORE_CELL : Op.STORE_LOCAL, slot);
+        } else {
+            out().emit(Op.STORE_CAPTURE, resolveCapture(cur, s));
+        }
+    }
+
+    private void requireGlobal(String name, Type type) {
+        requiredNatives.add("." + name);
+        contract.put("." + name, Types.display(type));
+    }
+
+    private void requireMember(Type owner, String member) {
+        if (!(Types.nonNull(owner) instanceof Type.Opaque o)) return;
+        Type.Opaque decl = o.declaringType(member);
+        if (decl == null) return;
+        String key = decl.name() + "." + member;
+        requiredNatives.add(key);
+        contract.put(key, Types.display(decl.member(member)));
+    }
+
+    // ==================================================================
+    // 文
+    // ==================================================================
+
+    /** ブロックの中身: 名前の枠を取り、捕捉される変数の格納場所を作り、関数を持ち上げてから文を並べる。 */
+    private void compileBlock(List<Stmt> body) {
+        List<FunctionDecl> fns = new ArrayList<>();
+        List<Symbol> declared = new ArrayList<>();
+        collectDeclarations(body, declared, fns);
+        enterScope(declared, fns);
+        for (Stmt s : body) compileStmt(s);
+    }
+
+    private static void collectDeclarations(List<Stmt> body, List<Symbol> declared, List<FunctionDecl> fns,
+                                            CheckResult check) {
+        for (Stmt s : body) {
+            if (s instanceof VarDecl v) {
+                for (Declarator d : v.declarators) declared.add(check.resolutions().get(d.name));
+            } else if (s instanceof FunctionDecl f) {
+                declared.add(check.resolutions().get(f.name));
+                fns.add(f);
+            }
+        }
+    }
+
+    private void collectDeclarations(List<Stmt> body, List<Symbol> declared, List<FunctionDecl> fns) {
+        collectDeclarations(body, declared, fns, check);
+    }
+
+    private void enterScope(List<Symbol> declared, List<FunctionDecl> fns) {
+        for (Symbol s : declared) {
+            int slot = cur.allocate(s);
+            if (captured.contains(s)) out().emit(Op.NEW_CELL, slot);
+        }
+        for (FunctionDecl f : fns) {
+            Span saved = out().span;
+            out().span = f.name.span();
+            int idx = compileFunction(f, (Type.Function) symbol(f.name).type());
+            emitClosure(idx);
+            store(symbol(f.name));
+            out().span = saved;
+        }
+    }
+
+    private void body(Stmt s) {
+        if (s instanceof Block b) compileBlock(b.body);
+        else compileBlock(List.of(s));
+    }
+
+    private void compileStmt(Stmt s) {
+        Span saved = out().span;
+        out().span = s.span();
+        try {
+            compileStmtCore(s);
+        } finally {
+            out().span = saved;
+        }
+    }
+
+    private void compileStmtCore(Stmt s) {
+        switch (s) {
+            case VarDecl v -> {
+                for (Declarator d : v.declarators) {
+                    Symbol sym = symbol(d.name);
+                    out().span = d.span();
+                    exprTo(d.init, sym.type());
+                    store(sym);
+                }
+            }
+            case FunctionDecl f -> {
+                // ブロックの先頭で作った
+            }
+            case Return r -> {
+                if (r.value != null) exprTo(r.value, cur.returnType);
+                else out().emit(Op.NULL);
+                out().emit(Op.RETURN);
+            }
+            case If i -> {
+                Label otherwise = new Label();
+                Label end = new Label();
+                expr(i.test);
+                out().jump(Op.JUMP_IF_FALSE, otherwise);
+                body(i.then);
+                if (i.otherwise != null) {
+                    out().jump(Op.JUMP, end);
+                    out().place(otherwise);
+                    body(i.otherwise);
+                } else {
+                    out().place(otherwise);
+                }
+                out().place(end);
+            }
+            case While w -> {
+                Label top = new Label();
+                Label end = new Label();
+                out().place(top);
+                expr(w.test);
+                out().jump(Op.JUMP_IF_FALSE, end);
+                loop(new Loop(end, top), w.body);
+                out().jump(Op.JUMP, top);
+                out().place(end);
+            }
+            case DoWhile d -> {
+                Label top = new Label();
+                Label cont = new Label();
+                Label end = new Label();
+                out().place(top);
+                loop(new Loop(end, cont), d.body);
+                out().place(cont);
+                expr(d.test);
+                out().jump(Op.JUMP_IF_TRUE, top);
+                out().place(end);
+            }
+            case For f -> compileFor(f);
+            case ForEach f -> compileForEach(f);
+            case Switch sw -> compileSwitch(sw);
+            case Break b -> out().jump(Op.JUMP, cur.loops.peek().brk());
+            case Continue c -> {
+                for (Loop l : cur.loops) {
+                    if (l.cont() != null) {
+                        out().jump(Op.JUMP, l.cont());
+                        return;
+                    }
+                }
+                throw new IllegalStateException("continue outside loop");
+            }
+            case Block b -> compileBlock(b.body);
+            case ExprStmt e -> {
+                expr(e.expr);
+                out().emit(Op.POP);
+            }
+            case Empty e -> {
+            }
+            case ErrorStmt e -> throw new IllegalStateException("error statement");
+        }
+    }
+
+    private void loop(Loop l, Stmt b) {
+        cur.loops.push(l);
+        body(b);
+        cur.loops.pop();
+    }
+
+    private void compileFor(For f) {
+        // for の頭の変数はループ全体で 1 つ（C# と同じ）
+        if (f.init instanceof VarDecl v) {
+            List<Symbol> declared = new ArrayList<>();
+            for (Declarator d : v.declarators) declared.add(symbol(d.name));
+            enterScope(declared, List.of());
+            compileStmt(v);
+        } else if (f.init != null) {
+            compileStmt(f.init);
+        }
+        Label top = new Label();
+        Label cont = new Label();
+        Label end = new Label();
+        out().place(top);
+        if (f.test != null) {
+            expr(f.test);
+            out().jump(Op.JUMP_IF_FALSE, end);
+        }
+        loop(new Loop(end, cont), f.body);
+        out().place(cont);
+        if (f.update != null) {
+            expr(f.update);
+            out().emit(Op.POP);
+        }
+        out().jump(Op.JUMP, top);
+        out().place(end);
+    }
+
+    private void compileForEach(ForEach f) {
+        Symbol var = symbol(f.name);
+        int arr = cur.temp();
+        int idx = cur.temp();
+        int slot = cur.allocate(var);
+        Type iterable = typeOf(f.iterable);
+        Type element = iterable instanceof Type.Array a ? a.element() : Types.JSON;
+        expr(f.iterable);
+        out().emit(Op.STORE_LOCAL, arr);
+        out().emit(Op.INT, 0);
+        out().emit(Op.STORE_LOCAL, idx);
+        Label top = new Label();
+        Label cont = new Label();
+        Label end = new Label();
+        out().place(top);
+        out().span = f.iterable.span();
+        out().emit(Op.LOAD_LOCAL, idx);
+        out().emit(Op.LOAD_LOCAL, arr);
+        out().emit(Op.ARRAY_LEN);
+        out().emit(Op.LT_I);
+        out().jump(Op.JUMP_IF_FALSE, end);
+        // foreach の変数は反復ごとに別の格納場所（C# 5 以降と同じ）
+        if (captured.contains(var)) out().emit(Op.NEW_CELL, slot);
+        out().emit(Op.LOAD_LOCAL, arr);
+        out().emit(Op.LOAD_LOCAL, idx);
+        out().emit(Op.GET_INDEX);
+        convert(element, var.type());
+        store(var);
+        out().span = f.span();
+        loop(new Loop(end, cont), f.body);
+        out().place(cont);
+        out().emit(Op.LOAD_LOCAL, idx);
+        out().emit(Op.INT, 1);
+        out().emit(Op.ADD_I);
+        out().emit(Op.STORE_LOCAL, idx);
+        out().jump(Op.JUMP, top);
+        out().place(end);
+    }
+
+    private void compileSwitch(Switch sw) {
+        int disc = cur.temp();
+        expr(sw.discriminant);
+        out().emit(Op.STORE_LOCAL, disc);
+        // switch の節は全体で 1 つの範囲（C# と同じ）
+        List<Symbol> declared = new ArrayList<>();
+        List<FunctionDecl> fns = new ArrayList<>();
+        for (SwitchCase c : sw.cases) collectDeclarations(c.body, declared, fns);
+        enterScope(declared, fns);
+        Label end = new Label();
+        List<Label> labels = new ArrayList<>();
+        Label dflt = null;
+        for (SwitchCase c : sw.cases) {
+            Label l = new Label();
+            labels.add(l);
+            if (c.test == null) {
+                dflt = l;
+                continue;
+            }
+            out().span = c.test.span();
+            out().emit(Op.LOAD_LOCAL, disc);
+            exprTo(c.test, typeOf(sw.discriminant));
+            out().emit(Op.EQ);
+            out().jump(Op.JUMP_IF_TRUE, l);
+        }
+        out().jump(Op.JUMP, dflt != null ? dflt : end);
+        cur.loops.push(new Loop(end, null));
+        for (int k = 0; k < sw.cases.size(); k++) {
+            out().place(labels.get(k));
+            for (Stmt s : sw.cases.get(k).body) compileStmt(s);
+        }
+        cur.loops.pop();
+        out().place(end);
+    }
+
+    // ==================================================================
+    // 式
+    // ==================================================================
+
+    private static boolean isDoubleTarget(Type t) {
+        return t != null && Types.nonNull(t) == Types.DOUBLE;
+    }
+
+    /** int の値を double の場所へ入れるなら変換する。 */
+    private void convert(Type from, Type to) {
+        if (from != null && isDoubleTarget(to) && Types.nonNull(Types.widen(from)) == Types.INT) out().emit(Op.I2D);
+    }
+
+    private void exprTo(Expr e, Type target) {
+        expr(e);
+        if (target != null && !Types.containsTypeVar(target) && !check.runtimeChecks().containsKey(e)) convert(typeOf(e), target);
+    }
+
+    private void expr(Expr e) {
+        Span saved = out().span;
+        out().span = e.span();
+        try {
+            exprCore(e);
+            Type rt = check.runtimeChecks().get(e);
+            if (rt != null) {
+                out().span = e.span();
+                out().emit(Op.CHECK_TYPE, checkType(rt), name(path(e)));
+            }
+        } finally {
+            out().span = saved;
+        }
+    }
+
+    private void exprCore(Expr e) {
+        switch (e) {
+            case Ident id -> load(symbol(id));
+            case NumberLit n -> {
+                if (n.integer) out().emit(Op.INT, (int) n.intValue);
+                else out().emit(Op.CONST, constant(n.value));
+            }
+            case StringLit s -> out().emit(Op.CONST, constant(s.value));
+            case InterpolatedString t -> {
+                int parts = 0;
+                for (int i = 0; i < t.cooked.size(); i++) {
+                    if (!t.cooked.get(i).isEmpty()) {
+                        out().emit(Op.CONST, constant(t.cooked.get(i)));
+                        parts++;
+                    }
+                    if (i < t.exprs.size()) {
+                        expr(t.exprs.get(i));
+                        parts++;
+                    }
+                }
+                out().emit(Op.INTERP, parts);
+            }
+            case BoolLit b -> out().emit(b.value ? Op.TRUE : Op.FALSE);
+            case NullLit n -> out().emit(Op.NULL);
+            case ArrayLit a -> {
+                Type t = typeOf(a);
+                Type element = t instanceof Type.Array arr ? arr.element() : null;
+                for (Expr el : a.elements) exprTo(el, element);
+                out().emit(Op.NEW_ARRAY, a.elements.size());
+            }
+            case ObjectLit o -> {
+                Type t = typeOf(o);
+                int[] args = new int[1 + o.properties.size()];
+                args[0] = o.properties.size();
+                for (int i = 0; i < o.properties.size(); i++) {
+                    Property p = o.properties.get(i);
+                    Type ft = t instanceof Type.Obj obj && obj.fields().get(p.keyName()) != null
+                            ? obj.fields().get(p.keyName()).type() : null;
+                    exprTo(p.value, ft);
+                    args[1 + i] = name(p.keyName());
+                }
+                out().emit(Op.NEW_OBJECT, args);
+            }
+            case Lambda l -> {
+                int idx = compileFunction(l, (Type.Function) typeOf(l));
+                emitClosure(idx);
+            }
+            case Unary u -> compileUnary(u);
+            case Update u -> compileUpdate(u);
+            case Binary b -> compileBinary(b);
+            case Assign a -> compileAssign(a);
+            case Conditional c -> {
+                Type rt = typeOf(c);
+                Label otherwise = new Label();
+                Label end = new Label();
+                expr(c.test);
+                out().jump(Op.JUMP_IF_FALSE, otherwise);
+                exprTo(c.then, rt);
+                out().jump(Op.JUMP, end);
+                out().place(otherwise);
+                exprTo(c.otherwise, rt);
+                out().place(end);
+            }
+            case Call c -> chainTop(c);
+            case Member m -> chainTop(m);
+            case Index i -> chainTop(i);
+            case New n -> {
+                for (Expr a : n.args) {
+                    expr(a);
+                    out().emit(Op.POP);
+                }
+                out().emit(Op.NEW_MAP);
+            }
+            case Cast c -> {
+                expr(c.operand);
+                if (check.runtimeChecks().containsKey(c.operand)) return; // 検査が変換も行う
+                Type target = typeOf(c.type);
+                Type from = Types.nonNull(typeOf(c.operand));
+                if (target == Types.INT && from == Types.DOUBLE) out().emit(Op.D2I);
+                else if (target == Types.DOUBLE && from == Types.INT) out().emit(Op.I2D);
+            }
+            case Await a -> {
+                expr(a.operand);
+                out().emit(Op.AWAIT);
+            }
+            case ErrorExpr x -> throw new IllegalStateException("error expression");
+        }
+    }
+
+    private void compileUnary(Unary u) {
+        switch (u.op) {
+            case "!" -> {
+                expr(u.operand);
+                out().emit(Op.NOT);
+            }
+            case "~" -> {
+                expr(u.operand);
+                out().emit(Op.BNOT);
+            }
+            case "+" -> expr(u.operand);
+            default -> {
+                if (u.operand instanceof NumberLit n && n.integer && n.intValue == 2147483648L && !n.parenthesized) {
+                    out().emit(Op.INT, Integer.MIN_VALUE);
+                    return;
+                }
+                expr(u.operand);
+                out().emit(Types.nonNull(typeOf(u.operand)) == Types.DOUBLE ? Op.NEG_D : Op.NEG_I);
+            }
+        }
+    }
+
+    private static boolean isString(Type t) {
+        Type n = t == null ? null : Types.nonNull(t);
+        return n == Types.STRING || n instanceof Type.StringLiteral;
+    }
+
+    /** 二項演算の命令（{@code +} は文字列なら連結）。 */
+    private void binaryOp(String op, Type left, Type right) {
+        Type l = Types.nonNull(left);
+        Type r = Types.nonNull(right);
+        boolean dbl = l == Types.DOUBLE || r == Types.DOUBLE;
+        int code = switch (op) {
+            case "+" -> isString(l) || isString(r) ? Op.CONCAT : dbl ? Op.ADD_D : Op.ADD_I;
+            case "-" -> dbl ? Op.SUB_D : Op.SUB_I;
+            case "*" -> dbl ? Op.MUL_D : Op.MUL_I;
+            case "/" -> dbl ? Op.DIV_D : Op.DIV_I;
+            case "%" -> dbl ? Op.MOD_D : Op.MOD_I;
+            case "<" -> dbl ? Op.LT_D : Op.LT_I;
+            case "<=" -> dbl ? Op.LE_D : Op.LE_I;
+            case ">" -> dbl ? Op.GT_D : Op.GT_I;
+            case ">=" -> dbl ? Op.GE_D : Op.GE_I;
+            case "&" -> Op.BAND;
+            case "|" -> Op.BOR;
+            case "^" -> Op.BXOR;
+            case "<<" -> Op.SHL;
+            case ">>" -> Op.SHR;
+            default -> throw new IllegalStateException("operator " + op);
+        };
+        out().emit(code);
+    }
+
+    private void compileBinary(Binary b) {
+        switch (b.op) {
+            case "&&", "||" -> {
+                Label end = new Label();
+                expr(b.left);
+                out().emit(Op.DUP);
+                out().jump(b.op.equals("&&") ? Op.JUMP_IF_FALSE : Op.JUMP_IF_TRUE, end);
+                out().emit(Op.POP);
+                expr(b.right);
+                out().place(end);
+            }
+            case "??" -> {
+                Type rt = typeOf(b);
+                Label keep = new Label();
+                Label end = new Label();
+                expr(b.left);
+                out().jump(Op.JUMP_IF_NOT_NULL, keep);
+                exprTo(b.right, rt);
+                out().jump(Op.JUMP, end);
+                out().place(keep);
+                convert(Types.nonNull(typeOf(b.left)), rt);
+                out().place(end);
+            }
+            case "==", "!=" -> {
+                expr(b.left);
+                expr(b.right);
+                out().emit(b.op.equals("==") ? Op.EQ : Op.NE);
+            }
+            default -> {
+                expr(b.left);
+                expr(b.right);
+                binaryOp(b.op, typeOf(b.left), typeOf(b.right));
+            }
+        }
+    }
+
+    /** 代入先の型（変数は宣言した型、項目・添字は検査器が記録した型）。 */
+    private Type targetType(Expr target) {
+        if (target instanceof Ident id) {
+            Symbol s = symbol(id);
+            return s.type();
+        }
+        return typeOf(target);
+    }
+
+    private void compileAssign(Assign a) {
+        Type declared = targetType(a.target);
+        String op = a.op;
+        switch (a.target) {
+            case Ident id -> {
+                Symbol s = symbol(id);
+                if (op.equals("=")) {
+                    exprTo(a.value, declared);
+                    out().emit(Op.DUP);
+                    store(s);
+                } else if (op.equals("??=")) {
+                    Label end = new Label();
+                    load(s);
+                    out().jump(Op.JUMP_IF_NOT_NULL, end);
+                    exprTo(a.value, Types.nonNull(declared));
+                    out().emit(Op.DUP);
+                    store(s);
+                    out().place(end);
+                } else {
+                    load(s);
+                    expr(a.value);
+                    compound(op, declared, typeOf(a.value));
+                    out().emit(Op.DUP);
+                    store(s);
+                }
+            }
+            case Member m -> {
+                int obj = cur.temp();
+                expr(m.object);
+                out().emit(Op.STORE_LOCAL, obj);
+                int nm = name(m.property.name);
+                if (op.equals("=")) {
+                    out().emit(Op.LOAD_LOCAL, obj);
+                    exprTo(a.value, declared);
+                    out().emit(Op.SET_MEMBER, nm);
+                } else if (op.equals("??=")) {
+                    Label end = new Label();
+                    out().emit(Op.LOAD_LOCAL, obj);
+                    out().emit(Op.GET_FIELD, nm);
+                    out().jump(Op.JUMP_IF_NOT_NULL, end);
+                    out().emit(Op.LOAD_LOCAL, obj);
+                    exprTo(a.value, Types.nonNull(declared));
+                    out().emit(Op.SET_MEMBER, nm);
+                    out().place(end);
+                } else {
+                    out().emit(Op.LOAD_LOCAL, obj);
+                    out().emit(Op.LOAD_LOCAL, obj);
+                    out().emit(Op.GET_FIELD, nm);
+                    expr(a.value);
+                    compound(op, declared, typeOf(a.value));
+                    out().emit(Op.SET_MEMBER, nm);
+                }
+            }
+            case Index i -> {
+                int obj = cur.temp();
+                int idx = cur.temp();
+                expr(i.object);
+                out().emit(Op.STORE_LOCAL, obj);
+                expr(i.index);
+                out().emit(Op.STORE_LOCAL, idx);
+                if (op.equals("=")) {
+                    out().emit(Op.LOAD_LOCAL, obj);
+                    out().emit(Op.LOAD_LOCAL, idx);
+                    exprTo(a.value, declared);
+                    out().emit(Op.SET_INDEX);
+                } else if (op.equals("??=")) {
+                    Label end = new Label();
+                    out().emit(Op.LOAD_LOCAL, obj);
+                    out().emit(Op.LOAD_LOCAL, idx);
+                    out().emit(Op.GET_INDEX);
+                    out().jump(Op.JUMP_IF_NOT_NULL, end);
+                    out().emit(Op.LOAD_LOCAL, obj);
+                    out().emit(Op.LOAD_LOCAL, idx);
+                    exprTo(a.value, Types.nonNull(declared));
+                    out().emit(Op.SET_INDEX);
+                    out().place(end);
+                } else {
+                    out().emit(Op.LOAD_LOCAL, obj);
+                    out().emit(Op.LOAD_LOCAL, idx);
+                    out().emit(Op.LOAD_LOCAL, obj);
+                    out().emit(Op.LOAD_LOCAL, idx);
+                    out().emit(Op.GET_INDEX);
+                    expr(a.value);
+                    compound(op, declared, typeOf(a.value));
+                    out().emit(Op.SET_INDEX);
+                }
+            }
+            default -> throw new IllegalStateException("assignment target");
+        }
+    }
+
+    /** {@code +=} などの演算と、結果を代入先の型へ変換する。 */
+    private void compound(String op, Type target, Type value) {
+        String binop = op.substring(0, op.length() - 1);
+        Type t = Types.nonNull(target);
+        binaryOp(binop, t, value);
+        boolean dbl = Types.nonNull(t) == Types.DOUBLE || Types.nonNull(value) == Types.DOUBLE;
+        if (isDoubleTarget(target) && !dbl && !isString(t)) out().emit(Op.I2D);
+    }
+
+    private void compileUpdate(Update u) {
+        Type t = targetType(u.target);
+        boolean dbl = Types.nonNull(t) == Types.DOUBLE;
+        int one = dbl ? constant(1.0) : -1;
+        Runnable addOne = () -> {
+            if (dbl) out().emit(Op.CONST, one);
+            else out().emit(Op.INT, 1);
+            out().emit(u.op.equals("++") ? (dbl ? Op.ADD_D : Op.ADD_I) : (dbl ? Op.SUB_D : Op.SUB_I));
+        };
+        switch (u.target) {
+            case Ident id -> {
+                Symbol s = symbol(id);
+                load(s);
+                if (!u.prefix) out().emit(Op.DUP);
+                addOne.run();
+                if (u.prefix) out().emit(Op.DUP);
+                store(s);
+            }
+            case Member m -> {
+                int obj = cur.temp();
+                int old = cur.temp();
+                int nm = name(m.property.name);
+                expr(m.object);
+                out().emit(Op.STORE_LOCAL, obj);
+                out().emit(Op.LOAD_LOCAL, obj);
+                out().emit(Op.LOAD_LOCAL, obj);
+                out().emit(Op.GET_FIELD, nm);
+                out().emit(Op.DUP);
+                out().emit(Op.STORE_LOCAL, old);
+                addOne.run();
+                out().emit(Op.SET_MEMBER, nm);
+                if (!u.prefix) {
+                    out().emit(Op.POP);
+                    out().emit(Op.LOAD_LOCAL, old);
+                }
+            }
+            case Index i -> {
+                int obj = cur.temp();
+                int idx = cur.temp();
+                int old = cur.temp();
+                expr(i.object);
+                out().emit(Op.STORE_LOCAL, obj);
+                expr(i.index);
+                out().emit(Op.STORE_LOCAL, idx);
+                out().emit(Op.LOAD_LOCAL, obj);
+                out().emit(Op.LOAD_LOCAL, idx);
+                out().emit(Op.LOAD_LOCAL, obj);
+                out().emit(Op.LOAD_LOCAL, idx);
+                out().emit(Op.GET_INDEX);
+                out().emit(Op.DUP);
+                out().emit(Op.STORE_LOCAL, old);
+                addOne.run();
+                out().emit(Op.SET_INDEX);
+                if (!u.prefix) {
+                    out().emit(Op.POP);
+                    out().emit(Op.LOAD_LOCAL, old);
+                }
+            }
+            default -> throw new IllegalStateException("update target");
+        }
+    }
+
+    // ---- ?. の鎖 ----
+
+    private static boolean isChainLink(Expr e) {
+        return !e.parenthesized && (e instanceof Member || e instanceof Index || e instanceof Call);
+    }
+
+    private void chainTop(Expr e) {
+        Label end = new Label();
+        chainLink(e, end);
+        out().place(end);
+    }
+
+    private void chainObject(Expr object, Label end) {
+        if (isChainLink(object)) {
+            Span saved = out().span;
+            out().span = object.span();
+            chainLink(object, end);
+            Type rt = check.runtimeChecks().get(object);
+            if (rt != null) out().emit(Op.CHECK_TYPE, checkType(rt), name(path(object)));
+            out().span = saved;
+        } else {
+            expr(object);
+        }
+    }
+
+    private void chainLink(Expr e, Label end) {
+        switch (e) {
+            case Member m -> {
+                chainObject(m.object, end);
+                if (m.optional) out().jump(Op.JUMP_IF_NULL, end);
+                out().span = m.property.span();
+                if (isFieldAccess(m)) {
+                    out().emit(Op.GET_FIELD, name(m.property.name));
+                } else {
+                    requireMember(typeOf(m.object), m.property.name);
+                    out().emit(Op.GET_MEMBER, name(m.property.name));
+                }
+            }
+            case Index i -> {
+                chainObject(i.object, end);
+                if (i.optional) out().jump(Op.JUMP_IF_NULL, end);
+                expr(i.index);
+                out().span = i.span();
+                out().emit(Op.GET_INDEX);
+            }
+            case Call c -> callLink(c, end);
+            default -> expr(e);
+        }
+    }
+
+    /** オブジェクト・json の項目か（それ以外は文字列・配列・Map・ホストの値などが持つ項目）。 */
+    private boolean isFieldAccess(Member m) {
+        Type owner = Types.nonNull(typeOf(m.object));
+        return owner instanceof Type.Obj || owner == Types.JSON;
+    }
+
+    /** 項目を呼ぶとき、受け手の型が持つ関数として呼ぶか（オブジェクトの項目に入った関数なら値を取り出して呼ぶ）。 */
+    private boolean isMethodCall(Member m) {
+        return !isFieldAccess(m);
+    }
+
+    private void callLink(Call c, Label end) {
+        Type.Function sig = signature(c);
+        if (c.callee instanceof Member m && !m.parenthesized && isMethodCall(m)) {
+            chainObject(m.object, end);
+            if (m.optional) out().jump(Op.JUMP_IF_NULL, end);
+            requireMember(typeOf(m.object), m.property.name);
+            arguments(c.args, sig);
+            out().span = c.span();
+            out().emit(Op.CALL_METHOD, name(m.property.name), c.args.size());
+            return;
+        }
+        if (isChainLink(c.callee)) chainLink(c.callee, end);
+        else expr(c.callee);
+        if (c.optional) out().jump(Op.JUMP_IF_NULL, end);
+        arguments(c.args, sig);
+        out().span = c.span();
+        out().emit(Op.CALL, c.args.size());
+    }
+
+    private void arguments(List<Expr> args, Type.Function sig) {
+        for (int i = 0; i < args.size(); i++) {
+            Type p = sig == null ? null : sig.paramTypeAt(i);
+            exprTo(args.get(i), p);
+        }
+    }
+
+    /** 呼び出す関数の形（呼び方が複数あれば、検査器と同じ規則で選ぶ）。 */
+    private Type.Function signature(Call c) {
+        Type t = typeOf(c.callee);
+        if (t == null) return null;
+        t = Types.nonNull(t);
+        if (t instanceof Type.Function f) return f;
+        if (!(t instanceof Type.Overloads o)) return null;
+        List<Type.Function> sigs = o.signatures();
+        if (!c.args.isEmpty() && c.args.get(0) instanceof StringLit lit
+                && sigs.stream().allMatch(s -> !s.params().isEmpty() && s.params().get(0).type() instanceof Type.StringLiteral)) {
+            for (Type.Function s : sigs) {
+                if (((Type.StringLiteral) s.params().get(0).type()).value().equals(lit.value)) return s;
+            }
+            return null;
+        }
+        for (Type.Function s : sigs) {
+            int max = s.hasRest() ? Integer.MAX_VALUE : s.params().size();
+            if (c.args.size() < s.requiredCount() || c.args.size() > max) continue;
+            boolean ok = true;
+            for (int i = 0; ok && i < c.args.size(); i++) {
+                Type p = s.paramTypeAt(i);
+                Type a = typeOf(c.args.get(i));
+                if (p != null && a != null && !Types.containsTypeVar(p)) ok = Types.isAssignable(a, p);
+            }
+            if (ok) return s;
+        }
+        return null;
+    }
+
+    /** json の境界の経路（{@code data.items[0].price}）。書式によらず同じになるように構文木から作る。 */
+    static String path(Expr e) {
+        return switch (e) {
+            case Ident id -> id.name;
+            case Member m -> path(m.object) + (m.optional ? "?." : ".") + m.property.name;
+            case Index i -> path(i.object) + (i.optional ? "?[" : "[") + switch (i.index) {
+                case NumberLit n -> n.raw;
+                case StringLit s -> Formatter.quote(s.value);
+                case Ident id -> id.name;
+                default -> "…";
+            } + "]";
+            case Call c -> path(c.callee) + "(…)";
+            default -> "…";
+        };
+    }
+}

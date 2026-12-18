@@ -1,0 +1,175 @@
+package com.nishiyu.lunex.script.lang.compile;
+
+/**
+ * 命令列の命令（PL-2）。スタック型で、1 命令は「命令番号 + 決まった数の整数の引数」。
+ * {@link #MAKE_CLOSURE} だけは引数の数が可変（捕捉する場所の数 × 2 が続く）。
+ *
+ * <p>命令の番号と引数の形を変えたら {@link CompiledProgram#BYTECODE_VERSION} を上げる（保存した実行状態の命令位置が変わるため）。
+ */
+public final class Op {
+
+    private Op() {
+    }
+
+    // ---- 値 ----
+    /** 定数表の値を積む。引数: 定数の番号。 */
+    public static final int CONST = 0;
+    public static final int NULL = 1;
+    public static final int TRUE = 2;
+    public static final int FALSE = 3;
+    /** int を積む。引数: 値。 */
+    public static final int INT = 4;
+    public static final int POP = 5;
+    public static final int DUP = 6;
+
+    // ---- 変数 ----
+    /** 引数: 枠の番号。 */
+    public static final int LOAD_LOCAL = 7;
+    public static final int STORE_LOCAL = 8;
+    /** 捕捉される変数の格納場所を新しく作る（ブロックに入るたび・foreach の反復ごと）。引数: 枠の番号。 */
+    public static final int NEW_CELL = 9;
+    /** 捕捉される引数を格納場所に入れ替える。引数: 枠の番号。 */
+    public static final int BOX_LOCAL = 10;
+    public static final int LOAD_CELL = 11;
+    public static final int STORE_CELL = 12;
+    /** 関数が捕捉した格納場所。引数: 捕捉の番号。 */
+    public static final int LOAD_CAPTURE = 13;
+    public static final int STORE_CAPTURE = 14;
+    /** 一番外側の関数・const。引数: 番号。 */
+    public static final int LOAD_MODULE = 15;
+    public static final int STORE_MODULE = 16;
+    /** ホストと標準の名前。引数: 名前表の番号。 */
+    public static final int LOAD_GLOBAL = 17;
+    /** 関数の値を作る。引数: 関数の番号、捕捉の数 n、続いて n 組の（0: 枠の格納場所 / 1: 自分の捕捉, 番号）。 */
+    public static final int MAKE_CLOSURE = 18;
+
+    // ---- 分岐（飛び先は命令列の絶対位置） ----
+    public static final int JUMP = 19;
+    /** 取り出して偽なら飛ぶ。 */
+    public static final int JUMP_IF_FALSE = 20;
+    public static final int JUMP_IF_TRUE = 21;
+    /** 一番上が null なら残したまま飛ぶ（{@code ?.} の打ち切り）。 */
+    public static final int JUMP_IF_NULL = 22;
+    /** 一番上が null でなければ残したまま飛ぶ。null なら取り除いて進む（{@code ??}）。 */
+    public static final int JUMP_IF_NOT_NULL = 23;
+    /** 省略できる引数が渡されていれば飛ぶ。引数: 枠の番号、飛び先。 */
+    public static final int JUMP_IF_PRESENT = 24;
+
+    // ---- 演算（int と double は型から選ぶ） ----
+    public static final int ADD_I = 25;
+    public static final int SUB_I = 26;
+    public static final int MUL_I = 27;
+    public static final int DIV_I = 28;
+    public static final int MOD_I = 29;
+    public static final int ADD_D = 30;
+    public static final int SUB_D = 31;
+    public static final int MUL_D = 32;
+    public static final int DIV_D = 33;
+    public static final int MOD_D = 34;
+    public static final int NEG_I = 35;
+    public static final int NEG_D = 36;
+    public static final int BAND = 37;
+    public static final int BOR = 38;
+    public static final int BXOR = 39;
+    public static final int SHL = 40;
+    public static final int SHR = 41;
+    public static final int BNOT = 42;
+    public static final int NOT = 43;
+    public static final int LT_I = 44;
+    public static final int LE_I = 45;
+    public static final int GT_I = 46;
+    public static final int GE_I = 47;
+    public static final int LT_D = 48;
+    public static final int LE_D = 49;
+    public static final int GT_D = 50;
+    public static final int GE_D = 51;
+    public static final int EQ = 52;
+    public static final int NE = 53;
+    /** 片方が文字列の {@code +}。 */
+    public static final int CONCAT = 54;
+    /** {@code $"…"}。引数: 部分の数。 */
+    public static final int INTERP = 55;
+    /** int を double に（それ以外はそのまま）。 */
+    public static final int I2D = 56;
+    /** {@code (int)x}（小数点以下を切り捨て）。 */
+    public static final int D2I = 57;
+    /** json の値を型の決まった場所へ渡す境界の検査。引数: 型表の番号、経路の番号。 */
+    public static final int CHECK_TYPE = 58;
+
+    // ---- 項目・添字・呼び出し ----
+    /** 文字列・配列・Map・数・ホストの値・API の入れ物の項目（関数なら値として取り出す）。引数: 名前表の番号。 */
+    public static final int GET_MEMBER = 59;
+    /** オブジェクト・json の項目に入れる。[obj, value] → [value]。引数: 名前表の番号。 */
+    public static final int SET_MEMBER = 60;
+    public static final int GET_INDEX = 61;
+    /** [obj, index, value] → [value]。 */
+    public static final int SET_INDEX = 62;
+    /** [fn, 引数…] → [結果]。引数: 引数の数。 */
+    public static final int CALL = 63;
+    /** [obj, 引数…] → [結果]。引数: 名前表の番号、引数の数。 */
+    public static final int CALL_METHOD = 64;
+    public static final int RETURN = 65;
+    /** 引数: 要素の数。 */
+    public static final int NEW_ARRAY = 66;
+    /** 引数: 項目の数 n、続いて n 個の名前表の番号。 */
+    public static final int NEW_OBJECT = 67;
+    public static final int NEW_MAP = 68;
+    public static final int AWAIT = 69;
+    /** foreach の対象の長さ（配列でなければ実行時の誤り）。 */
+    public static final int ARRAY_LEN = 70;
+    /** オブジェクト・json の項目を読む（json で項目がなければ null）。引数: 名前表の番号。 */
+    public static final int GET_FIELD = 71;
+
+    public static final int COUNT = 72;
+
+    private static final String[] NAMES = {
+            "CONST", "NULL", "TRUE", "FALSE", "INT", "POP", "DUP",
+            "LOAD_LOCAL", "STORE_LOCAL", "NEW_CELL", "BOX_LOCAL", "LOAD_CELL", "STORE_CELL", "LOAD_CAPTURE", "STORE_CAPTURE",
+            "LOAD_MODULE", "STORE_MODULE", "LOAD_GLOBAL", "MAKE_CLOSURE",
+            "JUMP", "JUMP_IF_FALSE", "JUMP_IF_TRUE", "JUMP_IF_NULL", "JUMP_IF_NOT_NULL", "JUMP_IF_PRESENT",
+            "ADD_I", "SUB_I", "MUL_I", "DIV_I", "MOD_I", "ADD_D", "SUB_D", "MUL_D", "DIV_D", "MOD_D", "NEG_I", "NEG_D",
+            "BAND", "BOR", "BXOR", "SHL", "SHR", "BNOT", "NOT",
+            "LT_I", "LE_I", "GT_I", "GE_I", "LT_D", "LE_D", "GT_D", "GE_D", "EQ", "NE", "CONCAT", "INTERP", "I2D", "D2I", "CHECK_TYPE",
+            "GET_MEMBER", "SET_MEMBER", "GET_INDEX", "SET_INDEX", "CALL", "CALL_METHOD", "RETURN",
+            "NEW_ARRAY", "NEW_OBJECT", "NEW_MAP", "AWAIT", "ARRAY_LEN", "GET_FIELD",
+    };
+
+    /** 決まった引数の数（{@link #MAKE_CLOSURE}・{@link #NEW_OBJECT} は先頭の固定部分だけ）。 */
+    private static final int[] OPERANDS = new int[COUNT];
+
+    static {
+        if (NAMES.length != COUNT) throw new AssertionError("Op names");
+        for (int op : new int[]{CONST, INT, LOAD_LOCAL, STORE_LOCAL, NEW_CELL, BOX_LOCAL, LOAD_CELL, STORE_CELL, LOAD_CAPTURE,
+                STORE_CAPTURE, LOAD_MODULE, STORE_MODULE, LOAD_GLOBAL, JUMP, JUMP_IF_FALSE, JUMP_IF_TRUE, JUMP_IF_NULL,
+                JUMP_IF_NOT_NULL, INTERP, GET_MEMBER, SET_MEMBER, CALL, NEW_ARRAY, GET_FIELD}) {
+            OPERANDS[op] = 1;
+        }
+        for (int op : new int[]{MAKE_CLOSURE, JUMP_IF_PRESENT, CHECK_TYPE, CALL_METHOD}) OPERANDS[op] = 2;
+        OPERANDS[NEW_OBJECT] = 1;
+    }
+
+    public static String name(int op) {
+        return op >= 0 && op < COUNT ? NAMES[op] : "?" + op;
+    }
+
+    /** {@code pc} の命令の長さ（引数を含む）。 */
+    public static int length(int[] code, int pc) {
+        int op = code[pc];
+        return switch (op) {
+            case MAKE_CLOSURE -> 3 + 2 * code[pc + 2];
+            case NEW_OBJECT -> 2 + code[pc + 1];
+            default -> 1 + OPERANDS[op];
+        };
+    }
+
+    /** 試験・診断用の逆アセンブル。 */
+    public static String disassemble(int[] code) {
+        StringBuilder sb = new StringBuilder();
+        for (int pc = 0; pc < code.length; pc += length(code, pc)) {
+            sb.append(pc).append(": ").append(name(code[pc]));
+            for (int i = 1; i < length(code, pc); i++) sb.append(' ').append(code[pc + i]);
+            sb.append('\n');
+        }
+        return sb.toString();
+    }
+}

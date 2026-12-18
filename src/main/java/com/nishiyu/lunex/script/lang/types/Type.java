@@ -161,6 +161,14 @@ public sealed interface Type {
             return null;
         }
 
+        /** 項目を宣言した型（自分か親の型）。なければ null。実行時にホストの関数を探す名前（{@code Entity.health}）に使う。 */
+        public Opaque declaringType(String key) {
+            for (Opaque t = this; t != null; t = t.supertype) {
+                if (t.members.containsKey(key)) return t;
+            }
+            return null;
+        }
+
         public Set<String> memberNames() {
             Set<String> out = new LinkedHashSet<>();
             for (Opaque t = this; t != null; t = t.supertype) out.addAll(t.members.keySet());

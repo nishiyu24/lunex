@@ -145,11 +145,12 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 ### 10.0 現在地
 
-**PE-4 と PL-1 まで実装済み（2026-12-18）。次は PL-2。** PL-0 の言語の判断は、はじめ「なるべく JS に近づける」方針で決め、同日に C# に近い書き方（型を前に書く宣言、必須の `;`、`main` から実行、`int` と `double`）へ改めた（[SCRIPT_LANGUAGE.md §2.1](SCRIPT_LANGUAGE.md#pl0-decisions)。LO-4・LO-6 を変更）。PL-0〜1 で作ったのは Lunex Script の構文解析・書式化・型検査で、実行器はまだない。ゲーム内の動作は変わっていない。PE はイベント駆動 AI、PL は言語移行、P2〜P5 はコンパイルブロックを扱う。実装済みの段にも目視・計測の残件がある。次の段の成果と混ぜずに記録する。
+**PE-4 と PL-2 まで実装済み（2026-12-18）。次は PL-3。** PL-0 の言語の判断は、はじめ「なるべく JS に近づける」方針で決め、同日に C# に近い書き方（型を前に書く宣言、必須の `;`、`main` から実行、`int` と `double`）へ改めた（[SCRIPT_LANGUAGE.md §2.1](SCRIPT_LANGUAGE.md#pl0-decisions)。LO-4・LO-6 を変更）。PL-0〜1 で Lunex Script の構文解析・書式化・型検査を、PL-2 で命令列・実行器・タスク・保存と復元を作った（[実行の規則](SCRIPT_LANGUAGE.md#pl2-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl2-results)）。ゲームのホストにはまだつないでいないので、ゲーム内の動作は変わっていない。PE はイベント駆動 AI、PL は言語移行、P2〜P5 はコンパイルブロックを扱う。実装済みの段にも目視・計測の残件がある。次の段の成果と混ぜずに記録する。
 
 - P0・P1 のタートル外観、ダッシュボード、WebIDE 連携と、PT の「防衛＋伐採＋追従」「追従中の収集」、ツリーエディタのブラウザ操作は、PE-0 でも目視していない（PE-0 は GameTest サーバーでの計測と自動試験だけ）。「防衛＋伐採＋追従」「追従中の収集」は GameTest のシナリオとしては PE-4 後も成功している。実機・ブラウザでの確認は未実施のまま残す。
 - PB の spark 前後比較は未実施。PE-0 の基準は GameTest サーバーでの計測（[PE の実装結果](#pe-results)）で、spark の値ではない。
 - 現行 Lua の停止・同期処理は [移行台帳](#plan-retire) で追う。`count` 引数の不具合は PE-0 で修正した。
+- PL-2 の記録時、`runGameTestServer` を 3 回動かして 1 回だけ `BehaviorScenarioGameTests` の歩き回り（移動距離 0.0）が失敗した。PL-2 はゲームから呼ばれないので別の不安定さとして残す（原因は未調査）。
 
 <a id="plan-audit"></a>
 
@@ -183,7 +184,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 ### 10.2 完了した段の記録
 
-PT までは 2026-12-16、PE-0〜4 と PL-0〜1 は 2026-12-18 の記録。件数は各段の当時の結果であり、累計ではない。PE-0〜4 の GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する 12 件）を含まない。移行表・実測条件は[付録](#history)に残した。
+PT までは 2026-12-16、PE-0〜4 と PL-0〜2 は 2026-12-18 の記録。件数は各段の当時の結果であり、累計ではない。PE-0〜4 の GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する 12 件）を含まない。移行表・実測条件は[付録](#history)に残した。
 
 | 段 | 到達点 | 単体 ／ GameTest |
 | --- | --- | ---: |
@@ -195,6 +196,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜1 は 2026-12-18 の記録。件�
 | [PT](#pt) | Goal 部品とプリセットを BT ノードに統合。当時は 6 台帳、20 ビヘイビア、55 ノード | 140 ／ 86 |
 | [PE-0〜4](#pe-results) | 基準計測、経路予算、センサー、タスクと技、イベント駆動の評価。現行は 8 台帳、20 ビヘイビア、56 ノード、14 センサー、3 技 | 164 ／ 95 |
 | [PL-0〜1](SCRIPT_LANGUAGE.md#pl-results) | Lunex Script の構文解析、書式化、名前解決、型検査（`script/lang/`）。実行器はなく、ゲーム内の動作は変えていない | 203 ／ 95 |
+| [PL-2](SCRIPT_LANGUAGE.md#pl2-results) | 命令列、実行器、タスク、予算と公平さ、保存と復元（`script/lang/compile/`・`run/`）。1 命令 約 6〜8 ns。他のスレッドからの通知・完了。ゲームのホストには未接続 | 260 ／ 95 |
 
 <a id="plan-roadmap"></a>
 
@@ -206,8 +208,8 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜1 は 2026-12-18 の記録。件�
 | ---: | --- | --- | --- | --- |
 | 1 | [PE-0](#pe) | PT | 現行シナリオ・性能・残件の再確認 | 完了（2026-12-18。目視の残件は §10.0） |
 | 2 | [PE-1〜4](#pe) | PE-0、各段は順次 | 経路、感覚、行動、Java のイベント駆動 BT | 完了（2026-12-18。[実装結果](#pe-results)） |
-| 3 | [PL-0〜2](SCRIPT_LANGUAGE.md#phases) | [言語の事前判断](SCRIPT_LANGUAGE.md#open)、各段は順次 | 構文、検査、予算付き実行と復元。PE の進行と独立に試作可能 | PL-0〜1 は完了（2026-12-18。[実装結果](SCRIPT_LANGUAGE.md#pl-results)）。PL-2 が次 |
-| 4 | [PL-3〜5](SCRIPT_LANGUAGE.md#phases) | PL-2 完了、PE-4 の行動・イベント契約を確定 | 台帳、文字編集、ブロック編集。実行先未接続の機能は試験用に限定 | 未着手 |
+| 3 | [PL-0〜2](SCRIPT_LANGUAGE.md#phases) | [言語の事前判断](SCRIPT_LANGUAGE.md#open)、各段は順次 | 構文、検査、予算付き実行と復元。PE の進行と独立に試作可能 | 完了（2026-12-18。[PL-0〜1](SCRIPT_LANGUAGE.md#pl-results)・[PL-2](SCRIPT_LANGUAGE.md#pl2-results) の実装結果） |
+| 4 | [PL-3〜5](SCRIPT_LANGUAGE.md#phases) | PL-2 完了、PE-4 の行動・イベント契約を確定 | 台帳、文字編集、ブロック編集。実行先未接続の機能は試験用に限定 | PL-3 が次 |
 | 5 | [PE-5](#pe) | PE-4、PL-5、LN の変更判断 | Lunex Script による共有 AI と個体の隔離 | 未着手 |
 | 6 | [PE-6](#pe) | PE-5 | 見本、実機、性能、移行ガイド | 未着手 |
 | 7 | [PL-6〜7](SCRIPT_LANGUAGE.md#phases) | PE-6、撤去は全ホスト移行後 | 現行マシン、個別プログラム、クライアント、対話を移し、LuaJ を撤去 | 未着手 |
@@ -216,7 +218,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜1 は 2026-12-18 の記録。件�
 | 10 | [P4](#p4) | P3 | Advanced と資材精算 | 未着手 |
 | 11 | [P5](#p5) | P4、対応機械と検証条件の決定 | Layer C | 未着手 |
 
-P2 の前提に PL-7 を置くのは、既存マシンと新マシンで Lua 対応を重複させないための優先順位案。データ形式と復旧試験の設計は言語に依存しない。上表の順を維持する場合も、PL を待たずに設計検証できる。PE-0 は Java 側の基準を与える。PL の命令単価と予算値は PL-2 の実測で初めて決められる。
+P2 の前提に PL-7 を置くのは、既存マシンと新マシンで Lua 対応を重複させないための優先順位案。データ形式と復旧試験の設計は言語に依存しない。上表の順を維持する場合も、PL を待たずに設計検証できる。PE-0 は Java 側の基準を与える。PL の命令単価は PL-2 で実測した（1 命令 約 6〜8 ns、開発機）。予算の既定値（[§5.4](SCRIPT_LANGUAGE.md#pl2-rules)）は PE-6 で全体の目標と照合して決め直す。
 
 <a id="plan-retire"></a>
 
@@ -373,7 +375,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 | BioMob | `BtCoreTest`、`BehaviorTreeTest`、`BioMobGridGameTests`、`BioMobBehaviorGameTests`、`BehaviorScenarioGameTests` の 19 件と `BehaviorTreeGameTests`。行動結果・中断・保存を比較 |
 | イベント駆動 AI | `BtRunnerTest`（参照実装との一致、結末の一度きり、契機、間引き、確率、技）、`PathBudgetTest`、`EventDrivenBrainGameTests`、`PathBudgetGameTests`。性能は `LUNEX_BENCH=true` の `BrainBenchGameTests`（`LUNEX_BENCH_MODE=reference` で毎 tick 評価と比較） |
 | 文書と編集 | `BehaviorTreeDocTest`、`TreeEditorOutputTest`。Lua の実行例を削除する前に新言語の検査と往復試験で対象を引き継ぐ |
-| Lunex Script | `ScriptSyntaxTest`、`ScriptTypeTest`。`docs/` の `lunex` 例はすべて、正規形のまま書き、試験用の型宣言で診断 0 件にする。`PackageLayoutTest` で `script/lang/` が JDK 以外に依存しないことを確認 |
+| Lunex Script | `ScriptSyntaxTest`、`ScriptTypeTest`、`ScriptExecTest`、`ScriptTaskTest`、`ScriptConcurrencyTest`。`docs/` の `lunex` 例はすべて、正規形のまま書き、試験用の型宣言で診断 0 件にし、コンパイルできることを確かめる。実行は偽の時刻とホストで試す。単価は `LUNEX_BENCH=true` の `ScriptBenchTest`。`PackageLayoutTest` で `script/lang/` が JDK 以外に依存しないことを確認 |
 | 資源と寿命 | アンロード後の VM、予約、通信、購読、描画資源の解放と、再起動後の一度だけの再開。失敗時の診断・復旧・資源総量を確認 |
 
 単体試験は `src/test/`、開発用 MOD は `src/gametest/`。スナップショットは各 `resources/snapshots/` に置く。意図した変更に限り `LUNEX_UPDATE_SNAPSHOTS=true` で再生成し、通常設定で再試験する。
@@ -393,7 +395,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 
 ## 付録　完了した段の移行資料
 
-この付録は、PT までは 2026-12-16、PE-0〜4 と PL-0〜1 は 2026-12-18 時点の対応表・破壊的変更・試験記録を抜粋したもの。各段の実装には後続の段で置き換えたものがある。以後の作業は[移行台帳](#plan-retire)を参照する。旧稿の調査メモと段別の全作業記録は `git show df59db6:docs/COMPILATION_SPEC.md` で参照できる。
+この付録は、PT までは 2026-12-16、PE-0〜4 と PL-0〜2 は 2026-12-18 時点の対応表・破壊的変更・試験記録を抜粋したもの。各段の実装には後続の段で置き換えたものがある。以後の作業は[移行台帳](#plan-retire)を参照する。旧稿の調査メモと段別の全作業記録は `git show df59db6:docs/COMPILATION_SPEC.md` で参照できる。
 
 <a id="p0"></a>
 

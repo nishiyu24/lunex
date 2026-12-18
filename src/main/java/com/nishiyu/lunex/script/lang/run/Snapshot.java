@@ -1,0 +1,799 @@
+package com.nishiyu.lunex.script.lang.run;
+
+import com.nishiyu.lunex.script.lang.Span;
+import com.nishiyu.lunex.script.lang.compile.CompiledProgram;
+import com.nishiyu.lunex.script.lang.compile.FunctionProto;
+import com.nishiyu.lunex.script.lang.compile.Op;
+import com.nishiyu.lunex.script.lang.run.Fiber.Frame;
+import com.nishiyu.lunex.script.lang.run.Fiber.LoopFrame;
+import com.nishiyu.lunex.script.lang.run.Fiber.ScriptFrame;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.CRC32;
+
+/**
+ * 実行状態の保存と復元（SCRIPT_LANGUAGE.md §6）。
+ *
+ * <p>保存するもの: プログラムの ID、個体の時刻と世代、一番外側の値、動いているタスク（呼び出しの枠・命令位置・ローカル変数・演算スタック）、
+ * 完了を待っている処理（時間待ちの残り・外部の処理の種類と ID）、購読、受け付け待ちのイベント。配列・オブジェクト・格納場所・関数・タスクは
+ * 参照 ID を付けて 1 度だけ書くので、共有（同じ変数を捕捉した 2 つの関数）と循環（自分を呼ぶローカル関数）が保たれる。
+ * ゲームの値は型と識別子だけを書き、復元時にホストが解決し直す。
+ *
+ * <p>復元を拒むもの（{@link Rejected}）: 形式・版の違い、プログラムの ID の違い（古い命令位置では再開しない）、壊れたデータ、上限超過、
+ * 解決できないゲームの値、ホストにない関数。拒んだときは原データと理由を返し、{@code main} の再実行などはホストが決める。
+ */
+public final class Snapshot {
+
+    /** 保存形式の版（形を変えたら上げる。古い版は読まない）。 */
+    public static final int FORMAT_VERSION = 1;
+    private static final int MAGIC = 0x4C58534E; // "LXSN"
+
+    public enum Reason {
+        /** Lunex Script の保存データではない。 */
+        NOT_A_SNAPSHOT,
+        /** 保存形式の版が違う。 */
+        FORMAT_VERSION,
+        /** 保存したときとプログラム（実行内容・版・API の契約）が違う。 */
+        PROGRAM_CHANGED,
+        /** 壊れている（検査和の不一致・範囲外の命令位置など）。 */
+        CORRUPT,
+        /** 上限を超えている。 */
+        TOO_LARGE,
+        /** ゲームの値を解決できない。 */
+        UNRESOLVED_REFERENCE,
+        /** プログラムが使う関数がホストにない。 */
+        LINK
+    }
+
+    public sealed interface Result permits Restored, Rejected {
+    }
+
+    public record Restored(ScriptInstance instance) implements Result {
+    }
+
+    /** 復元しなかった。{@code data} は受け取った原データ（捨てずに残す）。 */
+    public record Rejected(Reason reason, String detail, byte[] data) implements Result {
+    }
+
+    /** 保存できない（上限超過など）。 */
+    public static final class SaveException extends IllegalStateException {
+        SaveException(String message) {
+            super(message);
+        }
+    }
+
+    private Snapshot() {
+    }
+
+    // 値の印
+    private static final int V_NULL = 0, V_FALSE = 1, V_TRUE = 2, V_INT = 3, V_DOUBLE = 4, V_STRING = 5, V_REF = 6, V_UNSET = 7,
+            V_HOST = 8, V_NAMESPACE = 9, V_METHOD = 10;
+    // 参照する値の種類
+    private static final int H_ARRAY = 0, H_MAP = 1, H_CELL = 2, H_CLOSURE = 3, H_TASK = 4;
+
+    // ==================================================================
+    // 保存
+    // ==================================================================
+
+    static byte[] save(ScriptInstance inst) {
+        if (inst.stopped) throw new SaveException("stopped instance");
+        try {
+            Writer w = new Writer(inst);
+            byte[] payload = w.write();
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream(payload.length + 64);
+            DataOutputStream out = new DataOutputStream(bytes);
+            out.writeInt(MAGIC);
+            out.writeInt(FORMAT_VERSION);
+            out.writeUTF(inst.program().id());
+            out.writeInt(payload.length);
+            out.write(payload);
+            CRC32 crc = new CRC32();
+            crc.update(payload);
+            out.writeLong(crc.getValue());
+            byte[] data = bytes.toByteArray();
+            if (data.length > inst.limits().maxSnapshotBytes()) {
+                throw new SaveException("snapshot is " + data.length + " bytes (limit " + inst.limits().maxSnapshotBytes() + ")");
+            }
+            return data;
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static final class Writer {
+        final ScriptInstance inst;
+        final Map<Object, Integer> ids = new IdentityHashMap<>();
+        final List<Object> heap = new ArrayList<>();
+        final Deque<Object> pending = new ArrayDeque<>();
+        DataOutputStream out;
+
+        Writer(ScriptInstance inst) {
+            this.inst = inst;
+        }
+
+        byte[] write() throws IOException {
+            // 1. 参照する値を集める
+            for (Object v : inst.module) discover(v);
+            for (Fiber f : inst.fibers.values()) discoverFiber(f);
+            for (ScriptInstance.Subscription s : inst.subscriptions) discover(s.function());
+            List<ScriptInstance.EventIntake> events = pendingEvents();
+            for (ScriptInstance.EventIntake e : events) for (Object a : e.args()) discover(a);
+            for (ScriptTask t : inst.timers) discover(t);
+            for (ScriptTask t : inst.hostOps.values()) discover(t);
+            while (!pending.isEmpty()) children(pending.poll());
+            if (heap.size() > inst.limits().maxSnapshotObjects()) {
+                throw new SaveException(heap.size() + " values (limit " + inst.limits().maxSnapshotObjects() + ")");
+            }
+            // 2. 書く
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            out = new DataOutputStream(bytes);
+            out.writeLong(inst.clock);
+            out.writeInt(inst.generation);
+            out.writeLong(inst.nextFiberId);
+            out.writeLong(inst.nextTaskId);
+            out.writeLong(inst.nextOpId);
+            out.writeLong(inst.nextSubscriptionId);
+            out.writeLong(inst.rng);
+            out.writeBoolean(inst.started);
+            out.writeInt(inst.module.length);
+            for (Object v : inst.module) value(v);
+            out.writeInt(heap.size());
+            for (Object o : heap) out.writeByte(kind(o));
+            for (Object o : heap) contents(o);
+            out.writeInt(inst.fibers.size());
+            for (Fiber f : inst.fibers.values()) fiber(f);
+            List<Fiber> ready = new ArrayList<>();
+            for (Fiber f : inst.ready) if (f.state == Fiber.State.READY && inst.fibers.get(f.id) == f && !ready.contains(f)) ready.add(f);
+            out.writeInt(ready.size());
+            for (Fiber f : ready) out.writeLong(f.id);
+            out.writeInt(inst.subscriptions.size());
+            for (ScriptInstance.Subscription s : inst.subscriptions) {
+                out.writeLong(s.id());
+                out.writeUTF(s.event());
+                value(s.function());
+            }
+            out.writeInt(events.size());
+            for (ScriptInstance.EventIntake e : events) {
+                out.writeUTF(e.event());
+                out.writeInt(e.args().length);
+                for (Object a : e.args()) value(a);
+            }
+            out.flush();
+            return bytes.toByteArray();
+        }
+
+        private List<ScriptInstance.EventIntake> pendingEvents() {
+            List<ScriptInstance.EventIntake> out = new ArrayList<>();
+            for (ScriptInstance.Intake x : inst.intake) if (x instanceof ScriptInstance.EventIntake e) out.add(e);
+            return out;
+        }
+
+        void discover(Object v) {
+            if (v instanceof MethodRef m) {
+                discover(m.receiver());
+                return;
+            }
+            if (!(v instanceof ScriptArray || v instanceof ScriptMap || v instanceof Cell || v instanceof Closure || v instanceof ScriptTask)) {
+                return;
+            }
+            if (ids.containsKey(v)) return;
+            ids.put(v, heap.size());
+            heap.add(v);
+            pending.add(v);
+        }
+
+        void discoverFiber(Fiber f) {
+            discover(f.task);
+            discover(f.waitingOn);
+            discover(f.resumeValue);
+            for (Frame fr : f.frames) {
+                switch (fr) {
+                    case ScriptFrame sf -> {
+                        discover(sf.closure);
+                        for (Object v : sf.locals) discover(v);
+                        for (int i = 0; i < sf.sp; i++) discover(sf.stack[i]);
+                    }
+                    case LoopFrame lf -> {
+                        discover(lf.source);
+                        discover(lf.function);
+                        discover(lf.out);
+                        discover(lf.current);
+                        discover(lf.result);
+                    }
+                }
+            }
+        }
+
+        void children(Object o) {
+            switch (o) {
+                case ScriptArray a -> a.items.forEach(this::discover);
+                case ScriptMap m -> m.entries.forEach((k, v) -> {
+                    discover(k);
+                    discover(v);
+                });
+                case Cell c -> discover(c.value);
+                case Closure c -> {
+                    for (Cell cell : c.captures) discover(cell);
+                }
+                case ScriptTask t -> discover(t.result);
+                default -> {
+                }
+            }
+        }
+
+        int kind(Object o) {
+            return switch (o) {
+                case ScriptArray a -> H_ARRAY;
+                case ScriptMap m -> H_MAP;
+                case Cell c -> H_CELL;
+                case Closure c -> H_CLOSURE;
+                default -> H_TASK;
+            };
+        }
+
+        void contents(Object o) throws IOException {
+            switch (o) {
+                case ScriptArray a -> {
+                    out.writeInt(a.items.size());
+                    for (Object v : a.items) value(v);
+                }
+                case ScriptMap m -> {
+                    out.writeInt(m.entries.size());
+                    for (Map.Entry<Object, Object> e : m.entries.entrySet()) {
+                        value(e.getKey());
+                        value(e.getValue());
+                    }
+                }
+                case Cell c -> value(c.value);
+                case Closure c -> {
+                    out.writeInt(c.proto.index);
+                    out.writeInt(c.captures.length);
+                    for (Cell cell : c.captures) value(cell);
+                }
+                case ScriptTask t -> {
+                    out.writeLong(t.id);
+                    out.writeByte(t.kind.ordinal());
+                    out.writeByte(t.state.ordinal());
+                    value(t.result);
+                    error(t.error);
+                    out.writeLong(t.deadline);
+                    nullableString(t.hostKind);
+                    out.writeLong(t.opId);
+                    nullableString(t.payload);
+                    out.writeInt(t.waiters.size());
+                    for (Fiber w : t.waiters) out.writeLong(w.id);
+                }
+                default -> throw new IllegalStateException(o.toString());
+            }
+        }
+
+        void fiber(Fiber f) throws IOException {
+            out.writeLong(f.id);
+            value(f.task);
+            out.writeByte(f.state.ordinal());
+            value(f.waitingOn);
+            out.writeBoolean(f.resumeValue != Values.UNSET);
+            if (f.resumeValue != Values.UNSET) value(f.resumeValue);
+            error(f.resumeError);
+            out.writeLong(f.lastRunTick);
+            out.writeInt(f.frames.size());
+            for (Frame fr : f.frames) {
+                switch (fr) {
+                    case ScriptFrame sf -> {
+                        out.writeByte(0);
+                        out.writeInt(sf.proto.index);
+                        value(sf.closure);
+                        out.writeInt(sf.pc);
+                        out.writeInt(sf.locals.length);
+                        for (Object v : sf.locals) value(v);
+                        out.writeInt(sf.sp);
+                        for (int i = 0; i < sf.sp; i++) value(sf.stack[i]);
+                    }
+                    case LoopFrame lf -> {
+                        out.writeByte(1);
+                        out.writeByte(lf.kind.ordinal());
+                        value(lf.source);
+                        value(lf.function);
+                        out.writeInt(lf.end);
+                        out.writeInt(lf.index);
+                        value(lf.out);
+                        value(lf.current);
+                        out.writeBoolean(lf.hasResult);
+                        value(lf.result);
+                    }
+                }
+            }
+        }
+
+        void nullableString(String s) throws IOException {
+            out.writeBoolean(s != null);
+            if (s != null) out.writeUTF(s);
+        }
+
+        void error(ScriptError e) throws IOException {
+            out.writeBoolean(e != null);
+            if (e == null) return;
+            out.writeUTF(e.code().name());
+            out.writeInt(e.args().size());
+            for (String a : e.args()) out.writeUTF(a);
+            Span s = e.span();
+            out.writeBoolean(s != null);
+            if (s != null) {
+                out.writeInt(s.start());
+                out.writeInt(s.end());
+            }
+            nullableString(e.function());
+            out.writeBoolean(e.reported);
+        }
+
+        void value(Object v) throws IOException {
+            switch (v) {
+                case null -> out.writeByte(V_NULL);
+                case Boolean b -> out.writeByte(b ? V_TRUE : V_FALSE);
+                case Integer i -> {
+                    out.writeByte(V_INT);
+                    out.writeInt(i);
+                }
+                case Double d -> {
+                    out.writeByte(V_DOUBLE);
+                    out.writeDouble(d);
+                }
+                case String s -> {
+                    out.writeByte(V_STRING);
+                    byte[] b = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    out.writeInt(b.length);
+                    out.write(b);
+                }
+                case HostValue h -> {
+                    out.writeByte(V_HOST);
+                    out.writeUTF(h.hostType());
+                    out.writeUTF(h.hostId());
+                }
+                case Namespace n -> {
+                    out.writeByte(V_NAMESPACE);
+                    out.writeUTF(n.name());
+                }
+                case MethodRef m -> {
+                    out.writeByte(V_METHOD);
+                    value(m.receiver());
+                    out.writeUTF(m.name());
+                }
+                default -> {
+                    if (v == Values.UNSET) {
+                        out.writeByte(V_UNSET);
+                        return;
+                    }
+                    Integer id = ids.get(v);
+                    if (id == null) throw new SaveException("cannot save " + Values.typeName(v));
+                    out.writeByte(V_REF);
+                    out.writeInt(id);
+                }
+            }
+        }
+    }
+
+    // ==================================================================
+    // 復元
+    // ==================================================================
+
+    /** 実行内容とは別の理由で復元を拒む。 */
+    private static final class RejectException extends Exception {
+        final Reason reason;
+
+        RejectException(Reason reason, String detail) {
+            super(detail, null, false, false);
+            this.reason = reason;
+        }
+    }
+
+    static Result restore(CompiledProgram program, Natives natives, ScriptHost host, Limits limits, byte[] data) {
+        byte[] raw = data.clone();
+        if (data.length > limits.maxSnapshotBytes()) return new Rejected(Reason.TOO_LARGE, data.length + " bytes", raw);
+        try {
+            DataInputStream in = new DataInputStream(new ByteArrayInputStream(data));
+            if (data.length < 8 || in.readInt() != MAGIC) return new Rejected(Reason.NOT_A_SNAPSHOT, "bad magic", raw);
+            int version = in.readInt();
+            if (version != FORMAT_VERSION) return new Rejected(Reason.FORMAT_VERSION, "format " + version + " (expected " + FORMAT_VERSION + ")", raw);
+            String id = in.readUTF();
+            if (!id.equals(program.id())) {
+                return new Rejected(Reason.PROGRAM_CHANGED, "saved for program " + id + ", current is " + program.id(), raw);
+            }
+            int len = in.readInt();
+            if (len < 0 || len > data.length) return new Rejected(Reason.CORRUPT, "bad length", raw);
+            byte[] payload = in.readNBytes(len);
+            if (payload.length != len) return new Rejected(Reason.CORRUPT, "truncated", raw);
+            long crc = in.readLong();
+            CRC32 c = new CRC32();
+            c.update(payload);
+            if (c.getValue() != crc) return new Rejected(Reason.CORRUPT, "checksum mismatch", raw);
+            ScriptInstance inst;
+            try {
+                inst = ScriptInstance.blank(program, natives, host, limits);
+            } catch (ScriptInstance.LinkException e) {
+                return new Rejected(Reason.LINK, e.getMessage(), raw);
+            }
+            new Reader(inst, payload).read();
+            reattach(inst);
+            return new Restored(inst);
+        } catch (RejectException e) {
+            return new Rejected(e.reason, e.getMessage(), raw);
+        } catch (IOException | RuntimeException e) {
+            return new Rejected(Reason.CORRUPT, e.getClass().getSimpleName() + ": " + e.getMessage(), raw);
+        }
+    }
+
+    /** 結果を待っていた外部の処理を、ホストの判断で再接続・完了・中断する（結果の分からない要求を自動で再送しない）。 */
+    private static void reattach(ScriptInstance inst) {
+        for (ScriptTask t : new ArrayList<>(inst.hostOps.values())) {
+            HostOp op = new HostOp(inst, t, inst.generation);
+            ScriptHost.Pending decision;
+            try {
+                decision = inst.host().restorePending(new ScriptHost.RestoredOp(t.hostKind, t.payload, op));
+            } catch (RuntimeException e) {
+                decision = new ScriptHost.Interrupt();
+            }
+            switch (decision) {
+                case ScriptHost.Reattach r -> {
+                }
+                case ScriptHost.Complete done -> {
+                    inst.hostOps.remove(t.opId);
+                    t.result = Values.fromJava(done.value());
+                    t.state = ScriptTask.State.DONE;
+                    inst.wakeTask(t);
+                }
+                case ScriptHost.Interrupt i -> {
+                    inst.hostOps.remove(t.opId);
+                    t.state = ScriptTask.State.FAILED;
+                    t.error = new ScriptError(RuntimeCode.TASK_INTERRUPTED, t.hostKind);
+                    inst.wakeTask(t);
+                }
+            }
+        }
+    }
+
+    private static final class Reader {
+        final ScriptInstance inst;
+        final CompiledProgram program;
+        final DataInputStream in;
+        final int total;
+        Object[] heap;
+        final Map<Long, Fiber> fibersById = new HashMap<>();
+        final List<long[]> waiterLinks = new ArrayList<>(); // [heap index of task, fiber id]
+        final BitSet[] boundaries;
+
+        Reader(ScriptInstance inst, byte[] payload) {
+            this.inst = inst;
+            this.program = inst.program();
+            this.in = new DataInputStream(new ByteArrayInputStream(payload));
+            this.total = payload.length;
+            this.boundaries = new BitSet[program.functions().size()];
+        }
+
+        void read() throws IOException, RejectException {
+            inst.clock = in.readLong();
+            inst.generation = in.readInt() + 1; // 復元で世代を変える（古い完了を捨てる）
+            inst.nextFiberId = in.readLong();
+            inst.nextTaskId = in.readLong();
+            inst.nextOpId = in.readLong();
+            inst.nextSubscriptionId = in.readLong();
+            inst.rng = in.readLong();
+            inst.started = in.readBoolean();
+            int moduleLen = in.readInt();
+            if (moduleLen != inst.module.length) throw corrupt("module size");
+            // 値は heap を読んだ後で埋める（一番外側の値も参照を含むため、2 度に分けて読む）
+            List<Object> moduleRaw = new ArrayList<>();
+            for (int i = 0; i < moduleLen; i++) moduleRaw.add(rawValue());
+            int count = in.readInt();
+            if (count < 0 || count > inst.limits().maxSnapshotObjects()) throw new RejectException(Reason.TOO_LARGE, count + " values");
+            if (count > total) throw corrupt("value count");
+            heap = new Object[count];
+            int[] kinds = new int[count];
+            for (int i = 0; i < count; i++) {
+                kinds[i] = in.readByte();
+                heap[i] = switch (kinds[i]) {
+                    case H_ARRAY -> new ScriptArray();
+                    case H_MAP -> new ScriptMap();
+                    case H_CELL -> new Cell(Values.UNSET);
+                    case H_CLOSURE -> null; // 命令列が要るので中身を読むときに作る
+                    case H_TASK -> null;
+                    default -> throw corrupt("value kind " + kinds[i]);
+                };
+            }
+            // 関数とタスクは他の値から参照されるので、先に殻を作る
+            List<Object[]> deferredClosures = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                switch (kinds[i]) {
+                    case H_ARRAY -> {
+                        ScriptArray a = (ScriptArray) heap[i];
+                        int n = size();
+                        for (int k = 0; k < n; k++) a.items.add(rawValue());
+                    }
+                    case H_MAP -> {
+                        ScriptMap m = (ScriptMap) heap[i];
+                        int n = size();
+                        for (int k = 0; k < n; k++) m.entries.put(rawValue(), rawValue());
+                    }
+                    case H_CELL -> ((Cell) heap[i]).value = rawValue();
+                    case H_CLOSURE -> {
+                        int proto = in.readInt();
+                        if (proto < 0 || proto >= program.functions().size()) throw corrupt("function " + proto);
+                        FunctionProto p = program.function(proto);
+                        int n = size();
+                        if (n != p.captureCount) throw corrupt("capture count");
+                        Object[] caps = new Object[n];
+                        for (int k = 0; k < n; k++) caps[k] = rawValue();
+                        Closure cl = new Closure(p, new Cell[n]);
+                        heap[i] = cl;
+                        deferredClosures.add(new Object[]{cl, caps});
+                    }
+                    case H_TASK -> {
+                        long id = in.readLong();
+                        ScriptTask.Kind kind = enumAt(ScriptTask.Kind.values(), in.readByte());
+                        ScriptTask t = new ScriptTask(id, kind);
+                        t.state = enumAt(ScriptTask.State.values(), in.readByte());
+                        t.result = rawValue();
+                        t.error = error();
+                        t.deadline = in.readLong();
+                        t.hostKind = nullableString();
+                        t.opId = in.readLong();
+                        t.payload = nullableString();
+                        int n = size();
+                        for (int k = 0; k < n; k++) waiterLinks.add(new long[]{i, in.readLong()});
+                        heap[i] = t;
+                    }
+                    default -> throw corrupt("value kind");
+                }
+            }
+            // 参照を解決する
+            for (int i = 0; i < count; i++) {
+                switch (heap[i]) {
+                    case ScriptArray a -> a.items.replaceAll(this::resolve);
+                    case ScriptMap m -> {
+                        List<Map.Entry<Object, Object>> entries = new ArrayList<>(m.entries.entrySet());
+                        m.entries.clear();
+                        for (Map.Entry<Object, Object> e : entries) m.entries.put(resolve(e.getKey()), resolve(e.getValue()));
+                    }
+                    case Cell c -> c.value = resolve(c.value);
+                    case ScriptTask t -> t.result = resolve(t.result);
+                    default -> {
+                    }
+                }
+            }
+            for (Object[] d : deferredClosures) {
+                Closure cl = (Closure) d[0];
+                Object[] caps = (Object[]) d[1];
+                for (int k = 0; k < caps.length; k++) {
+                    if (!(resolve(caps[k]) instanceof Cell cell)) throw corrupt("capture is not a cell");
+                    cl.captures[k] = cell;
+                }
+            }
+            for (int i = 0; i < moduleLen; i++) inst.module[i] = resolve(moduleRaw.get(i));
+            // タスク
+            int fibers = size();
+            for (int i = 0; i < fibers; i++) {
+                Fiber f = fiber();
+                inst.fibers.put(f.id, f);
+                fibersById.put(f.id, f);
+            }
+            if (inst.fibers.size() > inst.limits().maxTasks()) throw new RejectException(Reason.TOO_LARGE, inst.fibers.size() + " tasks");
+            for (long[] link : waiterLinks) {
+                Fiber w = fibersById.get(link[1]);
+                if (w == null) throw corrupt("waiter " + link[1]);
+                ((ScriptTask) heap[(int) link[0]]).waiters.add(w);
+            }
+            int ready = size();
+            for (int i = 0; i < ready; i++) {
+                Fiber f = fibersById.get(in.readLong());
+                if (f == null || f.state != Fiber.State.READY) throw corrupt("ready task");
+                inst.ready.add(f);
+            }
+            for (Fiber f : fibersById.values()) {
+                if (f.state == Fiber.State.READY && !inst.ready.contains(f)) throw corrupt("ready task not queued");
+                if (f.state == Fiber.State.WAITING && (f.waitingOn == null || !f.waitingOn.waiters.contains(f))) throw corrupt("waiting task");
+            }
+            // 時間待ちと外部の処理の待ち
+            for (Object o : heap) {
+                if (o instanceof ScriptTask t && t.state == ScriptTask.State.PENDING) {
+                    if (t.kind == ScriptTask.Kind.TIMER) inst.timers.add(t);
+                    else if (t.kind == ScriptTask.Kind.HOST) inst.hostOps.put(t.opId, t);
+                }
+            }
+            // 購読と受け付け待ちのイベント
+            int subs = size();
+            for (int i = 0; i < subs; i++) {
+                long id = in.readLong();
+                String event = in.readUTF();
+                Object fn = resolve(rawValue());
+                if (!(fn instanceof Closure) && !(fn instanceof MethodRef)) throw corrupt("subscription");
+                inst.subscriptions.add(new ScriptInstance.Subscription(id, event, fn));
+            }
+            int events = size();
+            for (int i = 0; i < events; i++) {
+                String event = in.readUTF();
+                int n = size();
+                Object[] args = new Object[n];
+                for (int k = 0; k < n; k++) args[k] = resolve(rawValue());
+                inst.restoreIntake(new ScriptInstance.EventIntake(event, args));
+            }
+            if (in.available() != 0) throw corrupt("trailing data");
+        }
+
+        Fiber fiber() throws IOException, RejectException {
+            long id = in.readLong();
+            if (!(resolve(rawValue()) instanceof ScriptTask task)) throw corrupt("fiber task");
+            Fiber f = new Fiber(id, task);
+            f.state = enumAt(Fiber.State.values(), in.readByte());
+            if (f.state == Fiber.State.DONE) throw corrupt("finished task saved");
+            Object waiting = resolve(rawValue());
+            f.waitingOn = waiting instanceof ScriptTask t ? t : null;
+            if (in.readBoolean()) f.resumeValue = resolve(rawValue());
+            f.resumeError = error();
+            f.lastRunTick = in.readLong();
+            int frames = size();
+            if (frames == 0 || frames > inst.limits().maxFrames()) throw corrupt("frame count");
+            for (int i = 0; i < frames; i++) {
+                int tag = in.readByte();
+                if (tag == 0) {
+                    int proto = in.readInt();
+                    if (proto < 0 || proto >= program.functions().size()) throw corrupt("function " + proto);
+                    FunctionProto p = program.function(proto);
+                    Object cl = resolve(rawValue());
+                    if (!(cl instanceof Closure closure) || closure.proto != p) throw corrupt("frame closure");
+                    int pc = in.readInt();
+                    if (!isBoundary(p, pc)) throw corrupt("instruction position " + pc + " in " + p.name);
+                    int nLocals = size();
+                    if (nLocals != Math.max(p.localCount, p.paramCount)) throw corrupt("locals");
+                    Object[] locals = new Object[nLocals];
+                    for (int k = 0; k < nLocals; k++) locals[k] = resolve(rawValue());
+                    ScriptFrame sf = new ScriptFrame(p, closure, locals);
+                    sf.pc = pc;
+                    int sp = size();
+                    for (int k = 0; k < sp; k++) sf.push(resolve(rawValue()));
+                    f.frames.add(sf);
+                } else if (tag == 1) {
+                    LoopFrame.Kind kind = enumAt(LoopFrame.Kind.values(), in.readByte());
+                    if (!(resolve(rawValue()) instanceof ScriptArray source)) throw corrupt("loop source");
+                    Object fn = resolve(rawValue());
+                    int end = in.readInt();
+                    int index = in.readInt();
+                    Object out = resolve(rawValue());
+                    LoopFrame lf = new LoopFrame(kind, source, fn, end, index, out instanceof ScriptArray a ? a : null);
+                    lf.current = resolve(rawValue());
+                    lf.hasResult = in.readBoolean();
+                    lf.result = resolve(rawValue());
+                    if (i == 0) throw corrupt("loop frame without caller");
+                    f.frames.add(lf);
+                } else {
+                    throw corrupt("frame tag " + tag);
+                }
+            }
+            return f;
+        }
+
+        /** {@code pc} が命令の先頭か。 */
+        boolean isBoundary(FunctionProto p, int pc) {
+            BitSet b = boundaries[p.index];
+            if (b == null) {
+                b = new BitSet(p.code.length);
+                for (int i = 0; i < p.code.length; i += Op.length(p.code, i)) b.set(i);
+                boundaries[p.index] = b;
+            }
+            return pc >= 0 && pc < p.code.length && b.get(pc);
+        }
+
+        int size() throws IOException, RejectException {
+            int n = in.readInt();
+            if (n < 0 || n > total) throw corrupt("size " + n);
+            return n;
+        }
+
+        static <E> E enumAt(E[] values, int ordinal) throws RejectException {
+            if (ordinal < 0 || ordinal >= values.length) throw corrupt("enum " + ordinal);
+            return values[ordinal];
+        }
+
+        String nullableString() throws IOException {
+            return in.readBoolean() ? in.readUTF() : null;
+        }
+
+        ScriptError error() throws IOException, RejectException {
+            if (!in.readBoolean()) return null;
+            RuntimeCode code;
+            try {
+                code = RuntimeCode.valueOf(in.readUTF());
+            } catch (IllegalArgumentException e) {
+                throw corrupt("error code");
+            }
+            int n = size();
+            Object[] args = new Object[n];
+            for (int i = 0; i < n; i++) args[i] = in.readUTF();
+            ScriptError e = new ScriptError(code, args);
+            Span span = null;
+            if (in.readBoolean()) {
+                int start = in.readInt();
+                int end = in.readInt();
+                if (start < 0 || end < start) throw corrupt("span");
+                span = new Span(start, end);
+            }
+            e.restoreLocation(span, nullableString());
+            e.reported = in.readBoolean();
+            return e;
+        }
+
+        /** 参照は {@link Ref} のまま読む（全部読んだ後で {@link #resolve} する）。 */
+        record Ref(int id) {
+        }
+
+        Object rawValue() throws IOException, RejectException {
+            int tag = in.readByte();
+            return switch (tag) {
+                case V_NULL -> null;
+                case V_FALSE -> Boolean.FALSE;
+                case V_TRUE -> Boolean.TRUE;
+                case V_INT -> in.readInt();
+                case V_DOUBLE -> in.readDouble();
+                case V_STRING -> {
+                    int n = size();
+                    if (n > inst.limits().maxStringLength() * 4L) throw new RejectException(Reason.TOO_LARGE, "string");
+                    yield new String(in.readNBytes(n), java.nio.charset.StandardCharsets.UTF_8);
+                }
+                case V_REF -> {
+                    int id = in.readInt();
+                    if (heap != null && (id < 0 || id >= heap.length)) throw corrupt("reference " + id);
+                    yield new Ref(id);
+                }
+                case V_UNSET -> Values.UNSET;
+                case V_HOST -> {
+                    String type = in.readUTF();
+                    String hid = in.readUTF();
+                    HostValue h = inst.host().resolve(type, hid);
+                    if (h == null) throw new RejectException(Reason.UNRESOLVED_REFERENCE, type + " " + hid);
+                    yield h;
+                }
+                case V_NAMESPACE -> new Namespace(in.readUTF());
+                case V_METHOD -> {
+                    Object recv = rawValue();
+                    yield new MethodRefPending(recv, in.readUTF());
+                }
+                default -> throw corrupt("value tag " + tag);
+            };
+        }
+
+        /** 受け手に参照を含む {@link MethodRef}（解決は後）。 */
+        record MethodRefPending(Object receiver, String name) {
+        }
+
+        Object resolve(Object v) {
+            if (v instanceof Ref r) {
+                if (r.id() < 0 || r.id() >= heap.length || heap[r.id()] == null) throw new IllegalStateException("bad reference " + r.id());
+                return heap[r.id()];
+            }
+            if (v instanceof MethodRefPending m) return new MethodRef(resolve(m.receiver()), m.name());
+            return v;
+        }
+
+        static RejectException corrupt(String what) {
+            return new RejectException(Reason.CORRUPT, what);
+        }
+    }
+
+    /** 試験用: 中身を 1 バイト変える（壊れたデータの検出を確かめる）。 */
+    static byte[] flipByte(byte[] data, int at) {
+        byte[] copy = Arrays.copyOf(data, data.length);
+        copy[at] ^= 0x5A;
+        return copy;
+    }
+}

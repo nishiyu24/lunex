@@ -1,0 +1,233 @@
+package com.nishiyu.lunex.script.lang.run;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 実行時の値の規約。
+ *
+ * <ul>
+ *   <li>{@code int} は {@link Integer}、{@code double} は {@link Double}、{@code bool} は {@link Boolean}、{@code string} は {@link String}、
+ *       {@code null} は Java の null</li>
+ *   <li>配列は {@link ScriptArray}、オブジェクト・{@code Map}・json のオブジェクトは {@link ScriptMap}、関数は {@link Closure} か {@link MethodRef}、
+ *       完了を待てる処理は {@link ScriptTask}、ゲームの値は {@link HostValue}</li>
+ * </ul>
+ */
+public final class Values {
+
+    /** 渡されなかった引数・値を入れる前の格納場所。スクリプトからは見えない。 */
+    static final Object UNSET = new Object() {
+        @Override
+        public String toString() {
+            return "<unset>";
+        }
+    };
+
+    private static final int MAX_JSON_DEPTH = 128;
+
+    private Values() {
+    }
+
+    // ==================================================================
+    // 比較
+    // ==================================================================
+
+    /** {@code ==}。数は値で比べ（int と double も）、ゲームの値は識別子で、配列・オブジェクト・関数は同じものかで比べる。 */
+    public static boolean equal(Object a, Object b) {
+        if (a == b) return true;
+        if (a == null || b == null) return false;
+        if (a instanceof Number x && b instanceof Number y) {
+            if (x instanceof Integer && y instanceof Integer) return x.intValue() == y.intValue();
+            return x.doubleValue() == y.doubleValue();
+        }
+        if (a instanceof String || a instanceof Boolean || a instanceof Namespace) return a.equals(b);
+        if (a instanceof HostValue x && b instanceof HostValue y) return x.hostId().equals(y.hostId());
+        if (a instanceof MethodRef x && b instanceof MethodRef y) {
+            return x.name().equals(y.name()) && (x.receiver() == y.receiver() || equal(x.receiver(), y.receiver()));
+        }
+        return false;
+    }
+
+    // ==================================================================
+    // 表示
+    // ==================================================================
+
+    /** 型の名前（実行時の誤りの文言に使う）。 */
+    public static String typeName(Object v) {
+        return switch (v) {
+            case null -> "null";
+            case Integer i -> "int";
+            case Double d -> "double";
+            case Boolean b -> "bool";
+            case String s -> "string";
+            case ScriptArray a -> "array";
+            case ScriptMap m -> "object";
+            case Closure c -> "function";
+            case MethodRef m -> "function";
+            case ScriptTask t -> "Task";
+            case HostValue h -> h.hostType();
+            case Namespace n -> n.name();
+            default -> v.getClass().getSimpleName();
+        };
+    }
+
+    /** 文字列の連結と {@code $"…"}・{@code console.log} での表示。 */
+    public static String display(Object v) {
+        return switch (v) {
+            case null -> "null";
+            case String s -> s;
+            case Integer i -> i.toString();
+            case Double d -> formatDouble(d);
+            case Boolean b -> b ? "true" : "false";
+            case ScriptArray a -> displayContainer(a);
+            case ScriptMap m -> displayContainer(m);
+            case HostValue h -> h.hostType() + "(" + h.hostId() + ")";
+            case Closure c -> c.toString();
+            case MethodRef m -> "<function " + m.name() + ">";
+            case ScriptTask t -> "<Task>";
+            case Namespace n -> n.name();
+            default -> String.valueOf(v);
+        };
+    }
+
+    private static String displayContainer(Object v) {
+        try {
+            return toJsonText(v);
+        } catch (ScriptError e) {
+            return v instanceof ScriptArray ? "[…]" : "{…}";
+        }
+    }
+
+    /**
+     * double の表示（C# の既定の書き方に近い: 往復できる最短の桁。整数なら小数点を付けない）。
+     * 10^15 以上と 10^-5 未満は {@code 1E+21}・{@code 1.5E-07} の形。NaN と無限大は {@code NaN}・{@code Infinity}・{@code -Infinity}。
+     */
+    public static String formatDouble(double d) {
+        if (Double.isNaN(d)) return "NaN";
+        if (Double.isInfinite(d)) return d > 0 ? "Infinity" : "-Infinity";
+        if (d == 0) return 1 / d < 0 ? "-0" : "0";
+        String sign = d < 0 ? "-" : "";
+        BigDecimal bd = new BigDecimal(Double.toString(Math.abs(d))).stripTrailingZeros();
+        int exp = bd.precision() - bd.scale() - 1;
+        if (exp >= 15 || exp < -5) {
+            String digits = bd.unscaledValue().toString();
+            String mantissa = digits.length() == 1 ? digits : digits.charAt(0) + "." + digits.substring(1);
+            int e = Math.abs(exp);
+            return sign + mantissa + "E" + (exp < 0 ? "-" : "+") + (e < 10 ? "0" : "") + e;
+        }
+        return sign + bd.toPlainString();
+    }
+
+    // ==================================================================
+    // JSON の文字
+    // ==================================================================
+
+    /** JSON の文字にする（{@code JSON.stringify}）。JSON にできない値・循環は {@link RuntimeCode#JSON_UNSUPPORTED}。 */
+    public static String toJsonText(Object v) {
+        StringBuilder sb = new StringBuilder();
+        writeJson(sb, v, 0);
+        return sb.toString();
+    }
+
+    private static void writeJson(StringBuilder sb, Object v, int depth) {
+        if (depth > MAX_JSON_DEPTH) throw new ScriptError(RuntimeCode.JSON_UNSUPPORTED, "nesting deeper than " + MAX_JSON_DEPTH);
+        switch (v) {
+            case null -> sb.append("null");
+            case Boolean b -> sb.append(b);
+            case Integer i -> sb.append(i);
+            case Double d -> {
+                if (d.isNaN() || d.isInfinite()) throw new ScriptError(RuntimeCode.JSON_UNSUPPORTED, formatDouble(d));
+                sb.append(formatDouble(d));
+            }
+            case String s -> quote(sb, s);
+            case ScriptArray a -> {
+                sb.append('[');
+                for (int i = 0; i < a.items.size(); i++) {
+                    if (i > 0) sb.append(',');
+                    writeJson(sb, a.items.get(i), depth + 1);
+                }
+                sb.append(']');
+            }
+            case ScriptMap m -> {
+                sb.append('{');
+                boolean first = true;
+                for (Map.Entry<Object, Object> e : m.entries.entrySet()) {
+                    if (!first) sb.append(',');
+                    first = false;
+                    quote(sb, display(e.getKey()));
+                    sb.append(':');
+                    writeJson(sb, e.getValue(), depth + 1);
+                }
+                sb.append('}');
+            }
+            default -> throw new ScriptError(RuntimeCode.JSON_UNSUPPORTED, typeName(v));
+        }
+    }
+
+    static void quote(StringBuilder sb, String s) {
+        sb.append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                case '\b' -> sb.append("\\b");
+                case '\f' -> sb.append("\\f");
+                default -> {
+                    if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+                    else sb.append(c);
+                }
+            }
+        }
+        sb.append('"');
+    }
+
+    // ==================================================================
+    // Java の値との変換
+    // ==================================================================
+
+    /**
+     * ホストが渡す不変の Java の値を、スクリプトの値にする（中身は写す）。
+     * null・Boolean・Integer・Long（int の範囲外は double）・Double・Float・String・Map・List・{@link HostValue} と、既にスクリプトの値のもの。
+     */
+    public static Object fromJava(Object v) {
+        return switch (v) {
+            case null -> null;
+            case Boolean b -> b;
+            case Integer i -> i;
+            case Long l -> l >= Integer.MIN_VALUE && l <= Integer.MAX_VALUE ? (Object) (int) (long) l : (Object) (double) l;
+            case Short s -> (int) s;
+            case Byte b -> (int) b;
+            case Double d -> d;
+            case Float f -> (double) f;
+            case String s -> s;
+            case HostValue h -> h;
+            case ScriptArray a -> a;
+            case ScriptMap m -> m;
+            case Closure c -> c;
+            case MethodRef m -> m;
+            case ScriptTask t -> t;
+            case Map<?, ?> map -> {
+                ScriptMap out = new ScriptMap();
+                for (Map.Entry<?, ?> e : map.entrySet()) out.entries.put(String.valueOf(e.getKey()), fromJava(e.getValue()));
+                yield out;
+            }
+            case List<?> list -> {
+                List<Object> items = new ArrayList<>(list.size());
+                for (Object o : list) items.add(fromJava(o));
+                yield new ScriptArray(items);
+            }
+            default -> throw new IllegalArgumentException("cannot pass " + v.getClass().getName() + " to a script");
+        };
+    }
+
+    /** 数を double として読む。 */
+    static double toDouble(Object v) {
+        return ((Number) v).doubleValue();
+    }
+}
