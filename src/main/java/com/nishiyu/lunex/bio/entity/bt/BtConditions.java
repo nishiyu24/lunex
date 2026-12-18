@@ -1,5 +1,6 @@
 package com.nishiyu.lunex.bio.entity.bt;
 
+import com.nishiyu.lunex.script.lang.decl.Param;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.bio.entity.bt.Blackboard.Type;
 import com.nishiyu.lunex.bio.entity.bt.BtNode.Condition;
@@ -19,8 +20,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Predicate;
 
-import static com.nishiyu.lunex.lua.LuaSchema.LuaType.NUM;
-import static com.nishiyu.lunex.lua.LuaSchema.LuaType.STR;
 
 /**
  * 条件の葉（{@code bt.cond.*}。レジストリ {@code lunex:bt_node} の {@code condition/<名前>}。COMPILATION_SPEC §10.5 PT）。
@@ -94,7 +93,7 @@ public final class BtConditions {
             });
 
     public static final Ref IS_TYPE = condition(c("is_type")
-            .reads("key", Type.TARGET).param("type", STR)
+            .reads("key", Type.TARGET).param("type", Param.STRING)
             .describe("key のエンティティ・ブロックが type（ID か @monster 等）である", "The entity or block at key is of type (an ID or @monster etc.)"),
             p -> {
                 String key = p.str("key");
@@ -117,7 +116,7 @@ public final class BtConditions {
             });
 
     public static final Ref NEAR = condition(c("near")
-            .reads("key", Type.TARGET).param("distance", NUM, 0.0)
+            .reads("key", Type.TARGET).param("distance", Param.DOUBLE, 0.0)
             .describe("key のエンティティ・ブロックまでが distance 以内（0 で操作可能距離）", "The entity or block at key is within distance (0 = interact range)"),
             p -> {
                 String key = p.str("key");
@@ -157,7 +156,7 @@ public final class BtConditions {
     }
 
     public static final Ref ENTITY_NEAR = condition(c("entity_near")
-            .param("type", STR).param("radius", NUM, 0.0).writesOptional("store", Type.ENTITY).param("filter", STR, "")
+            .param("type", Param.STRING).param("radius", Param.INT, 0).writesOptional("store", Type.ENTITY).param("filter", Param.STRING, "")
             .describe("radius 以内（0 で感知範囲）に見えている type（ID か @monster / @animal / @player / @item / @living）がいる。"
                             + "最も近いものを store に書く。filter: attackable / breedable / pickable",
                     "A visible type (ID or @monster / @animal / @player / @item / @living) is within radius (0 = sensing range); "
@@ -208,7 +207,7 @@ public final class BtConditions {
     }
 
     public static final Ref BLOCK_NEAR = condition(c("block_near")
-            .param("block", STR).param("radius", NUM, 0.0)
+            .param("block", Param.STRING).param("radius", Param.INT, 0)
             .describe("radius 以内（0 で感知範囲・上限 16）に block がある（探索は数 tick に分けて進み、結果は 20 tick ごとに更新）",
                     "block exists within radius (0 = sensing range, max 16; the search spans several ticks, refreshed every 20 ticks)"),
             p -> {
@@ -233,7 +232,7 @@ public final class BtConditions {
             });
 
     public static final Ref HURT_BY = condition(c("hurt_by")
-            .writesOptional("store", Type.ENTITY).param("ticks", NUM, 100.0)
+            .writesOptional("store", Type.ENTITY).param("ticks", Param.INT, 100)
             .describe("ticks 以内に攻撃された（攻撃してよい相手のとき）。相手を store に書く",
                     "Was hurt within ticks by an attackable entity; the attacker is written to store"),
             p -> {
@@ -254,7 +253,7 @@ public final class BtConditions {
             });
 
     public static final Ref ATTACKED = condition(c("attacked")
-            .param("ticks", NUM, 100.0)
+            .param("ticks", Param.INT, 100)
             .describe("ticks 以内に何かに攻撃された（相手を問わない）", "Was hurt by anything within ticks"),
             p -> {
                 int ticks = p.integer("ticks");
@@ -276,7 +275,7 @@ public final class BtConditions {
     }
 
     public static final Ref OWNER_THREAT = condition(c("owner_threat")
-            .param("radius", NUM, 16.0).writesOptional("store", Type.ENTITY).param("ticks", NUM, 200.0)
+            .param("radius", Param.INT, 16).writesOptional("store", Type.ENTITY).param("ticks", Param.INT, 200)
             .describe("radius 以内の最寄りのプレイヤーを ticks 以内に攻撃した相手、またはそのプレイヤーが攻撃した相手がいる。相手を store に書く",
                     "Someone attacked, or was attacked by, the nearest player within radius in the last ticks; written to store"),
             p -> {
@@ -331,7 +330,7 @@ public final class BtConditions {
             p -> state(ctx -> ctx.mob().isOnFire()));
 
     public static final Ref HEALTH_BELOW = condition(c("health_below")
-            .param("percent", NUM)
+            .param("percent", Param.DOUBLE)
             .describe("体力が percent % 以下", "Health is at or below percent %"),
             p -> {
                 double percent = p.num("percent");
@@ -344,7 +343,7 @@ public final class BtConditions {
             });
 
     public static final Ref HAS_ITEM = condition(c("has_item")
-            .param("item", STR).param("count", NUM, 1.0)
+            .param("item", Param.STRING).param("count", Param.INT, 1)
             .describe("インベントリに item を count 個以上持っている", "Has at least count of item in the inventory"),
             p -> {
                 Item item = requireItem(p, "item");
@@ -354,7 +353,7 @@ public final class BtConditions {
             });
 
     public static final Ref HAS_EFFECT = condition(c("has_effect")
-            .param("effect", STR)
+            .param("effect", Param.STRING)
             .describe("effect（ポーション効果の ID）を受けている", "Has the potion effect effect (an ID)"),
             p -> {
                 ResourceLocation id = p.id("effect");
@@ -370,7 +369,7 @@ public final class BtConditions {
             });
 
     public static final Ref DARK = condition(c("dark")
-            .param("light", NUM, 8.0)
+            .param("light", Param.INT, 8)
             .describe("足元の明るさが light 未満", "Light level at the feet is below light"),
             p -> {
                 int light = p.integer("light");
@@ -394,7 +393,7 @@ public final class BtConditions {
             });
 
     public static final Ref CHANCE = BtNodes.register(c("chance")
-            .param("p", NUM)
+            .param("p", Param.DOUBLE)
             .describe("評価のたびに確率 p（0〜1）で成功する（当たる時刻を先に引いて予約する。毎 tick 評価したときと同じ分布）",
                     "Succeeds with probability p (0-1) per evaluation (the hit time is drawn ahead and scheduled; same distribution as evaluating every tick)")
             .create((p, children) -> new Chance(p.num("p"))));
@@ -436,7 +435,7 @@ public final class BtConditions {
     }
 
     public static final Ref CONTAINER_HAS = condition(c("container_has")
-            .reads("key", Type.BLOCK).param("item", STR).param("count", NUM, 1.0)
+            .reads("key", Type.BLOCK).param("item", Param.STRING).param("count", Param.INT, 1)
             .describe("key の位置の容器（チェスト等）に item が count 個以上ある", "The container at key holds at least count of item"),
             p -> {
                 String key = p.str("key");

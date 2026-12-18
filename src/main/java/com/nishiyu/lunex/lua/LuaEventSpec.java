@@ -1,9 +1,8 @@
 package com.nishiyu.lunex.lua;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.lua.LuaSchema.LuaDoc;
-import com.nishiyu.lunex.lua.LuaSchema.Param;
-import com.nishiyu.lunex.lua.LuaSchema.ParamSchema;
+import com.nishiyu.lunex.lua.LuaSchema.LuaType;
+import com.nishiyu.lunex.script.lang.decl.Doc;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,6 +25,14 @@ public final class LuaEventSpec {
         SCHEDULER
     }
 
+    /** ハンドラが受け取る値 1 つ（Lua の型名だけ。Lunex Script の移行先の型は {@code ScriptModuleSpec} のイベントで宣言する）。 */
+    public record Arg(String name, LuaType type) {
+        /** エディタカタログ・旧形式の表記 {@code "型:名前"}。 */
+        public String legacy() {
+            return type.code() + ":" + name;
+        }
+    }
+
     /** イベントを受け取る VM。 */
     public interface Target {
         VmKind vmKind();
@@ -39,8 +46,8 @@ public final class LuaEventSpec {
     private final String listenerName;
     private final String handlerName;
     private final Set<VmKind> vmKinds;
-    private final ParamSchema args;
-    private final LuaDoc doc;
+    private final List<Arg> args;
+    private final Doc doc;
     private final boolean hidden;
     private final Source source;
     private final Set<VmKind> warnedKinds = ConcurrentHashMap.newKeySet();
@@ -49,7 +56,7 @@ public final class LuaEventSpec {
         this.listenerName = b.listenerName;
         this.handlerName = b.handlerName;
         this.vmKinds = Collections.unmodifiableSet(EnumSet.copyOf(b.vmKinds));
-        this.args = new ParamSchema(b.args);
+        this.args = List.copyOf(b.args);
         this.doc = b.doc;
         this.hidden = b.hidden;
         this.source = b.source;
@@ -72,11 +79,11 @@ public final class LuaEventSpec {
     }
 
     /** ハンドラが受け取る引数。 */
-    public ParamSchema args() {
+    public List<Arg> args() {
         return args;
     }
 
-    public LuaDoc doc() {
+    public Doc doc() {
         return doc;
     }
 
@@ -120,8 +127,8 @@ public final class LuaEventSpec {
         private final String listenerName;
         private String handlerName;
         private final Set<VmKind> vmKinds;
-        private final List<Param> args = new ArrayList<>();
-        private LuaDoc doc = LuaDoc.EMPTY;
+        private final List<Arg> args = new ArrayList<>();
+        private Doc doc = Doc.EMPTY;
         private boolean hidden;
         private Source source = Source.JAVA;
 
@@ -137,13 +144,14 @@ public final class LuaEventSpec {
             return this;
         }
 
-        public Builder arg(String name, LuaSchema.LuaType type) {
-            args.add(Param.required(name, type));
+        public Builder arg(String name, LuaType type) {
+            for (Arg a : args) if (a.name().equals(name)) throw new IllegalArgumentException("引数名の重複: " + name);
+            args.add(new Arg(name, type));
             return this;
         }
 
         public Builder describe(String ja, String en) {
-            this.doc = LuaDoc.of(ja, en);
+            this.doc = Doc.of(ja, en);
             return this;
         }
 

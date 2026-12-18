@@ -6,14 +6,13 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-import java.util.*;
 
 /**
- * 宣言台帳（COMPILATION_SPEC §10.5 PX・決定 LJ / LL）で共通に使う、説明・型・引数スキーマのモデル。
+ * Lua の側だけで使う型の名前（{@link LuaType}）と、Lua へ公開する Java メソッドの印（{@link LuaFunction}）。
  * <p>
- * Lua 公開関数（{@link LuaFunction}）、Lua イベント（{@link LuaEventSpec}）、ビヘイビアツリーのノード（{@code BtNodeSpec}）の
- * 引数・説明はすべてこのモデルで表し、エディタカタログ（{@link EditorCatalog}）と構築時検証はここから派生させる。
- * 旧来の {@code "型:名前"} 形式の文字列は {@link Param#parse} で読み取り、出力（エディタ向け JSON）でだけ使う。
+ * PL-3 で、説明・引数の宣言（旧 {@code LuaDoc}・{@code Param}・{@code ParamSchema}）を Lua に依存しない
+ * {@code script.lang.decl}（{@code Doc}・{@code Param}・{@code ParamList}）へ移した。引数の型の正本は Lunex Script の型で、
+ * エディタカタログの {@code "型:名前"} の型名は {@link LuaType#ofScript} で導く。PL-7 で Lua と一緒に撤去する。
  */
 public final class LuaSchema {
 
@@ -53,6 +52,22 @@ public final class LuaSchema {
         }
 
         /**
+         * Lunex Script の型（{@code int}・{@code string}・{@code Entity?} など）から、エディタカタログ・旧形式で使う Lua の型名を導く
+         * （PL-3。型の正本は Lunex Script の側に置き、Lua の名前はここで作る）。
+         */
+        public static LuaType ofScript(String type) {
+            String t = type.trim();
+            if (t.endsWith("?")) t = t.substring(0, t.length() - 1).trim();
+            return switch (t) {
+                case "int", "double" -> NUM;
+                case "string" -> STR;
+                case "bool" -> BOOL;
+                case "json" -> ANY;
+                default -> t.endsWith("[]") || t.startsWith("{") || t.startsWith("Map<") ? TABLE : VAL;
+            };
+        }
+
+        /**
          * 値がこの型として受け付けられるか（ビヘイビアツリーのノードの引数検証用。値は Java 側へ複製済みの String / Double / Boolean）。
          * Lua の自動変換にそろえ、文字列型は数値を、数値型は数値として読める文字列を受け付ける。
          */
@@ -73,141 +88,6 @@ public final class LuaSchema {
             } catch (NumberFormatException e) {
                 return false;
             }
-        }
-    }
-
-    /** 日本語・英語の説明。 */
-    public record LuaDoc(String ja, String en) {
-        public static final LuaDoc EMPTY = new LuaDoc("", "");
-
-        public LuaDoc {
-            ja = ja == null ? "" : ja;
-            en = en == null ? "" : en;
-        }
-
-        public static LuaDoc of(String ja, String en) {
-            return new LuaDoc(ja, en);
-        }
-
-        public boolean isEmpty() {
-            return ja.isEmpty() && en.isEmpty();
-        }
-    }
-
-    /**
-     * 引数 1 つの宣言。{@code defaultValue} が null なら必須。
-     * 既定値は {@link LuaType#NUM} なら Double、{@link LuaType#BOOL} なら Boolean、それ以外は String。
-     */
-    public record Param(String name, LuaType type, @Nullable Object defaultValue) {
-        public Param {
-            Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(type, "type");
-            if (defaultValue instanceof Number n) defaultValue = n.doubleValue();
-        }
-
-        public static Param required(String name, LuaType type) {
-            return new Param(name, type, null);
-        }
-
-        public static Param optional(String name, LuaType type, Object defaultValue) {
-            return new Param(name, type, Objects.requireNonNull(defaultValue, "defaultValue"));
-        }
-
-        public boolean isRequired() {
-            return defaultValue == null;
-        }
-
-        /** 旧形式（エディタカタログ）の表記 {@code "型:名前"}。 */
-        public String legacy() {
-            return type.code() + ":" + name;
-        }
-
-        /**
-         * 旧形式 {@code "型:名前"} を読む（型を省略した {@code "名前"} は {@code str}）。
-         * 未知の型名は {@link IllegalArgumentException}（宣言の誤りは起動時に止める。決定 LH）。
-         */
-        public static Param parse(String def, @Nullable Object defaultValue) {
-            int colon = def.indexOf(':');
-            String typeCode = colon < 0 ? "str" : def.substring(0, colon);
-            String name = colon < 0 ? def : def.substring(colon + 1);
-            LuaType type = LuaType.parse(typeCode);
-            if (type == null) throw new IllegalArgumentException("未知の型名: " + def);
-            return new Param(name, type, defaultValue);
-        }
-    }
-
-    /** 引数の並び（順序つき・名前は一意）。 */
-    public record ParamSchema(List<Param> params) {
-        public static final ParamSchema EMPTY = new ParamSchema(List.of());
-
-        public ParamSchema {
-            params = List.copyOf(params);
-            Set<String> seen = new HashSet<>();
-            for (Param p : params) {
-                if (!seen.add(p.name())) throw new IllegalArgumentException("引数名の重複: " + p.name());
-            }
-        }
-
-        public static ParamSchema of(Param... params) {
-            return new ParamSchema(Arrays.asList(params));
-        }
-
-        /** 旧形式の引数定義（{@code "型:名前"}）と既定値（{@code "名前=値"}）から作る。 */
-        public static ParamSchema parseLegacy(String[] defs, String[] defaults) {
-            Map<String, String> defaultText = new LinkedHashMap<>();
-            for (String d : defaults) {
-                int eq = d.indexOf('=');
-                if (eq <= 0) throw new IllegalArgumentException("既定値の書式が不正: " + d);
-                defaultText.put(d.substring(0, eq), d.substring(eq + 1));
-            }
-            List<Param> out = new ArrayList<>();
-            for (String def : defs) {
-                Param bare = Param.parse(def, null);
-                String text = defaultText.remove(bare.name());
-                Object value = text == null ? null : switch (bare.type()) {
-                    case NUM -> Double.parseDouble(text);
-                    case BOOL -> Boolean.parseBoolean(text);
-                    default -> text;
-                };
-                out.add(new Param(bare.name(), bare.type(), value));
-            }
-            if (!defaultText.isEmpty()) throw new IllegalArgumentException("宣言されていない引数の既定値: " + defaultText.keySet());
-            return new ParamSchema(out);
-        }
-
-        public Optional<Param> get(String name) {
-            for (Param p : params) if (p.name().equals(name)) return Optional.of(p);
-            return Optional.empty();
-        }
-
-        public List<String> names() {
-            return params.stream().map(Param::name).toList();
-        }
-
-        /** 旧形式（エディタカタログ）の表記の並び。 */
-        public List<String> legacy() {
-            return params.stream().map(Param::legacy).toList();
-        }
-
-        /**
-         * 引数の値を検証する（決定 LH）。未知の引数・型違い・必須引数の欠落を、{@code owner}（部品名など）と引数名を含む文で列挙する。
-         *
-         * @param values 名前 → 値（String / Double / Boolean）
-         */
-        public List<String> check(String owner, Map<String, ?> values) {
-            List<String> problems = new ArrayList<>();
-            for (Map.Entry<String, ?> e : values.entrySet()) {
-                Optional<Param> p = get(e.getKey());
-                if (p.isEmpty()) {
-                    problems.add(owner + ": 未知の引数 " + e.getKey() + "（引数: " + names() + "）");
-                } else if (!p.get().type().accepts(e.getValue())) {
-                    problems.add(owner + ": 引数 " + e.getKey() + " は " + p.get().type().code() + " 型（渡された値: " + e.getValue() + "）");
-                }
-            }
-            for (Param p : params) {
-                if (p.isRequired() && !values.containsKey(p.name())) problems.add(owner + ": 必須引数 " + p.name() + " がない");
-            }
-            return problems;
         }
     }
 

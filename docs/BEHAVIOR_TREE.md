@@ -551,7 +551,7 @@ mob.setTree(tree)
 | 誤り | 見つかる時点 | メッセージの例 |
 | :--- | :--- | :--- |
 | 未知の引数名 | `bt.*` の呼び出し | `bt.action.move_to: 未知の引数 distanse（引数: [key, distance, speed]）` |
-| 型違い | `bt.*` の呼び出し | `bt.cond.health_below: 引数 percent は num 型（渡された値: abc）` |
+| 型違い | `bt.*` の呼び出し | `bt.cond.health_below: 引数 percent は double 型（渡された値: abc）` |
 | 必須引数の欠落・子の数 | `bt.*` の呼び出し | `bt.invert: 子が 0 個（1 個以上必要）` |
 | 未登録のビヘイビア | `bt.behavior` の呼び出し | `bt.behavior: 展開先がない（{id=lunex:no_such_behavior}）` |
 | 未登録のエンティティ・ブロック・アイテムの ID | `mob.setTree` | `bt.cond.entity_near: 引数 type のエンティティ種別 minecraft:zombi が登録されていない（…）` |
@@ -720,9 +720,9 @@ mob.setTree(tree)
 ```java
 private static final DeferredRegister<BtNodeSpec> NODES = DeferredRegister.create(ModRegistries.BT_NODE_KEY, MODID);
 
-// Lua からは bt.action.spin{ degrees = 15 }
+// Lua からは bt.action.spin{ degrees = 15 }、Lunex Script の AI からは mob.spin({ degrees: 15.0 })
 public static final BtNodeSpec.Ref SPIN = BtNodeSpec.register(NODES, BtNodeSpec.action("spin")
-        .param("degrees", LuaType.NUM, 15.0)            // 名前・型・既定値（省略で必須）
+        .param("degrees", Param.DOUBLE, 15.0)           // 名前・型（Param.STRING / INT / DOUBLE / BOOL）・既定値（省略で必須）
         .describe("向きを回し続ける", "Keeps spinning in place")
         .create((p, children) -> {
             float degrees = (float) p.num("degrees");
@@ -746,7 +746,9 @@ public static final DeferredHolder<BehaviorSpec, BehaviorSpec> IDLE_SPIN = BEHAV
 ```
 
 - 種類は `BtNodeSpec.action` / `condition` / `decorator` / `composite`。名前は snake_case。ID は `<modid>:<種類>/<名前>`（例 `lunex:action/move_to`）。
+- 引数の型は Lunex Script の型名です（`Param.STRING`・`Param.INT`・`Param.DOUBLE`・`Param.BOOL`。`script.lang.decl.Param`）。Lua からの呼び方は変わりません（`int` の引数に小数を渡すと、これまでどおり切り捨てて使います）。型は Lunex Script の AI での呼び方と、引数の誤りの文言（`double 型`）に使われます。回数・tick・半径・個数は `INT`、距離・速さ・割合は `DOUBLE` にします（PL-3 で `LuaType` から変えた。[COMPILATION_SPEC 付録](COMPILATION_SPEC.md#pl3-history)）。
 - 記憶を使う引数は `.reads(引数, 型)` / `.writes(引数, 型)` で宣言します（構築時の検証に使われる）。子の数は `.children(最小, 最大)`。
+- Lunex Script の AI での呼び方は、ノードの宣言から自動で決まります（`ScriptLedger`。[SCRIPT_LANGUAGE.md §7.4](SCRIPT_LANGUAGE.md#pl3-rules)）。条件の葉は `mob.名前()`（camelCase の値を読む関数）、行動の葉は `bt.run(() => mob.名前(…))` で使い、記憶のキーの代わりに値を渡します。記憶へ書く葉は自動では決まらないので、`ModRegistries.SCRIPT_MODULE_KEY` に `ScriptModuleSpec` を登録して移行先を書きます（書かなければ起動時に警告）。
 - 移動・採掘を使う葉は、`ctx.claim(Resource.MOVE, this)` で使い始めを記録し、`stop` で `ctx.release(…)` が true のときだけ片付けます。経路は `navigation.moveTo` を直接呼ばず、`PathBudget.request(mob, this, …)` で要求すると予算（[12 章](#12-感知探索の範囲頻度)）に従います。
 - **依存先の宣言（PE-4）**: 木はイベント駆動で評価されます（[9.4](#94-いつ見直すかイベント駆動の評価)）。条件の葉は、結果を左右する値を `ctx.sense(センサー)` で読むと、値が変わったときだけ評価し直されます。時刻で結果が変わるなら `ctx.wakeAt(tick)` で評価を予約します。何も宣言せずに `SUCCESS` / `FAILURE` で終わった葉は、次の tick にも評価されます。PT と同じく毎 tick 評価されるので正しく動きますが、評価は減りません。`RUNNING` を返す葉（タスク）は、評価の間も毎 tick `update` が呼ばれるので、宣言は要りません。
 

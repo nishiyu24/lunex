@@ -145,7 +145,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 ### 10.0 現在地
 
-**PE-4 と PL-2 まで実装済み（2026-12-18）。次は PL-3。** PL-0 の言語の判断は、はじめ「なるべく JS に近づける」方針で決め、同日に C# に近い書き方（型を前に書く宣言、必須の `;`、`main` から実行、`int` と `double`）へ改めた（[SCRIPT_LANGUAGE.md §2.1](SCRIPT_LANGUAGE.md#pl0-decisions)。LO-4・LO-6 を変更）。PL-0〜1 で Lunex Script の構文解析・書式化・型検査を、PL-2 で命令列・実行器・タスク・保存と復元を作った（[実行の規則](SCRIPT_LANGUAGE.md#pl2-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl2-results)）。ゲームのホストにはまだつないでいないので、ゲーム内の動作は変わっていない。PE はイベント駆動 AI、PL は言語移行、P2〜P5 はコンパイルブロックを扱う。実装済みの段にも目視・計測の残件がある。次の段の成果と混ぜずに記録する。
+**PE-4 と PL-3 まで実装済み（2026-12-18）。次は PL-4。** PL-0 の言語の判断は、はじめ「なるべく JS に近づける」方針で決め、同日に C# に近い書き方（型を前に書く宣言、必須の `;`、`main` から実行、`int` と `double`）へ改めた（[SCRIPT_LANGUAGE.md §2.1](SCRIPT_LANGUAGE.md#pl0-decisions)。LO-4・LO-6 を変更）。PL-0〜1 で Lunex Script の構文解析・書式化・型検査を、PL-2 で命令列・実行器・タスク・保存と復元を作った（[実行の規則](SCRIPT_LANGUAGE.md#pl2-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl2-results)）。PL-3 でゲームの API の型付き台帳（`lunex:script_module`）と、Lua の公開項目 438 件の[対応表](SCRIPT_API_MIGRATION.md)を作った（[台帳の規則](SCRIPT_LANGUAGE.md#pl3-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。宣言の部品を移したので、アドオンには破壊的変更になる（[付録](#pl3-history)）。関数の実装はゲームのホストにまだつないでいないので、ゲーム内の動作は変わっていない。PE はイベント駆動 AI、PL は言語移行、P2〜P5 はコンパイルブロックを扱う。実装済みの段にも目視・計測の残件がある。次の段の成果と混ぜずに記録する。
 
 - P0・P1 のタートル外観、ダッシュボード、WebIDE 連携と、PT の「防衛＋伐採＋追従」「追従中の収集」、ツリーエディタのブラウザ操作は、PE-0 でも目視していない（PE-0 は GameTest サーバーでの計測と自動試験だけ）。「防衛＋伐採＋追従」「追従中の収集」は GameTest のシナリオとしては PE-4 後も成功している。実機・ブラウザでの確認は未実施のまま残す。
 - PB の spark 前後比較は未実施。PE-0 の基準は GameTest サーバーでの計測（[PE の実装結果](#pe-results)）で、spark の値ではない。
@@ -184,7 +184,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 ### 10.2 完了した段の記録
 
-PT までは 2026-12-16、PE-0〜4 と PL-0〜2 は 2026-12-18 の記録。件数は各段の当時の結果であり、累計ではない。PE-0〜4 の GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する 12 件）を含まない。移行表・実測条件は[付録](#history)に残した。
+PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18 の記録。件数は各段の当時の結果であり、累計ではない。PE-0〜4 の GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する 12 件）を含まない。移行表・実測条件は[付録](#history)に残した。
 
 | 段 | 到達点 | 単体 ／ GameTest |
 | --- | --- | ---: |
@@ -197,6 +197,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜2 は 2026-12-18 の記録。件�
 | [PE-0〜4](#pe-results) | 基準計測、経路予算、センサー、タスクと技、イベント駆動の評価。現行は 8 台帳、20 ビヘイビア、56 ノード、14 センサー、3 技 | 164 ／ 95 |
 | [PL-0〜1](SCRIPT_LANGUAGE.md#pl-results) | Lunex Script の構文解析、書式化、名前解決、型検査（`script/lang/`）。実行器はなく、ゲーム内の動作は変えていない | 203 ／ 95 |
 | [PL-2](SCRIPT_LANGUAGE.md#pl2-results) | 命令列、実行器、タスク、予算と公平さ、保存と復元（`script/lang/compile/`・`run/`）。1 命令 約 6〜8 ns。他のスレッドからの通知・完了。ゲームのホストには未接続 | 260 ／ 95 |
+| [PL-3](SCRIPT_LANGUAGE.md#pl3-results) | 型付き台帳（9 台帳目 `lunex:script_module`、本体の宣言 21 件）と、Lua の公開項目 438 件の対応表（同等 130・変更 151・廃止 157）。宣言の部品を `script/lang/decl/` へ移した（[破壊的変更](#pl3-history)）。関数の実装はゲームのホストに未接続 | 279 ／ 96 |
 
 <a id="plan-roadmap"></a>
 
@@ -209,7 +210,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜2 は 2026-12-18 の記録。件�
 | 1 | [PE-0](#pe) | PT | 現行シナリオ・性能・残件の再確認 | 完了（2026-12-18。目視の残件は §10.0） |
 | 2 | [PE-1〜4](#pe) | PE-0、各段は順次 | 経路、感覚、行動、Java のイベント駆動 BT | 完了（2026-12-18。[実装結果](#pe-results)） |
 | 3 | [PL-0〜2](SCRIPT_LANGUAGE.md#phases) | [言語の事前判断](SCRIPT_LANGUAGE.md#open)、各段は順次 | 構文、検査、予算付き実行と復元。PE の進行と独立に試作可能 | 完了（2026-12-18。[PL-0〜1](SCRIPT_LANGUAGE.md#pl-results)・[PL-2](SCRIPT_LANGUAGE.md#pl2-results) の実装結果） |
-| 4 | [PL-3〜5](SCRIPT_LANGUAGE.md#phases) | PL-2 完了、PE-4 の行動・イベント契約を確定 | 台帳、文字編集、ブロック編集。実行先未接続の機能は試験用に限定 | PL-3 が次 |
+| 4 | [PL-3〜5](SCRIPT_LANGUAGE.md#phases) | PL-2 完了、PE-4 の行動・イベント契約を確定 | 台帳、文字編集、ブロック編集。実行先未接続の機能は試験用に限定 | PL-3 完了（2026-12-18。[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。PL-4 が次 |
 | 5 | [PE-5](#pe) | PE-4、PL-5、LN の変更判断 | Lunex Script による共有 AI と個体の隔離 | 未着手 |
 | 6 | [PE-6](#pe) | PE-5 | 見本、実機、性能、移行ガイド | 未着手 |
 | 7 | [PL-6〜7](SCRIPT_LANGUAGE.md#phases) | PE-6、撤去は全ホスト移行後 | 現行マシン、個別プログラム、クライアント、対話を移し、LuaJ を撤去 | 未着手 |
@@ -232,6 +233,8 @@ P2 の前提に PL-7 を置くのは、既存マシンと新マシンで Lua 対
 | `EntityServerLuaVM` など | 割り込みだけで止まらない純 Lua ループ、`getEnergy` の直接参照を追跡。停止処理の存在だけで安全と判定しない | 現行配布前に暫定対策を判断。PL-6 で停止・解放・遅延通知を実証 |
 | PT の Lua の `store`、`key`、記憶 API、`setTree` の `inputs` | 新 AI には公開しない。旧個別プログラムは PL-6 まで維持。Java 内部の記憶は継続可 | PL-6 で旧プログラム実行を終了し、PL-7 で旧 API を削除 |
 | `lua/`、旧エディタ、LuaJ と Lua 用テスト | [言語移行表](SCRIPT_LANGUAGE.md#migration)で移行先を確認。現行の使い方は切替まで残す | PL-7。退避コードは現役依存と区別し、再統合条件を明記 |
+| Lua の公開項目 438 件（[API 対応表](SCRIPT_API_MIGRATION.md)） | 変更 151 件・廃止 157 件は書き直しが要る。台帳（`ScriptModules`）の宣言は型検査まで。関数の実装は未接続で、呼ぶと「このホストで使えません」。`LuaSurface`（対応表の左側）は Lua の台帳から数える | PL-6 でホストごとに関数をつなぎ、対応表の行ごとに実ホストで試験する。PL-7 で `LuaSurface` と移行の列を撤去 |
+| 権限（network・file・command） | 宣言だけ。権限がなければ名前が宣言・関数の結び付けに出ない。どのマシンに与えるかは未定（現行の Lua には制限がない） | PL-6 で付与の規則と UI を決める |
 | `MainframeScanner`、常時展開と描画、`MainframeAdapterBlock` 系 | P2 では既存ワールドを維持。P3 で変換、回収、読込専用のいずれかを状態別に決定 | P3 で旧稼働経路を停止。未対応の外部機器は内容を回収できるまで読込経路を残し、P5 で再判定 |
 
 <a id="plan-phases"></a>
@@ -336,7 +339,7 @@ PE-0 で JVM、ハードウェア、シード、配置、距離、ウォーム�
 
 #### PL　言語と実行環境の移行
 
-[PL-0〜7 の作業とテスト](SCRIPT_LANGUAGE.md#phases)を参照。PL-3 が対象にするのは API の契約と変換規則。PE-5 と PL-6 が実ホストでの実行を受け持つ。P3 ではこの基盤を使い、Lua 用ランナーを新設しない。
+[PL-0〜7 の作業とテスト](SCRIPT_LANGUAGE.md#phases)を参照。PL-3 は API の契約と変換規則を扱う（実装済み。[台帳の規則](SCRIPT_LANGUAGE.md#pl3-rules)）。PE-5 と PL-6 が実ホストでの実行を受け持つ。P3 ではこの基盤を使い、Lua 用ランナーを新設しない。
 
 <a id="p2"></a>
 
@@ -371,11 +374,11 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 | 対象 | 現行の確認手段と今後の扱い |
 | --- | --- |
 | 登録と構成 | `PackageLayoutTest`、`TurtleBotRemovalGateTest`、`DeclarationLedgerTest`、`RegistrySnapshotTest`。一時的な許可も撤去条件をテストにする |
-| 互換と拡張 | `LedgerAddonGameTests`、`CapabilitySnapshotGameTests`、`EditorCatalogSnapshotTest`、`LuaGlobalsSnapshotGameTests`。旧 NBT、拡張 MOD、実行時の公開面と候補の一致を確認 |
+| 互換と拡張 | `LedgerAddonGameTests`、`CapabilitySnapshotGameTests`、`EditorCatalogSnapshotTest`、`LuaGlobalsSnapshotGameTests`。旧 NBT、拡張 MOD、実行時の公開面と候補の一致を確認。Lunex Script の台帳は `ScriptLedgerTest`（未分類 0 件、補完・宣言・結び付け・説明の一致、権限、アドオン、台帳のスナップショットと生成した [API 対応表](SCRIPT_API_MIGRATION.md)）と `LedgerAddonGameTests#addonJoinsTheScriptLedger` |
 | BioMob | `BtCoreTest`、`BehaviorTreeTest`、`BioMobGridGameTests`、`BioMobBehaviorGameTests`、`BehaviorScenarioGameTests` の 19 件と `BehaviorTreeGameTests`。行動結果・中断・保存を比較 |
 | イベント駆動 AI | `BtRunnerTest`（参照実装との一致、結末の一度きり、契機、間引き、確率、技）、`PathBudgetTest`、`EventDrivenBrainGameTests`、`PathBudgetGameTests`。性能は `LUNEX_BENCH=true` の `BrainBenchGameTests`（`LUNEX_BENCH_MODE=reference` で毎 tick 評価と比較） |
 | 文書と編集 | `BehaviorTreeDocTest`、`TreeEditorOutputTest`。Lua の実行例を削除する前に新言語の検査と往復試験で対象を引き継ぐ |
-| Lunex Script | `ScriptSyntaxTest`、`ScriptTypeTest`、`ScriptExecTest`、`ScriptTaskTest`、`ScriptConcurrencyTest`。`docs/` の `lunex` 例はすべて、正規形のまま書き、試験用の型宣言で診断 0 件にし、コンパイルできることを確かめる。実行は偽の時刻とホストで試す。単価は `LUNEX_BENCH=true` の `ScriptBenchTest`。`PackageLayoutTest` で `script/lang/` が JDK 以外に依存しないことを確認 |
+| Lunex Script | `ScriptSyntaxTest`、`ScriptTypeTest`、`ScriptExecTest`、`ScriptTaskTest`、`ScriptConcurrencyTest`。`docs/` の `lunex` 例はすべて、正規形のまま書き、台帳の宣言（PL-3 から。`LedgerDeclarations`）で診断 0 件にし、コンパイルできることを確かめる。実行は偽の時刻とホストで試す。単価は `LUNEX_BENCH=true` の `ScriptBenchTest`。`PackageLayoutTest` で `script/lang/` が JDK 以外に依存しないことを確認 |
 | 資源と寿命 | アンロード後の VM、予約、通信、購読、描画資源の解放と、再起動後の一度だけの再開。失敗時の診断・復旧・資源総量を確認 |
 
 単体試験は `src/test/`、開発用 MOD は `src/gametest/`。スナップショットは各 `resources/snapshots/` に置く。意図した変更に限り `LUNEX_UPDATE_SNAPSHOTS=true` で再生成し、通常設定で再試験する。
@@ -395,7 +398,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 
 ## 付録　完了した段の移行資料
 
-この付録は、PT までは 2026-12-16、PE-0〜4 と PL-0〜2 は 2026-12-18 時点の対応表・破壊的変更・試験記録を抜粋したもの。各段の実装には後続の段で置き換えたものがある。以後の作業は[移行台帳](#plan-retire)を参照する。旧稿の調査メモと段別の全作業記録は `git show df59db6:docs/COMPILATION_SPEC.md` で参照できる。
+この付録は、PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18 時点の対応表・破壊的変更・試験記録を抜粋したもの。各段の実装には後続の段で置き換えたものがある。以後の作業は[移行台帳](#plan-retire)を参照する。旧稿の調査メモと段別の全作業記録は `git show df59db6:docs/COMPILATION_SPEC.md` で参照できる。
 
 <a id="p0"></a>
 
@@ -653,3 +656,30 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 | パッケージは 6 領域 | `script` を暫定の 7 領域目として許可（PL-7 まで）。`script/lang/` は JDK と `script/lang/` だけを参照する |
 | `docs/` の ` ```lunex ` のコードは検査しない | 正規形で書き、[試験用の型宣言](../src/test/java/com/nishiyu/lunex/script/lang/TestDeclarations.java)で診断 0 件にする。新しい API を例に使うときは、その宣言も足す。例は `main` から書く（AI は `Node main(Mob mob)`、マシンは `void main()`） |
 | 言語の合意 LO-4・LO-6 は `let`・`const` と、JS に近い構文・TypeScript 風の型注釈 | 型を書いた宣言・`var`・`const` と、C# に近い構文・厳密な型（`int`・`double`・`bool`・`string`、必須の `;`、ホストが形を決める `main`）。API の名前は camelCase のまま |
+
+<a id="pl3-history"></a>
+
+### PL-3　Lunex Script の型付き台帳
+
+規則と結果は [SCRIPT_LANGUAGE.md §7.4](SCRIPT_LANGUAGE.md#pl3-rules)・[§10.3](SCRIPT_LANGUAGE.md#pl3-results)、対応表は [SCRIPT_API_MIGRATION.md](SCRIPT_API_MIGRATION.md)。ゲーム内の動作と保存形式（NBT）は変えていない。型・引数・説明の部品を Lua から切り離して `script/lang/decl/`（JDK だけに依存）へ移したので、Lua の台帳と BT のノードを宣言するアドオンには破壊的変更になる。ID の読み替えは要らない（保存データは Lua モジュールの ID を参照せず、BT のノードの ID は変えていない）。
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| `lua.LuaSchema.LuaDoc` | `script.lang.decl.Doc`（`record Doc(String ja, String en)`） |
+| `lua.LuaSchema.Param`・`ParamSchema` | `script.lang.decl.Param`・`ParamList`。型は Lunex Script の型名の文字列（`Param.STRING`・`INT`・`DOUBLE`・`BOOL`） |
+| `BtNodeSpec.Builder#param(名前, LuaType[, 既定値])`、`BtNodeSpec#params()` は `ParamSchema` | `param(名前, Param.INT など[, 既定値])`、`params()` は `ParamList`。Lua の `num` は `int` か `double` を選ぶ（回数・tick・半径・個数などは `int`、距離・速さ・割合などは `double`）。`int` の既定値は整数で書く |
+| `LuaEventSpec#args()` は `List<Param>` | `List<LuaEventSpec.Arg>`（`Arg(name, LuaType)`）。`builder…arg(名前, LuaType)` は同じ |
+| `LuaModuleSpec.FunctionDoc` の引数・戻り値は `Param` のリスト、説明は `LuaDoc` | 旧形式の文字列 `"型:名前"` のリストと `Doc` |
+| ノードの引数の誤り `引数 percent は num 型` | `引数 percent は double 型`（Lunex Script の型名） |
+| 宣言台帳は 8 つ | 9 つ（`lunex:script_module`）。起動時の検証に Lunex Script の台帳の検証を足した（本体の Lua の項目の未分類は誤り、アドオンの未分類は警告） |
+| マシンの `@LuaFunction` 74 件は説明が日本語だけ | 英語（`en`）を足した。スクリーン・スピーカーの 9 件の注釈に `str:target` を足し、Java の引数と揃えた（補完の候補と `EditorCatalogSnapshotTest` のスナップショットが変わる） |
+| `docs/` の `lunex` の例は試験用の型宣言で検査し、新しい API は試験用の宣言に足す | 台帳の宣言で検査する。例で使う API は台帳（`ScriptModules` か BT のノード）に宣言する。[SCRIPT_LANGUAGE.md §3.1](SCRIPT_LANGUAGE.md#examples) の `mob.idle()`・`mob.attack(target, { timeout: 300 })` は `mob.lookAround()`・`mob.attackMelee(target, …)`・`bt.timeout(300, …)` に変えた |
+
+アドオンが Lunex Script の API を足す手順（[PT 時点の拡張手順](#px-howto)に加える）:
+
+| 追加するもの | 書くもの | 自動で反映されるもの |
+| :--- | :--- | :--- |
+| Lunex Script の API | `ScriptModuleSpec.builder(HostKind…)`（必要なら `.requires(機能)`・`.permission(権限)`）`.describe(ja, en)`、型（`.opaque`・`.alias`）、入れ物（`.namespace`）、関数・項目（`.function`・`.property`・`.member("Mob", …)`）、イベント（`.event([型,] 名前, 値)`）、説明（`.doc(ja, en)`。移行元があれば省ける）、Lua からの移行（`.same`・`.changed`・`.removed`・`.changedTo`）を `DeferredRegister.create(ModRegistries.SCRIPT_MODULE_KEY, modid)` へ登録 | ホストと機能・権限ごとの型の宣言、補完と説明、関数の結び付け、対応表、起動時の検証 |
+| BT ノード | 上の `param` の型名だけが変わる | Lunex Script の AI の呼び方（`bt.名前(…)`・`mob.名前(…)`）を導く。記憶へ書くノードと何でも読むノードは導けないので、`ScriptModuleSpec` で移行先を書く（書かなければ警告） |
+
+実例は GameTest 用 MOD の `gametest/addon/GameTestAddon`（7 種類目として `gtaddon` の宣言を足した。BT の葉 `spin` は宣言なしで `mob.spin()` になる）。

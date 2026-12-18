@@ -58,7 +58,8 @@ final class StandardNatives {
             if (max == min) return min;
             return (int) (min + (long) Math.floor(c.random() * ((long) max - min)));
         });
-        b.global("wait", c -> {
+        // 宣言から外したホスト（AI は await を使わない）では結び付けない
+        if (b.declaresGlobal("wait")) b.global("wait", c -> {
             int ticks = c.intArg(0);
             if (ticks < 1) throw new ScriptError(RuntimeCode.WAIT_NOT_POSITIVE, ticks);
             return c.timer(ticks);

@@ -35,7 +35,8 @@ public class ScreenAPI implements AutoCloseable {
 
     @LuaFunction(
             value = "このスクリーンの横幅（ピクセル数）を取得します。",
-            args = {}, rets = {"num:width"}, isAsync = false
+            en = "Returns the width of this screen in pixels.",
+            args = {"str:target"}, rets = {"num:width"}, isAsync = false
     )
     public int getWidth(String targetStr) {
         List<ScreenSession> resolved = sessionManager.resolveSessions(targetStr);
@@ -44,7 +45,8 @@ public class ScreenAPI implements AutoCloseable {
 
     @LuaFunction(
             value = "このスクリーンの縦幅（ピクセル数）を取得します。",
-            args = {}, rets = {"num:height"}, isAsync = false
+            en = "Returns the height of this screen in pixels.",
+            args = {"str:target"}, rets = {"num:height"}, isAsync = false
     )
     public int getHeight(String targetStr) {
         List<ScreenSession> resolved = sessionManager.resolveSessions(targetStr);
@@ -53,7 +55,8 @@ public class ScreenAPI implements AutoCloseable {
 
     @LuaFunction(
             value = "HTML/ファイル/URL、CSS、Luaスクリプトを組み合わせてスクリーンに描画します。",
-            args = {"str:source", "str:css(optional)", "str:script(optional)"}, rets = {"bool:success"}, isAsync = false
+            en = "Renders HTML (or a file or URL), CSS and a script on the screen.",
+            args = {"str:target", "str:source", "str:css", "str:script"}, rets = {"bool:success"}, isAsync = false
     )
     public boolean load(String targetStr, String source, String css, String script) {
         return loadWithBindings(targetStr, source, null, css, script);
@@ -77,7 +80,8 @@ public class ScreenAPI implements AutoCloseable {
 
     @LuaFunction(
             value = "直前にロードしたHTML/ファイル/URLを再読み込みして描画を更新します。",
-            args = {}, rets = {"bool:success"}, isAsync = false
+            en = "Reloads the last loaded HTML, file or URL and redraws the screen.",
+            args = {"str:target"}, rets = {"bool:success"}, isAsync = false
     )
     public boolean reload(String targetStr) {
         return vm.executeInMainThreadSync(() -> {
@@ -90,7 +94,8 @@ public class ScreenAPI implements AutoCloseable {
 
     @LuaFunction(
             value = "このスクリーンの表示内容をすべて消去します。",
-            args = {}, rets = {}, isAsync = false
+            en = "Clears everything shown on this screen.",
+            args = {"str:target"}, rets = {}, isAsync = false
     )
     public void clearScreen(String targetStr) {
         vm.executeInMainThreadSync(() -> {
@@ -101,7 +106,8 @@ public class ScreenAPI implements AutoCloseable {
 
     @LuaFunction(
             value = "スクリーンが遠く離れた際に表示されるフォールバックの単色を設定します。",
-            args = {"num:argbColor"}, rets = {}, isAsync = false
+            en = "Sets the plain color shown when the screen is far away.",
+            args = {"str:target", "num:argbColor"}, rets = {}, isAsync = false
     )
     public void setLODColor(String targetStr, int argbColor) {
         vm.executeInMainThreadSync(() -> {
@@ -112,7 +118,8 @@ public class ScreenAPI implements AutoCloseable {
 
     @LuaFunction(
             value = "スクリーンとスピーカーをリンクし、音声の出力先を変更します。",
-            args = {"table:speakers"},
+            en = "Links speakers to the screen and changes where its sound plays.",
+            args = {"str:target", "table:speakers"},
             rets = {"bool:success"},
             isAsync = true
     )
@@ -154,6 +161,7 @@ public class ScreenAPI implements AutoCloseable {
 
     @LuaFunction(
             value = "クライアントからのfetchリクエストに対してレスポンス(JSON文字列など)を返します。",
+            en = "Answers a fetch request from a client (a JSON string, for example).",
             args = {"str:requestId", "str:responsePayload"}, rets = {}, isAsync = false
     )
     public void sendFetchResponse(String requestId, String responsePayload) {
@@ -170,6 +178,7 @@ public class ScreenAPI implements AutoCloseable {
 
     @LuaFunction(
             value = "指定したスクリーンの全クライアントへイベントをブロードキャストします。",
+            en = "Broadcasts an event to every client of the given screen.",
             args = {"str:targetStr", "str:eventName", "str:payload"}, rets = {}, isAsync = false
     )
     public void broadcastEvent(String targetStr, String eventName, String payload) {

@@ -15,6 +15,10 @@ import com.nishiyu.lunex.gametest.addon.GameTestAddon;
 import com.nishiyu.lunex.lua.EditorCatalog;
 import com.nishiyu.lunex.lua.LuaBinder;
 import com.nishiyu.lunex.lua.VmKind;
+import com.nishiyu.lunex.script.ScriptLedger;
+import com.nishiyu.lunex.script.lang.LunexScript;
+import com.nishiyu.lunex.script.lang.decl.HostKind;
+import com.nishiyu.lunex.script.lang.run.Natives;
 import com.google.gson.JsonElement;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -36,7 +40,7 @@ import java.util.Set;
 /**
  * 宣言台帳（COMPILATION_SPEC §10.5 PX）のワールド上テスト。
  * <ul>
- *   <li>拡張 MOD（{@code lunex_gametest:}）の 6 種類の宣言が、VM・エディタカタログ・BioPrinter UI の一覧・生成に現れる（PX-5）</li>
+ *   <li>拡張 MOD（{@code lunex_gametest:}）の 7 種類の宣言が、VM・エディタカタログ・BioPrinter UI の一覧・生成・Lunex Script の台帳に現れる（PX-5・PL-3）</li>
  *   <li>旧 NBT（BioPrinter の int 配列・モブの素の特性キー）が同じ選択・同じ特性で読める（決定 LK）</li>
  *   <li>{@code on_hurt} と {@code "hurt"} リスナーの両方が呼ばれる（PX-2）</li>
  *   <li>{@code bt.*}・{@code mob.setTree} の誤りが、ノード名・引数名・キー名を含む LuaError として呼び出し元へ返る（PT・決定 LH）</li>
@@ -90,6 +94,29 @@ public class LedgerAddonGameTests {
         helper.assertTrue(BtNodeSpec.byName(BtNodeSpec.Kind.ACTION, "spin") != null, "Lua 名で引ける");
         boolean suggested = EditorCatalog.suggestions(VmKind.ENTITY).stream().anyMatch(d -> "bt.action".equals(d.module) && "spin".equals(d.name));
         helper.assertTrue(suggested, "コードエディタの補完に bt.action.spin");
+        helper.succeed();
+    }
+
+    /** Lunex Script の台帳（PL-3）: 拡張 MOD の宣言と BT の葉が、型の宣言・補完・関数の結び付け・対応表に現れる。 */
+    @GameTest(template = TEMPLATE, timeoutTicks = 20)
+    public static void addonJoinsTheScriptLedger(GameTestHelper helper) {
+        ScriptLedger ledger = ScriptLedger.fromRegistries();
+        helper.assertTrue(ledger.validate().isEmpty(), "台帳の検証: " + ledger.validate());
+        helper.assertTrue(ledger.warnings().isEmpty(), "拡張 MOD の Lua の項目も分類済み: " + ledger.warnings());
+        for (HostKind host : List.of(HostKind.MACHINE, HostKind.MOB)) {
+            boolean listed = ledger.catalog(ledger.full(host)).stream().anyMatch(c -> c.qualified().equals("gtaddon.ping"));
+            helper.assertTrue(listed, host.id() + " の補完に gtaddon.ping");
+        }
+        helper.assertTrue(!ledger.fullDeclarations(HostKind.AI).globals().containsKey("gtaddon"), "AI には宣言していない");
+        // BT の葉 bt.action.spin は宣言なしで mob.spin() になり、AI のプログラムが型検査を通る
+        String src = "Node main(Mob mob) {\n    mob.on(\"gt_ping\", v => { });\n    return bt.run(() => mob.spin({ degrees: 30.0 }));\n}\n";
+        var analysis = LunexScript.analyze(src, ledger.fullDeclarations(HostKind.AI));
+        helper.assertTrue(analysis.diagnostics().isEmpty(), "AI の例の診断: " + analysis.diagnostics());
+        Natives natives = ledger.natives(ledger.full(HostKind.AI), null);
+        helper.assertTrue(natives.keys().contains("Mob.spin") && natives.keys().contains("Mob.on"), "関数の結び付けに Mob.spin・Mob.on");
+        boolean classified = ledger.migration().stream().anyMatch(r -> r.lua().key().equals("entity/fn:bt.action.spin")
+                && r.classified() && "ai:Mob.spin".equals(r.target()));
+        helper.assertTrue(classified, "対応表で bt.action.spin → ai:Mob.spin");
         helper.succeed();
     }
 

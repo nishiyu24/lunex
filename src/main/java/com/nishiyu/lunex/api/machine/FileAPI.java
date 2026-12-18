@@ -61,6 +61,7 @@ public class FileAPI {
 
     @LuaFunction(
             value = "ファイル全体を読み込みます。内容がJSON形式の場合は自動的にテーブルに変換して返します。",
+            en = "Reads a whole file. If the content is JSON, it is converted to a table automatically.",
             args = {"str:path"},
             rets = {"any:content"},
             isAsync = true
@@ -80,6 +81,7 @@ public class FileAPI {
 
     @LuaFunction(
             value = "非同期でファイルを読み込み、完了時に指定したイベントを発火させます。",
+            en = "Reads a file asynchronously and fires the given event when done.",
             args = {"str:path", "str:callbackName"},
             rets = {"bool:success"},
             isAsync = true,
@@ -104,6 +106,7 @@ public class FileAPI {
 
     @LuaFunction(
             value = "ファイルにデータを保存します。",
+            en = "Saves data to a file.",
             args = {"str:path", "str:content"},
             rets = {"bool:success"},
             isAsync = true
@@ -123,6 +126,7 @@ public class FileAPI {
 
     @LuaFunction(
             value = "指定したディレクトリ内のファイルやフォルダの一覧を取得します。",
+            en = "Lists the files and folders in the given directory.",
             args = {"str:path"},
             rets = {"table:files"},
             isAsync = true
@@ -147,6 +151,7 @@ public class FileAPI {
 
     @LuaFunction(
             value = "指定したパスにファイルやフォルダが存在するか確認します。",
+            en = "Checks whether a file or folder exists at the given path.",
             args = {"str:path"},
             rets = {"bool:exists"},
             isAsync = true
@@ -158,6 +163,7 @@ public class FileAPI {
 
     @LuaFunction(
             value = "指定したパスがディレクトリ(フォルダ)かどうかを確認します。",
+            en = "Checks whether the given path is a directory (folder).",
             args = {"str:path"},
             rets = {"bool:isDir"},
             isAsync = true
@@ -169,6 +175,7 @@ public class FileAPI {
 
     @LuaFunction(
             value = "新しいディレクトリを作成します。",
+            en = "Creates a new directory.",
             args = {"str:path"},
             rets = {"bool:success"},
             isAsync = true
@@ -186,6 +193,7 @@ public class FileAPI {
 
     @LuaFunction(
             value = "指定したファイルまたはディレクトリを削除します。",
+            en = "Deletes the given file or directory.",
             args = {"str:path"},
             rets = {"bool:success"},
             isAsync = true

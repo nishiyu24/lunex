@@ -1,18 +1,20 @@
 # Lunex Script 言語と実行環境の設計
 
-**Draft v0.6 ｜ 2026-12-18 ｜ Lunex Script、拡張子 `.lx`**
+**Draft v0.7 ｜ 2026-12-18 ｜ Lunex Script、拡張子 `.lx`**
 
 **条件付きで採用を推奨する。** 文字とブロックで同じプログラムを編集し、Java で検査・実行を一元化する方針は、スコープの分かりにくさと二重実装を解消できる。実装上の難所は、途中で止めた処理を正しく再開することと、既存ホストを動かしたまま移行することにある。**PL-2 で中断・復元・負荷制御を実証してから API 全体に展開する。**
 
 **PL-0〜1 を実装した（2026-12-18）。** 構文解析、書式化、名前解決、型検査が Java で動く。書き方は C# に近い。型を前に書いて宣言し、文末の `;` は必須で、`main` から実行する。数値は `int` と `double` に分ける。判断の内容は [§2.1](#pl0-decisions)、確定した規則は [§4.4](#pl-rules)、結果と残件は [§10.1](#pl-results) にある。
 
-**PL-2 を実装した（2026-12-18）。** 検査を通ったプログラムを命令列にし、Java の実行器で動かせる。予算を使い切ったタスクは次の tick に続きから動き、無限ループがあっても他のタスクと停止は進む。実行状態は tick の間で保存でき、復元しても `main` をやり直さない。実行の規則は [§5.4](#pl2-rules)、結果と残件は [§10.2](#pl2-results) にある。**ゲームのホストにはまだつないでいない**（実際の API の宣言は PL-3、ホストの移行は PL-6）。次は PL-3（型付き台帳と移行対応表）。
+**PL-2 を実装した（2026-12-18）。** 検査を通ったプログラムを命令列にし、Java の実行器で動かせる。予算を使い切ったタスクは次の tick に続きから動き、無限ループがあっても他のタスクと停止は進む。実行状態は tick の間で保存でき、復元しても `main` をやり直さない。実行の規則は [§5.4](#pl2-rules)、結果と残件は [§10.2](#pl2-results) にある。
+
+**PL-3 を実装した（2026-12-18。破壊的変更）。** ゲームの API の型と説明を、レジストリ `lunex:script_module` と BT のノード台帳に一か所で宣言した。ホスト（マシン・モブの個別プログラム・AI・画面）と機能・権限ごとに、型の宣言・補完と説明・関数の結び付けを同じ宣言から作る。現行の Lua の公開項目 438 件はすべて同等・変更・廃止のどれかに分類した（[対応表](SCRIPT_API_MIGRATION.md)）。規則は [§7.4](#pl3-rules)、結果と残件は [§10.3](#pl3-results) にある。**関数の実装はまだゲームにつないでいない**（呼ぶと「このホストで使えません」の誤り。ホストの移行は PL-6）。次は PL-4（文字編集と `script_*`）。
 
 - [監査結果](#audit) ／ [合意済みの方針](#decisions) ／ [記述例](#examples) ／ [型と構文](#language)
 - [実行](#runtime) ／ [保存と復元](#persistence) ／ [台帳](#catalog) ／ [エディタ](#editor)
 - [移行範囲](#migration) ／ [段別の検証](#phases) ／ [未決事項](#open)
 
-本書は PL の仕様案。全体の着手順と進捗は [COMPILATION_SPEC.md §10.3](COMPILATION_SPEC.md#plan-roadmap) で管理する。現行の [BioMob の使い方](BEHAVIOR_TREE.md) は Lua 版。以下の `lunex` の例は提案する API を含み、現行 MOD では実行できない。
+本書は PL の仕様案。全体の着手順と進捗は [COMPILATION_SPEC.md §10.3](COMPILATION_SPEC.md#plan-roadmap) で管理する。現行の [BioMob の使い方](BEHAVIOR_TREE.md) は Lua 版。以下の `lunex` の例は PL-3 の台帳の宣言で型検査を通る。ホストにつなぐのは PL-6 なので、まだゲームの中では動かない。
 
 <a id="audit"></a>
 
@@ -116,24 +118,24 @@ Node main(Mob mob) {
     mob.on("command", name => { task = name; });
 
     return bt.priority(
-        bt.when(() => enemy != null, bt.run(() => {
+        bt.when(() => enemy != null, bt.timeout(300, bt.run(() => {
             var target = enemy;
             if (target == null) {
-                return mob.idle();
+                return mob.lookAround();
             }
-            return mob.attack(target, { timeout: 300 });
-        })),
+            return mob.attackMelee(target, { speed: 1.2 });
+        }))),
         bt.when(() => task == "harvest", bt.behavior("lunex:farming")),
-        bt.run(() => mob.idle())
+        bt.run(() => mob.lookAround())
     );
 }
 ```
 
-`mob.sense` はこの例では現在選ばれた 1 体を通知する。複数候補の選択順と同時に対象が入れ替わる場合の扱いは PE-2 で定義した（[PE の実装結果](COMPILATION_SPEC.md#pe-results)。評価の時点の値をまとめて読み直し、同じ tick の変化は 1 回の評価にまとめる）。`command` は新しいイベント案。`bt.when` は条件を監視し、偽になれば子を中断する。Java 側は開始時に対象がまだ有効か再確認する。
+`mob.lookAround()` と `mob.attackMelee(target, …)` は、BT の行動 `look_around`・`attack_melee` から台帳が導いた呼び方（[§7.4](#pl3-rules)）。記憶のキーの代わりに値（`target`）を渡し、省ける引数は最後のオブジェクトにまとめる。旧稿の `mob.attack(target, { timeout: 300 })` の時間切れは、修飾の `bt.timeout(300, …)` で書く。`mob.sense` はこの例では現在選ばれた 1 体を通知する。複数候補の選択順と同時に対象が入れ替わる場合の扱いは PE-2 で定義した（[PE の実装結果](COMPILATION_SPEC.md#pe-results)。評価の時点の値をまとめて読み直し、同じ tick の変化は 1 回の評価にまとめる）。`command` は新しいイベントで、個別プログラムの `mob.command(name)` などから届く。`bt.when` は条件を監視し、偽になれば子を中断する。Java 側は開始時に対象がまだ有効か再確認する。
 
 ### 3.2 マシンのイベント、HTTP、JSON
 
-Probe の信号変化を通知する `redstone` と、`Task<HttpResponse>` を返す `http.get` を新設する例。ネットワーク利用が許可されているマシンを想定する。試験では固定の応答を使う。マシンの入口は `void main()` で、プログラムを読み込んだときに 1 回呼ぶ。
+Probe の信号変化を通知する `redstone` と、`Task<HttpResponse>` を返す `http.get` を新設する例。`redstone` は機能 `lunex:probe` を、`http` は権限 `network` を持つマシンでだけ宣言に現れる（[§7.4](#pl3-rules)）。試験では固定の応答を使う。マシンの入口は `void main()` で、プログラムを読み込んだときに 1 回呼ぶ。
 
 ```lunex
 void main() {
@@ -366,6 +368,53 @@ PL-3 で台帳とスナップショットから、対象ホスト、現行名、
 - HTTP、ファイル、コマンドなどは利用できるホストと範囲を明示する。未宣言の呼び出しは拒否する。クライアントからの操作はサーバーで再検証する。
 - AI の条件、初期化、購読ハンドラ、行動開始、個別プログラム、UI で許す操作を区別する。間接呼び出しでも同じ制約を検査する。
 
+<a id="pl3-rules"></a>
+
+### 7.4 PL-3 で確定した台帳の規則（2026-12-18）
+
+**宣言の置き場。** レジストリ `lunex:script_module`（9 つ目の宣言台帳）に、1 つの宣言（`ScriptModuleSpec`）として次をまとめる。使えるホスト、必要な機能と権限、型・関数・イベントの形（C# 風の文字列）、日英の説明、現行の Lua の項目からの移行（同等・変更・廃止）。Lunex 本体の宣言は [ScriptModules](../src/main/java/com/nishiyu/lunex/script/ScriptModules.java) にある。宣言の部品（`Doc`・`Param`・`ParamList`・`HostKind`・`Permission`・`Migration`・`ScriptModuleSpec`）は `script/lang/decl/` に置いた。JDK だけに依存し、BT のノード（`BtNodeSpec`）と Lua の台帳も同じ部品を使う。
+
+**同じ宣言から作るもの。** [ScriptLedger](../src/main/java/com/nishiyu/lunex/script/ScriptLedger.java) は、宣言と BT のノード台帳から次を作る。ホストと機能・権限ごとの型の宣言（`declarations`）、補完と説明（`catalog`）、関数の結び付け（`natives`）、対応表（`migration`）。結び付けの過不足、補完と型の宣言の一致、説明の日英がそろっていることを試験で確かめる。
+
+| ホスト | 入口 | 内容 |
+| --- | --- | --- |
+| `machine` | `void main()` | マシンの API（`inventory`・`net`・`http` など）と、一番外側の `on("名前", …)` |
+| `mob` | `Task main(Mob mob)` | モブの個別プログラム（`mechanical`）。グリッド動作は `Task<bool>` を返し、`await` で待つ |
+| `ai` | `Node main(Mob mob)` | BioMob の AI。`bt` でビヘイビアツリーを組み立てる。`wait` はなく、`Task` を返す API もない |
+| `screen` | `void main()` | 画面のクライアント側（`fetch`） |
+
+**BT のノードから導く呼び方。** アドオンのノードにも同じ規則を当てるので、ノードを足せば Lunex Script からも呼べる。宣言を二重に書かない。
+
+- 組み立て・修飾は `Node bt.名前(引数…, 子)`。子は組み立てなら `params Node[] children`、修飾なら `Node child`。省ける引数は後ろから省いた呼び方を足す（`bt.loop(child)` と `bt.loop(3, child)`）。Lua と同じ名前で、同等に分類する。
+- 条件の葉は `observe bool Mob.名前(…)`、行動の葉は `Act Mob.名前(…)`。名前は camelCase（`move_to` → `mob.moveTo`）。記憶から読むキーの引数は値の引数 `target` になる（エンティティは `Entity`、ブロックは `Pos`、どちらでもよいものは両方の呼び方）。省ける引数は最後の `options` にまとめる（`mob.moveTo(target, { speed: 1.2 })`）。変更に分類する。
+- 記憶へ書く葉と、何でも読む葉は導かない。台帳で形を決めた。`entity_near` → `mob.sense(…)`、`hurt_by` → `mob.on("hurt", …)`、`owner_threat` → `mob.on("threat", …)`、`find_block`・`find_water` → `mob.findBlock(block, found)`・`mob.findWater(found)`。`has`・`clear` は廃止（AI の変数を使う）。2 つの子を取る `guard` は `bt.when(条件, 子)` に変えた。`chance` は値の観測ではないので、条件の関数ではなくノード `bt.chance(p)` にした。新しく `bt.check(条件)`・`bt.run(行動を返す関数)` を足した。
+
+**分類の根拠。** 対応表は [SCRIPT_API_MIGRATION.md](SCRIPT_API_MIGRATION.md)（試験が台帳から生成する）。
+
+| 分類 | 条件（台帳の検証で確かめる） |
+| --- | --- |
+| 同等 | 名前が同じ。Lua の引数の数が、必須の数から全部の数までに収まる。引数・戻り値の型が対応する（`num` は `int`・`double`、`table` は配列・オブジェクト・`Map`・`json`）。戻り値が `Task` にならない。グローバル名（`http` などの入れ物）は、移行先のホストに同じ名前があれば同等 |
+| 変更 | 移行先の名前が宣言にあるか、代わりの書き方がある。理由を書く |
+| 廃止 | 理由を書く。代わりの手段があれば添える |
+
+Lunex 本体の Lua の項目が 1 つでも未分類なら、起動時の検証（`DeclarationLedger`）で誤りにする（開発環境では起動を止める）。アドオンの未分類は警告だけにする。1 つの Lua の項目を 2 か所で分類しても誤り。
+
+**権限と機能。** 権限は `network`（`http`）・`file`（`fs`）・`command`（`commands`）の 3 つ。機能はマシンの feature（`lunex:probe`・`lunex:router`・`lunex:screen`・`lunex:speaker`）で、Lua と同じ条件を引き継いだ。権限や機能のない名前は、型の宣言にも関数の結び付けにも現れない。権限のある宣言でコンパイルしたプログラムを権限のないホストで読み込むと、`ScriptInstance.LinkException` で拒む。候補に出ないだけでは済ませない（§7.3）。どのマシンにどの権限を与えるかは PL-6 で決める（現行の Lua には制限がない）。
+
+**AI の入口と `async`（PL-2 からの残件）。** AI のホストには `wait` がなく、AI の API は `Task` を返さない。入口・条件・行動の開始・購読は、すべて同期の呼び出しとして tick の中で終わる。時間のかかる処理はノードとして書く（`bt.timeout`・`mob.findBlock` など）。`async` の関数は書けるが、待てる相手がないので同期の呼び出しと同じに動く。
+
+**イベント。** Lua の `on_` で始まるハンドラ関数は `on("名前", …)` にした（`on_tick` → `on("tick")`、`on_fetch_request` → `on("fetch_request")`）。リスナー名で受けるイベント（`net_receive` など）は名前を保ち、同等に分類した。Entity のイベントは `mob.on(…)` で受ける。受け取る値は型が付く。`hurt` は攻撃した相手（`Entity?`）を足したので変更。`on_init` は `main` に置き換えて廃止した。
+
+**名前・ID・アドオン。** API の名前は camelCase のまま（§2.1 の推奨どおり）。BT のノードの ID は変えず、保存データは Lua モジュールの ID を参照しないので、ID の読み替えは要らない。アドオンは、型・引数・説明の部品が `script/lang/decl/` に移ったので再ビルドが要る（[COMPILATION_SPEC 付録](COMPILATION_SPEC.md#pl3-history)）。Lua の項目の移行先は、アドオン自身の `script_module` に書く。BT の葉は宣言なしで導く。
+
+**代償。**
+
+- 導いた葉は、省ける引数を `options` のオブジェクトで渡す。Lua の位置で渡す書き方とは違う。
+- 記憶へ書いていた葉の新しい形（`sense`・`findBlock`・`threat` など）は型検査で確かめただけ。実際の動作は PE-5・PL-6 でつないでから確かめる。
+- `Entity` の項目は `type`・`health` だけにした。足りない項目は PL-6 で使う場面に合わせて足す。
+- 形の決まっていない値を返す関数（`inventory.getItemData` など）は `json` のまま。読む側が型を確かめる。
+- 時間の単位がミリ秒から tick に変わる関数（`system.sleep` → `wait`）と、コールバックの名前を渡す関数（タイマー・`requestAsync` など）は廃止か変更になる。移行は手で書き直す。
+
 <a id="editor"></a>
 
 ## 8. 文字とブロックのエディタ
@@ -423,7 +472,7 @@ Lua のソース、`@BT_TREE_DATA`、テンプレート、アドオンは互換�
 
 ## 10. PL の段別成果と検証
 
-全体の依存関係は [全体計画 §10.3](COMPILATION_SPEC.md#plan-roadmap) を参照。PL-0〜2 の試験は実装済み（[§10.1](#pl-results)・[§10.2](#pl2-results)）。PL-3 以降は**これから追加する試験**。現行の `BehaviorTreeDocTest` は Lua 版の利用ガイドを対象としている。
+全体の依存関係は [全体計画 §10.3](COMPILATION_SPEC.md#plan-roadmap) を参照。PL-0〜3 の試験は実装済み（[§10.1](#pl-results)・[§10.2](#pl2-results)・[§10.3](#pl3-results)）。PL-4 以降は**これから追加する試験**。現行の `BehaviorTreeDocTest` は Lua 版の利用ガイドを対象としている。
 
 | 段 | 作るもの | 完了を確認する試験 |
 | --- | --- | --- |
@@ -480,7 +529,30 @@ Lua のソース、`@BT_TREE_DATA`、テンプレート、アドオンは互換�
 - ホストの値の等しさは識別子だけで比べる。同じ識別子で型の違う値を作らないことはホストの責任。
 - `wait(n)` の n は個体が動いた tick の数。アンロード中は進まない。
 - `./gradlew build` と `./gradlew test`（262 件、うち計測用の 2 件は既定で飛ばす）は合格。`./gradlew runGameTestServer` は 3 回中 1 回、`BehaviorScenarioGameTests` の歩き回り（移動距離 0.0）が失敗し、残る 2 回は 95 件すべて合格した。`script/lang/` はゲームから呼ばれていないので、この変更とは関係ない不安定さとして記録する（原因は未調査）。
-- ホストが `async` 関数を同期で呼ぶと、`Task` ではなく結果をそのまま返す（途中で待てば `AWAIT_IN_SYNC`）。AI の入口から `async` 関数を呼べるかは、PL-3 で台帳と合わせて決める。
+- ホストが `async` 関数を同期で呼ぶと、`Task` ではなく結果をそのまま返す（途中で待てば `AWAIT_IN_SYNC`）。AI の入口から `async` 関数を呼べるかは、PL-3 で決めた（AI の API は `Task` を返さない。[§7.4](#pl3-rules)）。
+
+<a id="pl3-results"></a>
+
+### 10.3 PL-3 の実装結果（2026-12-18）
+
+型付き台帳（`lunex:script_module`・`ScriptLedger`）と、Lua からの対応表（[SCRIPT_API_MIGRATION.md](SCRIPT_API_MIGRATION.md)）を作った。Lua の動作・保存形式・ゲームの動作は変えていない。ただし、宣言の部品を `script/lang/decl/` へ移したので、Lua の台帳と BT のノードを宣言するアドオンには破壊的変更になる（[COMPILATION_SPEC 付録](COMPILATION_SPEC.md#pl3-history)）。
+
+| 試験（件数） | 確認したこと |
+| --- | --- |
+| `ScriptLedgerTest`（17） | 台帳の検証が通ること。Lunex 本体の Lua の公開項目 438 件（`@LuaFunction` のほか、前処理の関数・`bt`・定数・イベント・予約名）がすべて分類済みで、本体の `@LuaFunction` はすべて表にあること。同等は形が合い、形の違うものを同等と宣言すれば誤りになること（引数の数・戻り値・`Task`・イベントの値）。変更の移行先が宣言にあること。廃止に理由があること。BT のノードから導いた呼び方（`bt.loop` の 2 つの呼び方、`mob.moveTo` の `Entity`・`Pos`、`options`）。導いた葉を AI のプログラムの条件と行動で使えること、行動を条件に書けば `observer_call` になること。4 つのホストで、補完・型の宣言・関数の結び付けに過不足がなく、説明の日英がそろっていること。つないでいない関数を呼ぶと「このホストで使えません」の誤りになり、実装を渡せば置き換わること。権限・機能のない名前が型検査で `undeclared`・`unknown_event` になること。権限のある宣言でコンパイルしたプログラムが、権限のないホストで `LinkException`（`http.get`）になること。AI の宣言と関数の結び付けに `wait` も `Task` を返す API もないこと。アドオンの宣言とノードが同じ規則で加わり、未分類と導けないノードが警告になり、2 か所で分類すれば誤りになること。本体の宣言が欠ければ誤りになること。台帳のスナップショット（`snapshots/script_ledger.txt`）と、生成した対応表が最新であること |
+| `ScriptTypeTest`・`ScriptExecTest`（文書の例） | 試験用の宣言の代わりに台帳の宣言（`LedgerDeclarations`）で、文書の `lunex` の例を型検査・コンパイルする。§3.1 は AI、§3.2 はマシンの宣言 |
+| `DeclarationLedgerTest`・`EditorCatalogSnapshotTest` | 台帳が 9 つになり、本体の `script_module` が 21 件。スクリーンとスピーカーの注釈に `target` を足したので、補完の候補の引数が Java と合った（スナップショットを更新） |
+| `LedgerAddonGameTests#addonJoinsTheScriptLedger`（GameTest） | 起動したサーバーで、拡張 MOD `lunex_gametest` の宣言（`gtaddon.ping`・`mob.on("gt_ping")`）と BT の葉（`mob.spin()`）が台帳・補完・関数の結び付け・対応表に現れ、警告がないこと |
+
+`./gradlew test` は 279 件（計測用の 2 件は既定で飛ばす）、`./gradlew runGameTestServer` は 96 件すべて合格した。起動時の台帳の検証は「問題なし」。
+
+**残件と制約**
+
+- 関数の実装はゲームにつないでいない（`ScriptLedger.unconnected`）。PL-6 でホストごとに `Binder` を渡す。登録する関数のスレッド安全性も、その時に関数ごとに確かめる。
+- 権限をどのマシン・プレイヤーに与えるかは決めていない（PL-6）。いまの宣言は「権限がなければ名前がない」ところまで。
+- `mob` ホストと AI のつなぎ方（`mob.setAi`・`mob.command`）は PE-5 の決定に合わせて見直す。
+- 補完・説明はまだエディタへ送っていない。`script_*` の通信とエディタの表示は PL-4。
+- 対応表の 438 件のうち変更 151 件は、書き直しが要る。自動変換は作らない（§9）。
 
 <a id="open"></a>
 
@@ -491,7 +563,7 @@ Lua のソース、`@BT_TREE_DATA`、テンプレート、アドオンは互換�
 | PL-0 前 | 名前、拡張子、実装方式、文末、演算子、`==` の扱い | 決定済み（2026-12-18、[§2.1](#pl0-decisions)）。同日に JS 風から C# 風へ改めた |
 | PL-1 前 | `null` の警告と実行時検査か、静的な絞り込みか | 決定済み（2026-12-18）。局所的な絞り込み（[§4.4](#pl-rules)） |
 | PL-2 前 | 保存可能な値と待機、再開失敗時の動作、予算と超過の単位 | 決定済み（2026-12-18、[§5.4](#pl2-rules)・[§6](#persistence)）。共有と循環を保存する。復元できない外部の処理は既定で失敗にし、再送しない。予算は命令数で、中断点で次の tick に回す |
-| PL-3 前 | 旧 ID とアドオンの移行、権限、イベントの互換範囲。API の名前を camelCase のままにするか | 公開面を対応表にし、未対応を診断する。新しい宣言を既存の仕組みと重複させない。名前は camelCase のまま（[§2.1](#pl0-decisions)）を推奨。PascalCase にするなら台帳を作る前に変える |
+| PL-3 前 | 旧 ID とアドオンの移行、権限、イベントの互換範囲。API の名前を camelCase のままにするか | 決定済み（2026-12-18、[§7.4](#pl3-rules)）。ID の読み替えは不要。アドオンは再ビルドし、移行先を自分の宣言に書く（未分類は警告）。権限は network・file・command の 3 つで、ない名前は宣言にも結び付けにも出さない。`on_` のハンドラは `on("名前")` に変え、リスナー名は保つ。名前は camelCase のまま。AI の API は `Task` を返さない |
 | PL-5 前 | ブロック描画、配置注記、下書きと公開の操作 | 同じ文字入力からの往復、スコープ表示、切り出し、競合復旧を比較 |
 | PE-5 前 | LN の実行方式、定義の保存先、個別プログラムとの優先関係 | [PE の設計](COMPILATION_SPEC.md#pe)と同じ条件で決定 |
 | PL-6 前 | 旧資産をどう持ち出すか、移行告知と撤去の時期 | LO-1 に従い移行後に撤去する。既存利用者向けの原文保存と移行ガイドを切替前に用意する |

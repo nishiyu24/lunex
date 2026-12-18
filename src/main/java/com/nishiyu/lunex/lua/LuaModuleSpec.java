@@ -1,9 +1,8 @@
 package com.nishiyu.lunex.lua;
 
-import com.nishiyu.lunex.lua.LuaSchema.LuaDoc;
 import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
-import com.nishiyu.lunex.lua.LuaSchema.Param;
-import com.nishiyu.lunex.lua.LuaSchema.ParamSchema;
+import com.nishiyu.lunex.lua.LuaSchema.LuaType;
+import com.nishiyu.lunex.script.lang.decl.Doc;
 import org.jetbrains.annotations.Nullable;
 import org.luaj.vm2.LuaTable;
 
@@ -52,31 +51,42 @@ public final class LuaModuleSpec {
     }
 
     /** 文字列定数の表（{@code Direction.UP == "up"} など）。値は注入のたびに取り直す。 */
-    public record ConstantsBinding(String global, Supplier<Map<String, String>> values, LuaDoc doc) implements Binding {
+    public record ConstantsBinding(String global, Supplier<Map<String, String>> values, Doc doc) implements Binding {
     }
 
     /** 独自の値（説明は {@link FunctionDoc} で別途宣言する）。 */
     public record CustomBinding(String global, Installer installer) implements Binding {
     }
 
-    /** Lua 前処理スクリプトなど、Java メソッドを持たない関数の補完用の説明。 */
-    public record FunctionDoc(String module, String name, ParamSchema args, ParamSchema rets, LuaDoc doc,
+    /**
+     * Lua 前処理スクリプトなど、Java メソッドを持たない関数の補完用の説明。{@code args}・{@code rets} は旧形式の {@code "型:名前"}
+     * （エディタカタログにそのまま出す。Lua だけで使い、PL-7 で撤去する）。
+     */
+    public record FunctionDoc(String module, String name, List<String> args, List<String> rets, Doc doc,
                               boolean async, List<String> execOuts) {
         public FunctionDoc {
+            args = legacy(args);
+            rets = legacy(rets);
             execOuts = List.copyOf(execOuts);
         }
 
         /** 旧形式（{@code "型:名前"}）の引数・戻り値で宣言する。 */
         public static FunctionDoc of(String module, String name, String[] args, String[] rets, String ja, String en,
                                      boolean async, String... execOuts) {
-            return new FunctionDoc(module, name, legacy(args), legacy(rets), LuaDoc.of(ja, en), async,
+            return new FunctionDoc(module, name, List.of(args), List.of(rets), Doc.of(ja, en), async,
                     execOuts.length == 0 ? List.of("Out") : List.of(execOuts));
         }
 
-        private static ParamSchema legacy(String[] defs) {
-            List<Param> out = new ArrayList<>();
-            for (String d : defs) out.add(Param.parse(d, null));
-            return new ParamSchema(out);
+        /** 型を省いた {@code "名前"} は {@code str}。未知の型名は起動時に止める（決定 LH）。 */
+        private static List<String> legacy(List<String> defs) {
+            List<String> out = new ArrayList<>();
+            for (String d : defs) {
+                int colon = d.indexOf(':');
+                String type = colon < 0 ? "str" : d.substring(0, colon);
+                if (LuaType.parse(type) == null) throw new IllegalArgumentException("未知の型名: " + d);
+                out.add(colon < 0 ? "str:" + d : d);
+            }
+            return List.copyOf(out);
         }
     }
 
@@ -94,7 +104,7 @@ public final class LuaModuleSpec {
     private final Prelude prelude;
     private final Set<String> reserved;
     private final List<FunctionDoc> docs;
-    private final LuaDoc doc;
+    private final Doc doc;
 
     private LuaModuleSpec(Builder b) {
         this.vmKinds = Collections.unmodifiableSet(EnumSet.copyOf(b.vmKinds));
@@ -132,7 +142,7 @@ public final class LuaModuleSpec {
         return docs;
     }
 
-    public LuaDoc doc() {
+    public Doc doc() {
         return doc;
     }
 
@@ -187,7 +197,7 @@ public final class LuaModuleSpec {
         private Prelude prelude;
         private final Set<String> reserved = new LinkedHashSet<>();
         private final List<FunctionDoc> docs = new ArrayList<>();
-        private LuaDoc doc = LuaDoc.EMPTY;
+        private Doc doc = Doc.EMPTY;
 
         private Builder(Set<VmKind> vmKinds) {
             this.vmKinds = vmKinds;
@@ -204,7 +214,7 @@ public final class LuaModuleSpec {
             return this;
         }
 
-        public Builder constants(String global, Supplier<Map<String, String>> values, LuaDoc doc) {
+        public Builder constants(String global, Supplier<Map<String, String>> values, Doc doc) {
             bindings.add(new ConstantsBinding(global, values, doc));
             return this;
         }
@@ -231,7 +241,7 @@ public final class LuaModuleSpec {
         }
 
         public Builder describe(String ja, String en) {
-            this.doc = LuaDoc.of(ja, en);
+            this.doc = Doc.of(ja, en);
             return this;
         }
 

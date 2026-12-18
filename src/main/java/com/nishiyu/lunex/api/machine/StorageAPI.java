@@ -49,6 +49,7 @@ public class StorageAPI {
 
     @LuaFunction(
             value = "ルーター配下のインベントリを仮想ストレージとして構築し、操作用オブジェクトを返します。",
+            en = "Builds a virtual storage from the inventories under the router and returns an object to operate it.",
             args = {},
             rets = {"table:storage"},
             isAsync = true

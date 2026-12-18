@@ -282,7 +282,7 @@ public final class ModRegistries {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> HAS_CAMERA_ATTACHMENT = ATTACHMENTS.register("has_camera",
             () -> AttachmentType.builder(() -> false).serialize(Codec.BOOL).build());
 
-    // ---- 宣言台帳（COMPILATION_SPEC §10.5 PX・決定 LJ / LK）----
+    // ---- 宣言台帳（COMPILATION_SPEC §10.5 PX・決定 LJ / LK。PL-3 で script_module を加えて 9 つ）----
     // 拡張点の宣言（Spec）を ID = ResourceLocation で登録するカスタムレジストリ。宣言は各ドメインの宣言クラス
     // （api/LuaModules・api/LuaEvents など）から、ここの DeferredRegister へ 1 行で登録する。
     // 他 MOD（アドオン）も自分の DeferredRegister.create(ModRegistries.LUA_MODULE_KEY, modid) から追加できる。
@@ -322,6 +322,11 @@ public final class ModRegistries {
     public static final DeferredRegister<com.nishiyu.lunex.bio.entity.bt.SkillSpec> SKILLS = DeferredRegister.create(SKILL_KEY, Lunex.MODID);
     public static final Registry<com.nishiyu.lunex.bio.entity.bt.SkillSpec> SKILL_REGISTRY = SKILLS.makeRegistry(b -> b.sync(false));
 
+    /** Lunex Script の API の宣言（PL-3。型・説明・権限・Lua からの移行をまとめて持つ。ScriptLedger が型の宣言・補完・対応表を作る）。 */
+    public static final ResourceKey<Registry<com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec>> SCRIPT_MODULE_KEY = ResourceKey.createRegistryKey(id("script_module"));
+    public static final DeferredRegister<com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec> SCRIPT_MODULES = DeferredRegister.create(SCRIPT_MODULE_KEY, Lunex.MODID);
+    public static final Registry<com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec> SCRIPT_MODULE_REGISTRY = SCRIPT_MODULES.makeRegistry(b -> b.sync(false));
+
     /** lunex 名前空間の ID。 */
     public static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath(Lunex.MODID, path);
@@ -357,6 +362,7 @@ public final class ModRegistries {
         com.nishiyu.lunex.bio.entity.bt.BtNodes.bootstrap(); // ビヘイビアの木が参照するため、ビヘイビアより先に（センサー・技も読み込む）
         com.nishiyu.lunex.bio.entity.ModBehaviors.bootstrap();
         com.nishiyu.lunex.bio.ModAppearances.bootstrap();
+        com.nishiyu.lunex.script.ScriptModules.bootstrap();
         LUA_MODULES.register(modEventBus);
         LUA_EVENTS.register(modEventBus);
         BIO_TRAITS.register(modEventBus);
@@ -365,6 +371,7 @@ public final class ModRegistries {
         BT_NODES.register(modEventBus);
         SENSORS.register(modEventBus);
         SKILLS.register(modEventBus);
+        SCRIPT_MODULES.register(modEventBus);
 
         modEventBus.addListener(ModRegistries::registerCapabilities);
         modEventBus.addListener(ModRegistries::registerAttributes);

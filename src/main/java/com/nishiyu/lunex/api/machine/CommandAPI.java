@@ -27,6 +27,7 @@ public class CommandAPI {
 
     @LuaFunction(
             value = "OP権限レベル4でサーバーコマンドを実行し、成否と出力メッセージのリストを返します。",
+            en = "Runs a server command at OP level 4 and returns whether it succeeded and the list of output messages.",
             args = {"str:command"},
             rets = {"table:result"},
             isAsync = true

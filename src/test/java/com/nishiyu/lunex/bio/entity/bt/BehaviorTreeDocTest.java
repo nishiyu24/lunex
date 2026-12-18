@@ -35,7 +35,8 @@ class BehaviorTreeDocTest {
         Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         while (root != null && !Files.exists(root.resolve("settings.gradle"))) root = root.getParent();
         assertNotNull(root, "プロジェクトのルート");
-        return Files.readString(root.resolve("docs/BEHAVIOR_TREE.md"), StandardCharsets.UTF_8);
+        // autocrlf の取り出しでも同じに読めるよう、改行をそろえる
+        return Files.readString(root.resolve("docs/BEHAVIOR_TREE.md"), StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 
     private static List<BtNodeSpec> lunexNodes() {

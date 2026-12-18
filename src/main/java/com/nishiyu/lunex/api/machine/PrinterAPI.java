@@ -34,6 +34,7 @@ public class PrinterAPI {
 
     @LuaFunction(
             value = "ディスクにプログラムを書き込みます。",
+            en = "Writes a program to a disc.",
             args = {"str:target", "str:scriptName", "str:code"},
             rets = {"bool:success"}
     )
@@ -49,6 +50,7 @@ public class PrinterAPI {
 
     @LuaFunction(
             value = "本を印刷します。",
+            en = "Prints a book.",
             args = {"str:target", "str:title", "str:content"},
             rets = {"bool:success"}
     )

@@ -38,6 +38,7 @@ public class DatabaseAPI {
 
     @LuaFunction(
             value = "データベースのストレージ使用量を文字列形式（使用数 / 最大数）で取得します。",
+            en = "Returns the database storage usage as text (used / max).",
             args = {"str:target"},
             rets = {"str:usage"},
             isAsync = false
@@ -56,6 +57,7 @@ public class DatabaseAPI {
 
     @LuaFunction(
             value = "データベースの現在の使用容量（アイテム個数）を取得します。",
+            en = "Returns the current usage of the database (item count).",
             args = {"str:target"},
             rets = {"num:usedCount"},
             isAsync = false
@@ -71,6 +73,7 @@ public class DatabaseAPI {
 
     @LuaFunction(
             value = "データベースの最大容量（アイテム個数）を取得します。",
+            en = "Returns the maximum capacity of the database (item count).",
             args = {"str:target"},
             rets = {"num:maxCount"},
             isAsync = false
@@ -86,6 +89,7 @@ public class DatabaseAPI {
 
     @LuaFunction(
             value = "指定した動的リソース（item, energy, gas, mana等）の現在の使用量を取得します。",
+            en = "Returns the current usage of the given dynamic resource (item, energy, gas, mana, ...).",
             args = {"str:target", "str:resourceType"},
             rets = {"num:used"},
             isAsync = false
@@ -101,6 +105,7 @@ public class DatabaseAPI {
 
     @LuaFunction(
             value = "指定した動的リソース（item, energy, gas, mana等）の最大容量を取得します。",
+            en = "Returns the maximum capacity of the given dynamic resource (item, energy, gas, mana, ...).",
             args = {"str:target", "str:resourceType"},
             rets = {"num:max"},
             isAsync = false
@@ -116,6 +121,7 @@ public class DatabaseAPI {
 
     @LuaFunction(
             value = "Mainframeに登録されているすべてのリソース情報をテーブルで取得します。",
+            en = "Returns every resource registered on the mainframe as a table.",
             args = {"str:target"},
             rets = {"table:resources"},
             isAsync = false
@@ -139,6 +145,7 @@ public class DatabaseAPI {
 
     @LuaFunction(
             value = "プログラム（文字列コード）をデータベースにアップロード(保存)します。",
+            en = "Uploads (saves) a program (source code as a string) to the database.",
             args = {"str:target", "str:programName", "str:code"},
             rets = {"bool:success"},
             isAsync = true
@@ -173,6 +180,7 @@ public class DatabaseAPI {
 
     @LuaFunction(
             value = "データベースからプログラム（文字列コード）をダウンロード(取得)します。",
+            en = "Downloads a program (source code as a string) from the database.",
             args = {"str:target", "str:programName"},
             rets = {"str:code"},
             isAsync = false
@@ -195,6 +203,7 @@ public class DatabaseAPI {
 
     @LuaFunction(
             value = "データベースに保存されているプログラム名のリストを取得します。",
+            en = "Returns the names of the programs stored in the database.",
             args = {"str:target"},
             rets = {"table:programs"},
             isAsync = false

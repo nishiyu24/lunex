@@ -44,7 +44,7 @@ class EditorCatalogSnapshotTest {
             if (!isLunexNode(spec)) continue;
             String max = spec.maxChildren() == BtNodeSpec.UNBOUNDED ? "n" : String.valueOf(spec.maxChildren());
             StringBuilder line = new StringBuilder(spec.kind().name().toLowerCase() + " " + spec.luaName()
-                    + "(" + String.join(", ", spec.params().legacy()) + ") children=" + spec.minChildren() + ".." + max);
+                    + "(" + String.join(", ", EditorCatalog.legacy(spec.params())) + ") children=" + spec.minChildren() + ".." + max);
             for (BtNodeSpec.KeyUse k : spec.keys()) line.append(' ').append(k.write() ? "writes " : "reads ").append(k.param()).append(':').append(k.type().code());
             nodes.add(line.toString());
         }

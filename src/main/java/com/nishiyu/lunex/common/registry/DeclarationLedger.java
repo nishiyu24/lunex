@@ -20,7 +20,8 @@ import java.util.*;
 import java.util.function.Function;
 
 /**
- * 宣言台帳（8 つのカスタムレジストリ。PT で goal_component / goal_preset を bt_node に置き換え、PE で sensor・skill を加えた）の起動時検証（COMPILATION_SPEC §10.5 PX・決定 LH）。
+ * 宣言台帳（9 つのカスタムレジストリ。PT で goal_component / goal_preset を bt_node に置き換え、PE で sensor・skill を、
+ * PL-3 で script_module を加えた）の起動時検証（COMPILATION_SPEC §10.5 PX・決定 LH）。
  * <p>
  * 全 MOD の登録と共通セットアップが終わった後（{@code FMLLoadCompleteEvent}）に、宣言どうしの参照を解決する。
  * 開発環境では 1 件でも解決できなければ起動を止め、本番環境ではエラーログに留める。
@@ -33,6 +34,7 @@ public final class DeclarationLedger {
 
     /** 起動時に呼ぶ。問題があれば開発環境では例外で止める。 */
     public static void validateOnStartup() {
+        for (String w : validateScriptWarnings()) Lunex.LOGGER.warn("[Lunex] {}", w);
         List<String> problems = validate();
         if (problems.isEmpty()) {
             Lunex.LOGGER.info("[Lunex] 宣言台帳の検証: 問題なし");
@@ -53,7 +55,20 @@ public final class DeclarationLedger {
         problems.addAll(validateBehaviors());
         problems.addAll(validateAppearances());
         problems.addAll(validateSensorsAndSkills());
+        problems.addAll(validateScriptModules());
         return problems;
+    }
+
+    /**
+     * Lunex Script の台帳（PL-3）: 宣言の型が読めること、日英の説明、移行元の実在、同等とした項目の形、Lunex 本体の Lua の項目に未分類がないこと。
+     */
+    public static List<String> validateScriptModules() {
+        return com.nishiyu.lunex.script.ScriptLedger.fromRegistries().validate();
+    }
+
+    /** アドオンの Lua の項目のうち、Lunex Script への移行先を宣言していないもの（起動は止めず警告する）。 */
+    public static List<String> validateScriptWarnings() {
+        return com.nishiyu.lunex.script.ScriptLedger.fromRegistries().warnings();
     }
 
     /** センサー・技の宣言（説明があること。相手を取る技は範囲が正、技は少なくとも 1 tick かかる）。 */
@@ -171,8 +186,8 @@ public final class DeclarationLedger {
                 problems.add("bt_node: " + id + " の名前 " + spec.name() + " は bt テーブルの予約名");
             }
             for (var p : spec.params().params()) {
-                if (p.defaultValue() != null && !p.type().accepts(p.defaultValue())) {
-                    problems.add("bt_node: " + id + " の引数 " + p.name() + " の既定値 " + p.defaultValue() + " が " + p.type().code() + " 型ではない");
+                if (p.defaultValue() != null && !p.accepts(p.defaultValue())) {
+                    problems.add("bt_node: " + id + " の引数 " + p.name() + " の既定値 " + p.defaultValue() + " が " + p.type() + " 型ではない");
                 }
             }
         }

@@ -8,9 +8,9 @@ import com.nishiyu.lunex.api.machine.*;
 import com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection;
 import com.nishiyu.lunex.lua.LuaModuleSpec;
 import com.nishiyu.lunex.lua.LuaModuleSpec.FunctionDoc;
-import com.nishiyu.lunex.lua.LuaSchema.LuaDoc;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import com.nishiyu.lunex.network.mcnet.DeviceAPIRegistry;
+import com.nishiyu.lunex.script.lang.decl.Doc;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
 import java.util.LinkedHashMap;
@@ -52,7 +52,7 @@ public final class LuaModules {
         return out;
     }
 
-    private static final LuaDoc DIRECTION_DOC = LuaDoc.of("方向を指定する定数", "Constant for specifying direction");
+    private static final Doc DIRECTION_DOC = Doc.of("方向を指定する定数", "Constant for specifying direction");
 
     // ==========================================
     // 共通（Lua 標準・スケジューラ）
@@ -129,7 +129,7 @@ public final class LuaModules {
             .constants("Direction", LuaModules::directions, DIRECTION_DOC).build());
 
     public static final DeferredHolder<LuaModuleSpec, LuaModuleSpec> DEVICE = register("device_types", () -> LuaModuleSpec.builder(MACHINE)
-            .constants("DEVICE", LuaModules::deviceTypes, LuaDoc.of("デバイスの種類を指定する定数", "Constant for specifying device type")).build());
+            .constants("DEVICE", LuaModules::deviceTypes, Doc.of("デバイスの種類を指定する定数", "Constant for specifying device type")).build());
 
     public static final DeferredHolder<LuaModuleSpec, LuaModuleSpec> MACHINE_API = register("machine", () -> LuaModuleSpec.builder(MACHINE)
             .api("machine", MachineAPI.class, LuaModuleSpec.machine(MachineAPI.class, MachineAPI::new)).build());

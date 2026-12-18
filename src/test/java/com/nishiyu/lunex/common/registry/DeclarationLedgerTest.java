@@ -22,7 +22,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 宣言台帳（8 つのカスタムレジストリ）の整合（COMPILATION_SPEC §10.5 PX・決定 LH / LK）。
+ * 宣言台帳（9 つのカスタムレジストリ）の整合（COMPILATION_SPEC §10.5 PX・決定 LH / LK）。
  * 起動時検証（{@link DeclarationLedger}）と同じ検査に加え、旧 NBT の読み替え表・BioPrinter の選択規則を固定する。
  */
 class DeclarationLedgerTest {
@@ -51,6 +51,8 @@ class DeclarationLedgerTest {
         // PE-2 のセンサーの種類 14、PE-3 の技の見本 3
         assertEquals(14, lunex(ModRegistries.SENSOR_REGISTRY));
         assertEquals(3, lunex(ModRegistries.SKILL_REGISTRY));
+        // PL-3 の Lunex Script の API の宣言（Lua の実行環境・共通の型・マシン 15・BioMob 3・画面 1）
+        assertEquals(21, lunex(ModRegistries.SCRIPT_MODULE_REGISTRY));
     }
 
     private static long lunex(net.minecraft.core.Registry<?> registry) {

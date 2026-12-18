@@ -13,6 +13,7 @@ import com.nishiyu.lunex.lua.LuaModuleSpec.CustomBinding;
 import com.nishiyu.lunex.lua.LuaModuleSpec.FunctionDoc;
 import com.nishiyu.lunex.lua.LuaSchema.LuaFunction;
 import com.nishiyu.lunex.lua.LuaSchema.LuaType;
+import com.nishiyu.lunex.script.lang.decl.ParamList;
 
 import java.lang.reflect.Method;
 import java.util.*;
@@ -63,7 +64,7 @@ public final class EditorCatalog {
         List<SuggestionDef> out = new ArrayList<>();
         for (LuaModuleSpec spec : LuaBinder.modulesFor(kind)) {
             for (FunctionDoc d : spec.docs()) {
-                out.add(new SuggestionDef("api", d.module(), d.name(), d.args().legacy(), d.rets().legacy(),
+                out.add(new SuggestionDef("api", d.module(), d.name(), d.args(), d.rets(),
                         d.doc().ja(), d.doc().en(), d.async(), true, d.execOuts()));
             }
             for (Binding b : spec.bindings()) {
@@ -74,7 +75,7 @@ public final class EditorCatalog {
                 } else if (b instanceof CustomBinding custom && custom.global().equals("bt")) {
                     // ビヘイビアツリーのノード（bt.sequence / bt.cond.near / bt.action.move_to …）。ノード台帳から作る
                     for (BtNodeSpec node : BtNodeSpec.all()) {
-                        out.add(new SuggestionDef("api", node.kind().luaPrefix(), node.name(), node.params().legacy(), List.of("val:node"),
+                        out.add(new SuggestionDef("api", node.kind().luaPrefix(), node.name(), legacy(node.params()), List.of("val:node"),
                                 node.doc().ja(), node.doc().en(), false, true, List.of("Out")));
                     }
                 } else if (b instanceof ConstantsBinding c) {
@@ -127,9 +128,10 @@ public final class EditorCatalog {
         for (var p : spec.params().params()) {
             JsonObject param = new JsonObject();
             param.addProperty("name", p.name());
-            param.addProperty("type", p.type().code());
+            param.addProperty("type", LuaType.ofScript(p.type()).code());
             param.addProperty("required", p.isRequired());
-            if (p.defaultValue() != null) param.add("default", GSON.toJsonTree(p.defaultValue()));
+            // 数の既定値は Lua の数（double）として出す（エディタの表示を PL-3 の前と変えない）
+            if (p.defaultValue() != null) param.add("default", GSON.toJsonTree(p.defaultValue() instanceof Number n ? (Object) n.doubleValue() : p.defaultValue()));
             for (BtNodeSpec.KeyUse use : spec.keys()) {
                 if (use.param().equals(p.name())) param.addProperty("key", (use.write() ? "write:" : "read:") + use.type().code());
             }
@@ -139,7 +141,13 @@ public final class EditorCatalog {
         return obj;
     }
 
-    static SuggestionDef apiSuggestion(String prefix, Method method) {
+    /** 引数の旧形式の表記（{@code "num:radius"}）。型名は Lunex Script の型から導く。 */
+    public static List<String> legacy(ParamList params) {
+        return params.params().stream().map(p -> LuaType.ofScript(p.type()).code() + ":" + p.name()).toList();
+    }
+
+    /** {@link LuaFunction} 付きメソッド 1 つの補完（引数・戻り値は旧形式）。Lunex Script の対応表も同じものを使う。 */
+    public static SuggestionDef apiSuggestion(String prefix, Method method) {
         Class<?>[] params = method.getParameterTypes();
         LuaFunction ann = method.getAnnotation(LuaFunction.class);
         List<String> args = new ArrayList<>();

@@ -25,6 +25,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "指定したデバイス(マシン)の現在のエネルギー（電力）残量を取得します。",
+            en = "Returns the remaining energy (power) of the given device (machine).",
             args = {"str:target"},
             rets = {"num:energy"},
             isAsync = false
@@ -48,6 +49,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "インベントリスロットに入っているアイテムの個数を取得します。",
+            en = "Returns the number of items in an inventory slot.",
             args = {"str:target", "num:slot"},
             rets = {"num:count"},
             isAsync = false
@@ -58,6 +60,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "インベントリスロットに入っているアイテムの名前（ID）を取得します。",
+            en = "Returns the name (ID) of the item in an inventory slot.",
             args = {"str:target", "num:slot"},
             rets = {"str:itemName"},
             isAsync = false
@@ -68,6 +71,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "このデバイス（または指定方向）の先のブロックを破壊します。",
+            en = "Breaks the block in front of this device (or in the given direction).",
             args = {"str:target"},
             rets = {"bool:success"},
             isAsync = true
@@ -91,6 +95,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "このデバイス（または指定方向）の先へブロックを設置します。",
+            en = "Places a block in front of this device (or in the given direction).",
             args = {"str:target", "num:slot"},
             rets = {"bool:success"},
             isAsync = true
@@ -125,6 +130,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "マシンに設定されているラベル(名前)を取得します。",
+            en = "Returns the label (name) set on the machine.",
             args = {}, rets = {"str:label"}, isAsync = false
     )
     public String getLabel() {
@@ -137,6 +143,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "マシンにラベル(名前)を設定します。",
+            en = "Sets the label (name) of the machine.",
             args = {"str:label"}, rets = {}, isAsync = true
     )
     public void setLabel(String label) {
@@ -152,6 +159,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "マシンの再起動時に実行されるデフォルトのプログラム名を取得します。",
+            en = "Returns the name of the default program run when the machine reboots.",
             args = {}, rets = {"str:programName"}, isAsync = false
     )
     public String getBootProgram() {
@@ -168,6 +176,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "マシンの再起動時に実行されるデフォルトのプログラム名を設定します。",
+            en = "Sets the name of the default program run when the machine reboots.",
             args = {"str:programName"}, rets = {}, isAsync = true
     )
     public void setBootProgram(String programName) {
@@ -181,6 +190,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "指定したマシン（省略時は自身）のプログラムを終了し、電源を落とします。",
+            en = "Stops the program of the given machine (itself when omitted) and powers it off.",
             args = {"str:target"}, rets = {"bool:success"}, isAsync = true
     )
     public boolean shutdown(String target) {
@@ -189,6 +199,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "指定したマシン（省略時は自身）を再起動します。起動するプログラム名を指定可能です。",
+            en = "Reboots the given machine (itself when omitted). The program to start can be given.",
             args = {"str:target", "str:programName"}, rets = {"bool:success"}, isAsync = true
     )
     public boolean reboot(String target, String programName) {
@@ -198,6 +209,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "指定したネットワーク上のマシンで、登録済みのプログラムを遠隔実行(強制起動)させます。",
+            en = "Remotely runs (force-starts) a registered program on a machine on the network.",
             args = {"str:target", "str:programName"}, rets = {"bool:success"}, isAsync = true
     )
     public boolean runRemoteProgram(String targetStr, String programName) {
@@ -216,6 +228,7 @@ public class MachineAPI {
 
     @LuaFunction(
             value = "指定したネットワーク上のマシンで、任意のLuaコードを文字列で送信して直接遠隔実行させます。",
+            en = "Sends Lua code as a string to a machine on the network and runs it there directly.",
             args = {"str:target", "str:code"}, rets = {"bool:success"}, isAsync = true
     )
     public boolean execRemoteCode(String targetStr, String code) {

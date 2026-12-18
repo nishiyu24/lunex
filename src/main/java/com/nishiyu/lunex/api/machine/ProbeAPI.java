@@ -40,6 +40,7 @@ public class ProbeAPI {
 
     @LuaFunction(
             value = "指定した面の接続状態を有効/無効に設定します。",
+            en = "Enables or disables the connection of the given face.",
             args = {"str:target", "str:face", "bool:enabled"},
             rets = {"bool:success"},
             isAsync = true
@@ -69,6 +70,7 @@ public class ProbeAPI {
 
     @LuaFunction(
             value = "指定した面の接続状態を取得します。",
+            en = "Returns whether the given face is connected.",
             args = {"str:target", "str:face"},
             rets = {"bool:enabled"},
             isAsync = false
@@ -89,6 +91,7 @@ public class ProbeAPI {
 
     @LuaFunction(
             value = "指定した面に対してレッドストーン信号(0~15)を出力します。",
+            en = "Outputs a redstone signal (0-15) on the given face.",
             args = {"str:target", "str:face", "num:power"},
             rets = {"bool:success"},
             isAsync = true
@@ -111,6 +114,7 @@ public class ProbeAPI {
 
     @LuaFunction(
             value = "指定した面に隣接するブロックからのレッドストーン入力信号(0~15)を取得します。",
+            en = "Returns the redstone input (0-15) from the block next to the given face.",
             args = {"str:target", "str:face"},
             rets = {"num:power"},
             isAsync = false
@@ -128,6 +132,7 @@ public class ProbeAPI {
 
     @LuaFunction(
             value = "指定した面に隣接するブロックのID(名前)を取得します。",
+            en = "Returns the ID (name) of the block next to the given face.",
             args = {"str:target", "str:face"},
             rets = {"str:blockName"},
             isAsync = false

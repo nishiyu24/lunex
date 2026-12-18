@@ -3,8 +3,9 @@ package com.nishiyu.lunex.script.lang;
 import com.nishiyu.lunex.script.lang.types.Declarations;
 
 /**
- * PL-1 の試験用の型宣言（SCRIPT_LANGUAGE.md §3 の 2 つの例が使う API）。PL-3 で宣言台帳から作る宣言に置き換える。
- * ここに書いた名前・型は提案で、現行の MOD の API ではない。
+ * 言語の試験用の型宣言（PL-1 で §3 の例に合わせて作った仮の API と、試験だけで使う補助の関数）。
+ * 実際の API の宣言は PL-3 から宣言台帳（{@code ScriptLedger}）が作り、文書の例はそちらで検査する（{@link LedgerDeclarations}）。
+ * ここに書いた名前・型は言語の規則を確かめるためのもので、MOD の API ではない。
  */
 final class TestDeclarations {
 
@@ -52,8 +53,4 @@ final class TestDeclarations {
     /** 入口を求めない宣言（関数や文を切り出して調べる試験）。 */
     static final Declarations AI_SNIPPET = AI.withoutEntry();
     static final Declarations MACHINE_SNIPPET = MACHINE.withoutEntry();
-
-    static Declarations forExample(String code) {
-        return code.contains("Mob mob") ? AI : MACHINE;
-    }
 }

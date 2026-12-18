@@ -135,6 +135,11 @@ public final class Natives {
             return put(owner, member, getter, 1, true);
         }
 
+        /** 一番外側の名前が宣言にあるか。 */
+        public boolean declaresGlobal(String name) {
+            return declarations.globals().containsKey(name);
+        }
+
         /** 一番外側の関数。 */
         public Builder global(String name, Function fn) {
             return global(name, 1, fn);

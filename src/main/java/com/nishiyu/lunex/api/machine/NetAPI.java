@@ -60,6 +60,7 @@ public class NetAPI {
 
     @LuaFunction(
             value = "ネットワーク設定を行います。",
+            en = "Configures the network settings.",
             args = {"str:ip", "str:subnet", "str:gateway"},
             rets = {"bool:success"},
             isAsync = true
@@ -84,6 +85,7 @@ public class NetAPI {
 
     @LuaFunction(
             value = "現在のIPアドレスを取得します。",
+            en = "Returns the current IP address.",
             args = {},
             rets = {"str:ip"},
             isAsync = false
@@ -97,6 +99,7 @@ public class NetAPI {
 
     @LuaFunction(
             value = "現在のサブネットマスクを取得します。",
+            en = "Returns the current subnet mask.",
             args = {},
             rets = {"str:subnet"},
             isAsync = false
@@ -110,6 +113,7 @@ public class NetAPI {
 
     @LuaFunction(
             value = "現在のデフォルトゲートウェイを取得します。",
+            en = "Returns the current default gateway.",
             args = {},
             rets = {"str:gateway"},
             isAsync = false
@@ -123,6 +127,7 @@ public class NetAPI {
 
     @LuaFunction(
             value = "指定したIPアドレスに向けてデータを送信します。",
+            en = "Sends data to the given IP address.",
             args = {"str:targetIp", "num:port", "str:data"},
             rets = {"bool:success"},
             isAsync = true
@@ -188,6 +193,7 @@ public class NetAPI {
 
     @LuaFunction(
             value = "ドメイン名からIPを解決します。",
+            en = "Resolves a domain name to an IP.",
             args = {"str:domain"},
             rets = {"str:ip"},
             isAsync = true
@@ -214,6 +220,7 @@ public class NetAPI {
 
     @LuaFunction(
             value = "ネットワークに接続されている全デバイスのリスト(ip, type, tag)を返します。",
+            en = "Returns every device connected to the network (ip, type, tag).",
             args = {},
             rets = {"table:devices"},
             isAsync = true
@@ -267,6 +274,7 @@ public class NetAPI {
 
     @LuaFunction(
             value = "指定したブロックタイプのIP一覧を取得します。",
+            en = "Returns the IPs of the given block type.",
             args = {"str:type"},
             rets = {"table:ips"},
             isAsync = true
@@ -288,6 +296,7 @@ public class NetAPI {
 
     @LuaFunction(
             value = "指定したネットワークタグのIP一覧を取得します。",
+            en = "Returns the IPs that have the given network tag.",
             args = {"str:tag"},
             rets = {"table:ips"},
             isAsync = true
@@ -309,6 +318,7 @@ public class NetAPI {
 
     @LuaFunction(
             value = "このデバイスにネットワークタグを設定します。（検索用）",
+            en = "Sets a network tag on this device (for lookups).",
             args = {"str:tag"},
             rets = {"bool:success"},
             isAsync = true

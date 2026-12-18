@@ -20,6 +20,7 @@ public class RedPowerAPI {
 
     @LuaFunction(
             value = "このデバイスから特定の面に対して、レッドストーン信号（0〜15）を出力します。",
+            en = "Outputs a redstone signal (0-15) from this device.",
             args = {"str:target", "num:power"},
             rets = {},
             isAsync = true
@@ -51,6 +52,7 @@ public class RedPowerAPI {
 
     @LuaFunction(
             value = "このデバイスが受けているレッドストーン信号の強さ（0〜15）を取得します。",
+            en = "Returns the strength (0-15) of the redstone signal this device receives.",
             args = {"str:target"},
             rets = {"num:power"},
             isAsync = false
@@ -83,6 +85,7 @@ public class RedPowerAPI {
 
     @LuaFunction(
             value = "このデバイスがレッドストーン信号を受けているか（ON/OFF）を真偽値で取得します。",
+            en = "Returns whether this device receives a redstone signal (on/off).",
             args = {"str:target"},
             rets = {"bool:isOn"},
             isAsync = false

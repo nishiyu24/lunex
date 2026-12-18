@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.bio.entity.bt;
 
-import com.nishiyu.lunex.lua.LuaSchema.LuaDoc;
+import com.nishiyu.lunex.script.lang.decl.Doc;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -17,9 +17,9 @@ public final class SensorSpec {
 
     private final int interval;
     private final boolean hysteresis;
-    private final LuaDoc doc;
+    private final Doc doc;
 
-    private SensorSpec(int interval, boolean hysteresis, LuaDoc doc) {
+    private SensorSpec(int interval, boolean hysteresis, Doc doc) {
         if (interval < 1) throw new IllegalArgumentException("見回りの間隔は 1 tick 以上: " + interval);
         this.interval = interval;
         this.hysteresis = hysteresis;
@@ -27,7 +27,7 @@ public final class SensorSpec {
     }
 
     public static SensorSpec of(int interval, boolean hysteresis, String ja, String en) {
-        return new SensorSpec(interval, hysteresis, LuaDoc.of(ja, en));
+        return new SensorSpec(interval, hysteresis, Doc.of(ja, en));
     }
 
     /** 見回りの間隔（tick）。評価のときは間隔によらず今の値を読む。 */
@@ -40,7 +40,7 @@ public final class SensorSpec {
         return hysteresis;
     }
 
-    public LuaDoc doc() {
+    public Doc doc() {
         return doc;
     }
 

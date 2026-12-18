@@ -2,7 +2,7 @@ package com.nishiyu.lunex.api.bio;
 
 import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec;
 import com.nishiyu.lunex.bio.entity.bt.TreeSpec;
-import com.nishiyu.lunex.lua.LuaSchema.Param;
+import com.nishiyu.lunex.script.lang.decl.Param;
 import org.luaj.vm2.*;
 import org.luaj.vm2.lib.OneArgFunction;
 import org.luaj.vm2.lib.TwoArgFunction;

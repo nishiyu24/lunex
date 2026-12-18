@@ -1,5 +1,6 @@
 package com.nishiyu.lunex.bio.entity.bt;
 
+import com.nishiyu.lunex.script.lang.decl.Param;
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
 import com.nishiyu.lunex.bio.entity.bt.BtComposites.*;
 import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec.Builder;
@@ -12,8 +13,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import static com.nishiyu.lunex.lua.LuaSchema.LuaType.NUM;
-import static com.nishiyu.lunex.lua.LuaSchema.LuaType.STR;
 
 /**
  * 組み立てノード・修飾ノード・ビヘイビアの展開ノードの宣言（レジストリ {@code lunex:bt_node}。COMPILATION_SPEC §10.5 PT）。
@@ -58,7 +57,7 @@ public final class BtNodes {
             .create((p, c) -> new Priority(c)));
 
     public static final Ref PARALLEL = register(BtNodeSpec.composite("parallel")
-            .param("policy", STR, "all")
+            .param("policy", Param.STRING, "all")
             .describe("子を同時に実行する（all: 全部の成功で成功、any: 1 つの成功で成功）",
                     "Runs children together (all: succeeds when all succeed, any: when one succeeds)")
             .create((p, c) -> new Parallel(policy(p), c)));
@@ -85,23 +84,23 @@ public final class BtNodes {
             .create((p, c) -> new Succeed(c.get(0))));
 
     public static final Ref LOOP = register(BtNodeSpec.decorator("loop")
-            .param("times", NUM, 0.0)
+            .param("times", Param.INT, 0)
             .describe("子の成功を times 回くり返す（0 で無限）。子が失敗したら失敗する（仕様の repeat。Lua の予約語のため loop）",
                     "Repeats the child times times on success (0 = forever); fails when the child fails")
             .create((p, c) -> new Loop(c.get(0), p.integer("times"))));
 
     public static final Ref RETRY = register(BtNodeSpec.decorator("retry")
-            .param("times", NUM, 3.0)
+            .param("times", Param.INT, 3)
             .describe("子が失敗したら、合わせて times 回まで試す", "Tries the child up to times times while it fails")
             .create((p, c) -> new Retry(c.get(0), p.integer("times"))));
 
     public static final Ref COOLDOWN = register(BtNodeSpec.decorator("cooldown")
-            .param("ticks", NUM)
+            .param("ticks", Param.INT)
             .describe("子が終わってから ticks の間は、子を動かさずに失敗する", "Fails without running the child for ticks after it finishes")
             .create((p, c) -> new Cooldown(c.get(0), p.integer("ticks"))));
 
     public static final Ref TIMEOUT = register(BtNodeSpec.decorator("timeout")
-            .param("ticks", NUM)
+            .param("ticks", Param.INT)
             .describe("子が ticks を超えて実行中なら中断して失敗する", "Interrupts the child and fails when it runs longer than ticks")
             .create((p, c) -> new Timeout(c.get(0), p.integer("ticks"))));
 
@@ -117,7 +116,7 @@ public final class BtNodes {
 
     public static final Ref BEHAVIOR = register(BtNodeSpec.composite("behavior")
             .children(0, 0)
-            .param("id", STR)
+            .param("id", Param.STRING)
             .describe("ビヘイビア（lunex:follower など）の木をここに展開する", "Expands a behavior's tree (e.g. lunex:follower) here")
             .expand(p -> {
                 ResourceLocation id = ModRegistries.parseId(p.str("id"));

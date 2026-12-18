@@ -1,10 +1,9 @@
 package com.nishiyu.lunex.bio.entity.bt;
 
 import com.nishiyu.lunex.common.registry.ModRegistries;
-import com.nishiyu.lunex.lua.LuaSchema.LuaDoc;
-import com.nishiyu.lunex.lua.LuaSchema.LuaType;
-import com.nishiyu.lunex.lua.LuaSchema.Param;
-import com.nishiyu.lunex.lua.LuaSchema.ParamSchema;
+import com.nishiyu.lunex.script.lang.decl.Doc;
+import com.nishiyu.lunex.script.lang.decl.Param;
+import com.nishiyu.lunex.script.lang.decl.ParamList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
@@ -20,8 +19,10 @@ import java.util.*;
  * ビヘイビアツリーのノードの宣言（レジストリ {@code lunex:bt_node}。COMPILATION_SPEC §10.5 PT・決定 LJ / LM）。
  * <p>
  * 組み立てノード（{@code bt.sequence} など）・修飾ノード（{@code bt.invert} など）・葉（条件 {@code bt.cond.*}・行動 {@code bt.action.*}）を
- * 同じ台帳に宣言する。引数は PX の {@link ParamSchema}、黒板のキーを指す引数は {@link KeyUse}（読む／書く・型）で宣言し、
- * 構築時（Lua の呼び出し時・起動時）に {@link BehaviorTree#validate} が検証する（決定 LH）。
+ * 同じ台帳に宣言する。引数は {@link ParamList}（型は Lunex Script の {@code int}・{@code double}・{@code string}・{@code bool}）、
+ * 黒板のキーを指す引数は {@link KeyUse}（読む／書く・型）で宣言し、構築時（Lua の呼び出し時・起動時）に {@link BehaviorTree#validate} が検証する（決定 LH）。
+ * Lua の型名（{@code num} など）は Lua の側で型から導く。Lunex Script の呼び方（{@code mob.moveTo(target)} など）は
+ * {@code ScriptLedger} がこの宣言から導く（PL-3。アドオンの葉も同じ規則で型検査できる）。
  * {@link #create} が実行時のノード（{@link BtNode}）をモブの木 1 つにつき 1 つ作る。
  * <p>
  * 旧 {@code lunex:goal_component}（Goal 部品）と {@code lunex:goal_preset}（Goal プリセット）を置き換える。
@@ -82,9 +83,9 @@ public final class BtNodeSpec {
 
     private final Kind kind;
     private final String name;
-    private final ParamSchema params;
+    private final ParamList params;
     private final List<KeyUse> keys;
-    private final LuaDoc doc;
+    private final Doc doc;
     private final int minChildren;
     private final int maxChildren;
     @Nullable
@@ -95,7 +96,7 @@ public final class BtNodeSpec {
     private BtNodeSpec(Builder b) {
         this.kind = b.kind;
         this.name = b.name;
-        this.params = new ParamSchema(b.params);
+        this.params = new ParamList(b.params);
         this.keys = List.copyOf(b.keys);
         this.doc = Objects.requireNonNull(b.doc, name + ": describe がない");
         this.minChildren = b.minChildren;
@@ -120,7 +121,7 @@ public final class BtNodeSpec {
         return kind.luaPrefix() + "." + name;
     }
 
-    public ParamSchema params() {
+    public ParamList params() {
         return params;
     }
 
@@ -128,7 +129,7 @@ public final class BtNodeSpec {
         return keys;
     }
 
-    public LuaDoc doc() {
+    public Doc doc() {
         return doc;
     }
 
@@ -286,7 +287,7 @@ public final class BtNodeSpec {
         private final String name;
         private final List<Param> params = new ArrayList<>();
         private final List<KeyUse> keys = new ArrayList<>();
-        private LuaDoc doc;
+        private Doc doc;
         private int minChildren;
         private int maxChildren;
         private Factory factory;
@@ -298,42 +299,48 @@ public final class BtNodeSpec {
             if (!name.matches("[a-z][a-z0-9_]*")) throw new IllegalArgumentException("ノード名は snake_case: " + name);
         }
 
-        /** 必須引数。 */
-        public Builder param(String name, LuaType type) {
-            params.add(Param.required(name, type));
+        /** 必須引数。型は {@code Param.STRING}・{@code INT}・{@code DOUBLE}・{@code BOOL}（Lunex Script の型の名前）。 */
+        public Builder param(String name, String type) {
+            params.add(primitive(Param.required(name, type)));
             return this;
         }
 
-        /** 省略可能な引数（既定値付き）。 */
-        public Builder param(String name, LuaType type, Object defaultValue) {
-            params.add(Param.optional(name, type, defaultValue));
+        /** 省略可能な引数（既定値付き。{@code int} の既定値は整数）。 */
+        public Builder param(String name, String type, Object defaultValue) {
+            params.add(primitive(Param.optional(name, type, defaultValue)));
             return this;
+        }
+
+        /** ノードの引数は Lua と Java の木から数・文字列・真偽値で届くので、基本の型だけを使う。 */
+        private Param primitive(Param p) {
+            if (!p.isPrimitive()) throw new IllegalArgumentException(this.name + ": 引数 " + p.name() + " の型は " + Param.PRIMITIVES + " のどれか: " + p.type());
+            return p;
         }
 
         /** 黒板から読むキーの引数（必須の文字列引数として宣言する）。 */
         public Builder reads(String param, Blackboard.Type type) {
-            params.add(Param.required(param, LuaType.STR));
+            params.add(Param.required(param, Param.STRING));
             keys.add(new KeyUse(param, type, false));
             return this;
         }
 
         /** 黒板から読むキーの引数（省略可能。空なら読まない）。 */
         public Builder readsOptional(String param, Blackboard.Type type) {
-            params.add(Param.optional(param, LuaType.STR, ""));
+            params.add(Param.optional(param, Param.STRING, ""));
             keys.add(new KeyUse(param, type, false));
             return this;
         }
 
         /** 黒板へ書くキーの引数（必須）。 */
         public Builder writes(String param, Blackboard.Type type) {
-            params.add(Param.required(param, LuaType.STR));
+            params.add(Param.required(param, Param.STRING));
             keys.add(new KeyUse(param, type, true));
             return this;
         }
 
         /** 黒板へ書くキーの引数（省略可能。空なら書かない）。 */
         public Builder writesOptional(String param, Blackboard.Type type) {
-            params.add(Param.optional(param, LuaType.STR, ""));
+            params.add(Param.optional(param, Param.STRING, ""));
             keys.add(new KeyUse(param, type, true));
             return this;
         }
@@ -345,7 +352,7 @@ public final class BtNodeSpec {
         }
 
         public Builder describe(String ja, String en) {
-            this.doc = LuaDoc.of(ja, en);
+            this.doc = Doc.of(ja, en);
             return this;
         }
 
@@ -374,11 +381,11 @@ public final class BtNodeSpec {
      */
     public static final class Params {
         private final String owner;
-        private final ParamSchema schema;
+        private final ParamList schema;
         private final Map<String, ?> values;
 
         /** @param owner 誤りの文に出す名前（{@code bt.action.move_to}） */
-        public Params(String owner, ParamSchema schema, Map<String, ?> values) {
+        public Params(String owner, ParamList schema, Map<String, ?> values) {
             this.owner = owner;
             this.schema = schema;
             this.values = values;

@@ -49,7 +49,7 @@ class ScriptTypeTest {
         List<DocExample> examples = docExamples();
         assertFalse(examples.isEmpty());
         for (DocExample ex : examples) {
-            LunexScript.Analysis a = LunexScript.analyze(ex.code(), TestDeclarations.forExample(ex.code()));
+            LunexScript.Analysis a = LunexScript.analyze(ex.code(), LedgerDeclarations.forExample(ex.code()));
             List<String> diags = a.diagnostics().stream().map(d -> d.describe(a.syntax().source())).toList();
             assertEquals(List.of(), diags, ex + " の診断");
         }
@@ -58,7 +58,7 @@ class ScriptTypeTest {
     @Test
     void sharedAiExampleInfersTypesFromContext() throws IOException {
         DocExample ex = docExamples().stream().filter(e -> e.code().contains("Mob mob")).findFirst().orElseThrow();
-        LunexScript.Analysis a = LunexScript.analyze(ex.code(), TestDeclarations.AI);
+        LunexScript.Analysis a = LunexScript.analyze(ex.code(), LedgerDeclarations.forExample(ex.code()));
         // mob は main の宣言から、e は sense のハンドラから、name はイベント "command" から決まる
         assertEquals("Mob", typeOfParam(a, "mob"));
         assertEquals("Entity", typeOfParam(a, "e"));
@@ -84,7 +84,7 @@ class ScriptTypeTest {
     @Test
     void httpExampleRecordsTheJsonBoundary() throws IOException {
         DocExample ex = docExamples().stream().filter(e -> e.code().contains("http.get")).findFirst().orElseThrow();
-        LunexScript.Analysis a = LunexScript.analyze(ex.code(), TestDeclarations.MACHINE);
+        LunexScript.Analysis a = LunexScript.analyze(ex.code(), LedgerDeclarations.forExample(ex.code()));
         // int price = data.items[0].price は実行時に int を確かめる
         Map<Ast.Expr, Type> checks = a.check().runtimeChecks();
         assertEquals(1, checks.size());
@@ -452,7 +452,7 @@ class ScriptTypeTest {
                 }
             }
             String mutated = b.toString();
-            LunexScript.Analysis a = assertDoesNotThrow(() -> LunexScript.analyze(mutated, TestDeclarations.forExample(code)), mutated);
+            LunexScript.Analysis a = assertDoesNotThrow(() -> LunexScript.analyze(mutated, LedgerDeclarations.forExample(code)), mutated);
             for (Diagnostic d : a.diagnostics()) {
                 assertTrue(d.span().start() >= 0 && d.span().end() <= mutated.length(), mutated);
                 assertDoesNotThrow(() -> d.message(Locale.JAPANESE));

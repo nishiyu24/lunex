@@ -42,6 +42,7 @@ public class DeviceAPI {
 
     @LuaFunction(
             value = "指定したターゲットのデバイスオブジェクトを取得し、操作用メソッドをまとめたテーブルを返します。",
+            en = "Returns a table that groups the methods for operating the target device.",
             args = {"str:target", "str:type"},
             rets = {"table:device"}
     )

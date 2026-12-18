@@ -43,6 +43,7 @@ public class RouterAPI {
 
     @LuaFunction(
             value = "指定したルーターのDHCPサーバーを起動し、設定を適用します。",
+            en = "Starts the DHCP server of the given router with the given settings.",
             args = {"str:target", "str:baseIp", "num:startOctet", "num:poolSize", "str:subnet", "str:gateway"},
             rets = {"bool:success"},
             isAsync = true
@@ -70,6 +71,7 @@ public class RouterAPI {
 
     @LuaFunction(
             value = "指定したルーターのDHCPサーバーを停止します。",
+            en = "Stops the DHCP server of the given router.",
             args = {"str:target"},
             rets = {"bool:success"},
             isAsync = true
@@ -89,6 +91,7 @@ public class RouterAPI {
 
     @LuaFunction(
             value = "指定したルーターのDNSサーバーを有効化します。",
+            en = "Enables the DNS server of the given router.",
             args = {"str:target"},
             rets = {"bool:success"},
             isAsync = true
@@ -110,6 +113,7 @@ public class RouterAPI {
 
     @LuaFunction(
             value = "指定したルーターのDNSにAレコードを登録します。",
+            en = "Adds an A record to the DNS of the given router.",
             args = {"str:target", "str:domain", "str:ip"},
             rets = {"bool:success"},
             isAsync = true
@@ -131,6 +135,7 @@ public class RouterAPI {
 
     @LuaFunction(
             value = "指定したルーターのWAN IPを取得します。",
+            en = "Returns the WAN IP of the given router.",
             args = {"str:target"},
             rets = {"str:wanIp"},
             isAsync = false
@@ -147,6 +152,7 @@ public class RouterAPI {
 
     @LuaFunction(
             value = "指定したポートに届いたパケットを、指定したIPへ転送するルールを追加します。",
+            en = "Adds a rule that forwards packets arriving on the given port to the given IP.",
             args = {"str:target", "num:port", "str:destIp"},
             rets = {"bool:success"},
             isAsync = true
@@ -168,6 +174,7 @@ public class RouterAPI {
 
     @LuaFunction(
             value = "指定したポートの転送ルールを削除します。",
+            en = "Removes the forwarding rule of the given port.",
             args = {"str:target", "num:port"},
             rets = {"bool:success"},
             isAsync = true
@@ -189,6 +196,7 @@ public class RouterAPI {
 
     @LuaFunction(
             value = "ルーターを通過する特定のデータ文字列を置換するルールを追加します。",
+            en = "Adds a rule that replaces a data string passing through the router.",
             args = {"str:target", "num:port", "str:targetStr", "str:replaceStr"},
             rets = {"bool:success"},
             isAsync = true
@@ -214,6 +222,7 @@ public class RouterAPI {
 
     @LuaFunction(
             value = "設定されているデータ置換ルールをすべてクリアします。",
+            en = "Clears every data replacement rule.",
             args = {"str:target"},
             rets = {"bool:success"},
             isAsync = true
@@ -233,6 +242,7 @@ public class RouterAPI {
 
     @LuaFunction(
             value = "特定の送信元IPからの通信をブロック（または許可）するフィルタを追加します。",
+            en = "Adds a filter that blocks (or allows) traffic from a source IP.",
             args = {"str:target", "str:ip", "bool:isBlocked"},
             rets = {"bool:success"},
             isAsync = true
@@ -254,6 +264,7 @@ public class RouterAPI {
 
     @LuaFunction(
             value = "ルーターが中継した直近のパケットのログ（送信元、送信先、ポート、データなど）を取得します。",
+            en = "Returns the log of recent packets relayed by the router (source, destination, port, data, ...).",
             args = {"str:target"},
             rets = {"table:logs"},
             isAsync = false
@@ -282,6 +293,7 @@ public class RouterAPI {
 
     @LuaFunction(
             value = "ルーターに記録されているパケットログをクリアします。",
+            en = "Clears the packet logs recorded by the router.",
             args = {"str:target"},
             rets = {"bool:success"},
             isAsync = true

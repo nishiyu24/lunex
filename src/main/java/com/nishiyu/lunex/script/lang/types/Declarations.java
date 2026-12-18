@@ -32,7 +32,7 @@ import java.util.Map;
  * 引数の型に付けると（{@code observe Func<bool> condition}）「渡す関数は副作用を持てない」の意味になる。
  * {@link Builder#entry} は入口の関数 {@code main} の形（ホストが決める）。
  *
- * <p>PL-1 では試験用の宣言を作るのに使う。PL-3 で宣言台帳からこの形を作る。
+ * <p>ゲームの API の宣言は、PL-3 から宣言台帳（{@code ScriptLedger}）がこの形で作る。言語の試験は試験用の宣言を使う。
  */
 public final class Declarations {
 
@@ -140,6 +140,15 @@ public final class Declarations {
             Type existing = globals.get(name);
             if (existing instanceof Type.Opaque o && o.isNamespace()) throw new IllegalArgumentException(name + " is a namespace");
             globals.put(name, merge(existing, parse(type), name));
+            return this;
+        }
+
+        /**
+         * 一番外側の名前を外す（AI のホストは {@code await} を使わないので、標準の {@code wait} を外す。PL-3）。
+         * なければ何もしない。
+         */
+        public Builder removeGlobal(String name) {
+            globals.remove(name);
             return this;
         }
 

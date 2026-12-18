@@ -20,7 +20,8 @@ public class SpeakerAPI {
 
     @LuaFunction(
             value = "このスピーカーの音声の減衰距離を設定します（0～30、初期値10）。",
-            args = {"num:maxDistance"},
+            en = "Sets how far this speaker's sound carries (0-30, default 10).",
+            args = {"str:target", "num:maxDistance"},
             rets = {"bool:success"},
             isAsync = true
     )
@@ -43,7 +44,8 @@ public class SpeakerAPI {
 
     @LuaFunction(
             value = "このスピーカーからMinecraftのサウンドを再生します。",
-            args = {"str:soundEventId", "num:pitch"},
+            en = "Plays a Minecraft sound from this speaker.",
+            args = {"str:target", "str:soundEventId", "num:pitch"},
             rets = {"bool:success"},
             isAsync = true
     )

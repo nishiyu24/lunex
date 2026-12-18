@@ -2,7 +2,7 @@ package com.nishiyu.lunex.bio.entity.bt;
 
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
-import com.nishiyu.lunex.lua.LuaSchema.LuaDoc;
+import com.nishiyu.lunex.script.lang.decl.Doc;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -52,7 +52,7 @@ public final class SkillSpec {
     private final double range;
     private final boolean needsTarget;
     private final Effect effect;
-    private final LuaDoc doc;
+    private final Doc doc;
 
     private SkillSpec(Builder b) {
         if (b.windup < 0 || b.active < 0 || b.recovery < 0) throw new IllegalArgumentException("技の時間は 0 以上");
@@ -90,7 +90,7 @@ public final class SkillSpec {
         return effect;
     }
 
-    public LuaDoc doc() {
+    public Doc doc() {
         return doc;
     }
 
@@ -103,7 +103,7 @@ public final class SkillSpec {
         private double range;
         private boolean needsTarget;
         private Effect effect;
-        private LuaDoc doc;
+        private Doc doc;
 
         /** 溜め・発動・硬直の tick 数。 */
         public Builder timing(int windup, int active, int recovery) {
@@ -126,7 +126,7 @@ public final class SkillSpec {
         }
 
         public Builder describe(String ja, String en) {
-            this.doc = LuaDoc.of(ja, en);
+            this.doc = Doc.of(ja, en);
             return this;
         }
 

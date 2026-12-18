@@ -14,6 +14,9 @@ import com.nishiyu.lunex.lua.LuaEventSpec;
 import com.nishiyu.lunex.lua.LuaModuleSpec;
 import com.nishiyu.lunex.lua.LuaSchema.LuaType;
 import com.nishiyu.lunex.lua.VmKind;
+import com.nishiyu.lunex.script.lang.decl.HostKind;
+import com.nishiyu.lunex.script.lang.decl.Param;
+import com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec;
 import net.minecraft.world.item.Items;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -22,8 +25,9 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 /**
  * 拡張 MOD（アドオン）経路の証明（COMPILATION_SPEC §10.5 PX-5）。
  * <p>
- * {@code lunex_gametest:} 名前空間で、6 種類の拡張点（Lua モジュール・イベント・特性・ビヘイビア・ビヘイビアツリーの葉・外観）を
- * それぞれ「宣言＋登録 1 行」で追加する（翻訳は拡張 MOD 自身の言語ファイル、描画は {@code GameTestAddonClient} の 1 行）。
+ * {@code lunex_gametest:} 名前空間で、7 種類の拡張点（Lua モジュール・イベント・特性・ビヘイビア・ビヘイビアツリーの葉・外観・
+ * Lunex Script の宣言）をそれぞれ「宣言＋登録 1 行」で追加する（翻訳は拡張 MOD 自身の言語ファイル、描画は {@code GameTestAddonClient} の 1 行）。
+ * ビヘイビアツリーの葉は Lunex Script の AI では {@code mob.spin()} になる（ScriptLedger がノードから導く。宣言は要らない）。
  * Lunex 本体のコードには手を入れない。検証は {@code LedgerAddonGameTests}。
  */
 public final class GameTestAddon {
@@ -39,6 +43,7 @@ public final class GameTestAddon {
     private static final DeferredRegister<BehaviorSpec> BEHAVIORS = DeferredRegister.create(ModRegistries.BIO_BEHAVIOR_KEY, NS);
     private static final DeferredRegister<BtNodeSpec> NODES = DeferredRegister.create(ModRegistries.BT_NODE_KEY, NS);
     private static final DeferredRegister<AppearanceSpec> APPEARANCES = DeferredRegister.create(ModRegistries.BIO_APPEARANCE_KEY, NS);
+    private static final DeferredRegister<ScriptModuleSpec> SCRIPT_MODULES = DeferredRegister.create(ModRegistries.SCRIPT_MODULE_KEY, NS);
 
     /** 1. Lua モジュール: マシン・Entity の両 VM に {@code gtaddon} を注入する。 */
     public static final DeferredHolder<LuaModuleSpec, LuaModuleSpec> MODULE = MODULES.register("gtaddon",
@@ -60,7 +65,7 @@ public final class GameTestAddon {
 
     /** 5. ビヘイビアツリーの葉: 毎 tick 向きを degrees 度回し続ける（Lua では bt.action.spin）。 */
     public static final BtNodeSpec.Ref SPIN = BtNodeSpec.register(NODES, BtNodeSpec.action("spin")
-            .param("degrees", LuaType.NUM, 15.0)
+            .param("degrees", Param.DOUBLE, 15.0)
             .describe("向きを回し続ける", "Keeps spinning in place")
             .create((p, children) -> {
                 float degrees = (float) p.num("degrees");
@@ -89,6 +94,21 @@ public final class GameTestAddon {
     public static final DeferredHolder<AppearanceSpec, AppearanceSpec> ROBOT = APPEARANCES.register("robot",
             () -> AppearanceSpec.of(AppearanceSpec.Access.MECHANICAL));
 
+    /** 7. Lunex Script の宣言: 1 の gtaddon と 2 のイベントの型と移行（同等）。関数の実装は PL-6 でホストにつなぐ。 */
+    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> SCRIPT = SCRIPT_MODULES.register("gtaddon",
+            () -> ScriptModuleSpec.builder(HostKind.MACHINE, HostKind.MOB)
+                    .describe("GameTest の拡張 MOD", "GameTest addon")
+                    .namespace("gtaddon")
+                    .function("ping", "string (string text)").same("machine/fn:gtaddon.ping", "entity/fn:gtaddon.ping")
+                    .build());
+
+    /** 7'. モブのイベントは Mob 型があるホスト（個別プログラム・AI）だけに宣言する。 */
+    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> SCRIPT_EVENTS = SCRIPT_MODULES.register("gtaddon_events",
+            () -> ScriptModuleSpec.builder(HostKind.MOB, HostKind.AI)
+                    .describe("GameTest の拡張 MOD のイベント", "GameTest addon events")
+                    .event("Mob", "gt_ping", "double value").same("entity/event:gt_ping")
+                    .build());
+
     public static void register(IEventBus modBus) {
         MODULES.register(modBus);
         EVENTS.register(modBus);
@@ -96,5 +116,6 @@ public final class GameTestAddon {
         BEHAVIORS.register(modBus);
         NODES.register(modBus);
         APPEARANCES.register(modBus);
+        SCRIPT_MODULES.register(modBus);
     }
 }
