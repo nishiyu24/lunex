@@ -217,9 +217,12 @@ public class BehaviorTreeGameTests {
     public static void luaReplaceAndClearTree(GameTestHelper helper) {
         String code = String.join("\n",
                 "mob.setTree(bt.action.wait(0), {replace = true})",
-                "replaced = mob.getRunningPath()",
-                "system.sleep(300)",
-                "replaced = mob.getRunningPath()",
+                // 表示用の枝は数 tick ごとに更新される。実時間の固定待ちでは負荷しだいで更新前に読むため、変わるまで待つ
+                "for i = 1, 200 do",
+                "  replaced = mob.getRunningPath()",
+                "  if replaced == \"SCRIPT > script\" then break end",
+                "  system.sleep(50)",
+                "end",
                 "mob.clearTree()",
                 "cleared = true",
                 "while true do system.sleep(1000) end",

@@ -352,6 +352,42 @@ public class BioMobGridGameTests {
         });
     }
 
+    /**
+     * PE-0 の再確認（移行台帳）: {@code mob.refuel} / {@code mob.transferTo} の個数を省略・明示の両方で呼べる。
+     * 旧記録では数値の {@code count} を渡すと引数の変換エラーになっていた。
+     */
+    @GameTest(template = TEMPLATE, timeoutTicks = 1200)
+    public static void luaRefuelAndTransferAcceptOmittedAndExplicitCount(GameTestHelper helper) {
+        CustomBioMobEntity mob = spawnMechanical(helper, Direction.NORTH, 0);
+        mob.inventory.setItem(0, new ItemStack(Items.COAL, 3));
+        mob.inventory.setItem(2, new ItemStack(Items.COBBLESTONE, 10));
+        String code = """
+                local ok, r = pcall(function() return mob.refuel(1, 1) end)
+                refuelExplicit = ok and r or ("error: " .. tostring(r))
+                ok, r = pcall(function() return mob.refuel(1) end)
+                refuelOmitted = ok and r or ("error: " .. tostring(r))
+                ok, r = pcall(function() return mob.transferTo(3, 4, 4) end)
+                transferExplicit = ok and r or ("error: " .. tostring(r))
+                ok, r = pcall(function() return mob.transferTo(3, 5) end)
+                transferOmitted = ok and r or ("error: " .. tostring(r))
+                done = true
+                while true do system.sleep(1000) end
+                """;
+        mob.vm.startCode(code, "count_test.lua");
+        helper.succeedWhen(() -> {
+            helper.assertTrue(mob.vm.globals != null && mob.vm.globals.get("done").toboolean(), "Lua の実行が終わる: " + mob.getPersistentData().getString("LastError"));
+            String explicit = mob.vm.globals.get("refuelExplicit").tojstring();
+            String omitted = mob.vm.globals.get("refuelOmitted").tojstring();
+            String tExplicit = mob.vm.globals.get("transferExplicit").tojstring();
+            String tOmitted = mob.vm.globals.get("transferOmitted").tojstring();
+            helper.assertTrue(explicit.equals("16000"), "refuel(1, 1) は石炭 1 個分: " + explicit);
+            helper.assertTrue(omitted.equals("32000"), "refuel(1) は残り 2 個分: " + omitted);
+            helper.assertTrue(tExplicit.equals("4"), "transferTo(3, 4, 4) は 4 個: " + tExplicit);
+            helper.assertTrue(tOmitted.equals("6"), "transferTo(3, 5) は残り 6 個: " + tOmitted);
+            mob.vm.stopProgram();
+        });
+    }
+
     @GameTest(template = TEMPLATE, timeoutTicks = 200)
     public static void luaMoveToReleasesGridForAi(GameTestHelper helper) {
         CustomBioMobEntity mob = spawnMechanical(helper, Direction.NORTH, 10_000);

@@ -87,11 +87,19 @@ public final class BtActions {
         return item;
     }
 
-    /** 移動を使う行動の共通部分（開始で移動を取り、終了・中断で持ち主なら止める）。 */
+    /**
+     * 移動を使う行動の共通部分（開始で移動を取り、終了・中断で持ち主なら止める）。
+     * 経路計算は {@link PathBudget} に要求する（PE-1）。予算を超えた要求は順番待ちになり、終了・中断で取り消す。
+     */
     private abstract static class Moving extends BtNode {
+        /** 最後に要求した経路（待っている・始まった・取り消された）。 */
+        @Nullable
+        protected PathBudget.Request path;
+
         @Override
         protected void start(Context ctx) {
             ctx.claim(Resource.MOVE, this);
+            path = null;
             begin(ctx);
         }
 
@@ -100,11 +108,107 @@ public final class BtActions {
 
         @Override
         protected void stop(Context ctx, boolean interrupted) {
+            PathBudget.cancel(path);
+            path = null;
             end(ctx, interrupted);
             if (ctx.release(Resource.MOVE, this)) ctx.mob().getNavigation().stop();
         }
 
+        /** エンティティへの経路を要求する（待っている前の要求は置き換える）。 */
+        protected void pathTo(Context ctx, Entity target, double speed) {
+            path = PathBudget.request(ctx.mob(), this, target, speed);
+        }
+
+        protected void pathTo(Context ctx, double x, double y, double z, double speed) {
+            path = PathBudget.request(ctx.mob(), this, x, y, z, speed);
+        }
+
+        /** 経路の順番待ち中。 */
+        protected boolean pathPending() {
+            return path != null && path.pending();
+        }
+
+        /** 要求した経路の計算が済み、見つからなかった（取り消しを含む）。 */
+        protected boolean pathFailed() {
+            return path != null && !path.pending() && !path.ok();
+        }
+
         protected void end(Context ctx, boolean interrupted) {
+        }
+    }
+
+    // ==========================================
+    // 技（PE-3）
+    // ==========================================
+
+    public static final Ref SKILL = action(a("skill")
+            .param("id", STR).readsOptional("key", Type.ENTITY)
+            .describe("技 id（レジストリ lunex:skill。lunex:slam / lunex:dash / lunex:heal など）を使う。溜めの間は立ち止まって key の相手を見る。"
+                            + "相手を取る技は、始めるときに相手が範囲外なら失敗する",
+                    "Uses the skill id (registry lunex:skill, e.g. lunex:slam / lunex:dash / lunex:heal). Stands still facing the entity at key "
+                            + "while winding up; a targeted skill fails when the target is out of range at the start"),
+            p -> {
+                ResourceLocation id = p.id("id");
+                SkillSpec spec = SkillSpec.get(id);
+                if (spec == null) throw new IllegalArgumentException(p.owner() + ": 引数 id の技 " + p.str("id") + " が登録されていない");
+                String key = p.key("key");
+                if (spec.needsTarget() && key == null) throw new IllegalArgumentException(p.owner() + ": 技 " + id + " は相手を取るので key が要る");
+                return new Skill(id.toString(), spec, key);
+            });
+
+    /**
+     * 技の葉（溜め → 発動 → 硬直）。開始した tick を 0 として、発動は tick {@code windup}、成功は tick {@code windup + active + recovery}。
+     * 溜めの途中で中断された・相手を失ったときは発動しない（理由 {@code target_lost}）。終了・中断で移動の資源を手放す。
+     */
+    public static final class Skill extends BtNode {
+        private final String id;
+        private final SkillSpec spec;
+        @Nullable
+        private final String key;
+        private int startedAt;
+        @Nullable
+        private SkillSpec.Use use;
+
+        public Skill(String id, SkillSpec spec, @Nullable String key) {
+            this.id = id;
+            this.spec = spec;
+            this.key = key;
+        }
+
+        @Override
+        protected void start(Context ctx) {
+            startedAt = ctx.now();
+            use = null;
+            ctx.claim(Resource.MOVE, this);
+            if (ctx.mob() != null) ctx.mob().getNavigation().stop();
+        }
+
+        @Override
+        protected Status update(Context ctx) {
+            CustomBioMobEntity mob = ctx.mob();
+            int t = ctx.now() - startedAt;
+            if (use == null) {
+                Entity target = key == null ? null : ctx.blackboard().entity(key);
+                if (spec.needsTarget()) {
+                    if (target == null) return fail(t == 0 ? "no_target" : "target_lost");
+                    if (t == 0 && mob != null && mob.distanceTo(target) > spec.range()) return fail("out_of_range");
+                    if (mob != null) mob.getLookControl().setLookAt(target, 30.0F, 30.0F);
+                }
+                if (t < spec.windup()) return Status.RUNNING;
+                use = new SkillSpec.Use(mob, target);
+                ctx.skillActivated(id, startedAt);
+                if (!spec.effect().activate(use)) return fail("no_effect");
+                return spec.active() + spec.recovery() == 0 ? Status.SUCCESS : Status.RUNNING;
+            }
+            int since = t - spec.windup();
+            if (since <= spec.active()) spec.effect().during(use, since);
+            return since >= spec.active() + spec.recovery() ? Status.SUCCESS : Status.RUNNING;
+        }
+
+        @Override
+        protected void stop(Context ctx, boolean interrupted) {
+            use = null;
+            if (ctx.release(Resource.MOVE, this) && ctx.mob() != null) ctx.mob().getNavigation().stop();
         }
     }
 
@@ -157,7 +261,10 @@ public final class BtActions {
         protected Status update(Context ctx) {
             CustomBioMobEntity mob = ctx.mob();
             if (retryAt == BtSensing.UNSCHEDULED) retryAt = BtSensing.nextScan(mob, ctx.now(), BtSensing.SEARCH_INTERVAL);
-            if (ctx.now() < retryAt) return Status.FAILURE;
+            if (ctx.now() < retryAt) {
+                ctx.wakeAt(retryAt);
+                return Status.FAILURE;
+            }
             if (search == null) {
                 if (block != null) {
                     int r = (int) Math.min(BtSensing.sensingRadius(mob, radius), BlockSearch.MAX_RADIUS);
@@ -173,6 +280,7 @@ public final class BtActions {
             BlockPos target = needSight ? BtSensing.nearestVisible(mob, results) : (results.isEmpty() ? null : results.get(0));
             if (target == null) {
                 retryAt = BtSensing.nextScan(mob, ctx.now() + interval, BtSensing.SEARCH_INTERVAL);
+                ctx.wakeAt(retryAt);
                 return Status.FAILURE;
             }
             ctx.blackboard().set(store, target);
@@ -233,6 +341,8 @@ public final class BtActions {
                 Vec3 to = ctx.blackboard().position(key);
                 if (to != null) mob.getMoveControl().setWantedPosition(to.x, to.y, to.z, mob.getSafeSpeed(speed));
             }
+            // 経路の順番待ちの間は、距離が縮まないことを失敗に数えない
+            if (pathPending()) return Status.RUNNING;
             if (ctx.now() - lastCalc < 10) return Status.RUNNING;
             lastCalc = ctx.now();
             if (!Double.isNaN(lastDist) && Math.abs(lastDist - current) < 0.1) {
@@ -242,8 +352,8 @@ public final class BtActions {
             }
             lastDist = current;
             double s = mob.getSafeSpeed(speed);
-            if (target instanceof Entity e) mob.getNavigation().moveTo(e, s);
-            else if (target instanceof BlockPos pos) mob.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, s);
+            if (target instanceof Entity e) pathTo(ctx, e, s);
+            else if (target instanceof BlockPos pos) pathTo(ctx, pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, s);
             return Status.RUNNING;
         }
     }
@@ -275,10 +385,21 @@ public final class BtActions {
             CustomBioMobEntity mob = ctx.mob();
             Vec3 from = ctx.blackboard().position(key);
             if (from == null || mob.distanceToSqr(from) >= distance * distance) return Status.SUCCESS;
+            if (pathPending()) return Status.RUNNING;
+            if (pathFailed()) {
+                path = null;
+                if (++misses >= 3) return Status.FAILURE;
+            }
             if (mob.getNavigation().isDone()) {
                 Vec3 away = DefaultRandomPos.getPosAway(mob, (int) Math.max(distance + 4, 8), 7, from);
-                if (away == null || !mob.getNavigation().moveTo(away.x, away.y, away.z, mob.getSafeSpeed(speed))) {
+                if (away == null) {
                     if (++misses >= 3) return Status.FAILURE;
+                } else {
+                    pathTo(ctx, away.x, away.y, away.z, mob.getSafeSpeed(speed));
+                    if (pathFailed()) {
+                        path = null;
+                        if (++misses >= 3) return Status.FAILURE;
+                    }
                 }
             }
             return Status.RUNNING;
@@ -307,13 +428,17 @@ public final class BtActions {
                         pos -> mob.level().getFluidState(pos).is(FluidTags.WATER));
                 if (water.isPresent()) to = Vec3.atBottomCenterOf(water.get());
             }
-            if (to == null) to = DefaultRandomPos.getPos(mob, 5, 4);
-            moving = to != null && mob.getNavigation().moveTo(to.x, to.y, to.z, mob.getSafeSpeed(speed));
+            // 逃げ先は乱数で選ぶため、見つからない tick がある。同じ tick に 4 回まで試す（PE-4 の反応時間の計測で、
+            // 見つからずに数 tick 遅れる外れ値が出たため）
+            for (int i = 0; i < 4 && to == null; i++) to = DefaultRandomPos.getPos(mob, 5, 4);
+            moving = to != null;
+            if (moving) pathTo(ctx, to.x, to.y, to.z, mob.getSafeSpeed(speed));
         }
 
         @Override
         protected Status update(Context ctx) {
-            if (!moving) return Status.FAILURE;
+            if (!moving || pathFailed()) return Status.FAILURE;
+            if (pathPending()) return Status.RUNNING;
             return ctx.mob().getNavigation().isDone() ? Status.SUCCESS : Status.RUNNING;
         }
     }
@@ -339,13 +464,15 @@ public final class BtActions {
             CustomBioMobEntity mob = ctx.mob();
             Vec3 to = mob.isInWaterOrBubble() ? LandRandomPos.getPos(mob, 15, 7) : LandRandomPos.getPos(mob, radius, 7);
             if (to == null) to = DefaultRandomPos.getPos(mob, radius, 7);
-            moving = to != null && mob.getNavigation().moveTo(to.x, to.y, to.z, mob.getSafeSpeed(speed));
+            moving = to != null;
+            if (moving) pathTo(ctx, to.x, to.y, to.z, mob.getSafeSpeed(speed));
             startedAt = ctx.now();
         }
 
         @Override
         protected Status update(Context ctx) {
-            if (!moving) return Status.FAILURE;
+            if (!moving || pathFailed()) return Status.FAILURE;
+            if (pathPending()) return ctx.now() - startedAt > 200 ? Status.SUCCESS : Status.RUNNING;
             // 経路の途中で詰まっても 10 秒で歩くのをやめる
             if (ctx.mob().getNavigation().isDone() || ctx.now() - startedAt > 200) return Status.SUCCESS;
             return Status.RUNNING;
@@ -500,6 +627,8 @@ public final class BtActions {
         private int pathDelay;
         private int failedPaths;
         private int hitsDone;
+        /** 要求した経路の結果をまだ数えていない。 */
+        private boolean awaitingPath;
 
         AttackMelee(String key, double speed, int cooldown, int hits) {
             super(key);
@@ -513,23 +642,34 @@ public final class BtActions {
             pathDelay = 0;
             failedPaths = 0;
             hitsDone = 0;
+            awaitingPath = false;
+        }
+
+        /** 経路の結果を 1 回だけ数える（失敗が 5 回続き、届かなければ諦める）。 */
+        private boolean countPathResult(CustomBioMobEntity mob, LivingEntity target) {
+            if (!awaitingPath || pathPending()) return true;
+            awaitingPath = false;
+            if (path != null && path.ok()) {
+                failedPaths = 0;
+                return true;
+            }
+            pathDelay += 15;
+            return ++failedPaths < 5 || mob.isWithinMeleeAttackRange(target);
         }
 
         @Override
         protected Status fight(Context ctx, LivingEntity target) {
             CustomBioMobEntity mob = ctx.mob();
             mob.getLookControl().setLookAt(target, 30.0F, 30.0F);
-            if (--pathDelay <= 0) {
+            if (!countPathResult(mob, target)) return Status.FAILURE;
+            if (!awaitingPath && --pathDelay <= 0) {
                 double d = mob.distanceToSqr(target);
                 pathDelay = 4 + mob.getRandom().nextInt(7);
                 if (d > 1024.0) pathDelay += 10;
                 else if (d > 256.0) pathDelay += 5;
-                if (!mob.getNavigation().moveTo(target, mob.getSafeSpeed(speed))) {
-                    pathDelay += 15;
-                    if (++failedPaths >= 5 && !mob.isWithinMeleeAttackRange(target)) return Status.FAILURE;
-                } else {
-                    failedPaths = 0;
-                }
+                pathTo(ctx, target, mob.getSafeSpeed(speed));
+                awaitingPath = true;
+                if (!countPathResult(mob, target)) return Status.FAILURE;
             }
             boolean inRange = mob.isWithinMeleeAttackRange(target);
             // 経路は相手のブロックの手前で終わる。小柄なモブはそこから届かないので、最後は相手へ直接寄る
@@ -575,7 +715,7 @@ public final class BtActions {
             boolean canSee = mob.getSensing().hasLineOfSight(target);
             boolean inRange = mob.distanceToSqr(target) <= range * range;
             if (!inRange || !canSee) {
-                if (ctx.now() % 10 == 0) mob.getNavigation().moveTo(target, mob.getSafeSpeed(speed));
+                if (ctx.now() % 10 == 0) pathTo(ctx, target, mob.getSafeSpeed(speed));
             } else {
                 mob.getNavigation().stop();
             }

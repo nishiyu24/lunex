@@ -37,6 +37,7 @@ public class Lunex {
         modEventBus.addListener(LunexLanguageProvider::gatherData);
 
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
+        com.nishiyu.lunex.bio.entity.bt.PathBudget.register();
     }
 
     private void setup(final FMLCommonSetupEvent event) {

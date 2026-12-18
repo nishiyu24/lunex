@@ -27,6 +27,10 @@ import static com.nishiyu.lunex.lua.LuaSchema.LuaType.STR;
  * <p>
  * 条件はワールドを変えず（黒板への書き込みを除く）、1 tick で成功か失敗を返す。旧 Goal 条件部品（{@code GoalConditions}）を移したもの。
  * 旧「モブに 1 つのターゲット欄」は黒板のキー（{@code key} / {@code store}）に置き換えた。
+ * <p>
+ * <b>PE-2・PE-4</b>: 条件の結果は、ノードごとのセンサー（{@link Sensor}。種類は {@link ModSensors}）の値だけから決める。
+ * イベント駆動の評価は、評価の間もそのセンサーを見回り、値が変わったときだけ木を評価し直す。確率（{@code chance}）は
+ * 当たる時刻を先に引いて予約する（{@link Chance}）。
  */
 public final class BtConditions {
 
@@ -47,6 +51,21 @@ public final class BtConditions {
 
     private static Ref condition(Builder builder, Compiler compiler) {
         return BtNodes.register(builder.create((p, children) -> new Condition(compiler.compile(p))));
+    }
+
+    /** 関数から作るセンサー（ノードごとに 1 つ）。 */
+    private static Sensor sensor(SensorSpec.Ref kind, java.util.function.Function<BtNode.Context, Object> sample) {
+        return new Sensor(kind) {
+            @Override
+            protected Object sample(BtNode.Context ctx) {
+                return sample.apply(ctx);
+            }
+        };
+    }
+
+    /** 真偽のセンサーを読む。 */
+    private static boolean sensed(BtNode.Context ctx, Sensor sensor) {
+        return Boolean.TRUE.equals(ctx.sense(sensor));
     }
 
     private static Item requireItem(Params p, String name) {
@@ -70,7 +89,8 @@ public final class BtConditions {
             .describe("黒板に key の値がある（消えた・死んだエンティティは無いものとする）", "The blackboard holds a value for key (removed or dead entities count as none)"),
             p -> {
                 String key = p.str("key");
-                return ctx -> ctx.blackboard().has(key);
+                Sensor memory = sensor(ModSensors.MEMORY, ctx -> ctx.blackboard().get(key));
+                return ctx -> ctx.sense(memory) != null;
             });
 
     public static final Ref IS_TYPE = condition(c("is_type")
@@ -87,12 +107,13 @@ public final class BtConditions {
                     throw new IllegalArgumentException(p.owner() + ": 引数 type の " + text + " はエンティティ種別にもブロックにも登録されていない");
                 }
                 Predicate<Entity> entity = isEntity ? BtSensing.entityType(p.owner(), "type", text) : e -> false;
-                return ctx -> {
+                Sensor target = sensor(ModSensors.TARGET, ctx -> {
                     Object v = ctx.blackboard().get(key);
                     if (v instanceof Entity e) return entity.test(e);
                     if (v instanceof BlockPos pos) return block != null && ctx.mob().level().getBlockState(pos).is(block);
                     return false;
-                };
+                });
+                return ctx -> sensed(ctx, target);
             });
 
     public static final Ref NEAR = condition(c("near")
@@ -101,7 +122,13 @@ public final class BtConditions {
             p -> {
                 String key = p.str("key");
                 double distance = p.num("distance");
-                return ctx -> BtSensing.distanceTo(ctx.mob(), ctx.blackboard().get(key)) <= BtSensing.reach(ctx.mob(), distance);
+                Sensor.Hysteresis inside = new Sensor.Hysteresis();
+                Sensor near = sensor(ModSensors.DISTANCE, ctx -> {
+                    double d = BtSensing.distanceTo(ctx.mob(), ctx.blackboard().get(key));
+                    double reach = BtSensing.reach(ctx.mob(), distance);
+                    return inside.update(d <= reach, d <= reach + BtConditions.DISTANCE_MARGIN);
+                });
+                return ctx -> sensed(ctx, near);
             });
 
     public static final Ref CAN_SEE = condition(c("can_see")
@@ -109,7 +136,8 @@ public final class BtConditions {
             .describe("key のエンティティが見えている", "The entity at key is in sight"),
             p -> {
                 String key = p.str("key");
-                return ctx -> ctx.mob().canSeeEntity(ctx.blackboard().entity(key));
+                Sensor sight = sensor(ModSensors.SIGHT, ctx -> ctx.mob().canSeeEntity(ctx.blackboard().entity(key)));
+                return ctx -> sensed(ctx, sight);
             });
 
     // ==========================================
@@ -143,7 +171,7 @@ public final class BtConditions {
                     throw new IllegalArgumentException(p.owner() + ": 引数 filter は " + BtSensing.FILTERS + " のどれか（渡された値: " + filterName + "）");
                 }
                 Scan scan = new Scan();
-                return ctx -> {
+                Sensor nearest = sensor(ModSensors.ENTITY, ctx -> {
                     CustomBioMobEntity mob = ctx.mob();
                     if (scan.match == null) {
                         scan.filter = BtSensing.filter(mob, filterName);
@@ -160,8 +188,12 @@ public final class BtConditions {
                     Entity e = scan.found;
                     if (e == null || !e.isAlive() || e.isRemoved() || !scan.filter.test(e) || mob.distanceToSqr(e) > r * r) {
                         scan.found = null;
-                        return false;
+                        return null;
                     }
+                    return e;
+                });
+                return ctx -> {
+                    if (!(ctx.sense(nearest) instanceof Entity e)) return false;
                     if (store != null) ctx.blackboard().set(store, e);
                     return true;
                 };
@@ -183,7 +215,7 @@ public final class BtConditions {
                 Block block = requireBlock(p, "block");
                 double radius = p.num("radius");
                 BlockScan scan = new BlockScan();
-                return ctx -> {
+                Sensor found = sensor(ModSensors.BLOCK, ctx -> {
                     CustomBioMobEntity mob = ctx.mob();
                     if (scan.nextCheck == BtSensing.UNSCHEDULED) scan.nextCheck = BtSensing.nextScan(mob, ctx.now(), BtSensing.SEARCH_INTERVAL);
                     if (scan.search == null && ctx.now() >= scan.nextCheck) {
@@ -196,7 +228,8 @@ public final class BtConditions {
                         scan.nextCheck = BtSensing.nextScan(mob, ctx.now() + 1, BtSensing.SEARCH_INTERVAL);
                     }
                     return scan.result;
-                };
+                });
+                return ctx -> sensed(ctx, found);
             });
 
     public static final Ref HURT_BY = condition(c("hurt_by")
@@ -206,11 +239,15 @@ public final class BtConditions {
             p -> {
                 String store = p.key("store");
                 int ticks = p.integer("ticks");
-                return ctx -> {
+                Sensor hurt = sensor(ModSensors.HURT, ctx -> {
                     CustomBioMobEntity mob = ctx.mob();
                     LivingEntity attacker = mob.getLastHurtByMob();
-                    if (attacker == null || mob.tickCount - mob.getLastHurtByMobTimestamp() > ticks) return false;
-                    if (!BtSensing.attackable(mob, attacker)) return false;
+                    if (attacker == null || mob.tickCount - mob.getLastHurtByMobTimestamp() > ticks) return null;
+                    return BtSensing.attackable(mob, attacker) ? attacker : null;
+                });
+                return ctx -> {
+                    ctx.watchEvent(MobEvent.Kind.HURT);
+                    if (!(ctx.sense(hurt) instanceof LivingEntity attacker)) return false;
                     if (store != null) ctx.blackboard().set(store, attacker);
                     return true;
                 };
@@ -221,9 +258,13 @@ public final class BtConditions {
             .describe("ticks 以内に何かに攻撃された（相手を問わない）", "Was hurt by anything within ticks"),
             p -> {
                 int ticks = p.integer("ticks");
-                return ctx -> {
+                Sensor hurt = sensor(ModSensors.HURT, ctx -> {
                     CustomBioMobEntity mob = ctx.mob();
                     return mob.getLastHurtByMob() != null && mob.tickCount - mob.getLastHurtByMobTimestamp() <= ticks;
+                });
+                return ctx -> {
+                    ctx.watchEvent(MobEvent.Kind.HURT);
+                    return sensed(ctx, hurt);
                 };
             });
 
@@ -243,7 +284,7 @@ public final class BtConditions {
                 String store = p.key("store");
                 int ticks = p.integer("ticks");
                 Threat t = new Threat();
-                return ctx -> {
+                Sensor threat = sensor(ModSensors.THREAT, ctx -> {
                     CustomBioMobEntity mob = ctx.mob();
                     if (t.nextCheck == BtSensing.UNSCHEDULED) t.nextCheck = BtSensing.nextScan(mob, ctx.now(), 10);
                     if (ctx.now() >= t.nextCheck) {
@@ -260,8 +301,11 @@ public final class BtConditions {
                             }
                         }
                     }
-                    if (t.threat == null || !t.threat.isAlive()) return false;
-                    if (store != null) ctx.blackboard().set(store, t.threat);
+                    return t.threat == null || !t.threat.isAlive() ? null : t.threat;
+                });
+                return ctx -> {
+                    if (!(ctx.sense(threat) instanceof LivingEntity e)) return false;
+                    if (store != null) ctx.blackboard().set(store, e);
                     return true;
                 };
             });
@@ -276,22 +320,27 @@ public final class BtConditions {
 
     public static final Ref IN_WATER = condition(c("in_water")
             .describe("水中にいる", "Is in water"),
-            p -> ctx -> ctx.mob().isInWater() || ctx.mob().level().isWaterAt(ctx.mob().blockPosition().below()));
+            p -> state(ctx -> ctx.mob().isInWater() || ctx.mob().level().isWaterAt(ctx.mob().blockPosition().below())));
 
     public static final Ref ON_GROUND = condition(c("on_ground")
             .describe("地面に足がついている", "Is on the ground"),
-            p -> ctx -> ctx.mob().onGround());
+            p -> state(ctx -> ctx.mob().onGround()));
 
     public static final Ref BURNING = condition(c("burning")
             .describe("燃えている", "Is burning"),
-            p -> ctx -> ctx.mob().isOnFire());
+            p -> state(ctx -> ctx.mob().isOnFire()));
 
     public static final Ref HEALTH_BELOW = condition(c("health_below")
             .param("percent", NUM)
             .describe("体力が percent % 以下", "Health is at or below percent %"),
             p -> {
                 double percent = p.num("percent");
-                return ctx -> ctx.mob().getHealth() / ctx.mob().getMaxHealth() * 100 <= percent;
+                Sensor.Hysteresis below = new Sensor.Hysteresis();
+                Sensor health = sensor(ModSensors.HEALTH, ctx -> {
+                    double ratio = ctx.mob().getHealth() / ctx.mob().getMaxHealth() * 100;
+                    return below.update(ratio <= percent, ratio <= percent + BtConditions.HEALTH_MARGIN);
+                });
+                return ctx -> sensed(ctx, health);
             });
 
     public static final Ref HAS_ITEM = condition(c("has_item")
@@ -300,7 +349,8 @@ public final class BtConditions {
             p -> {
                 Item item = requireItem(p, "item");
                 int min = p.integer("count");
-                return ctx -> countIn(ctx.mob().inventory, item, min);
+                Sensor inventory = sensor(ModSensors.INVENTORY, ctx -> countIn(ctx.mob().inventory, item, min));
+                return ctx -> sensed(ctx, inventory);
             });
 
     public static final Ref HAS_EFFECT = condition(c("has_effect")
@@ -311,12 +361,12 @@ public final class BtConditions {
                 if (id == null || !net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.containsKey(id)) {
                     throw new IllegalArgumentException(p.owner() + ": 引数 effect の効果 " + p.str("effect") + " が登録されていない");
                 }
-                return ctx -> {
+                return state(ctx -> {
                     for (var instance : ctx.mob().getActiveEffects()) {
                         if (instance.getEffect().is(id)) return true;
                     }
                     return false;
-                };
+                });
             });
 
     public static final Ref DARK = condition(c("dark")
@@ -324,7 +374,12 @@ public final class BtConditions {
             .describe("足元の明るさが light 未満", "Light level at the feet is below light"),
             p -> {
                 int light = p.integer("light");
-                return ctx -> ctx.mob().level().getMaxLocalRawBrightness(ctx.mob().blockPosition()) < light;
+                Sensor.Hysteresis dark = new Sensor.Hysteresis();
+                Sensor level = sensor(ModSensors.LIGHT, ctx -> {
+                    int l = ctx.mob().level().getMaxLocalRawBrightness(ctx.mob().blockPosition());
+                    return dark.update(l < light, l < light + 1);
+                });
+                return ctx -> sensed(ctx, level);
             });
 
     // ==========================================
@@ -333,15 +388,52 @@ public final class BtConditions {
 
     public static final Ref DAYTIME = condition(c("daytime")
             .describe("昼間である", "It is daytime"),
-            p -> ctx -> ctx.mob().level().isDay());
-
-    public static final Ref CHANCE = condition(c("chance")
-            .param("p", NUM)
-            .describe("確率 p（0〜1）で成功する", "Succeeds with probability p (0-1)"),
             p -> {
-                double chance = p.num("p");
-                return ctx -> ctx.mob().getRandom().nextDouble() < chance;
+                Sensor time = sensor(ModSensors.TIME, ctx -> ctx.mob().level().isDay());
+                return ctx -> sensed(ctx, time);
             });
+
+    public static final Ref CHANCE = BtNodes.register(c("chance")
+            .param("p", NUM)
+            .describe("評価のたびに確率 p（0〜1）で成功する（当たる時刻を先に引いて予約する。毎 tick 評価したときと同じ分布）",
+                    "Succeeds with probability p (0-1) per evaluation (the hit time is drawn ahead and scheduled; same distribution as evaluating every tick)")
+            .create((p, children) -> new Chance(p.num("p"))));
+
+    /**
+     * 確率の条件。毎 tick 評価したときに初めて当たる tick（幾何分布）を先に引き、その時刻に評価し直すよう予約する。
+     * 引いた時刻より後に評価された（その間この条件まで評価が届かなかった）ときは引き直す。乱数は文脈から取る（参照実装と比べられる）。
+     */
+    public static final class Chance extends BtNode {
+        private static final int UNSET = Integer.MIN_VALUE;
+        private final double p;
+        private int hitAt = UNSET;
+
+        public Chance(double p) {
+            this.p = p;
+        }
+
+        @Override
+        protected Status update(Context ctx) {
+            int now = ctx.now();
+            if (hitAt == UNSET || hitAt < now) hitAt = draw(now, p, ctx.nextRandom());
+            if (hitAt == now) {
+                hitAt = UNSET;
+                return Status.SUCCESS;
+            }
+            ctx.wakeAt(hitAt);
+            return Status.FAILURE;
+        }
+
+        /** {@code now} から毎 tick 確率 p で試したとき、初めて当たる tick。 */
+        static int draw(int now, double p, double random) {
+            if (p >= 1) return now;
+            if (p <= 0 || Double.isNaN(p)) return Integer.MAX_VALUE;
+            double u = 1.0 - random; // (0, 1]
+            double k = Math.floor(Math.log(u) / Math.log1p(-p));
+            long at = (long) now + (long) Math.min(k, Integer.MAX_VALUE);
+            return (int) Math.min(at, Integer.MAX_VALUE - 1);
+        }
+    }
 
     public static final Ref CONTAINER_HAS = condition(c("container_has")
             .reads("key", Type.BLOCK).param("item", STR).param("count", NUM, 1.0)
@@ -350,11 +442,23 @@ public final class BtConditions {
                 String key = p.str("key");
                 Item item = requireItem(p, "item");
                 int min = p.integer("count");
-                return ctx -> {
+                Sensor contents = sensor(ModSensors.CONTAINER, ctx -> {
                     BlockPos pos = ctx.blackboard().block(key);
                     return pos != null && ctx.mob().level().getBlockEntity(pos) instanceof Container c && countIn(c, item, min);
-                };
+                });
+                return ctx -> sensed(ctx, contents);
             });
+
+    /** 距離の境界の外側の幅（この幅を超えて離れるまで「近い」のまま）。 */
+    public static final double DISTANCE_MARGIN = 0.5;
+    /** 体力の境界の上側の幅（%）。 */
+    public static final double HEALTH_MARGIN = 2.0;
+
+    /** 自身の状態を見る条件（{@code lunex:state}）。 */
+    private static BtNode.Test state(java.util.function.Predicate<BtNode.Context> test) {
+        Sensor state = sensor(ModSensors.STATE, test::test);
+        return ctx -> sensed(ctx, state);
+    }
 
     static boolean countIn(Container container, Item item, int min) {
         int count = 0;

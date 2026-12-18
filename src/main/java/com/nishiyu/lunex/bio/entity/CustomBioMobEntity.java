@@ -7,7 +7,9 @@ import com.nishiyu.lunex.bio.entity.grid.GridMath;
 import com.nishiyu.lunex.bio.entity.grid.MobEnergyBuffer;
 import com.nishiyu.lunex.bio.entity.grid.MobGridController;
 import com.nishiyu.lunex.bio.entity.bt.BehaviorTreeRunner;
+import com.nishiyu.lunex.bio.entity.bt.BrainMetrics;
 import com.nishiyu.lunex.bio.entity.bt.MobBrain;
+import com.nishiyu.lunex.bio.entity.bt.PathBudget;
 import com.nishiyu.lunex.lua.EntityServerLuaVM;
 import com.nishiyu.lunex.lua.ServerProgramData;
 import net.minecraft.core.BlockPos;
@@ -329,6 +331,16 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
     @Override
     public void tick() {
+        if (BrainMetrics.on && !this.level().isClientSide()) {
+            long t0 = System.nanoTime();
+            tickBody();
+            BrainMetrics.mobTick(System.nanoTime() - t0);
+        } else {
+            tickBody();
+        }
+    }
+
+    private void tickBody() {
         super.tick();
 
         if (this.level().isClientSide() && this.swinging) {
@@ -357,6 +369,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
             // 待機中の Lua（mob.forward() 等）を解放する
             this.grid.release();
             this.shutdownVm();
+            PathBudget.cancelAll(this);
         }
         super.remove(reason);
     }
@@ -371,6 +384,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         if (!this.level().isClientSide) {
             this.grid.release();
             this.shutdownVm();
+            PathBudget.cancelAll(this);
         }
     }
 
@@ -428,6 +442,12 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
         // 攻撃者への反撃・テレポート（フック）
         this.traitManager.afterHurt(source, wasHurt);
+
+        // 木を見回りを待たずに起こす（PE-2。逃げる・反撃する枝への切り替え）
+        if (wasHurt && !this.level().isClientSide()) {
+            this.brain.post(new com.nishiyu.lunex.bio.entity.bt.MobEvent(com.nishiyu.lunex.bio.entity.bt.MobEvent.Kind.HURT,
+                    this.tickCount, source.getEntity(), source.getMsgId()));
+        }
 
         // 実際にダメージが入ったときだけ通知する（無敵時間中に弾かれた呼び出し・窒息の毎 tick の判定では出さない）
         if (wasHurt && !this.level().isClientSide() && this.isMechanical() && this.vm != null) {
@@ -552,6 +572,10 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
     @Override
     protected @NotNull InteractionResult mobInteract(@NotNull Player player, @NotNull InteractionHand hand) {
+        if (!this.level().isClientSide()) {
+            this.brain.post(new com.nishiyu.lunex.bio.entity.bt.MobEvent(com.nishiyu.lunex.bio.entity.bt.MobEvent.Kind.INTERACT,
+                    this.tickCount, player, hand.name()));
+        }
         InteractionResult result = MobInteractHandler.handleInteract(this, player, hand);
         if (result != InteractionResult.PASS) return result;
         return super.mobInteract(player, hand);

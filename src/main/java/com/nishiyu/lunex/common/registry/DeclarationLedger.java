@@ -20,7 +20,7 @@ import java.util.*;
 import java.util.function.Function;
 
 /**
- * 宣言台帳（6 つのカスタムレジストリ。PT で goal_component / goal_preset を bt_node に置き換えた）の起動時検証（COMPILATION_SPEC §10.5 PX・決定 LH）。
+ * 宣言台帳（8 つのカスタムレジストリ。PT で goal_component / goal_preset を bt_node に置き換え、PE で sensor・skill を加えた）の起動時検証（COMPILATION_SPEC §10.5 PX・決定 LH）。
  * <p>
  * 全 MOD の登録と共通セットアップが終わった後（{@code FMLLoadCompleteEvent}）に、宣言どうしの参照を解決する。
  * 開発環境では 1 件でも解決できなければ起動を止め、本番環境ではエラーログに留める。
@@ -52,6 +52,23 @@ public final class DeclarationLedger {
         problems.addAll(validateBtNodes());
         problems.addAll(validateBehaviors());
         problems.addAll(validateAppearances());
+        problems.addAll(validateSensorsAndSkills());
+        return problems;
+    }
+
+    /** センサー・技の宣言（説明があること。相手を取る技は範囲が正、技は少なくとも 1 tick かかる）。 */
+    public static List<String> validateSensorsAndSkills() {
+        List<String> problems = new ArrayList<>();
+        for (var e : ModRegistries.SENSOR_REGISTRY.entrySet()) {
+            if (e.getValue().doc().ja().isBlank() || e.getValue().doc().en().isBlank()) problems.add("sensor: " + e.getKey().location() + " の説明が空");
+        }
+        for (var e : ModRegistries.SKILL_REGISTRY.entrySet()) {
+            var spec = e.getValue();
+            ResourceLocation id = e.getKey().location();
+            if (spec.doc().ja().isBlank() || spec.doc().en().isBlank()) problems.add("skill: " + id + " の説明が空");
+            if (spec.needsTarget() && spec.range() <= 0) problems.add("skill: " + id + " は相手を取るのに範囲が 0 以下");
+            if (spec.windup() + spec.active() + spec.recovery() <= 0) problems.add("skill: " + id + " の時間が 0（タスクにならない）");
+        }
         return problems;
     }
 

@@ -193,6 +193,7 @@ public class MobEntityAPI {
         };
         vm.executeInMainThreadSync(() -> {
             mob.brain.blackboard().set(key, v);
+            mob.brain.command("setBlackboard"); // 木を見回りを待たずに起こす（PE-2）
             return null;
         }, 0, false);
     }
@@ -246,6 +247,7 @@ public class MobEntityAPI {
         vm.executeInMainThreadSync(() -> {
             mob.grid.release();
             mob.brain.blackboard().set(BehaviorTree.DESTINATION, new BlockPos(x, y, z));
+            mob.brain.command("moveTo");
             return null;
         }, 50, false);
     }
@@ -260,6 +262,7 @@ public class MobEntityAPI {
         vm.executeInMainThreadSync(() -> {
             mob.brain.blackboard().remove(BehaviorTree.DESTINATION);
             mob.getNavigation().stop();
+            mob.brain.command("stop");
             return null;
         }, 10, false);
     }
@@ -456,8 +459,8 @@ public class MobEntityAPI {
             rets = {"num:gained"},
             isAsync = false
     )
-    public int refuel(int slot, LuaValue count) {
-        int max = (count == null || count.isnil()) ? Integer.MAX_VALUE : count.checkint();
+    public int refuel(int slot, Object count) {
+        int max = optionalCount(count, "mob.refuel");
         return vm.executeInMainThreadSync(() -> {
             int index = GridMath.toSlotIndex(slot, mob.inventory.getContainerSize());
             return index < 0 ? 0 : mob.grid.refuel(index, max);
@@ -516,12 +519,26 @@ public class MobEntityAPI {
             rets = {"num:moved"},
             isAsync = false
     )
-    public int transferTo(int fromSlot, int toSlot, LuaValue count) {
-        int max = (count == null || count.isnil()) ? Integer.MAX_VALUE : count.checkint();
+    public int transferTo(int fromSlot, int toSlot, Object count) {
+        int max = optionalCount(count, "mob.transferTo");
         return vm.executeInMainThreadSync(() -> {
             int size = mob.inventory.getContainerSize();
             return GridInventory.transfer(mob.inventory, GridMath.toSlotIndex(fromSlot, size), GridMath.toSlotIndex(toSlot, size), max);
         });
+    }
+
+    /**
+     * 省略できる個数の引数（省略・nil で上限なし）。LuaJ は数値を Java の数値に変換してから渡すため、{@code LuaValue} 型の引数では
+     * 個数を明示したときに「argument type mismatch」になっていた（PE-0 で再現・修正）。
+     */
+    static int optionalCount(Object count, String fn) {
+        if (count == null || (count instanceof LuaValue v && v.isnil())) return Integer.MAX_VALUE;
+        double d;
+        if (count instanceof Number n) d = n.doubleValue();
+        else if (count instanceof LuaValue v && v.isnumber()) d = v.todouble();
+        else throw new LuaError(fn + ": count は数値（渡された値: " + count + "）");
+        if (d < 0 || d != Math.floor(d) || d > Integer.MAX_VALUE) throw new LuaError(fn + ": count は 0 以上の整数（渡された値: " + count + "）");
+        return (int) d;
     }
 
     /**

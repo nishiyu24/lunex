@@ -11,7 +11,7 @@ BioMob（`lunex:custom_bio_mob`）の AI は、**1 体につき 1 本のビヘ�
 
 # 第 1 部 組み方ガイド
 
-## 1. BT とは：毎 tick 見直す「優先順位つきのやることリスト」
+## 1. BT とは：状況が変わるたびに見直す「優先順位つきのやることリスト」
 
 BT は、次のようなリストだと考えてください。
 
@@ -23,7 +23,7 @@ BT は、次のようなリストだと考えてください。
 5. どれでもなければ    → 辺りを見回す
 ```
 
-モブは **毎 tick（1 秒に 20 回）このリストを上から見直し、最初に当てはまった行をやります**。
+モブは **このリストを上から見直し、最初に当てはまった行をやります**。見直すのは、敵が見えた・攻撃された・行動が終わった・待ち時間が来たなど、状況が変わったときだけです。結果は毎 tick（1 秒に 20 回）見直した場合と同じになるように作ってあります（[9.4](#94-いつ見直すかイベント駆動の評価)）。
 
 - 原木を切っている途中でも、敵が来れば 2 が当てはまるので、切るのをやめて戦います。敵を倒すと、また 3 に戻ります。
 - 「戦闘モード」「作業モード」のような**モードを切り替える必要はありません**。状況が変われば、当てはまる行が勝手に変わります。
@@ -375,15 +375,15 @@ BioPrinter で選んだビヘイビアも生かしたいときは、`replace = t
 
 ```
 BehaviorTreeRunner（モブの唯一の移動・視線の Goal。毎 tick MobBrain.tick を呼ぶ）
-└─ MobBrain（モブ 1 体の木・記憶）
-   ├─ root = priority ─────────────── 毎 tick 上の段から評価し直す
+└─ MobBrain（モブ 1 体の木・記憶。評価するかどうかは BtRunner が決める）
+   ├─ root = priority ─────────────── 評価のたびに上の段から評価し直す
    │   ├─ SCRIPT    … mob.setTree の木
    │   ├─ SURVIVAL  … 逃げる（timid）
    │   ├─ COMBAT    … 戦う（fighter・archer・loyal …）
    │   ├─ WORK      … 仕事（lumberjack・collector・farming … / mechanical の moveTo）
    │   ├─ FOLLOW    … 付いて行く（follower）
    │   └─ IDLE      … 手が空いたとき（wander・autonomous）
-   └─ AMBIENT（根の外で毎 tick 並行に動く。torch_placing）
+   └─ AMBIENT（根の外で、根と同じ評価のときに並行に動く。torch_placing）
 ```
 
 - バニラの GoalSelector が持つのは、水に浮く `FloatGoal` と `BehaviorTreeRunner` の 2 つだけです。攻撃対象の選択（旧 targetSelector）も木の葉（`entity_near` / `hurt_by` など）が行います。
@@ -395,7 +395,7 @@ BehaviorTreeRunner（モブの唯一の移動・視線の Goal。毎 tick MobBra
 
 | 観点 | Lunex | 補足 |
 | :--- | :--- | :--- |
-| 評価のしかた | **毎 tick 根から評価する**（Unity の Behavior Designer と同じ型） | Unreal のようなイベント駆動・Observer Abort はない。代わりに `priority`（上を毎 tick 評価し直す）と `guard`（条件を毎 tick 見張る）で割り込む |
+| 評価のしかた | **イベント駆動**。センサーの変化・通知・予約した時刻・行動の完了のときだけ根から評価する。結果は毎 tick 根から評価する方式（Unity の Behavior Designer と同じ型。PT までの Lunex）と同じになるよう作っている | Unreal の Observer Abort に近いが、割り込みの規則は `priority`（上を評価し直す）と `guard`（条件を見張る）のまま。条件ごとに Abort の種類を選ぶ仕組みはない |
 | 記憶 | `sequence` / `selector` は実行中の子から再開する（記憶あり） | 毎回先頭から評価したいときは `priority` |
 | Service（定期的な周辺把握） | 専用ノードはない | `bt.invert(bt.succeed(bt.cond.entity_near{…, store = "x"}))` を `priority` の先頭に置くと、記憶を書くだけで必ず次へ進む（[3.3](#33-仕事をする周りを見る行と-guard)） |
 | Blackboard | 「記憶」と呼んでいる。型付き・木の外から読み書き可（Lua） | 読むキーを誰も書かない木は、載せる前に誤りになる |
@@ -407,12 +407,14 @@ BehaviorTreeRunner（モブの唯一の移動・視線の Goal。毎 tick MobBra
 
 ### 9.1 状態と呼び出しの順
 
-ノードは毎 tick、`SUCCESS`（成功）・`FAILURE`（失敗）・`RUNNING`（実行中）のどれかを返します。
+ノードは評価のたびに、`SUCCESS`（成功）・`FAILURE`（失敗）・`RUNNING`（実行中）のどれかを返します。
 
 - 呼び出しの順は必ず **start → update（RUNNING の間くり返す）→ stop**。
 - `stop` は、終わったときにも、親に中断（halt）されたときにも必ず 1 回呼ばれます。経路・採掘の進み具合などの片付けはここで行います。
 - 条件ノードは 1 tick で `SUCCESS` か `FAILURE` を返します（`RUNNING` にならない）。記憶への書き込み以外の副作用を持ちません。
 - 葉が例外を投げると、その tick は `FAILURE` として扱い、木は動き続けます。ログは葉ごと・例外の種類ごとに初回だけ出ます。
+- `RUNNING` を返した葉は**タスク**（開始済みの行動）になります。評価の間も、タスクは毎 tick 木の順に進みます。終わったタスクの結果は葉が覚えておき、同じ tick の評価で親に返します。
+- タスクの結末は、成功・失敗・中断のどれかを理由付きで 1 度だけ通知します（`TaskResult`）。中断の理由は `preempted`（`priority` の上の子が成り立った）、`guard_failed`、`timeout`、`parallel_done`、`halted`（木の差し替え・停止）。葉が `fail("理由")` で失敗の理由を渡すこともできます（技の `out_of_range` など）。
 
 ### 9.2 組み立て・修飾ノードの細かい動き
 
@@ -420,19 +422,38 @@ BehaviorTreeRunner（モブの唯一の移動・視線の Goal。毎 tick MobBra
 | :--- | :--- |
 | `sequence` | 子を順に実行し、失敗で打ち切る。実行中の子があれば次の tick はそこから再開する |
 | `selector` | 子を上から試し、最初の成功で成功する。実行中の子から再開する |
-| `priority` | 毎 tick 先頭の子から評価する。失敗でない（成功か実行中の）子が見つかったら、それより下の子をすべて中断する |
-| `parallel` | 終わっていない子を毎 tick 全部動かす。`all`: 1 つの失敗で失敗・全部の成功で成功。`any`: 1 つの成功で成功・全部の失敗で失敗。決着したら残りの子を中断する |
+| `priority` | 評価のたびに先頭の子から評価する。失敗でない（成功か実行中の）子が見つかったら、それより下の子をすべて中断する |
+| `parallel` | 終わっていない子を全部動かす。`all`: 1 つの失敗で失敗・全部の成功で成功。`any`: 1 つの成功で成功・全部の失敗で失敗。決着したら残りの子を中断する |
 | `invert` / `succeed` | 子の結果を入れ替える / 失敗を成功にする（実行中はそのまま） |
 | `loop` | 子が成功するたびに数え、`times` 回で成功（0 は終わらない）。子の失敗で失敗。回の間は実行中 |
 | `retry` | 子が失敗したら次の tick にやり直し、合わせて `times` 回失敗したら失敗（1 tick に 1 回まで） |
-| `cooldown` | 子が終わった（成功・失敗とも）後 `ticks` の間は、子を動かさずに失敗する。子の実行中は待たない |
-| `timeout` | 子が `ticks` を超えて実行中なら、子を中断して失敗する |
-| `guard` | 毎 tick 1 つ目の子（条件）を評価し、成り立たなければ 2 つ目の子を中断して失敗する（Unreal の Decorator の Abort Self に相当） |
+| `cooldown` | 子が終わった（成功・失敗とも）後 `ticks` の間は、子を動かさずに失敗する。子の実行中は待たない。明ける tick に評価を予約する |
+| `timeout` | 子が `ticks` を超えて実行中なら、子を中断して失敗する。期限の tick に評価を予約する |
+| `guard` | 評価のたびに 1 つ目の子（条件）を評価し、成り立たなければ 2 つ目の子を中断して失敗する（Unreal の Decorator の Abort Self に相当）。条件のセンサーが変われば評価し直すので、毎 tick 見張るのと同じ |
 | `behavior` | ビヘイビアの木を、その場に展開する（`bt.behavior("lunex:follower")`）。展開は 8 段まで。循環は誤り |
 
 ### 9.3 資源（移動・採掘）の取り合い
 
 移動（MOVE）と採掘（MINE）は「持ち主」を記録します。上の枝が移動を始めた直後に、中断された下の枝の `stop` が経路を消してしまわないよう、片付けは持ち主のノードだけが行います。
+
+### 9.4 いつ見直すか（イベント駆動の評価）
+
+木の評価（根からたどる判断）は、次のときだけ行います（PE-4）。それ以外の tick は、実行中のタスクを進めるだけです。
+
+| 理由 | いつ | 例 |
+| :--- | :--- | :--- |
+| 初回・再開 | 木を組んだ・差し替えた・止めた後の最初の tick。tick されなかった間の後 | 読み込み直後、`mob.setTree`、Goal の停止からの復帰 |
+| 通知 | 被害・プレイヤーのクリック・命令（Lua の `mob.setBlackboard` / `mob.moveTo` / `mob.stop`） | 攻撃されたら次の tick に逃げ始める |
+| センサー | 前回の評価で条件が読んだ値が変わった（センサーごとの間隔で見回る。[12 章](#12-感知探索の範囲頻度)） | 敵が見えた、記憶の値が変わった、明るさが境界を越えた |
+| 時刻 | 冷却が明ける・期限が来る・`chance` が当たる tick（評価のときに予約する） | `cooldown(20, …)`、`timeout`、`loop` / `retry` の次の回 |
+| 完了 | タスクが成功・失敗で終わった（同じ tick に評価し直す） | 移動が着いたので次の行動へ |
+| 依存先が不明 | 依存先を宣言せずに終わった葉・続きから動いて終わったノードがあった（次の tick にも評価する） | 即時の行動（`pick_up` など）、Java のアドオンの葉 |
+
+- 条件の結果は、ノードごとのセンサーの値だけから決まります。そのため、変化の無い tick に評価を省いても結果は変わりません。単体テストでは、乱数で作った 400 本の木を、同じセンサーの入力・乱数・時刻で毎 tick 評価とイベント駆動の両方で動かし、tick ごとの行動（開始・進行・中断）が一致することを確かめています（`BtRunnerTest`）。
+- `chance` は、毎 tick 試したときに初めて当たる tick（幾何分布）を先に引き、その tick に評価を予約します。分布は毎 tick 試すのと同じです。乱数を引く時刻は PT と違うため、同じ種でも PT と同じ当たり方にはなりません。
+- 評価の最中に届いた通知は、次の tick の評価に回します。
+- **毎 tick 評価との違い（既知）**: (1) 完了したタスクがその tick に記憶を書いたとき、上の枝の条件は同じ tick の評価で新しい値を読みます（毎 tick 評価なら次の tick）。(2) 間隔が 2 tick 以上のセンサー（視線・明るさ・時刻・容器）は、変化に気付くのが最大で間隔ぶん遅れます。(3) 間引き（`bioSensorThrottle`）を有効にすると、遠いモブはさらに遅れます。
+- 設定 `bioBrainEventDriven = false`（`lunex-common.toml`）で、PT と同じ毎 tick 評価に戻せます。比較・不具合の切り分け用です。
 
 ---
 
@@ -478,6 +499,29 @@ BehaviorTreeRunner（モブの唯一の移動・視線の Goal。毎 tick MobBra
 - `entity_near` の `filter`: `attackable`（攻撃してよい: 生きていて、創造・観戦モードのプレイヤーではない）、`breedable`（繁殖できる大人の動物）、`pickable`（インベントリに入るアイテム）。
 - 視線判定は近い順に最大 8 体まで。見えていない相手は対象外です。
 - 周辺の探索は 20 tick ごと（`owner_threat` は 10 tick ごと）で、間は前回の結果を使います。探索の時刻はモブごとにずらしてあり（エンティティ ID で位相を決める）、同時に読み込まれたモブがそろって探索することはありません。そのため、出現直後の初回の探索は最大 19 tick 遅れます。
+- 条件はセンサー（レジストリ `lunex:sensor`）を通して値を読みます。センサーは評価の間も見回られ、値が変わったときだけ木を評価し直します（[9.4](#94-いつ見直すかイベント駆動の評価)）。
+
+| センサー | 使う条件 | 見回りの間隔 | 境界の往復を抑える幅 |
+| :--- | :--- | :--- | :--- |
+| `lunex:memory` | `has` | 1 tick | — |
+| `lunex:entity` | `entity_near` | 1 tick（探索は 20 tick ごと。間は前回の相手がまだ有効かだけ） | — |
+| `lunex:threat` | `owner_threat` | 1 tick（確認は 10 tick ごと） | — |
+| `lunex:hurt` | `hurt_by` / `attacked` | 1 tick | — |
+| `lunex:distance` | `near` | 1 tick | 境界の 0.5 ブロック外まで「近い」のまま |
+| `lunex:sight` | `can_see` | 5 tick | — |
+| `lunex:health` | `health_below` | 1 tick | 境界の 2% 上まで「下回っている」のまま |
+| `lunex:state` | `in_water` / `on_ground` / `burning` / `has_effect` | 1 tick | — |
+| `lunex:inventory` | `has_item` | 1 tick | — |
+| `lunex:light` | `dark` | 5 tick | 境界の 1 段上まで「暗い」のまま |
+| `lunex:time` | `daytime` | 20 tick | — |
+| `lunex:block` | `block_near` | 1 tick（探索は数 tick に分けて進み、20 tick ごとに更新） | — |
+| `lunex:container` | `container_has` | 10 tick | — |
+| `lunex:target` | `is_type` | 1 tick | — |
+
+- 評価のときは、間隔によらず今の値を読みます。見回りの時刻もモブごとにずらしてあります。
+- 境界の往復を抑える幅は PT には無かった挙動です。例: `follower` の `near{distance = 3}` は、3 ブロック以内に入ったら 3.5 ブロックを超えるまで「近い」のままです。
+- 設定 `bioSensorThrottle = true` で、最寄りのプレイヤーから 32 ブロックより遠いモブの見回りを 2 倍、64 ブロックより遠い（またはプレイヤーがいない）モブを 4 倍の間隔にします。プレイヤーが近づいて倍率が下がったときは、次の tick にすべてのセンサーを読み直します（再同期）。既定は無効です。
+- 経路計算（バニラの `PathNavigation`）は、1 つのディメンションで 1 tick に始める数を `bioPathStartsPerTick`（既定 8）までにしています（PE-1）。超えた要求は順番待ちになり、プレイヤーに近いモブを先に、待った tick 数に応じて遠いモブも繰り上げて始めます。同じ行動の新しい要求は古い要求を置き換え、行動の終了・中断・モブの除去で取り消します。順番待ちの間、`move_to` は「距離が縮まらない」を失敗に数えません。
 - `dark` / `place_torch` の明るさは空の明るさを含みます。`/time set night`（13000）の屋外はまだ 9 あり、`light = 8` では「暗い」になりません。真夜中（18000）で 4 です。
 
 ---
@@ -575,7 +619,7 @@ mob.setTree(tree)
 | `bt.cond.block_near` | `block`: str（必須）<br>`radius`: num = `0` | radius 以内（0 で感知範囲・上限 16）に block がある（探索は数 tick に分けて進み、結果は 20 tick ごとに更新） |
 | `bt.cond.burning` | — | 燃えている |
 | `bt.cond.can_see` | `key`: str（必須）・記憶を読む（entity） | key のエンティティが見えている |
-| `bt.cond.chance` | `p`: num（必須） | 確率 p（0〜1）で成功する |
+| `bt.cond.chance` | `p`: num（必須） | 評価のたびに確率 p（0〜1）で成功する（当たる時刻を先に引いて予約する。毎 tick 評価したときと同じ分布） |
 | `bt.cond.container_has` | `key`: str（必須）・記憶を読む（block）<br>`item`: str（必須）<br>`count`: num = `1` | key の位置の容器（チェスト等）に item が count 個以上ある |
 | `bt.cond.dark` | `light`: num = `8` | 足元の明るさが light 未満 |
 | `bt.cond.daytime` | — | 昼間である |
@@ -591,7 +635,7 @@ mob.setTree(tree)
 | `bt.cond.on_ground` | — | 地面に足がついている |
 | `bt.cond.owner_threat` | `radius`: num = `16`<br>`store`: str = `""`・記憶に書く（entity）<br>`ticks`: num = `200` | radius 以内の最寄りのプレイヤーを ticks 以内に攻撃した相手、またはそのプレイヤーが攻撃した相手がいる。相手を store に書く |
 
-### 14.4 行動（`bt.action.*`）（24）
+### 14.4 行動（`bt.action.*`）（25）
 
 | ノード | 引数（位置引数の順） | 説明 |
 | :--- | :--- | :--- |
@@ -616,6 +660,7 @@ mob.setTree(tree)
 | `bt.action.place_block` | `key`: str（必須）・記憶を読む（block）<br>`block`: str（必須） | インベントリの block を 1 つ使い、key の位置に置く |
 | `bt.action.place_torch` | `light`: num = `8` | 足元の明るさが light 未満なら、インベントリの松明を 1 本使って足元に置く |
 | `bt.action.shoot` | `key`: str（必須）・記憶を読む（entity）<br>`speed`: num = `1`<br>`range`: num = `12`<br>`cooldown`: num = `30`<br>`consume`: bool = `false` | key の相手と range 以内の距離を保ち、見えていれば矢を撃つ。相手が倒れたら成功（consume なら矢を消費し、無ければ失敗） |
+| `bt.action.skill` | `id`: str（必須）<br>`key`: str = `""`・記憶を読む（entity） | 技 id（レジストリ lunex:skill。lunex:slam / lunex:dash / lunex:heal など）を使う。溜めの間は立ち止まって key の相手を見る。相手を取る技は、始めるときに相手が範囲外なら失敗する |
 | `bt.action.stop_moving` | — | 移動を止める |
 | `bt.action.wait` | `ticks`: num = `20` | ticks の間待つ（0 で終わらない） |
 | `bt.action.wander` | `speed`: num = `1`<br>`radius`: num = `10` | radius 以内の陸地の適当な場所へ歩く（着いたら成功） |
@@ -702,7 +747,17 @@ public static final DeferredHolder<BehaviorSpec, BehaviorSpec> IDLE_SPIN = BEHAV
 
 - 種類は `BtNodeSpec.action` / `condition` / `decorator` / `composite`。名前は snake_case。ID は `<modid>:<種類>/<名前>`（例 `lunex:action/move_to`）。
 - 記憶を使う引数は `.reads(引数, 型)` / `.writes(引数, 型)` で宣言します（構築時の検証に使われる）。子の数は `.children(最小, 最大)`。
-- 移動・採掘を使う葉は、`ctx.claim(Resource.MOVE, this)` で使い始めを記録し、`stop` で `ctx.release(…)` が true のときだけ片付けます。
+- 移動・採掘を使う葉は、`ctx.claim(Resource.MOVE, this)` で使い始めを記録し、`stop` で `ctx.release(…)` が true のときだけ片付けます。経路は `navigation.moveTo` を直接呼ばず、`PathBudget.request(mob, this, …)` で要求すると予算（[12 章](#12-感知探索の範囲頻度)）に従います。
+- **依存先の宣言（PE-4）**: 木はイベント駆動で評価されます（[9.4](#94-いつ見直すかイベント駆動の評価)）。条件の葉は、結果を左右する値を `ctx.sense(センサー)` で読むと、値が変わったときだけ評価し直されます。時刻で結果が変わるなら `ctx.wakeAt(tick)` で評価を予約します。何も宣言せずに `SUCCESS` / `FAILURE` で終わった葉は、次の tick にも評価されます。PT と同じく毎 tick 評価されるので正しく動きますが、評価は減りません。`RUNNING` を返す葉（タスク）は、評価の間も毎 tick `update` が呼ばれるので、宣言は要りません。
+
+```java
+// センサーはノードごとに 1 つ作る（状態を持ってよい）。Sensor.of(種類, 間隔, 値) か、Sensor を継承する
+Sensor wet = Sensor.of("mymod:wet", 1, ctx -> ctx.mob().isInWaterOrRain());
+return new BtNode.Condition(ctx -> Boolean.TRUE.equals(ctx.sense(wet)));
+```
+
+- **技を足す（PE-3）**: `DeferredRegister.create(ModRegistries.SKILL_KEY, MODID)` に `SkillSpec.builder().timing(溜め, 発動, 硬直).target(範囲).effect(…).describe(ja, en).build()` を登録すると、`bt.action.skill{id = "mymod:名前", key = "enemy"}` で使えます。効果は `activate(use)`（発動の tick に 1 回）と `during(use, tick)`（発動中の毎 tick）。見本は `bio/entity/bt/ModSkills.java`（`lunex:slam` / `lunex:dash` / `lunex:heal`）。
+- **センサーの種類を足す**: `ModRegistries.SENSOR_KEY` に `SensorSpec.of(間隔, 往復を抑えるか, ja, en)` を登録し、`new Sensor(参照) { … }` で使います。
 - Lua 名の重複、予約名（`cond` / `action` / `named`）、全ビヘイビアの木の誤りは、起動時の台帳検証（`DeclarationLedger`）で見つかります（開発環境では起動を止める）。
 
 ---
@@ -719,26 +774,28 @@ Web エディタのノードエディタ（`src/main/resources/web/js/node-edito
 
 ## 18. 性能
 
-7×7 の床に 49 体を同じ tick に置き、600 tick 計った値です（GameTest サーバー。spark ではない）。
+64×64 の床で 600 tick 計った値です（`LUNEX_BENCH=true ./gradlew runGameTestServer`。GameTest サーバーでの値で、spark ではない。3 回の平均）。条件と PT との比較は [COMPILATION_SPEC の PE の実装結果](COMPILATION_SPEC.md#pe-results) にあります。
 
-| 構成（49 体） | 木の 1 tick 合計（平均） | 1 体あたり | モブの tick 全体（1 体あたり） |
+| 構成 | AI の 1 tick 合計（平均 / p95 / p99） | うち経路計算 | 木の評価回数 ／ tick |
 | :--- | :--- | :--- | :--- |
-| `wander` のみ | 0.06〜0.09 ms | 1.1〜1.8 µs | 8〜11 µs |
-| 混在（戦闘・伐採・追従・収集・農業・繁殖・弓など） | 0.10〜0.19 ms | 2.1〜3.8 µs | 8〜13 µs |
+| 待機 500 体（`wander`） | 0.74 / 1.67 / 2.48 ms | 0.59 ms | 26.6（毎 tick 評価なら 500） |
+| 待機 500 体（防衛＋伐採＋追従） | 0.35 / 0.46 / 0.55 ms | 0 | 25.0（同 500） |
+| 行動中 100 体（追従・戦闘） | 0.12 / 0.40 / 0.85 ms | 0.12 ms | 0.4（同 100） |
 
-- 49 体で 1 tick（50 ms）の約 0.3%。
-- ときどき 1 tick が 0.4〜1 ms になるのは、1 体が歩き出す・戦い始めるときの経路計算（バニラの `PathNavigation`）です。木そのものの処理ではありません。
+- 時間の大半は経路計算（バニラの `PathNavigation`）です。1 回の経路計算は最長で 3.5〜5.8 ms かかることがあり、開始数の上限（1 tick 8 件）では 1 tick の時間を保証できません。
+- イベント駆動で評価回数は大きく減りましたが、PT の時点で木の評価が既に軽かったため（1 回 0.3〜0.8 µs）、AI 全体の時間は 0〜3 割しか減っていません（`wander` は同じ版の毎 tick 評価とほぼ同じ）。
+- 反応: 攻撃されてから逃げ始めるまで 1 tick。敵が現れてから戦い始めるまでは平均 10 tick・最大 20 tick で、ほぼすべてが 20 tick ごとの探索で気付くまでの時間です。
 
 ---
 
 ## 19. 注意点・既知の制限
 
-- **割り込みは毎 tick の評価で行う**: イベント駆動ではありません。`priority` の上の枝の条件は毎 tick 評価されるので、重い条件（広い範囲の探索など）は 20 tick ごとの探索結果を使う既存の条件で書いてください。
+- **割り込みはセンサーの変化で行う**: `priority` の上の枝の条件は、読んだセンサーの値が変わったときに評価し直されます（[9.4](#94-いつ見直すかイベント駆動の評価)）。見回りは毎 tick なので、重い条件（広い範囲の探索など）は 20 tick ごとの探索結果を使う既存の条件で書いてください。
+- **依存先を宣言しない葉は毎 tick 評価される**: 即時に終わる行動（`pick_up` など）や Java のアドオンの葉が木の先頭で毎回終わると、その木は毎 tick 評価に近づきます（結果は正しい）。
 - **戦闘は相手を倒すか見失うまで続く**: `attack_melee` は相手が倒れるまで実行中です。攻撃力の低いモブが硬い敵に張り付かないよう、Lua の木では `bt.timeout` と `bt.cooldown` で打ち切ってください（[3.2](#32-敵と戦う大事な行を上に足す)）。組み込みの戦闘ビヘイビアには打ち切りがありません。
 - **`move_to` は距離が縮まらなくなったら失敗する**: 届かない場所（高所の原木など）では失敗をくり返すので、`bt.cooldown` で間を空けると足踏みしません。
 - **明るさは空の明るさを含む**: [12 章](#12-感知探索の範囲頻度)。
 - **記憶・Lua の木は保存しない**: [11 章](#11-記憶blackboard)。
-- **既知の不具合（BT とは別）**: `mob.refuel(slot, count)` と `mob.transferTo(from, to, count)` は、`count` に数値を渡すと失敗します（省略すれば動く）。
 
 ---
 
@@ -746,13 +803,19 @@ Web エディタのノードエディタ（`src/main/resources/web/js/node-edito
 
 | 場所 | 中身 |
 | :--- | :--- |
-| `bio/entity/bt/BtNode.java` | ノードの実行モデル（状態・start / update / stop・halt） |
+| `bio/entity/bt/BtNode.java` | ノードの実行モデル（状態・start / update / stop・halt・タスク） |
+| `bio/entity/bt/BtRunner.java` | イベント駆動の評価器（評価の契機・センサーの見回り・タスクの進行。参照実装の毎 tick 評価も持つ） |
+| `bio/entity/bt/Sensor.java` / `SensorSpec.java` / `ModSensors.java` | センサーとその種類（`lunex:sensor`） |
+| `bio/entity/bt/SkillSpec.java` / `ModSkills.java` | 技（`lunex:skill`） |
+| `bio/entity/bt/MobEvent.java` / `TaskResult.java` | 通知・タスクの結末 |
+| `bio/entity/bt/PathBudget.java` | 経路計算の予算と順番待ち |
+| `bio/entity/bt/BrainMetrics.java` | 計測（`LUNEX_BENCH=true` の GameTest だけが有効にする） |
 | `bio/entity/bt/BtComposites.java` | 組み立て・修飾ノード |
 | `bio/entity/bt/BtConditions.java` / `BtActions.java` / `BtNodes.java` | 条件・行動・組み立ての宣言 |
 | `bio/entity/bt/BtSensing.java` | 探索・視線・攻撃してよい相手の判定・探索の位相 |
 | `bio/entity/bt/Blackboard.java` | 記憶 |
 | `bio/entity/bt/BehaviorTree.java` | 構築時の検証・組み立て |
-| `bio/entity/bt/MobBrain.java` / `BehaviorTreeRunner.java` / `Stage.java` | モブ 1 体の木・段・Goal |
+| `bio/entity/bt/MobBrain.java` / `BehaviorTreeRunner.java` / `Stage.java` | モブ 1 体の木（`BtRunner` を継承）・段・Goal |
 | `bio/entity/ModBehaviors.java` | 組み込みのビヘイビアの木 |
 | `api/bio/BehaviorTreeAPI.java` / `MobEntityAPI.java` | Lua の `bt` テーブル・`mob.*` |
 

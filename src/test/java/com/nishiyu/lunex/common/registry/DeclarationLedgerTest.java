@@ -22,7 +22,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 宣言台帳（6 つのカスタムレジストリ）の整合（COMPILATION_SPEC §10.5 PX・決定 LH / LK）。
+ * 宣言台帳（8 つのカスタムレジストリ）の整合（COMPILATION_SPEC §10.5 PX・決定 LH / LK）。
  * 起動時検証（{@link DeclarationLedger}）と同じ検査に加え、旧 NBT の読み替え表・BioPrinter の選択規則を固定する。
  */
 class DeclarationLedgerTest {
@@ -45,9 +45,12 @@ class DeclarationLedgerTest {
         // Lunex 本体の宣言数（同じクラスパスの拡張 MOD lunex_gametest の宣言を除く）
         assertEquals(92, lunex(ModRegistries.BIO_TRAIT_REGISTRY));
         assertEquals(20, lunex(ModRegistries.BIO_BEHAVIOR_REGISTRY));
-        // 組み立て・修飾・展開 12、条件 19、行動 24
-        assertEquals(55, lunex(ModRegistries.BT_NODE_REGISTRY));
+        // 組み立て・修飾・展開 12、条件 19、行動 25（PE-3 の skill を含む）
+        assertEquals(56, lunex(ModRegistries.BT_NODE_REGISTRY));
         assertEquals(5, lunex(ModRegistries.BIO_APPEARANCE_REGISTRY));
+        // PE-2 のセンサーの種類 14、PE-3 の技の見本 3
+        assertEquals(14, lunex(ModRegistries.SENSOR_REGISTRY));
+        assertEquals(3, lunex(ModRegistries.SKILL_REGISTRY));
     }
 
     private static long lunex(net.minecraft.core.Registry<?> registry) {

@@ -83,7 +83,8 @@ public final class BehaviorTree {
             Object value = spec.params().get(use.param());
             String key = value == null ? "" : String.valueOf(value);
             if (key.isEmpty()) {
-                if (!use.write()) problems.add(node.luaName() + ": 引数 " + use.param() + "（黒板のキー）が空");
+                boolean optional = node.params().get(use.param()).map(p -> p.defaultValue() != null).orElse(false);
+                if (!use.write() && !optional) problems.add(node.luaName() + ": 引数 " + use.param() + "（黒板のキー）が空");
                 continue;
             }
             if (use.write()) writes.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(use.type());

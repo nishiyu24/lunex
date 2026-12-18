@@ -317,6 +317,13 @@ public final class BtNodeSpec {
             return this;
         }
 
+        /** 黒板から読むキーの引数（省略可能。空なら読まない）。 */
+        public Builder readsOptional(String param, Blackboard.Type type) {
+            params.add(Param.optional(param, LuaType.STR, ""));
+            keys.add(new KeyUse(param, type, false));
+            return this;
+        }
+
         /** 黒板へ書くキーの引数（必須）。 */
         public Builder writes(String param, Blackboard.Type type) {
             params.add(Param.required(param, LuaType.STR));

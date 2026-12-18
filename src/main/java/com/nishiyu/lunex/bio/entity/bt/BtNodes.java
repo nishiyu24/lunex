@@ -28,6 +28,8 @@ public final class BtNodes {
 
     /** {@code ModRegistries#register} から呼ばれ、このクラスと葉の宣言を DeferredRegister へ載せる。 */
     public static void bootstrap() {
+        ModSensors.bootstrap();
+        ModSkills.bootstrap();
         BtConditions.bootstrap();
         BtActions.bootstrap();
     }

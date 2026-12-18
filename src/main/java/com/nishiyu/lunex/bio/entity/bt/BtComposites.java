@@ -13,6 +13,8 @@ import java.util.List;
  *   <li>{@link Parallel}: 子を同時に実行する（{@code ALL}: 全部の成功で成功・1 つの失敗で失敗、{@code ANY}: その逆）</li>
  *   <li>修飾: {@link Invert}・{@link Succeed}・{@link Loop}・{@link Retry}・{@link Cooldown}・{@link Timeout}・{@link Guard}</li>
  * </ul>
+ * イベント駆動の評価（PE-4）のため、時刻に依存する修飾は次に評価すべき tick を予約する（{@link BtNode.Context#wakeAt}）。
+ * 中断には理由を付ける（{@link BtNode#PREEMPTED} など。タスクの結末に入る）。
  */
 public final class BtComposites {
 
@@ -100,7 +102,7 @@ public final class BtComposites {
                 BtNode child = children.get(i);
                 Status s = child.tick(ctx);
                 if (s == Status.FAILURE) continue;
-                for (int j = i + 1; j < children.size(); j++) children.get(j).halt(ctx);
+                for (int j = i + 1; j < children.size(); j++) children.get(j).halt(ctx, PREEMPTED);
                 return s;
             }
             return Status.FAILURE;
@@ -149,7 +151,7 @@ public final class BtComposites {
                 else if (failure == children.size()) done = Status.FAILURE;
             }
             if (done == null) return Status.RUNNING;
-            haltChildren(ctx);
+            haltChildren(ctx, SIBLING_DONE);
             return done;
         }
     }
@@ -216,6 +218,8 @@ public final class BtComposites {
             Status s = child().tick(ctx);
             if (s == Status.FAILURE) return Status.FAILURE;
             if (s == Status.SUCCESS && times > 0 && ++done >= times) return Status.SUCCESS;
+            // 子が終わったら次の tick にやり直す（実行中のタスクが無いので、評価を予約する）
+            if (s == Status.SUCCESS) ctx.wakeAt(ctx.now() + 1);
             return Status.RUNNING;
         }
     }
@@ -239,7 +243,9 @@ public final class BtComposites {
         protected Status update(Context ctx) {
             Status s = child().tick(ctx);
             if (s != Status.FAILURE) return s;
-            return ++attempts >= times ? Status.FAILURE : Status.RUNNING;
+            if (++attempts >= times) return Status.FAILURE;
+            ctx.wakeAt(ctx.now() + 1);
+            return Status.RUNNING;
         }
     }
 
@@ -255,9 +261,16 @@ public final class BtComposites {
 
         @Override
         protected Status update(Context ctx) {
-            if (!child().isActive() && ctx.now() < readyAt) return Status.FAILURE;
+            if (!child().isActive() && ctx.now() < readyAt) {
+                ctx.wakeAt(readyAt);
+                return Status.FAILURE;
+            }
             Status s = child().tick(ctx);
-            if (s != Status.RUNNING) readyAt = ctx.now() + ticks;
+            if (s != Status.RUNNING) {
+                readyAt = ctx.now() + ticks;
+                // 冷却が明けたら子をまた動かす（毎 tick 評価なら明けた tick に子を評価し、冷却が始まり直す）
+                ctx.wakeAt(readyAt);
+            }
             return s;
         }
     }
@@ -280,10 +293,12 @@ public final class BtComposites {
         @Override
         protected Status update(Context ctx) {
             if (ctx.now() - startedAt >= ticks) {
-                child().halt(ctx);
+                child().halt(ctx, TIMED_OUT);
                 return Status.FAILURE;
             }
-            return child().tick(ctx);
+            Status s = child().tick(ctx);
+            if (s == Status.RUNNING) ctx.wakeAt(startedAt + ticks);
+            return s;
         }
     }
 
@@ -299,8 +314,8 @@ public final class BtComposites {
             BtNode body = children.get(1);
             Status c = condition.tick(ctx);
             if (c != Status.SUCCESS) {
-                condition.halt(ctx);
-                body.halt(ctx);
+                condition.halt(ctx, GUARD_FAILED);
+                body.halt(ctx, GUARD_FAILED);
                 return Status.FAILURE;
             }
             return body.tick(ctx);

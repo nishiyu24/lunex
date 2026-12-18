@@ -9,20 +9,30 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 
 /**
- * モブ 1 体のビヘイビアツリー（COMPILATION_SPEC §10.5 PT・決定 LM）。メインスレッド専用。
+ * モブ 1 体のビヘイビアツリー（COMPILATION_SPEC §10.5 PT・PE・決定 LM）。メインスレッド専用。
  * <p>
  * 根は {@link Stage} の順の {@code priority}（SCRIPT → SURVIVAL → COMBAT → WORK → FOLLOW → IDLE）。各段には、モブのビヘイビアのうち
  * その段の木を持つものを選んだ順に並べる。Lua の {@code mob.setTree(tree)} は SCRIPT 段に載り（{@code replace = true} なら根を置き換え）、
  * {@link Stage#AMBIENT} の木は根の外で毎 tick 並行に動く。
  * <p>
- * {@link BehaviorTreeRunner}（モブの唯一の移動・視線の Goal）が毎 tick {@link #tick} を呼ぶ。
+ * {@link BehaviorTreeRunner}（モブの唯一の移動・視線の Goal）が毎 tick {@link #tick} を呼ぶ。評価するかどうかは {@link BtRunner}
+ * （イベント駆動。設定 {@code bioBrainEventDriven} が偽なら PT と同じく毎 tick 評価する）が決める。
  */
-public final class MobBrain implements BtNode.Context {
+public final class MobBrain extends BtRunner {
+
+    /** 計測・比較用に評価の方式を強制する（null で設定に従う）。 */
+    @Nullable
+    public static volatile Mode forcedMode;
+
+    /** 間引きの倍率を見直す間隔（tick）。 */
+    private static final int THROTTLE_INTERVAL = 20;
 
     private final CustomBioMobEntity mob;
     private final Blackboard blackboard = new Blackboard();
-    private final EnumMap<BtNode.Resource, BtNode> owners = new EnumMap<>(BtNode.Resource.class);
     private final Set<String> loggedErrors = new HashSet<>();
+    /** 直近のタスクの結末（テスト・診断用。古い順に最大 {@link #RECENT_TASKS} 件）。 */
+    private final ArrayDeque<TaskResult> recentTasks = new ArrayDeque<>();
+    private static final int RECENT_TASKS = 32;
 
     /** ビヘイビアから組んだ段の木（段の順）。 */
     private final EnumMap<Stage, List<TreeSpec>> behaviorStages = new EnumMap<>(Stage.class);
@@ -30,9 +40,6 @@ public final class MobBrain implements BtNode.Context {
     private TreeSpec scriptTree;
     private boolean scriptReplaces;
 
-    @Nullable
-    private BtNode root;
-    private final List<BtNode> ambient = new ArrayList<>();
     @Nullable
     private TreeSpec rootSpec;
 
@@ -44,6 +51,25 @@ public final class MobBrain implements BtNode.Context {
 
     public MobBrain(CustomBioMobEntity mob) {
         this.mob = mob;
+        setMode(configuredMode());
+    }
+
+    private static Mode configuredMode() {
+        Mode forced = forcedMode;
+        if (forced != null) return forced;
+        try {
+            return com.nishiyu.lunex.common.Config.BIO_BRAIN_EVENT_DRIVEN.get() ? Mode.EVENT : Mode.REFERENCE;
+        } catch (IllegalStateException e) {
+            return Mode.EVENT; // 設定の読み込み前（単体テストなど）
+        }
+    }
+
+    private static boolean throttleEnabled() {
+        try {
+            return com.nishiyu.lunex.common.Config.BIO_SENSOR_THROTTLE.get();
+        } catch (IllegalStateException e) {
+            return false;
+        }
     }
 
     // ==========================================
@@ -92,8 +118,8 @@ public final class MobBrain implements BtNode.Context {
 
     private void rebuild() {
         halt();
-        root = null;
-        ambient.clear();
+        BtNode root = null;
+        List<BtNode> ambient = new ArrayList<>();
         rootSpec = assemble();
         if (rootSpec != null) root = compileOrLog(rootSpec);
         if (rootSpec != null && root == null && scriptTree != null) {
@@ -110,6 +136,7 @@ public final class MobBrain implements BtNode.Context {
                 if (n != null) ambient.add(n);
             }
         }
+        setTrees(root, ambient);
         clearRunningPath();
     }
 
@@ -145,22 +172,29 @@ public final class MobBrain implements BtNode.Context {
     // 実行
     // ==========================================
 
-    public boolean hasTree() {
-        return root != null || !ambient.isEmpty();
-    }
-
     /** 1 tick 進める。 */
     public void tick() {
-        for (BtNode n : ambient) n.tick(this);
-        if (root != null) root.tick(this);
-        if ((mob.tickCount & 3) == 0) updateRunningPath();
+        int now = mob.tickCount;
+        if (Math.floorMod(now + mob.getId(), THROTTLE_INTERVAL) == 0) {
+            Mode m = configuredMode();
+            if (m != mode()) setMode(m);
+            setThrottle(throttleEnabled() ? throttleFactor() : 1);
+        }
+        tickRunner();
+        if ((now & 3) == 0) updateRunningPath();
+    }
+
+    /** 最寄りのプレイヤーとの距離から、見回りの間引きの倍率（32 ブロック以内 1、64 以内 2、それより遠い・いない 4）。 */
+    private int throttleFactor() {
+        net.minecraft.world.entity.player.Player p = mob.level().getNearestPlayer(mob, 64);
+        if (p == null) return 4;
+        return mob.distanceToSqr(p) <= 32 * 32 ? 1 : 2;
     }
 
     /** 実行中のノードをすべて中断する（片付けを呼ぶ）。次の {@link #tick} で根から始め直す。 */
+    @Override
     public void halt() {
-        if (root != null) root.halt(this);
-        for (BtNode n : ambient) n.halt(this);
-        owners.clear();
+        super.halt();
         clearRunningPath();
     }
 
@@ -170,7 +204,7 @@ public final class MobBrain implements BtNode.Context {
      */
     private void updateRunningPath() {
         scratchPath.clear();
-        for (BtNode n = root; n != null && n.isActive(); n = n.runningChild()) scratchPath.add(n);
+        for (BtNode n = root(); n != null && n.isActive(); n = n.runningChild()) scratchPath.add(n);
         if (scratchPath.equals(shownPath)) return; // BtNode は equals を持たないので同一性の比較
         shownPath.clear();
         shownPath.addAll(scratchPath);
@@ -197,6 +231,14 @@ public final class MobBrain implements BtNode.Context {
     /** 実行中の枝（{@code root > COMBAT > fighter > sequence > attack_melee}）。何も実行していなければ空。どのスレッドから読んでもよい。 */
     public String runningPath() {
         return runningPath;
+    }
+
+    /** 実行中の葉（根から実行中の子をたどった末端）の表示名。何も実行していなければ空。計測・テスト用（その場でたどる）。 */
+    public String activeLeaf() {
+        BtNode n = root();
+        if (n == null || !n.isActive()) return "";
+        for (BtNode c = n.runningChild(); c != null; c = n.runningChild()) n = c;
+        return n.label();
     }
 
     /** 葉の実行時例外の累計（テスト・診断用）。 */
@@ -233,14 +275,29 @@ public final class MobBrain implements BtNode.Context {
     }
 
     @Override
-    public void claim(BtNode.Resource resource, BtNode owner) {
-        owners.put(resource, owner);
+    public double nextRandom() {
+        return mob.getRandom().nextDouble();
     }
 
     @Override
-    public boolean release(BtNode.Resource resource, BtNode owner) {
-        if (owners.get(resource) != owner) return false;
-        owners.remove(resource);
-        return true;
+    protected int phase(int interval) {
+        return BtSensing.phase(mob, interval);
+    }
+
+    @Override
+    public void taskEnded(BtNode leaf, TaskResult result) {
+        if (recentTasks.size() >= RECENT_TASKS) recentTasks.removeFirst();
+        recentTasks.addLast(result);
+        super.taskEnded(leaf, result);
+    }
+
+    /** 命令（Lua の記憶の書き換え・移動の指示など）を通知する。 */
+    public void command(String what) {
+        post(new MobEvent(MobEvent.Kind.COMMAND, mob.tickCount, null, what));
+    }
+
+    /** 直近のタスクの結末（古い順）。 */
+    public List<TaskResult> recentTasks() {
+        return List.copyOf(recentTasks);
     }
 }

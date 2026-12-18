@@ -312,6 +312,16 @@ public final class ModRegistries {
     public static final DeferredRegister<BtNodeSpec> BT_NODES = DeferredRegister.create(BT_NODE_KEY, Lunex.MODID);
     public static final Registry<BtNodeSpec> BT_NODE_REGISTRY = BT_NODES.makeRegistry(b -> b.sync(false));
 
+    /** センサーの種類（PE-2）。 */
+    public static final ResourceKey<Registry<com.nishiyu.lunex.bio.entity.bt.SensorSpec>> SENSOR_KEY = ResourceKey.createRegistryKey(id("sensor"));
+    public static final DeferredRegister<com.nishiyu.lunex.bio.entity.bt.SensorSpec> SENSORS = DeferredRegister.create(SENSOR_KEY, Lunex.MODID);
+    public static final Registry<com.nishiyu.lunex.bio.entity.bt.SensorSpec> SENSOR_REGISTRY = SENSORS.makeRegistry(b -> b.sync(false));
+
+    /** Java の技（PE-3）。 */
+    public static final ResourceKey<Registry<com.nishiyu.lunex.bio.entity.bt.SkillSpec>> SKILL_KEY = ResourceKey.createRegistryKey(id("skill"));
+    public static final DeferredRegister<com.nishiyu.lunex.bio.entity.bt.SkillSpec> SKILLS = DeferredRegister.create(SKILL_KEY, Lunex.MODID);
+    public static final Registry<com.nishiyu.lunex.bio.entity.bt.SkillSpec> SKILL_REGISTRY = SKILLS.makeRegistry(b -> b.sync(false));
+
     /** lunex 名前空間の ID。 */
     public static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath(Lunex.MODID, path);
@@ -344,7 +354,7 @@ public final class ModRegistries {
         com.nishiyu.lunex.api.LuaModules.bootstrap();
         com.nishiyu.lunex.api.LuaEvents.bootstrap();
         com.nishiyu.lunex.bio.entity.traits.ModTraits.bootstrap();
-        com.nishiyu.lunex.bio.entity.bt.BtNodes.bootstrap(); // ビヘイビアの木が参照するため、ビヘイビアより先に
+        com.nishiyu.lunex.bio.entity.bt.BtNodes.bootstrap(); // ビヘイビアの木が参照するため、ビヘイビアより先に（センサー・技も読み込む）
         com.nishiyu.lunex.bio.entity.ModBehaviors.bootstrap();
         com.nishiyu.lunex.bio.ModAppearances.bootstrap();
         LUA_MODULES.register(modEventBus);
@@ -353,6 +363,8 @@ public final class ModRegistries {
         BIO_BEHAVIORS.register(modEventBus);
         BIO_APPEARANCES.register(modEventBus);
         BT_NODES.register(modEventBus);
+        SENSORS.register(modEventBus);
+        SKILLS.register(modEventBus);
 
         modEventBus.addListener(ModRegistries::registerCapabilities);
         modEventBus.addListener(ModRegistries::registerAttributes);

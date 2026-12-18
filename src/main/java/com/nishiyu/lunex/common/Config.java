@@ -39,6 +39,21 @@ public class Config {
                     "Base costs: move 200 FE, turn 50 FE, dig 150 FE, place 50 FE. Set to 0 to make grid actions free.")
             .defineInRange("bioGridActionCostMultiplier", 1.0, 0.0, 100.0);
     // -----------------------------------------------------------------
+    // BioMob の AI の負荷（COMPILATION_SPEC §10.5 PE-1・PE-2・PE-4）
+    // -----------------------------------------------------------------
+    public static final ModConfigSpec.IntValue BIO_PATH_STARTS_PER_TICK = BUILDER
+            .comment("Maximum number of Bio Mob path computations started per dimension per tick.",
+                    "Requests beyond this wait in a queue (mobs near players first; waiting raises the priority).")
+            .defineInRange("bioPathStartsPerTick", 8, 1, 1000);
+    public static final ModConfigSpec.BooleanValue BIO_SENSOR_THROTTLE = BUILDER
+            .comment("Sample Bio Mob sensors less often far from players (x2 beyond 32 blocks, x4 beyond 64 blocks).",
+                    "Sensors are re-sampled at once when a player comes back into range.")
+            .define("bioSensorThrottle", false);
+    public static final ModConfigSpec.BooleanValue BIO_BRAIN_EVENT_DRIVEN = BUILDER
+            .comment("Re-evaluate Bio Mob behavior trees only on events, sensor changes, timers and finished actions (PE-4).",
+                    "Set to false to evaluate every tick like before (for comparison and troubleshooting).")
+            .define("bioBrainEventDriven", true);
+    // -----------------------------------------------------------------
     public static final ModConfigSpec SPEC = BUILDER.build();
 
     // -----------------------------------------------------------------
