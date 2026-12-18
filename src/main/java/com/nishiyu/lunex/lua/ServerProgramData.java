@@ -46,7 +46,7 @@ public class ServerProgramData {
     }
 
     public static void load(String workspaceId) {
-        if (workspaceId == null || workspaceId.isEmpty()) return;
+        if (!com.nishiyu.lunex.common.util.ProgramFiles.isValidWorkspace(workspaceId)) return;
         Map<String, String> savedPrograms = workspaces.computeIfAbsent(workspaceId, k -> new ConcurrentHashMap<>());
         savedPrograms.clear();
 
@@ -82,7 +82,7 @@ public class ServerProgramData {
     }
 
     public static void save(String workspaceId) {
-        if (workspaceId == null || workspaceId.isEmpty()) return;
+        if (!com.nishiyu.lunex.common.util.ProgramFiles.isValidWorkspace(workspaceId)) return;
         Map<String, String> savedPrograms = workspaces.computeIfAbsent(workspaceId, k -> new ConcurrentHashMap<>());
         Path dir = getWorkspaceDir(workspaceId);
 
@@ -116,10 +116,12 @@ public class ServerProgramData {
                 continue;
             }
 
-            String lower = fileName.toLowerCase();
-            if (!lower.endsWith(".lua") && !lower.endsWith(".html") && !lower.endsWith(".css") && !lower.endsWith(".json") && !lower.endsWith(".txt")) {
-                fileName += ".lua";
+            // 名前の規則に合わないもの（ワークスペースの外を指す名前）は書かない（PL-4）
+            if (!com.nishiyu.lunex.common.util.ProgramFiles.isValidProgram(fileName)) {
+                Lunex.LOGGER.warn("Refusing to save program with an invalid name: {}", fileName);
+                continue;
             }
+            fileName = com.nishiyu.lunex.common.util.ProgramFiles.withKnownExtension(fileName);
 
             Path file = dir;
             for (String part : fileName.split("/")) {

@@ -29,11 +29,21 @@ export const API = {
                     document.dispatchEvent(new CustomEvent('LinkedVmChanged', {detail: data}));
                 } else if (data.type === 'vm_error') {
                     document.dispatchEvent(new CustomEvent('VmError', {detail: data}));
+                } else if (data.type === 'session_closed') {
+                    // 同じ種類のエディタが別のタブで開かれた（PL-4: 1 種類につき 1 接続）
+                    document.dispatchEvent(new CustomEvent('EditorSessionClosed', {detail: data}));
                 }
             };
 
             this.socket.onerror = (e) => reject(e);
-            this.socket.onclose = () => console.warn("WebSocket Connection Closed.");
+            this.socket.onclose = (e) => {
+                console.warn("WebSocket Connection Closed.", e.code);
+                // 待っている要求は応答が来ないので失敗にする（いつまでも待たない）
+                const pending = this.messageQueue;
+                this.messageQueue = {};
+                for (const id of Object.keys(pending)) pending[id].reject(new Error("disconnected"));
+                document.dispatchEvent(new CustomEvent('EditorDisconnected', {detail: {code: e.code}}));
+            };
         });
     },
 
@@ -77,5 +87,9 @@ export const API = {
 
     async deleteProgram(programName) {
         return await this.sendRequest("delete_file", {programName});
+    },
+
+    isConnected() {
+        return !!this.socket && this.socket.readyState === WebSocket.OPEN;
     }
 };

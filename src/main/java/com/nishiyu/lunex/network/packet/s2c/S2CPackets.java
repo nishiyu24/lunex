@@ -44,6 +44,9 @@ public final class S2CPackets {
                     ClientScriptManager.handleFetchResponse(payload.getString("requestId"), payload.getString("json"));
                 } else if ("server_event".equals(action)) {
                     ClientScriptManager.handleServerEvent(sessionId, payload.getString("eventName"), payload.getString("json"));
+                } else if (("file_content".equals(action) || "save_result".equals(action))
+                        && com.nishiyu.lunex.network.web.LocalWebSocketServer.handleServerReply(payload)) {
+                    // Lunex Script のエディタの要求（要求 ID 付き）への応答（PL-4）
                 } else if ("file_content".equals(action)) {
                     String programName = payload.getString("programName");
                     String content = payload.getString("content");

@@ -1,0 +1,404 @@
+package com.nishiyu.lunex.script.editor;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.nishiyu.lunex.common.util.ProgramFiles;
+import com.nishiyu.lunex.script.ScriptLedger;
+import com.nishiyu.lunex.script.lang.LunexScript;
+import com.nishiyu.lunex.script.lang.decl.HostKind;
+import com.nishiyu.lunex.script.lang.decl.Permission;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * エディタとの {@code script_*} のやり取り（PL-4。SCRIPT_LANGUAGE.md §8.2・§10）。
+ * <ul>
+ *   <li>位置・診断: Monaco と同じ行・列で返し、日本語の文言も選べる</li>
+ *   <li>応答の逆転: 古い版の解析・補完は {@code stale} で捨てる</li>
+ *   <li>競合: 他の保存の後に古い版を基準に保存すると拒み、今の版を返す（上書きしない）</li>
+ *   <li>切断・置き換え・対象の切替: 閉じたセッションと切り替えの前に開いた文書を拒む。別のセッションの文書は使えない</li>
+ *   <li>保存: 誤りのある版は保存せず、保存する文字は Java が書式化した正規形</li>
+ *   <li>名前・ホスト・大きさ: ワークスペースの外・.lx でない・固定のファイル以外・ページに合わないホスト・大きすぎる文字を拒む</li>
+ *   <li>台帳: 補完の説明と一覧が台帳（{@link ScriptLedger#catalog}）と同じ。ホストのひな形は診断 0 件</li>
+ * </ul>
+ */
+class ScriptEditorServiceTest {
+
+    private static final ScriptLedger LEDGER = ScriptLedger.fromRegistries();
+
+    /** サーバーの {@code ProgramSync} と同じく、版の比較と書き込みを 1 度に行う保存先。 */
+    static final class MemoryStore implements ScriptEditorService.ProgramStore {
+        final Map<String, String> files = new ConcurrentHashMap<>();
+        final List<String> saves = new ArrayList<>();
+        volatile boolean hang;
+
+        @Override
+        public CompletableFuture<ScriptEditorService.Loaded> load(String workspace, String path) {
+            String text = files.getOrDefault(workspace + "/" + path, "");
+            return CompletableFuture.completedFuture(new ScriptEditorService.Loaded(text, ProgramFiles.revision(text)));
+        }
+
+        @Override
+        public synchronized CompletableFuture<ScriptEditorService.Saved> save(String workspace, String path, String text, String baseRevision) {
+            if (hang) return new CompletableFuture<>();
+            String key = workspace + "/" + path;
+            String current = ProgramFiles.revision(files.getOrDefault(key, ""));
+            if (!current.equals(baseRevision)) return CompletableFuture.completedFuture(ScriptEditorService.Saved.conflict(current));
+            files.put(key, text);
+            saves.add(key);
+            return CompletableFuture.completedFuture(ScriptEditorService.Saved.ok(ProgramFiles.revision(text)));
+        }
+    }
+
+    private final MemoryStore store = new MemoryStore();
+    private final ScriptEditorService service = new ScriptEditorService(() -> LEDGER, store, 300);
+
+    private static JsonObject req(String action, Object... kv) {
+        JsonObject o = new JsonObject();
+        o.addProperty("action", action);
+        for (int i = 0; i < kv.length; i += 2) {
+            Object v = kv[i + 1];
+            if (v instanceof Number n) o.addProperty((String) kv[i], n);
+            else if (v instanceof Boolean b) o.addProperty((String) kv[i], b);
+            else o.addProperty((String) kv[i], String.valueOf(v));
+        }
+        return o;
+    }
+
+    private JsonObject open(EditorSession s, String docId) {
+        JsonObject r = service.handle(s, req("script_open", "docId", docId));
+        assertEquals("script_opened", r.get("type").getAsString(), r.toString());
+        return r;
+    }
+
+    private JsonObject analyze(EditorSession s, String docId, long version, String text) {
+        return service.handle(s, req("script_analyze", "docId", docId, "version", version, "text", text, "lang", "en_us"));
+    }
+
+    private static String reason(JsonObject r) {
+        return r.has("reason") ? r.get("reason").getAsString() : "";
+    }
+
+    private static EditorSession machine() {
+        return new EditorSession(EditorSession.Kind.MACHINE, "ws1", "");
+    }
+
+    // ==========================================
+    // 位置と診断
+    // ==========================================
+
+    @Test
+    void diagnosticsCarryMonacoPositionsAndLocalizedMessages() {
+        EditorSession s = machine();
+        open(s, "ws1/a.lx");
+        String text = "void main() {\r\n    var 名前 = \"😀😀\"; undeclaredName = 1;\r\n}\r\n";
+        JsonObject en = analyze(s, "ws1/a.lx", 1, text);
+        assertEquals("script_diagnostics", en.get("type").getAsString());
+        assertFalse(en.get("stale").getAsBoolean());
+        assertTrue(en.get("syntaxOk").getAsBoolean());
+        JsonObject d = en.getAsJsonArray("diagnostics").get(0).getAsJsonObject();
+        assertEquals("assign_to_undeclared", d.get("code").getAsString());
+        assertEquals("error", d.get("severity").getAsString());
+        JsonObject start = d.getAsJsonObject("range").getAsJsonObject("start");
+        JsonObject end = d.getAsJsonObject("range").getAsJsonObject("end");
+        assertEquals(2, start.get("line").getAsInt());
+        assertEquals(22, start.get("column").getAsInt(), "絵文字は 2 列ずつ（UTF-16）");
+        assertEquals(36, end.get("column").getAsInt());
+        assertTrue(d.get("message").getAsString().contains("undeclaredName"));
+
+        JsonObject ja = service.handle(s, req("script_analyze", "docId", "ws1/a.lx", "version", 1, "text", text, "lang", "ja_jp"));
+        String jaMessage = ja.getAsJsonArray("diagnostics").get(0).getAsJsonObject().get("message").getAsString();
+        assertTrue(jaMessage.contains("宣言していない"), jaMessage);
+
+        JsonObject broken = analyze(s, "ws1/a.lx", 2, "void main() {\n    int x = 1\n}\n");
+        assertFalse(broken.get("syntaxOk").getAsBoolean());
+        JsonObject semicolon = broken.getAsJsonArray("diagnostics").get(0).getAsJsonObject();
+        assertEquals("expected", semicolon.get("code").getAsString());
+        assertEquals(2, semicolon.getAsJsonObject("range").getAsJsonObject("start").get("line").getAsInt());
+        assertEquals(13, semicolon.getAsJsonObject("range").getAsJsonObject("start").get("column").getAsInt(), "行末の 1 文字に広げる");
+    }
+
+    // ==========================================
+    // 応答の逆転
+    // ==========================================
+
+    @Test
+    void olderVersionsAreAnsweredAsStale() {
+        EditorSession s = machine();
+        open(s, "ws1/a.lx");
+        assertFalse(analyze(s, "ws1/a.lx", 5, "void main() {\n}\n").get("stale").getAsBoolean());
+        JsonObject old = analyze(s, "ws1/a.lx", 4, "void main() {\n    oldText = 1;\n}\n");
+        assertTrue(old.get("stale").getAsBoolean(), "版 5 の後に届いた版 4");
+        assertFalse(old.has("diagnostics"), "古い版の診断は返さない");
+        assertEquals(4, old.get("version").getAsLong());
+        // 同じ版は何度でも（解析と補完が同じ版で並ぶ）
+        assertFalse(analyze(s, "ws1/a.lx", 5, "void main() {\n}\n").get("stale").getAsBoolean());
+        JsonObject completeOld = service.handle(s, req("script_complete", "docId", "ws1/a.lx", "version", 3,
+                "text", "void main() {\n    \n}\n", "line", 2, "column", 5));
+        assertTrue(completeOld.get("stale").getAsBoolean());
+        JsonObject hoverOld = service.handle(s, req("script_hover", "docId", "ws1/a.lx", "version", 2,
+                "text", "void main() {\n}\n", "line", 1, "column", 6));
+        assertTrue(hoverOld.get("stale").getAsBoolean());
+    }
+
+    @Test
+    void concurrentRequestsNeverAcceptAnOlderVersionAfterANewerOne() throws Exception {
+        EditorSession s = machine();
+        open(s, "ws1/a.lx");
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            List<Future<JsonObject>> results = new ArrayList<>();
+            for (int v = 1; v <= 200; v++) {
+                final int ver = v;
+                results.add(pool.submit(() -> analyze(s, "ws1/a.lx", ver, "void main() {\n}\n")));
+            }
+            Map<Long, Boolean> accepted = new HashMap<>();
+            for (Future<JsonObject> f : results) {
+                JsonObject r = f.get();
+                accepted.put(r.get("version").getAsLong(), !r.get("stale").getAsBoolean());
+            }
+            assertEquals(200, accepted.size());
+            assertTrue(accepted.get(200L), "最新の版はどの順で届いても受ける");
+            assertTrue(analyze(s, "ws1/a.lx", 199, "x").get("stale").getAsBoolean(), "200 を受けた後の 199");
+            assertFalse(analyze(s, "ws1/a.lx", 200, "void main() {\n}\n").get("stale").getAsBoolean());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    // ==========================================
+    // 保存と競合
+    // ==========================================
+
+    @Test
+    void saveFormatsAndReturnsTheNewRevision() {
+        EditorSession s = machine();
+        JsonObject opened = open(s, "ws1/a.lx");
+        assertEquals("", opened.get("text").getAsString());
+        assertEquals(ProgramFiles.revision(""), opened.get("revision").getAsString());
+        String messy = "void main()   {\r\n  console.log( \"hi\" ) ;\r\n}";
+        JsonObject saved = service.handle(s, req("script_save", "docId", "ws1/a.lx", "baseRevision", opened.get("revision").getAsString(), "text", messy));
+        assertEquals("script_saved", saved.get("type").getAsString(), saved.toString());
+        String formatted = "void main() {\n    console.log(\"hi\");\n}\n";
+        assertEquals(formatted, saved.get("text").getAsString());
+        assertEquals(formatted, store.files.get("ws1/a.lx"), "保存するのは正規形");
+        assertEquals(ProgramFiles.revision(formatted), saved.get("revision").getAsString());
+    }
+
+    @Test
+    void savingOnTopOfAnotherSaveIsRejectedAsAConflict() {
+        EditorSession tabA = machine();
+        String base = open(tabA, "ws1/a.lx").get("revision").getAsString();
+        // 別の編集（ゲーム内のファイル管理・別のエディタ）が先に保存した
+        store.files.put("ws1/a.lx", "void main() {\n    console.log(\"other\");\n}\n");
+        JsonObject r = service.handle(tabA, req("script_save", "docId", "ws1/a.lx", "baseRevision", base, "text", "void main() {\n}\n"));
+        assertEquals("script_save_rejected", r.get("type").getAsString());
+        assertEquals("conflict", reason(r));
+        assertEquals(ProgramFiles.revision(store.files.get("ws1/a.lx")), r.get("currentRevision").getAsString());
+        assertTrue(store.files.get("ws1/a.lx").contains("other"), "上書きしない");
+        // 開き直して今の版を基準にすれば保存できる
+        String now = open(tabA, "ws1/a.lx").get("revision").getAsString();
+        JsonObject ok = service.handle(tabA, req("script_save", "docId", "ws1/a.lx", "baseRevision", now, "text", "void main() {\n}\n"));
+        assertEquals("script_saved", ok.get("type").getAsString());
+    }
+
+    @Test
+    void erroneousProgramsAreNotSaved() {
+        EditorSession s = machine();
+        String base = open(s, "ws1/a.lx").get("revision").getAsString();
+        JsonObject syntax = service.handle(s, req("script_save", "docId", "ws1/a.lx", "baseRevision", base, "text", "void main() {\n    int x = 1\n}\n"));
+        assertEquals("syntax", reason(syntax));
+        assertTrue(syntax.getAsJsonArray("diagnostics").size() > 0);
+        JsonObject types = service.handle(s, req("script_save", "docId", "ws1/a.lx", "baseRevision", base, "text", "void main() {\n    int x = \"a\";\n}\n"));
+        assertEquals("errors", reason(types));
+        JsonObject noMain = service.handle(s, req("script_save", "docId", "ws1/a.lx", "baseRevision", base, "text", "int f() => 1;\n"));
+        assertEquals("errors", reason(noMain));
+        assertEquals(List.of(), store.saves, "保存先に届いていない");
+        JsonObject noBase = service.handle(s, req("script_save", "docId", "ws1/a.lx", "text", "void main() {\n}\n"));
+        assertEquals("bad_request", reason(noBase));
+    }
+
+    @Test
+    void anUnansweredSaveIsReportedAsUnknownAndNotRetried() {
+        EditorSession s = machine();
+        String base = open(s, "ws1/a.lx").get("revision").getAsString();
+        store.hang = true;
+        JsonObject r = service.handle(s, req("script_save", "docId", "ws1/a.lx", "baseRevision", base, "text", "void main() {\n}\n"));
+        assertEquals("script_save_rejected", r.get("type").getAsString());
+        assertEquals("unknown", reason(r));
+        assertEquals(List.of(), store.saves);
+    }
+
+    // ==========================================
+    // セッション・切断・対象の切替
+    // ==========================================
+
+    @Test
+    void closedSessionsAndOtherSessionsDocumentsAreRejected() {
+        EditorSession old = machine();
+        open(old, "ws1/a.lx");
+        EditorSession newer = machine();
+        // 別のセッションで開いた文書は使えない
+        assertEquals("unknown_document", reason(analyze(newer, "ws1/a.lx", 1, "void main() {\n}\n")));
+        // 新しい接続に置き換えられた・切断したセッションは何も受けない
+        old.close("replaced");
+        JsonObject r = analyze(old, "ws1/a.lx", 1, "void main() {\n}\n");
+        assertEquals("script_error", r.get("type").getAsString());
+        assertEquals("session_closed", reason(r));
+        assertEquals("replaced", r.get("detail").getAsString());
+        assertEquals("session_closed", reason(service.handle(old, req("script_open", "docId", "ws1/a.lx"))));
+        assertEquals("session_closed", reason(service.handle(old, req("script_save", "docId", "ws1/a.lx", "baseRevision", "x", "text", ""))));
+        assertEquals(Set.of(), old.openDocuments());
+    }
+
+    @Test
+    void retargetingInvalidatesOpenDocuments() {
+        EditorSession s = machine();
+        open(s, "ws1/a.lx");
+        int epoch = s.epoch();
+        s.retarget("ws2", "");
+        assertEquals(epoch + 1, s.epoch());
+        assertEquals("unknown_document", reason(analyze(s, "ws1/a.lx", 1, "void main() {\n}\n")), "切り替え前の文書");
+        assertEquals("outside_workspace", reason(service.handle(s, req("script_open", "docId", "ws1/a.lx"))), "前のワークスペース");
+        JsonObject reopened = open(s, "ws2/a.lx");
+        assertEquals(epoch + 1, reopened.get("epoch").getAsInt());
+        // 同じ対象への切り替えでも開き直す
+        s.retarget("ws2", "");
+        assertEquals("unknown_document", reason(analyze(s, "ws2/a.lx", 1, "")));
+    }
+
+    @Test
+    void namesHostsAndSizesAreValidated() {
+        EditorSession s = machine();
+        for (String bad : List.of("ws1/../x.lx", "ws1/a/../../x.lx", "ws1//x.lx", "ws1/.hidden.lx", "ws1/a\\b.lx", "/ws1/x.lx",
+                "ws1/C:x.lx", "../ws1/x.lx", "ws1/", "ws1", "")) {
+            assertEquals("bad_name", reason(service.handle(s, req("script_open", "docId", bad))), bad);
+        }
+        assertEquals("not_lunex_script", reason(service.handle(s, req("script_open", "docId", "ws1/a.lua"))));
+        assertEquals("outside_workspace", reason(service.handle(s, req("script_open", "docId", "other/a.lx"))));
+        assertEquals("host_not_allowed", reason(service.handle(s, req("script_open", "docId", "ws1/a.lx", "host", "ai"))), "マシンのページで AI");
+        assertEquals("host_not_allowed", reason(service.handle(s, req("script_open", "docId", "ws1/a.lx", "host", "nope"))));
+        EditorSession locked = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "boot.lx");
+        assertEquals("locked", reason(service.handle(locked, req("script_open", "docId", "ws1/other.lx"))));
+        open(locked, "ws1/boot.lx");
+
+        open(s, "ws1/a.lx");
+        String huge = "x".repeat(ScriptEditorService.MAX_TEXT_LENGTH + 1);
+        assertEquals("too_large", reason(analyze(s, "ws1/a.lx", 1, huge)));
+        assertEquals("bad_request", reason(service.handle(s, req("script_analyze", "docId", "ws1/a.lx", "text", "x"))), "版がない");
+        assertEquals("bad_request", reason(service.handle(s, req("script_complete", "docId", "ws1/a.lx", "version", 9,
+                "text", "x", "line", 5, "column", 1))), "範囲外の行");
+        assertEquals("bad_request", reason(service.handle(s, req("script_nope"))));
+
+        EditorSession entity = new EditorSession(EditorSession.Kind.ENTITY, "biomob_1", "");
+        assertEquals("mob", open(entity, "biomob_1/p.lx").get("host").getAsString(), "エンティティのページの既定は個別プログラム");
+        JsonObject ai = service.handle(entity, req("script_open", "docId", "biomob_1/ai.lx", "host", "ai"));
+        assertEquals("ai", ai.get("host").getAsString());
+    }
+
+    // ==========================================
+    // 補完・説明・台帳
+    // ==========================================
+
+    @Test
+    void completionsAndHoverUseTheLedger() {
+        EditorSession s = machine();
+        open(s, "ws1/a.lx");
+        String text = "void main() {\n    var n = 1;\n    http.\n}\n";
+        JsonObject c = service.handle(s, req("script_complete", "docId", "ws1/a.lx", "version", 1, "text", text,
+                "line", 3, "column", 10, "lang", "ja_jp"));
+        assertEquals("script_completions", c.get("type").getAsString(), c.toString());
+        assertTrue(c.get("member").getAsBoolean());
+        JsonObject get = find(c.getAsJsonArray("items"), "get");
+        assertEquals("method", get.get("kind").getAsString());
+        assertTrue(get.get("detail").getAsString().contains("Task<"), get.toString());
+        assertTrue(get.has("documentation"), "台帳の説明");
+        JsonObject range = c.getAsJsonObject("range");
+        assertEquals(10, range.getAsJsonObject("start").get("column").getAsInt());
+
+        JsonObject names = service.handle(s, req("script_complete", "docId", "ws1/a.lx", "version", 2,
+                "text", "void main() {\n    var n = 1;\n    \n}\n", "line", 3, "column", 5));
+        JsonArray items = names.getAsJsonArray("items");
+        assertNotNull(find(items, "n"));
+        assertNotNull(find(items, "inventory"), "マシンの API");
+        // 並びは Java が決めた順（sortText）
+        List<String> sort = new ArrayList<>();
+        for (JsonElement e : items) sort.add(e.getAsJsonObject().get("sortText").getAsString());
+        assertEquals(sort.stream().sorted().toList(), sort);
+
+        JsonObject h = service.handle(s, req("script_hover", "docId", "ws1/a.lx", "version", 3,
+                "text", "void main() {\n    http.get(\"u\");\n}\n", "line", 2, "column", 10, "lang", "en_us"));
+        assertTrue(h.get("found").getAsBoolean(), h.toString());
+        assertEquals("get", h.get("name").getAsString());
+        assertEquals("http.get", h.get("qualified").getAsString());
+        assertTrue(h.get("documentation").getAsString().contains("GET"), h.toString());
+        // 標準の名前（console など）は台帳の外なので型だけ
+        JsonObject std = service.handle(s, req("script_hover", "docId", "ws1/a.lx", "version", 3,
+                "text", "void main() {\n    console.log(\"a\");\n}\n", "line", 2, "column", 14));
+        assertEquals("console.log", std.get("qualified").getAsString());
+        assertEquals("Action<json>", std.get("typeText").getAsString());
+        JsonObject nothing = service.handle(s, req("script_hover", "docId", "ws1/a.lx", "version", 3,
+                "text", "void main() {\n}\n", "line", 2, "column", 2));
+        assertFalse(nothing.get("found").getAsBoolean());
+    }
+
+    @Test
+    void catalogMatchesTheLedgerForTheSessionCapabilities() {
+        EditorSession s = machine();
+        JsonObject cat = service.handle(s, req("script_catalog"));
+        assertEquals("script_catalog", cat.get("type").getAsString());
+        assertEquals("machine", cat.get("host").getAsString());
+        assertTrue(cat.get("provisional").getAsBoolean(), "PL-6 まではすべての機能・権限を仮に持つ");
+        ScriptLedger.Context full = LEDGER.full(HostKind.MACHINE);
+        assertEquals(LEDGER.catalog(full).size(), cat.getAsJsonArray("entries").size());
+        assertTrue(names(cat).contains("http.get"));
+        assertFalse(cat.get("version").getAsString().isEmpty());
+        assertEquals(cat.get("version"), service.handle(s, req("script_catalog")).get("version"), "同じ台帳なら同じ版");
+
+        // 権限のないマシンでは http が候補にも型の宣言にも出ない
+        EditorSession limited = machine();
+        limited.setCapabilities(Set.of(), EnumSet.noneOf(Permission.class));
+        JsonObject lc = service.handle(limited, req("script_catalog"));
+        assertFalse(lc.get("provisional").getAsBoolean());
+        assertFalse(names(lc).contains("http.get"));
+        assertNotEquals(cat.get("version"), lc.get("version"));
+        open(limited, "ws1/a.lx");
+        JsonObject diag = analyze(limited, "ws1/a.lx", 1, "void main() {\n    http.get(\"u\");\n}\n");
+        assertEquals("undeclared", diag.getAsJsonArray("diagnostics").get(0).getAsJsonObject().get("code").getAsString());
+    }
+
+    @Test
+    void hostTemplatesTypeCheckWithTheLedger() {
+        for (HostKind h : HostKind.values()) {
+            String t = ScriptEditorService.template(h);
+            LunexScript.Analysis a = LunexScript.analyze(t, LEDGER.declarations(LEDGER.full(h)));
+            assertEquals(List.of(), a.diagnostics(), h + ":\n" + t);
+            assertEquals(t, LunexScript.format(com.nishiyu.lunex.script.lang.Source.of(t)), "ひな形は正規形");
+        }
+    }
+
+    private static JsonObject find(JsonArray items, String label) {
+        for (JsonElement e : items) if (e.getAsJsonObject().get("label").getAsString().equals(label)) return e.getAsJsonObject();
+        return null;
+    }
+
+    private static List<String> names(JsonObject catalog) {
+        List<String> out = new ArrayList<>();
+        for (JsonElement e : catalog.getAsJsonArray("entries")) out.add(e.getAsJsonObject().get("name").getAsString());
+        return out;
+    }
+}

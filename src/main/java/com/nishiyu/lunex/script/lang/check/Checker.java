@@ -107,6 +107,9 @@ public final class Checker {
     private int quiet;
     /** 黙っている間に出るはずだった誤りの数（呼び方の候補の判定に使う）。 */
     private int suppressedErrors;
+    /** 補完の位置に置いた仮の名前（{@link #probe}。なければ null）と、そこへ届いたときの様子。 */
+    private Ident probeTarget;
+    private Probe probeResult = Probe.NONE;
 
     private Checker(Source source, Declarations decls) {
         this.source = source;
@@ -122,6 +125,30 @@ public final class Checker {
         List<Diagnostic> sorted = new ArrayList<>(c.diags);
         sorted.sort(Comparator.comparingInt((Diagnostic d) -> d.span().start()).thenComparingInt(d -> d.span().end()));
         return new CheckResult(sorted, c.types, c.resolutions, c.runtimeChecks);
+    }
+
+    /**
+     * 検査して、{@code target}（構文木の中の名前 1 つ）に届いたときの様子を返す（PL-4。エディタの補完）。
+     * 見える名前は、検査がその名前の式に届いた時点の範囲から集める。{@code a.target} なら {@code a} の型を返す。
+     */
+    public static Probe probe(Parser.Result parsed, Declarations decls, Ident target) {
+        Checker c = new Checker(parsed.source(), decls);
+        c.probeTarget = target;
+        c.checkProgram(parsed.program());
+        return c.probeResult;
+    }
+
+    private void captureProbe(Type expected) {
+        Map<String, Probe.Visible> out = new LinkedHashMap<>();
+        for (Scope s = scope; s != null; s = s.parent) {
+            for (Symbol sym : s.names.values()) {
+                if (out.containsKey(sym.name) || sym.type == null) continue;
+                if (sym.kind != Symbol.Kind.FUNCTION && !sym.initialized) continue; // 宣言より前・初期化中
+                Type narrowed = narrow.get(sym);
+                out.put(sym.name, new Probe.Visible(sym.name, sym.kind, narrowed != null ? narrowed : sym.type, s.global));
+            }
+        }
+        probeResult = new Probe(true, List.copyOf(out.values()), expected, null);
     }
 
     // ==================================================================
@@ -907,7 +934,10 @@ public final class Checker {
 
     private Type checkCore(Expr e, Type expected) {
         return switch (e) {
-            case Ident id -> identType(id);
+            case Ident id -> {
+                if (id == probeTarget) captureProbe(expected);
+                yield identType(id);
+            }
             case NumberLit n -> {
                 if (!n.integer) yield Types.DOUBLE;
                 if (n.intValue > Integer.MAX_VALUE) report(DiagCode.INT_OUT_OF_RANGE, n, n.raw);
@@ -1319,6 +1349,7 @@ public final class Checker {
     }
 
     private Type memberType(Type owner, Ident name) {
+        if (name == probeTarget) probeResult = new Probe(true, List.of(), null, owner);
         String key = name.name;
         Type t = switch (owner) {
             case Type.Opaque o -> o.member(key);

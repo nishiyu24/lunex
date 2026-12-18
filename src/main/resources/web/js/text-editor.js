@@ -1,4 +1,6 @@
 import {Templates} from './templates.js';
+import {API} from './api.js';
+import {LunexEditor, LANGUAGE_ID as LUNEX} from './lunex-editor.js';
 
 export const TextEditor = {
     editorInstance: null,
@@ -48,6 +50,9 @@ export const TextEditor = {
                     guides: {bracketPairs: true, indentation: true, highlightActiveIndentation: true}
                 });
 
+                // Lunex Script（.lx）: 色分けだけ Monaco、診断・補完・説明は Java（PL-4）
+                LunexEditor.register(monaco, {editor: this.editorInstance, api: API, lang: this.mcLang});
+
                 this.editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
                     document.getElementById('send-btn').click();
                 });
@@ -56,6 +61,12 @@ export const TextEditor = {
                 this.editorInstance.onDidChangeModelContent(() => {
                     sessionStorage.setItem('draft_code', this.editorInstance.getValue());
                     this.clearRuntimeError();
+
+                    if (this.isLunex()) {
+                        // Java の解析は LunexEditor が 150 ms 待ってまとめる（古い版の応答は捨てる）
+                        LunexEditor.onEdit();
+                        return;
+                    }
 
                     if (validationTimeout) clearTimeout(validationTimeout);
                     validationTimeout = setTimeout(() => {
@@ -83,15 +94,21 @@ export const TextEditor = {
         let lang = 'lua';
 
         const lowerName = filename.toLowerCase();
-        if (lowerName.endsWith('.html') || lowerName.endsWith('.htm')) lang = 'html';
+        if (lowerName.endsWith('.lx')) lang = LUNEX;
+        else if (lowerName.endsWith('.html') || lowerName.endsWith('.htm')) lang = 'html';
         else if (lowerName.endsWith('.css')) lang = 'css';
         else if (lowerName.endsWith('.js')) lang = 'javascript';
         else if (lowerName.endsWith('.json')) lang = 'json';
 
         if (model.getLanguageId() !== lang) {
+            if (lang !== LUNEX) LunexEditor.unbind();
             monaco.editor.setModelLanguage(model, lang);
             this.validateCode();
         }
+    },
+
+    isLunex() {
+        return !!this.editorInstance && this.editorInstance.getModel().getLanguageId() === LUNEX;
     },
 
     showRuntimeError(errMsg) {
@@ -168,6 +185,13 @@ export const TextEditor = {
     validateCode() {
         if (!this.editorInstance) return;
         const model = this.editorInstance.getModel();
+
+        if (model.getLanguageId() === LUNEX) {
+            monaco.editor.setModelMarkers(model, "lua", []);
+            this.clearErrorHighlight();
+            LunexEditor.onEdit();
+            return;
+        }
 
         if (model.getLanguageId() !== 'lua') {
             monaco.editor.setModelMarkers(model, "lua", []);
@@ -505,6 +529,8 @@ export const TextEditor = {
 
     hasErrors() {
         if (!this.editorInstance) return false;
+        // Lunex Script は保存時に Java が検査する（誤りがあれば保存を拒み、診断を返す）
+        if (this.isLunex()) return false;
         const model = this.editorInstance.getModel();
         const markers = monaco.editor.getModelMarkers({resource: model.uri});
         return markers.some(marker => marker.severity === monaco.MarkerSeverity.Error);

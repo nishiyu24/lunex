@@ -2,6 +2,7 @@ import {API} from './api.js';
 import {TextEditor} from './text-editor.js';
 import {Templates} from './templates.js';
 import {NodeEditor} from './node-editor.js';
+import {LunexEditor} from './lunex-editor.js';
 
 let currentWorkspace = "default";
 let activeLockedFile = "";
@@ -55,6 +56,79 @@ function createNewFile() {
     }
 
     clearSessionData();
+}
+
+// ==========================================
+// Lunex Script（.lx）: 開く・保存は script_open / script_save（PL-4）
+// ==========================================
+
+function isLunexName(name) {
+    return !isEntityMode && !!name && name.toLowerCase().endsWith('.lx');
+}
+
+/** .lx の文書を開いて編集器に入れる。keepText を渡すと編集中の文字を保つ（名前を入れ替えた・再接続した）。 */
+async function openLunex(fullName, {keepText = null} = {}) {
+    TextEditor.updateLanguage(fullName);
+    if (keepText === null) LunexEditor.unbind(); // 明示的に読み込む: 同じ文書でも開き直す
+    let opened;
+    try {
+        opened = await LunexEditor.bind(fullName, {keepText});
+    } catch (e) {
+        const reason = e.reason || e.message;
+        showToast(`Could not open "${fullName}" (${reason}).`, "error");
+        return false;
+    }
+    if (!opened) return true; // 同じ文書のまま、または別の文書へ切り替わった
+    if (keepText === null && opened.restoredDraft
+        && !confirm(`"${fullName}" has unsaved changes from before.\n\nOK: restore them.\nCancel: discard them and load the saved file.`)) {
+        opened = {...opened, text: await LunexEditor.doc.discardAndReload(), restoredDraft: false};
+    }
+    if (keepText === null) TextEditor.setCode(opened.text);
+    else LunexEditor.onEdit();
+    sessionStorage.setItem("currentFilePath", fullName);
+    if (opened.restoredDraft) {
+        showToast(`Restored your unsaved changes to "${fullName}".` + (opened.staleBase ? "\nThe file was changed elsewhere since then." : ""), "warning");
+    } else if (keepText !== null && opened.differsFromStored) {
+        showToast(`"${fullName}" already exists. Saving will replace it.`, "warning");
+    } else if (keepText === null) {
+        showToast(`Loaded "${fullName}".`, "success");
+    }
+    return true;
+}
+
+async function saveLunex(programName) {
+    const doc = LunexEditor.doc;
+    if (!doc || doc.docId !== programName) {
+        if (!await openLunex(programName, {keepText: TextEditor.getCode()})) return;
+    }
+    let result = await LunexEditor.doc.save(TextEditor.getCode());
+    if (!result.ok && result.reason === "conflict") {
+        const overwrite = confirm(`"${programName}" was saved from somewhere else after you opened it.\n\n`
+            + `OK: replace it with your version.\nCancel: keep both as they are (your text stays here as a draft).`);
+        if (!overwrite) {
+            showToast("Not saved. Your text is kept as a draft.", "warning");
+            return;
+        }
+        LunexEditor.doc.acceptRevision(result.currentRevision);
+        result = await LunexEditor.doc.save(TextEditor.getCode());
+    }
+    if (result.ok) {
+        LunexEditor.replaceText(result.text);
+        sessionStorage.setItem("currentFilePath", programName);
+        showToast(`Saved as "${programName}"!`, "success");
+        const overlay = document.getElementById('file-explorer-overlay');
+        if (overlay && !overlay.classList.contains('hidden')) openExplorer();
+        return;
+    }
+    if (result.diagnostics) LunexEditor.applyMarkers(result.diagnostics);
+    const messages = {
+        syntax: "Syntax error!\nPlease fix the underlined areas before saving.",
+        errors: "There are errors.\nPlease fix the underlined areas before saving.",
+        conflict: "Saved from somewhere else again. Not saved.",
+        unknown: "No reply from the game. The save may not have happened.\nOpen the file again to check.",
+        session_closed: "This tab is no longer connected. Not saved.",
+    };
+    showToast(messages[result.reason] || `Not saved (${result.reason}).`, "error");
 }
 
 async function bootstrap() {
@@ -113,6 +187,11 @@ function bindEditorEvents() {
         nameInput.addEventListener('input', (e) => {
             TextEditor.updateLanguage(e.target.value);
         });
+        // .lx の名前に決まったら文書を開く（入力中の文字は保つ）。保存の基準の版と Java の診断はこの文書のもの
+        nameInput.addEventListener('change', (e) => {
+            const name = e.target.value.trim();
+            if (isLunexName(name)) openLunex(`${currentWorkspace}/${name}`, {keepText: TextEditor.getCode()});
+        });
     }
 
     const templateSelect = document.getElementById('template-select');
@@ -156,6 +235,16 @@ function bindEditorEvents() {
                 return;
             }
 
+            if (isLunexName(inputVal)) {
+                try {
+                    await saveLunex(programName);
+                } catch (e) {
+                    console.error("Save Error:", e);
+                    showToast("Failed to save.", "error");
+                }
+                return;
+            }
+
             let code = "";
             if (isEntityMode) {
                 try {
@@ -174,7 +263,11 @@ function bindEditorEvents() {
             }
 
             try {
-                await API.saveProgram(programName, code);
+                const res = await API.saveProgram(programName, code);
+                if (res.type === "save_rejected") {
+                    showToast(`Not saved: "${programName}" is not a valid file name.`, "error");
+                    return;
+                }
                 sessionStorage.setItem("currentFilePath", programName);
                 showToast(`Saved as "${programName}"!`, "success");
 
@@ -215,6 +308,8 @@ function bindVmEvents() {
 
         if (!isSameVm) {
             clearSessionData();
+            // 前の対象の文書は使えない（Lunex Script の下書きは文書ごとに残るので、開き直せば戻る）
+            LunexEditor.unbind();
         }
 
         const savedPath = sessionStorage.getItem("currentFilePath");
@@ -240,7 +335,7 @@ function bindVmEvents() {
             if (!isSameVm || !hasDraft) {
                 await loadSpecificProgram(`${currentWorkspace}/${activeLockedFile}`);
             } else if (nameInput && !isEntityMode) {
-                TextEditor.updateLanguage(nameInput.value);
+                await resumeEditing(nameInput.value);
             }
         } else {
             if (explorerBtn) explorerBtn.disabled = false;
@@ -262,9 +357,27 @@ function bindVmEvents() {
                     await loadSpecificProgram(`${currentWorkspace}/${nameInput.value}`);
                 }
             } else if (nameInput && !isEntityMode) {
-                TextEditor.updateLanguage(nameInput.value);
+                await resumeEditing(nameInput.value);
             }
         }
+    });
+
+    // 対象が変わらない再接続・切り替え: 入力中の文字を保ったまま開き直す（Java 側の文書は切り替えで無効になっている）
+    async function resumeEditing(name) {
+        if (isLunexName(name)) {
+            LunexEditor.unbind();
+            await openLunex(`${currentWorkspace}/${name}`, {keepText: TextEditor.getCode()});
+        } else {
+            TextEditor.updateLanguage(name);
+        }
+    }
+
+    document.addEventListener('EditorSessionClosed', () => {
+        showToast("This editor was opened in another tab.\nThis tab no longer saves; your unsaved text is kept as a draft.", "warning");
+    });
+
+    document.addEventListener('EditorDisconnected', () => {
+        showToast("Disconnected from Minecraft.\nUnsaved text is kept as a draft. Reload this page after reconnecting.", "error");
     });
 
     document.addEventListener('VmError', (e) => {
@@ -314,7 +427,12 @@ function bindExplorerEvents() {
             }
             if (confirm(`Are you sure you want to delete "${selectedFileInExplorer}"?`)) {
                 try {
-                    await API.deleteProgram(selectedFileInExplorer);
+                    const res = await API.deleteProgram(selectedFileInExplorer);
+                    if (res.type === "delete_rejected") {
+                        showToast("Not deleted: invalid file name.", "error");
+                        return;
+                    }
+                    sessionStorage.removeItem("lunex.draft:" + selectedFileInExplorer);
                     showToast("File deleted.", "success");
 
                     const currentPath = sessionStorage.getItem("currentFilePath");
@@ -450,6 +568,10 @@ async function openExplorer() {
 }
 
 async function loadSpecificProgram(fullName) {
+    if (isLunexName(fullName)) {
+        await openLunex(fullName);
+        return;
+    }
     try {
         const data = await API.loadProgram(fullName);
 

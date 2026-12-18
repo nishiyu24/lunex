@@ -10,6 +10,8 @@ import com.nishiyu.lunex.network.packet.s2c.S2CPackets.ErrorToastS2CPacket;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import com.nishiyu.lunex.common.util.ProgramFiles;
+import com.nishiyu.lunex.network.ProgramSync;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -442,117 +444,61 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         }
     }
 
-    private void handleEditorRequest(ServerPlayer player, CompoundTag tag, String responseAction) {
+    /** {@code ワークスペース/名前}（位置・エンティティ・ID の指定がなければ先頭の区切りをワークスペースとして読む）。 */
+    private String[] resolveProgram(ServerPlayer player, CompoundTag tag) {
         String pName = tag.getString("programName");
         String wsId = resolveWorkspaceId(player, tag);
-
-        // ★改善: workspaceIdが明示的に指定されていない場合のみ先頭スラッシュをwsIdとして解釈する
         if (!tag.contains("pos") && !tag.contains("workspaceId") && pName.contains("/")) {
             int idx = pName.indexOf("/");
             wsId = pName.substring(0, idx);
             pName = pName.substring(idx + 1);
         }
+        return new String[]{wsId, pName};
+    }
 
-        pName = enforceValidExtension(pName);
-        ServerProgramData.load(wsId);
-
-        String data = ServerProgramData.getPrograms(wsId).get(pName);
-        if (data == null) {
-            MinecraftServer server = player.getServer();
-            if (server != null) {
-                Path filePath = WorkspaceManager.getBaseDir(server).resolve(wsId).resolve(pName);
-                try {
-                    data = Files.exists(filePath) ? Files.readString(filePath) : "";
-                    if (!data.isEmpty()) ServerProgramData.getPrograms(wsId).put(pName, data);
-                } catch (IOException e) {
-                    data = "";
-                }
-            } else {
-                data = "";
-            }
-        }
+    private void handleEditorRequest(ServerPlayer player, CompoundTag tag, String responseAction) {
+        String[] target = resolveProgram(player, tag);
+        String normalized = ProgramSync.normalize(target[0], target[1]);
+        String data = normalized == null ? "" : ProgramSync.read(player.getServer(), target[0], normalized);
 
         CompoundTag replyTag = new CompoundTag();
-        replyTag.putString("programName", pName);
+        replyTag.putString("programName", normalized == null ? target[1] : normalized);
         replyTag.putString("content", data);
+        replyTag.putString("revision", ProgramFiles.revision(data));
+        if (normalized == null) replyTag.putString("error", "bad_name");
+        if (tag.contains("requestId")) replyTag.putString("requestId", tag.getString("requestId"));
         PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", responseAction, replyTag));
     }
 
     private void handleSyncProgram(ServerPlayer player, CompoundTag tag) {
-        String pName = tag.getString("programName");
-        String code = tag.getString("code");
-        String wsId = resolveWorkspaceId(player, tag);
-
-        if (!tag.contains("pos") && !tag.contains("workspaceId") && pName.contains("/")) {
-            int idx = pName.indexOf("/");
-            wsId = pName.substring(0, idx);
-            pName = pName.substring(idx + 1);
-        }
-
-        pName = enforceValidExtension(pName);
-        if (isHiddenFile(pName)) return;
-
-        ServerProgramData.load(wsId);
-        ServerProgramData.getPrograms(wsId).put(pName, code);
-        ServerProgramData.save(wsId);
-
-        MinecraftServer server = player.getServer();
-        if (server != null) {
-            try {
-                Path wsDir = WorkspaceManager.getBaseDir(server).resolve(wsId);
-                Path targetFile = wsDir.resolve(pName);
-                if (targetFile.getParent() != null && !Files.exists(targetFile.getParent())) {
-                    Files.createDirectories(targetFile.getParent());
-                }
-                Files.writeString(targetFile, code);
-            } catch (IOException ignored) {
-            }
+        String[] target = resolveProgram(player, tag);
+        String base = tag.contains("baseRevision") ? tag.getString("baseRevision") : null;
+        ProgramSync.SaveResult result = ProgramSync.save(player.getServer(), target[0], target[1], tag.getString("code"), base);
+        if (tag.contains("requestId")) {
+            CompoundTag reply = new CompoundTag();
+            reply.putString("requestId", tag.getString("requestId"));
+            reply.putString("status", result.status().name().toLowerCase(java.util.Locale.ROOT));
+            reply.putString("revision", result.revision());
+            reply.putString("reason", result.reason());
+            PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "save_result", reply));
         }
     }
 
     private void handleDeleteProgram(ServerPlayer player, CompoundTag tag) {
-        String pName = tag.getString("programName");
-        String wsId = resolveWorkspaceId(player, tag);
-
-        if (!tag.contains("pos") && !tag.contains("workspaceId") && pName.contains("/")) {
-            int idx = pName.indexOf("/");
-            wsId = pName.substring(0, idx);
-            pName = pName.substring(idx + 1);
-        }
-
-        pName = enforceValidExtension(pName);
-
-        ServerProgramData.getPrograms(wsId).remove(pName);
-        MinecraftServer server = player.getServer();
-        if (server != null) {
-            try {
-                Path filePath = WorkspaceManager.getBaseDir(server).resolve(wsId).resolve(pName);
-                if (Files.exists(filePath)) Files.delete(filePath);
-            } catch (IOException ignored) {
-            }
-        }
+        String[] target = resolveProgram(player, tag);
+        ProgramSync.delete(player.getServer(), target[0], target[1]);
     }
 
     private String enforceValidExtension(String fileName) {
-        if (fileName == null || fileName.isEmpty()) return fileName;
-        if (fileName.endsWith("/")) return fileName;
-
-        String lower = fileName.toLowerCase();
-        if (lower.endsWith(".html") ||
-                lower.endsWith(".css") ||
-                lower.endsWith(".json") ||
-                lower.endsWith(".lua") ||
-                lower.endsWith(".txt")) {
-            return fileName;
-        }
-        return fileName + ".lua";
+        return ProgramFiles.withKnownExtension(fileName);
     }
 
+    /** 作れない名前（{@code .} で始まる区切り。PL-4 から {@code ..}・{@code \}・絶対パスなどワークスペースの外を指す名前も）。 */
     private boolean isHiddenFile(String path) {
         if (path == null || path.isEmpty()) return false;
         for (String part : path.split("/")) {
             if (part.startsWith(".")) return true;
         }
-        return false;
+        return !ProgramFiles.isValidProgram(path);
     }
 }
