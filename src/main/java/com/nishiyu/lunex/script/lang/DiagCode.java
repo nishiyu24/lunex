@@ -1,0 +1,189 @@
+package com.nishiyu.lunex.script.lang;
+
+import java.util.List;
+import java.util.Locale;
+
+import static com.nishiyu.lunex.script.lang.Diagnostic.Severity.ERROR;
+
+/**
+ * 診断の種類と日英の文言。ID（{@link #id()}）は列挙名の小文字で、保存・試験・エディタの照合に使う。
+ * 文言の {@code {0}}・{@code {1}}… は {@link Diagnostic#args()} で埋める。
+ */
+public enum DiagCode {
+
+    // ---- 字句 ----
+    UNEXPECTED_CHAR(ERROR, "使えない文字 {0} があります", "Unexpected character {0}"),
+    UNTERMINATED_STRING(ERROR, "文字列が閉じていません（\" がありません）", "Unterminated string literal"),
+    UNTERMINATED_COMMENT(ERROR, "コメントが閉じていません（*/ がありません）", "Unterminated comment"),
+    INVALID_ESCAPE(ERROR, "文字列のエスケープ {0} は使えません", "Invalid escape sequence {0}"),
+    INVALID_NUMBER(ERROR, "数値 {0} を読めません", "Invalid number {0}"),
+    INT_OUT_OF_RANGE(ERROR, "整数 {0} は int の範囲（-2147483648〜2147483647）を超えています。小数にするなら .0 を付けます",
+            "Integer {0} is outside the int range (-2147483648 to 2147483647); add .0 to make it a double"),
+    USE_INSTEAD(ERROR, "{0} は使えません。代わりに {1} と書きます", "{0} is not supported; write {1} instead"),
+
+    // ---- 構文 ----
+    EXPECTED(ERROR, "{0} が必要です（{1} があります）", "Expected {0} but found {1}"),
+    UNEXPECTED_TOKEN(ERROR, "ここに {0} は置けません", "Unexpected {0}"),
+    RESERVED_WORD(ERROR, "{0} は予約語なので名前に使えません", "{0} is a reserved word and cannot be used as a name"),
+    INVALID_ASSIGNMENT_TARGET(ERROR, "代入できるのは変数・プロパティ・添字だけです",
+            "Only variables, properties and indexes can be assigned to"),
+    INVALID_EXPRESSION_STATEMENT(ERROR, "この式だけでは文になりません（文にできるのは代入・呼び出し・++・--・await・new）",
+            "Only assignment, call, increment, decrement, await and new expressions can be used as a statement"),
+    NULLISH_MIXED(ERROR, "?? と || または && を並べるときは括弧で順序を示してください",
+            "Use parentheses when mixing ?? with || or &&"),
+    MISSING_INITIALIZER(ERROR, "{0} には初期値が必要です（値がないことは null で表します）",
+            "{0} needs an initial value (use null for no value)"),
+    MIXED_LAMBDA_PARAMETERS(ERROR, "ラムダの引数は、全部に型を書くか、全部省くかのどちらかにしてください",
+            "Lambda parameters must either all have types or all omit them"),
+    BREAK_OUTSIDE_LOOP(ERROR, "break はループか switch の中でだけ使えます", "break can only be used inside a loop or switch"),
+    CONTINUE_OUTSIDE_LOOP(ERROR, "continue はループの中でだけ使えます", "continue can only be used inside a loop"),
+    RETURN_OUTSIDE_FUNCTION(ERROR, "return は関数の中でだけ使えます", "return can only be used inside a function"),
+    AWAIT_OUTSIDE_ASYNC(ERROR, "await は async の関数の中でだけ使えます", "await can only be used inside an async function"),
+    DUPLICATE_DEFAULT(ERROR, "switch に default が 2 つあります", "A switch can have only one default label"),
+    DUPLICATE_PARAMETER(ERROR, "引数 {0} が重複しています", "Duplicate parameter {0}"),
+    REQUIRED_AFTER_OPTIONAL(ERROR, "省略できる引数の後に、省略できない引数 {0} は置けません",
+            "Required parameter {0} cannot follow an optional parameter"),
+    TOO_DEEP(ERROR, "入れ子が深すぎます（上限 {0}）", "Nesting is too deep (limit {0})"),
+    SOURCE_TOO_LARGE(ERROR, "ソースが大きすぎます（上限 {0} 文字）", "Source is too large (limit {0} characters)"),
+    TOO_MANY_NODES(ERROR, "プログラムが大きすぎます（構文木の上限 {0}）", "Program is too large (limit {0} syntax nodes)"),
+
+    // ---- 未対応の構文（v1 の対象外。黙って読み飛ばさない） ----
+    UNSUPPORTED_CLASS(ERROR, "{0} は使えません（型は定義できません。値はオブジェクト {…} で組み立てます）",
+            "{0} is not supported (types cannot be defined; build values with object literals {…})"),
+    UNSUPPORTED_THIS(ERROR, "{0} は使えません。値は引数か変数で受け渡してください",
+            "{0} is not supported; pass values through parameters or variables"),
+    UNSUPPORTED_TRY(ERROR, "try / catch は使えません。失敗は戻り値（ok など）で確かめてください",
+            "try / catch is not supported; check results (such as ok) instead"),
+    UNSUPPORTED_THROW(ERROR, "throw は使えません", "throw is not supported"),
+    UNSUPPORTED_MODULE(ERROR, "{0} は使えません。API はあらかじめ使える状態になっています",
+            "{0} is not supported; APIs are available without importing"),
+    UNSUPPORTED_SPREAD(ERROR, "... は使えません", "Spread (...) is not supported"),
+    UNSUPPORTED_DESTRUCTURING(ERROR, "分解代入は使えません。1 つずつ取り出してください",
+            "Deconstruction is not supported; read each value separately"),
+    UNSUPPORTED_GENERATOR(ERROR, "yield は使えません", "yield is not supported"),
+    UNSUPPORTED_LABEL(ERROR, "ラベルと goto は使えません", "Labels and goto are not supported"),
+    UNSUPPORTED_COMMA(ERROR, "カンマで式を並べることはできません。文を分けてください",
+            "Comma-separated expressions are not supported; use separate statements"),
+    UNSUPPORTED_OPERATOR(ERROR, "演算子 {0} は使えません", "The {0} operator is not supported"),
+    UNSUPPORTED_KEYWORD(ERROR, "{0} は使えません", "{0} is not supported"),
+    UNSUPPORTED_NUMERIC_TYPE(ERROR, "{0} 型はありません。整数は int、小数は double を使います",
+            "There is no {0} type; use int for integers and double for fractions"),
+    UNSUPPORTED_OBJECT_MEMBER(ERROR, "オブジェクトの {0} は使えません。名前: 値 の形で書いてください",
+            "{0} in object literals is not supported; write name: value"),
+    UNSUPPORTED_ARRAY_HOLE(ERROR, "配列の空き要素は使えません", "Array holes are not supported"),
+    UNSUPPORTED_IDENTIFIER_ESCAPE(ERROR, "名前の中の \\u エスケープは使えません", "Unicode escapes in names are not supported"),
+    UNSUPPORTED_TYPE_SYNTAX(ERROR, "型の書き方 {0} は使えません", "{0} is not supported in types"),
+
+    // ---- プログラムの形 ----
+    TOP_LEVEL_STATEMENT(ERROR, "一番外側に書けるのは関数と const だけです。処理は main の中に書きます",
+            "Only functions and constants can be declared at the top level; put statements in main"),
+    MISSING_MAIN(ERROR, "main がありません。{0} を書いてください", "main is missing; declare {0}"),
+    MAIN_SIGNATURE(ERROR, "main の形が違います。{0} にしてください", "main must be declared as {0}"),
+
+    // ---- 名前と範囲 ----
+    UNDECLARED(ERROR, "{0} は宣言されていません", "{0} is not declared"),
+    UNDEFINED_NOT_SUPPORTED(ERROR, "undefined はありません。値がないことは null で表します",
+            "There is no undefined; use null for no value"),
+    UNSUPPORTED_GLOBAL(ERROR, "{0} は使えません", "{0} is not available"),
+    USE_BEFORE_DECLARATION(ERROR, "{0} を宣言より前に使っています", "{0} is used before its declaration"),
+    DUPLICATE_DECLARATION(ERROR, "{0} は同じ範囲で宣言済みです", "{0} is already declared in this scope"),
+    SHADOWED(ERROR, "{0} は外側で宣言済みです。別の名前にしてください",
+            "{0} is already declared in an enclosing scope; use a different name"),
+    ASSIGN_TO_CONST(ERROR, "{0} は変更できません（const・関数・API の名前）",
+            "{0} cannot be changed (it is a constant, a function or an API name)"),
+    ASSIGN_TO_UNDECLARED(ERROR, "宣言していない {0} に代入しています。型名か var で宣言してください",
+            "Assignment to undeclared {0}; declare it with a type or var"),
+
+    // ---- 型 ----
+    TYPE_MISMATCH(ERROR, "{0} 型の値は {1} 型にできません", "Type {0} is not assignable to type {1}"),
+    NARROWING_CONVERSION(ERROR, "double は int に自動では変換できません。(int) を付けると小数点以下を切り捨てます",
+            "double cannot be converted to int implicitly; use (int) to truncate"),
+    INVALID_CAST(ERROR, "{0} 型は {1} に変換できません", "Type {0} cannot be converted to {1}"),
+    CONDITION_NOT_BOOLEAN(ERROR, "条件は bool 型にしてください（{0} 型です）。null かどうかは != null で確かめます",
+            "Conditions must be bool (got {0}); compare with != null to test for null"),
+    NO_OVERLAP(ERROR, "{0} 型と {1} 型は == で比べられません", "Types {0} and {1} cannot be compared with =="),
+    OPERATOR_TYPE(ERROR, "演算子 {0} は {1} 型と {2} 型には使えません", "Operator {0} cannot be applied to types {1} and {2}"),
+    UNARY_OPERATOR_TYPE(ERROR, "演算子 {0} は {1} 型には使えません", "Operator {0} cannot be applied to type {1}"),
+    UNKNOWN_PROPERTY(ERROR, "{1} 型に {0} はありません", "Property {0} does not exist on type {1}"),
+    UNKNOWN_KEY(ERROR, "{1} 型に {0} という項目はありません", "{1} has no property named {0}"),
+    MISSING_PROPERTY(ERROR, "{1} 型に必要な項目 {0} がありません", "Property {0} is required by type {1}"),
+    NOT_CALLABLE(ERROR, "{0} 型は呼び出せません", "Type {0} is not callable"),
+    ARGUMENT_COUNT(ERROR, "引数は {0} 個です（{1} 個あります）", "Expected {0} arguments, but got {1}"),
+    NO_MATCHING_OVERLOAD(ERROR, "{0} のどの呼び方にも合いません", "No form of {0} matches these arguments"),
+    EVENT_NAME_LITERAL(ERROR, "イベント名は文字列リテラルで書いてください", "Event names must be string literals"),
+    UNKNOWN_EVENT(ERROR, "{0} というイベントはありません（{1}）", "Unknown event {0} (expected {1})"),
+    ANNOTATION_REQUIRED(ERROR, "{0} の型を決められません。型を書いてください（var や型のないラムダの引数では決まりません）",
+            "Cannot infer the type of {0}; write its type (var and untyped lambda parameters need context)"),
+    MISSING_RETURN(ERROR, "すべての経路で {0} 型の値を返す必要があります", "Not all code paths return a value of type {0}"),
+    VOID_RETURNS_VALUE(ERROR, "値を返さない関数（void・Task）では値を返せません",
+            "A function that returns void or Task cannot return a value"),
+    VOID_VALUE(ERROR, "void の結果は値として使えません", "The result of a void expression cannot be used as a value"),
+    POSSIBLY_NULL(ERROR, "{0} は null の可能性があります。先に != null で確かめるか ?. を使ってください",
+            "{0} may be null; check it with != null first or use ?."),
+    AWAIT_NOT_TASK(ERROR, "await できるのは Task 型だけです（{0} 型です）", "Only a Task can be awaited (got {0})"),
+    ASYNC_RETURN_TYPE(ERROR, "async の関数の戻り値は Task か Task<T> にしてください",
+            "The return type of an async function must be Task or Task<T>"),
+    UNKNOWN_TYPE(ERROR, "{0} という型はありません", "Unknown type {0}"),
+    TYPE_ARGUMENT_COUNT(ERROR, "{0} 型の型引数は {1} 個です", "Type {0} takes {1} type arguments"),
+    NOT_ITERABLE(ERROR, "foreach で回せるのは配列だけです（{0} 型です）", "foreach needs an array (got {0})"),
+    INDEX_TYPE(ERROR, "{0} 型は [] で読めません", "Type {0} cannot be indexed"),
+    NOT_CONSTRUCTIBLE(ERROR, "{0} は new で作れません（new で作れるのは Map だけです）",
+            "{0} cannot be created with new (only Map can)"),
+    NOT_CONSTANT(ERROR, "const の値は定数（数・文字列・bool と、それらの計算）にしてください",
+            "A const value must be a constant (numbers, strings, bools and operations on them)"),
+    CONST_TYPE(ERROR, "const にできるのは int・double・bool・string だけです（{0} 型です）",
+            "Only int, double, bool and string can be const (got {0})"),
+    SWITCH_FALLTHROUGH(ERROR, "case の最後は break・return・continue で終えてください（次の case には進めません）",
+            "A switch section must end with break, return or continue (control cannot fall through)"),
+    OBSERVER_ASSIGN(ERROR, "条件の中では外側の {0} を書き換えられません", "A condition cannot change {0} from an outer scope"),
+    OBSERVER_CALL(ERROR, "条件の中では {0} を呼べません（値を読む関数だけが使えます）",
+            "A condition cannot call {0}; only functions that read values are allowed"),
+    NOT_OBSERVER(ERROR, "{0} は値を読むだけの関数ではないので、条件に渡せません",
+            "{0} is not a read-only function, so it cannot be used as a condition");
+
+    private final Diagnostic.Severity severity;
+    private final String ja;
+    private final String en;
+
+    DiagCode(Diagnostic.Severity severity, String ja, String en) {
+        this.severity = severity;
+        this.ja = ja;
+        this.en = en;
+    }
+
+    public String id() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+
+    public Diagnostic.Severity severity() {
+        return severity;
+    }
+
+    public String template(Locale locale) {
+        return "ja".equals(locale.getLanguage()) ? ja : en;
+    }
+
+    /** 引数の数（文言中の {@code {n}} の最大値 + 1）。日英で一致することを試験で確かめる。 */
+    public int arity(Locale locale) {
+        String t = template(locale);
+        int max = -1;
+        for (int i = 0; i < 10; i++) if (t.contains("{" + i + "}")) max = i;
+        return max + 1;
+    }
+
+    public String format(Locale locale, List<String> args) {
+        String t = template(locale);
+        StringBuilder sb = new StringBuilder(t.length() + 16);
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c == '{' && i + 2 < t.length() && Character.isDigit(t.charAt(i + 1)) && t.charAt(i + 2) == '}') {
+                int n = t.charAt(i + 1) - '0';
+                sb.append(n < args.size() ? args.get(n) : "?");
+                i += 2;
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+}

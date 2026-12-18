@@ -1,0 +1,462 @@
+package com.nishiyu.lunex.script.lang;
+
+import com.nishiyu.lunex.script.lang.check.Symbol;
+import com.nishiyu.lunex.script.lang.syntax.Ast;
+import com.nishiyu.lunex.script.lang.types.Type;
+import com.nishiyu.lunex.script.lang.types.Types;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+
+import static com.nishiyu.lunex.script.lang.ScriptTestSupport.DocExample;
+import static com.nishiyu.lunex.script.lang.ScriptTestSupport.docExamples;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * PL-1: スコープ・型推論・診断・位置。C# に近い厳密な型（int と double、bool の条件、main の形）。
+ * 試験用の型宣言（{@link TestDeclarations}）で文書の例と誤用例を検査する。
+ */
+class ScriptTypeTest {
+
+    /** 診断を「行:ID」の並びにする（位置の順）。 */
+    private static List<String> diagnose(String src, com.nishiyu.lunex.script.lang.types.Declarations decls) {
+        LunexScript.Analysis a = LunexScript.analyze(src, decls);
+        List<String> out = new ArrayList<>();
+        for (Diagnostic d : a.diagnostics()) out.add(a.syntax().source().position(d.span().start()).line() + ":" + d.code().id());
+        return out;
+    }
+
+    private static List<String> ai(String src) {
+        return diagnose(src, TestDeclarations.AI);
+    }
+
+    /** 共有 AI の main の本体として包む（{@code mob} が使える）。中身の 1 行目は 2 行目になる。 */
+    private static List<String> inMain(String body) {
+        return ai("Node main(Mob mob) {\n" + body + "\nreturn bt.behavior(\"x\");\n}\n");
+    }
+
+    // ------------------------------------------------------------------
+    // 文書の例
+    // ------------------------------------------------------------------
+
+    @Test
+    void docExamplesTypeCheckWithoutDiagnostics() throws IOException {
+        List<DocExample> examples = docExamples();
+        assertFalse(examples.isEmpty());
+        for (DocExample ex : examples) {
+            LunexScript.Analysis a = LunexScript.analyze(ex.code(), TestDeclarations.forExample(ex.code()));
+            List<String> diags = a.diagnostics().stream().map(d -> d.describe(a.syntax().source())).toList();
+            assertEquals(List.of(), diags, ex + " の診断");
+        }
+    }
+
+    @Test
+    void sharedAiExampleInfersTypesFromContext() throws IOException {
+        DocExample ex = docExamples().stream().filter(e -> e.code().contains("Mob mob")).findFirst().orElseThrow();
+        LunexScript.Analysis a = LunexScript.analyze(ex.code(), TestDeclarations.AI);
+        // mob は main の宣言から、e は sense のハンドラから、name はイベント "command" から決まる
+        assertEquals("Mob", typeOfParam(a, "mob"));
+        assertEquals("Entity", typeOfParam(a, "e"));
+        assertEquals("string", typeOfParam(a, "name"));
+        // var task = "idle" は string、var target = enemy は Entity?
+        assertEquals("string", typeOfDeclared(a, "task"));
+        assertEquals("Entity?", typeOfDeclared(a, "enemy"));
+        assertEquals("Entity?", typeOfDeclared(a, "target"));
+    }
+
+    private static String typeOfParam(LunexScript.Analysis a, String name) {
+        return a.check().resolutions().entrySet().stream()
+                .filter(e -> e.getKey().name.equals(name) && e.getValue().kind() == Symbol.Kind.PARAM)
+                .map(e -> Types.display(e.getValue().type())).findFirst().orElseThrow();
+    }
+
+    private static String typeOfDeclared(LunexScript.Analysis a, String name) {
+        return a.check().resolutions().entrySet().stream()
+                .filter(e -> e.getKey().name.equals(name))
+                .map(e -> Types.display(e.getValue().type())).findFirst().orElseThrow();
+    }
+
+    @Test
+    void httpExampleRecordsTheJsonBoundary() throws IOException {
+        DocExample ex = docExamples().stream().filter(e -> e.code().contains("http.get")).findFirst().orElseThrow();
+        LunexScript.Analysis a = LunexScript.analyze(ex.code(), TestDeclarations.MACHINE);
+        // int price = data.items[0].price は実行時に int を確かめる
+        Map<Ast.Expr, Type> checks = a.check().runtimeChecks();
+        assertEquals(1, checks.size());
+        Map.Entry<Ast.Expr, Type> only = checks.entrySet().iterator().next();
+        assertEquals("data.items[0].price", a.syntax().source().slice(only.getKey().span()));
+        assertEquals(Types.INT, only.getValue());
+        // async のラムダの引数は on の宣言から決まる
+        assertEquals("Direction", typeOfParam(a, "side"));
+        assertEquals("int", typeOfParam(a, "power"));
+        assertEquals("{ bool ok; int status; string body; string error; }", typeOfDeclared(a, "res"));
+    }
+
+    // ------------------------------------------------------------------
+    // プログラムの形
+    // ------------------------------------------------------------------
+
+    @Test
+    void onlyFunctionsAndConstantsAtTheTopLevelAndMainHasTheHostShape() {
+        String main = "\nNode main(Mob mob) { return bt.behavior(\"x\"); }";
+        assertEquals(List.of(), ai("const string ID = \"a\";\nNode helper() { return bt.behavior(ID); }" + main));
+        assertEquals(List.of("1:top_level_statement"), ai("int x = 1;" + main));
+        assertEquals(List.of("1:top_level_statement"), ai("tick();" + main));
+        assertEquals(List.of("1:top_level_statement"), ai("if (true) { tick(); }" + main));
+        assertEquals(List.of("1:missing_main"), ai("Node helper() { return bt.behavior(\"x\"); }"));
+        assertEquals(List.of("1:main_signature"), ai("Node main() { return bt.behavior(\"x\"); }"));
+        assertEquals(List.of("1:main_signature"), ai("void main(Mob mob) {}"));
+        assertEquals(List.of("1:main_signature"), ai("Node main(Entity mob) { return bt.behavior(\"x\"); }"));
+        assertEquals(List.of(), diagnose("void main() {}", TestDeclarations.MACHINE));
+        assertEquals(List.of("1:main_signature"), diagnose("int main() { return 0; }", TestDeclarations.MACHINE));
+        // 入口を求めない宣言では main は普通の関数
+        assertEquals(List.of(), diagnose("int f() { return 1; }", TestDeclarations.MACHINE_SNIPPET));
+        LunexScript.Analysis a = LunexScript.analyze("Node helper() { return bt.behavior(\"x\"); }", TestDeclarations.AI);
+        assertEquals("main がありません。Node main(Mob mob) を書いてください", a.diagnostics().get(0).message(Locale.JAPANESE));
+    }
+
+    // ------------------------------------------------------------------
+    // 名前と範囲
+    // ------------------------------------------------------------------
+
+    @Test
+    void namesAreBlockScoped() {
+        assertEquals(List.of("3:undeclared"), inMain("for (int i = 0; i < 3; i++) {}\nuse(i);"));
+        assertEquals(List.of("2:undeclared"), inMain("foo();"));
+        assertEquals(List.of("2:undefined_not_supported"), inMain("var u = undefined;"));
+        assertEquals(List.of("2:unsupported_global"), inMain("eval(\"1\");"));
+        assertEquals(List.of("2:use_before_declaration"), inMain("int a = b + 1;\nint b = 1;"));
+        assertEquals(List.of("2:use_before_declaration"), inMain("int c = c + 1;"));
+        assertEquals(List.of("3:duplicate_declaration"), inMain("int d = 1;\nint d = 2;"));
+        assertEquals(List.of("3:assign_to_const"), inMain("const int k = 1;\nk = 2;"));
+        assertEquals(List.of("3:assign_to_const"), inMain("const int k = 1;\nk++;"));
+        assertEquals(List.of("2:assign_to_undeclared"), inMain("zz = 3;"));
+        assertEquals(List.of("2:assign_to_const"), inMain("Math = 1;"));
+        // ローカル関数はブロックの先頭に持ち上がる。後ろで宣言した変数も、呼ぶ前に初期化されていれば使える
+        assertEquals(List.of(), inMain("int r = twice(2);\nint twice(int x) { return x * 2; }"));
+        assertEquals(List.of(), inMain("int later2() { return late; }\nint late = 1;\nint z = later2();"));
+        // 引数と同じ名前のローカルは重複
+        assertEquals(List.of("2:duplicate_declaration"), inMain("void f(int a) { int a = 1; }"));
+    }
+
+    @Test
+    void shadowingAnEnclosingLocalIsAnErrorButTopLevelAndHostNamesMayBeHidden() {
+        assertEquals(List.of("3:shadowed"), inMain("int s = 1;\nlater(() => { int s = 2; });"));
+        assertEquals(List.of("3:shadowed"), inMain("int s = 1;\nif (s > 0) { var s2 = 1; foreach (var s in [1]) {} }"));
+        assertEquals(List.of("2:shadowed"), inMain("later(() => { var mob = 1; });"));
+        // 一番外側の関数・const（クラスのメンバーに当たる）と、ホストの名前は隠してよい
+        assertEquals(List.of(), ai("const int n = 1;\nNode main(Mob mob) { int n = 2; return bt.behavior(\"x\"); }"));
+        assertEquals(List.of(), inMain("int wait = 1;\nint tick = wait + 1;"));
+        // 兄弟のラムダは同じ名前を使える
+        assertEquals(List.of(), inMain("later(() => { int a = 1; });\nlater(() => { int a = 2; });"));
+    }
+
+    // ------------------------------------------------------------------
+    // 型
+    // ------------------------------------------------------------------
+
+    @Test
+    void typesAreInferredAndMismatchesAreReported() {
+        assertEquals(List.of("2:annotation_required"), inMain("var xs = [];"));
+        assertEquals(List.of("2:annotation_required"), inMain("var n = null;"));
+        assertEquals(List.of("2:annotation_required"), inMain("var g = x => x;"));
+        assertEquals(List.of(), inMain("int[] xs = [];\nxs.push(1);\nEntity? n = null;"));
+        assertEquals(List.of(), inMain("string s = \"a\" + 1;\nstring t = 1.5 + \"b\" + true;\nstring u = $\"a{1}{true}\";"));
+        assertEquals(List.of("2:operator_type"), inMain("string s = \"a\" + mob;"));
+        assertEquals(List.of("2:type_mismatch"), inMain("int n = \"1\";"));
+        assertEquals(List.of("2:condition_not_boolean"), inMain("if (1) {}"));
+        assertEquals(List.of("3:condition_not_boolean"), inMain("Entity? e = pick();\nif (e) {}"));
+        assertEquals(List.of("2:condition_not_boolean"), inMain("while (\"x\") {}"));
+        assertEquals(List.of("2:no_overlap"), inMain("bool b = 1 == \"1\";"));
+        assertEquals(List.of(), inMain("bool b = 1 == 2.0;\nvar task = \"go\";\nbool c = task == \"harvest\";"));
+        assertEquals(List.of(), inMain("var d = JSON.parse(\"1\");\nbool b = d == 1 || d == null;\nbool c = d.ok;"));
+        assertEquals(List.of("2:void_value"), inMain("var v = console.log(\"x\");"));
+        assertEquals(List.of("2:not_callable"), inMain("int n = 1; n();"));
+        assertEquals(List.of("2:index_type"), inMain("int n = 1; var m = n[0];"));
+        assertEquals(List.of("2:not_iterable"), inMain("foreach (var x in 3) {}"));
+        assertEquals(List.of("3:type_mismatch"), inMain("string[] xs = [\"a\"];\nforeach (int x in xs) {}"));
+        assertEquals(List.of("2:not_constructible"), inMain("var m = new Foo();"));
+        assertEquals(List.of("2:argument_count"), inMain("use();"));
+        assertEquals(List.of("2:unknown_property"), inMain("var h = mob.speed;"));
+        assertEquals(List.of("2:unknown_type"), inMain("Thing q = null;"));
+        assertEquals(List.of("2:void_value"), inMain("void v = tick();"));
+        assertEquals(List.of("2:type_mismatch"), inMain("var ys = [1, \"a\"];"));
+        assertEquals(List.of("2:type_mismatch"), inMain("var z = true ? 1 : \"a\";"));
+    }
+
+    @Test
+    void intAndDoubleFollowCSharp() {
+        assertEquals(List.of(), inMain("int a = 5 / 2;\ndouble b = a;\ndouble c = a / 2;\nint d = a % 2;"));
+        assertEquals(List.of("2:narrowing_conversion"), inMain("int a = 1.5;"));
+        assertEquals(List.of("3:narrowing_conversion"), inMain("double d = 1;\nint a = d;"));
+        assertEquals(List.of(), inMain("double d = 1.5;\nint a = (int)d;\ndouble e = (double)a / 2;"));
+        assertEquals(List.of("3:narrowing_conversion"), inMain("int a = 1;\na += 1.5;"));
+        assertEquals(List.of(), inMain("int a = 1;\na /= 2;\na++;\ndouble d = 0;\nd += a;\nd--;"));
+        assertEquals(List.of("2:invalid_cast"), inMain("string s = (string)1;"));
+        assertEquals(List.of("2:invalid_cast"), inMain("int a = (int)\"1\";"));
+        assertEquals(List.of(), inMain("int a = 2147483647;\nint b = -2147483648;\nint h = 0x7FFFFFFF;"));
+        assertEquals(List.of("2:int_out_of_range"), inMain("int a = 2147483648;"));
+        assertEquals(List.of("2:int_out_of_range"), inMain("double a = 3000000000;"));
+        assertEquals(List.of(), inMain("double a = 3000000000.0;"));
+        assertEquals(List.of(), inMain("int a = 0xFF & 3 | 1 << 2 ^ ~0;\nbool b = true & false | true;"));
+        assertEquals(List.of("2:operator_type"), inMain("double d = 1.5 & 1;"));
+        assertEquals(List.of(), inMain("bool b = 1 < 2.5;"));
+        assertEquals(List.of("2:operator_type"), inMain("bool b = \"a\" < \"b\";"));
+        assertEquals(List.of("3:unary_operator_type"), inMain("string s = \"a\";\ns++;"));
+        assertEquals(List.of("3:narrowing_conversion"), inMain("int[] xs = [1];\nint v = xs[1.5];"));
+        assertEquals(List.of(), inMain("var xs = [1, 2.5];\ndouble d = xs[0];\nvar ys = [1, 2];\nint i = ys[0];"));
+        // Math は int と double の両方の呼び方を持つ。丸めは int を返す
+        assertEquals(List.of(), inMain("int x = Math.floor(1.5);\ndouble y = Math.sqrt(2);\nint z = Math.abs(-3);\n"
+                + "double w = Math.abs(-3.5);\nint m = Math.max(1, 2);\ndouble n = Math.max(1, 2.5);"));
+        assertEquals(List.of("2:narrowing_conversion"), inMain("int z = Math.abs(-3.5);"));
+        assertEquals(List.of("2:narrowing_conversion"), inMain("int r = Math.random();"));
+    }
+
+    @Test
+    void constantsMustBeCompileTimeValues() {
+        assertEquals(List.of(), inMain("const int A = 1 + 2;\nconst string S = \"a\" + A;\nconst bool B = A > 2 && true;"));
+        assertEquals(List.of("2:not_constant"), inMain("const int B = Math.abs(1);"));
+        assertEquals(List.of("2:const_type"), inMain("const Entity E = null;"));
+        assertEquals(List.of("3:not_constant"), inMain("int count = 1;\nint f(int a = count) { return a; }"));
+        assertEquals(List.of(), inMain("const int D = 3;\nint f(int a = D, string s = \"x\") { return a; }\nint g = f() + f(1) + f(1, \"y\");"));
+    }
+
+    @Test
+    void objectLiteralsAreCheckedAgainstTheExpectedShape() {
+        assertEquals(List.of("2:unknown_key"), inMain("mob.sense(\"@m\", { radius: 12, range: 3 }, {});"));
+        assertEquals(List.of("2:missing_property"), inMain("mob.sense(\"@m\", { filter: \"x\" }, {});"));
+        assertEquals(List.of("2:type_mismatch"), inMain("mob.sense(\"@m\", { radius: \"12\" }, {});"));
+        assertEquals(List.of("2:narrowing_conversion"), inMain("mob.sense(\"@m\", { radius: 12.5 }, {});"));
+        assertEquals(List.of(), inMain("mob.sense(\"@m\", { radius: 12 }, { found: e => { use(e); } });"));
+    }
+
+    @Test
+    void eventNamesMustBeDeclaredStringLiterals() {
+        assertEquals(List.of("3:event_name_literal"), inMain("var ev = \"command\";\nmob.on(ev, (string n) => {});"));
+        assertEquals(List.of("2:unknown_event"), inMain("mob.on(\"click\", (string n) => {});"));
+        // イベントごとにコールバックの引数の型が変わる
+        assertEquals(List.of(), inMain("mob.on(\"hurt\", (attacker, amount) => { if (attacker != null) { use(attacker); } double d = amount * 2; });"));
+        assertEquals(List.of("2:possibly_null"), inMain("mob.on(\"hurt\", (attacker, amount) => { use(attacker); });"));
+        // ラムダの引数の型と数は宣言に合わせる（C# と同じ）
+        assertEquals(List.of("2:type_mismatch"), inMain("mob.on(\"command\", (int n) => {});"));
+        assertEquals(List.of("2:type_mismatch"), inMain("mob.on(\"command\", () => {});"));
+    }
+
+    @Test
+    void returnValuesAreCheckedOnEveryPath() {
+        assertEquals(List.of("2:missing_return"), inMain("int f(int x) { if (x > 0) { return 1; } }"));
+        assertEquals(List.of(), inMain("int f(int x) { if (x > 0) { return 1; } else { return 2; } }"));
+        assertEquals(List.of(), inMain("int f(int x) { while (true) { if (x > 0) { return 1; } } }"));
+        assertEquals(List.of("2:void_returns_value"), inMain("void f() { return 1; }"));
+        assertEquals(List.of(), inMain("int r(int x) { if (x <= 0) { return 0; } return r(x - 1); }"));
+        assertEquals(List.of("2:type_mismatch"), inMain("int f() { return \"a\"; }"));
+        assertEquals(List.of("2:await_not_task"), inMain("async Task f() { await 1; }"));
+        assertEquals(List.of(), inMain("async Task<int> f() { await wait(1); return 1; }\nasync Task g() { int n = await f(); }"));
+        assertEquals(List.of("2:async_return_type"), inMain("async int f() { return 1; }"));
+        assertEquals(List.of("2:void_returns_value"), inMain("async Task f() { return 1; }"));
+        assertEquals(List.of(), inMain("int twice(int x) => x * 2;\nvoid log() => console.log(\"x\");"));
+        assertEquals(List.of("2:void_returns_value"), inMain("void bad() => 1;"));
+        // Action に渡すラムダは、文にできる式なら値を捨てられる。ただの値は返せない
+        assertEquals(List.of(), inMain("later(() => tick());\nlater(() => mob.idle());"));
+        assertEquals(List.of("2:void_returns_value"), inMain("later(() => 1);"));
+        assertEquals(List.of("2:missing_return"), inMain("Func<int> f = () => { };"));
+        assertEquals(List.of(), inMain("var f = (int x) => x * 2;\nint y = f(3);\nFunc<int, bool> p = x => x > 0;\nbool q = p(1);"));
+    }
+
+    @Test
+    void genericsAndBuiltInMembers() {
+        assertEquals(List.of(), inMain("var xs = [1, 2, 3];\nvar names = xs.map(x => $\"{x}\");\nstring first = names[0];"));
+        assertEquals(List.of("4:type_mismatch"), inMain("var xs = [1, 2, 3];\nvar names = xs.map(x => $\"{x}\");\nint first = names[0];"));
+        assertEquals(List.of("4:possibly_null"), inMain("var xs = [1, 2, 3];\nvar f = xs.find(x => x > 1);\nvar g = f + 1;"));
+        assertEquals(List.of(), inMain("var m = new Map<string, int>();\nm.set(\"a\", 1);\nvar v = m.get(\"a\") ?? 0;\nint w = v + 1;"));
+        assertEquals(List.of("2:annotation_required"), inMain("var m = new();"));
+        assertEquals(List.of(), inMain("Map<string, Entity> m = new();\nint n = \"abc\".length + \"a,b\".split(\",\").length;"));
+        assertEquals(List.of("2:type_mismatch"), inMain("var ok = [1, 2].filter(x => x);"));
+        assertEquals(List.of(), inMain("double h = 1.5;\nstring s = h.toFixed(1) + 3.toString();"));
+    }
+
+    // ------------------------------------------------------------------
+    // null の絞り込み
+    // ------------------------------------------------------------------
+
+    @Test
+    void nullChecksNarrowWithinTheSameFunction() {
+        assertEquals(List.of("3:possibly_null"), inMain("Entity? e = pick();\nvar h = e.health;"));
+        assertEquals(List.of(), inMain("Entity? e = pick();\nif (e != null) { var h = e.health; }"));
+        assertEquals(List.of(), inMain("Entity? e = pick();\nbool h = e != null && e.health > 1;"));
+        assertEquals(List.of(), inMain("Entity? e = pick();\ndouble h = e == null ? 0 : e.health;"));
+        assertEquals(List.of(), inMain("Entity? e = pick();\ndouble h = e?.health ?? 0;"));
+        // 早期の return の後は絞り込まれたまま
+        assertEquals(List.of(), inMain("void f() {\nvar e = pick();\nif (e == null) { return; }\nuse(e);\n}"));
+        // 代入で型が変わる
+        assertEquals(List.of("5:type_mismatch"), inMain("Entity? e = pick();\nif (e != null) { use(e); }\ne = null;\nuse(e);"));
+        assertEquals(List.of("4:possibly_null"), inMain("Entity? e = pick();\nif (e != null) { use(e); }\nuse(e);"));
+    }
+
+    @Test
+    void narrowingOfReassignedCapturedVariablesDoesNotCrossFunctionsCallsOrAwait() {
+        // 後で代入しない変数（実質的に final）なら、絞り込みをラムダへ持ち込める
+        assertEquals(List.of(), inMain("""
+                void f() {
+                    var e = pick();
+                    if (e == null) { return; }
+                    later(() => use(e));
+                }"""));
+        // 後で代入する変数は持ち込まない
+        assertEquals(List.of("6:possibly_null"), inMain("""
+                void f() {
+                    var e = pick();
+                    if (e == null) { return; }
+                    use(e);
+                    later(() => use(e));
+                    e = pick();
+                }"""));
+        // 内側の関数が書き換える変数は、呼び出しの後で確かめ直す
+        assertEquals(List.of("8:possibly_null"), inMain("""
+                void g() {
+                    var e = pick();
+                    later(() => { e = null; });
+                    if (e != null) {
+                        use(e);
+                        tick();
+                        use(e);
+                    }
+                }"""));
+        // await の後も同じ
+        assertEquals(List.of("8:possibly_null"), inMain("""
+                async Task h() {
+                    var e = pick();
+                    later(() => { e = null; });
+                    if (e != null) {
+                        use(e);
+                        await wait(1);
+                        use(e);
+                    }
+                }"""));
+        // この関数の中だけで書き換える変数は、呼び出しの後も絞り込まれたまま
+        assertEquals(List.of(), inMain("""
+                void k() {
+                    var e = pick();
+                    if (e != null) {
+                        tick();
+                        use(e);
+                    }
+                    e = null;
+                }"""));
+    }
+
+    // ------------------------------------------------------------------
+    // 条件の副作用
+    // ------------------------------------------------------------------
+
+    @Test
+    void conditionsMayOnlyReadValues() {
+        String head = "var task = \"idle\";\nint count = 0;\nvar xs = [1, 2];\n";
+        assertEquals(List.of("5:observer_assign"), inMain(head + "bt.when(() => { task = \"x\"; return true; }, bt.behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_call"), inMain(head + "bt.when(() => Math.random() < 0.5, bt.behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_call"), inMain(head + "bt.when(() => { console.log(\"x\"); return true; }, bt.behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_call"), inMain(head + "bt.check(() => { var a = mob.idle(); return true; });"));
+        assertEquals(List.of("5:observer_assign"), inMain(head + "bt.when(() => xs.some(x => { count = x; return true; }), bt.behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_call"), inMain(head + "bt.when(() => { xs.push(1); return true; }, bt.behavior(\"a\"));"));
+        // 読むだけの関数は呼べる（自分で書いた関数も、副作用がなければ）
+        assertEquals(List.of(), inMain(head + "bool ready() { return task == \"go\" && count > 0; }\n"
+                + "bt.when(() => ready() && xs.some(x => x > Math.abs(count)) && \"ab\".includes(task), bt.behavior(\"a\"));"));
+        assertEquals(List.of("6:observer_call"), inMain(head + "bool bump() { count++; return true; }\n"
+                + "bt.when(() => bump(), bt.behavior(\"a\"));"));
+        // 関数をそのまま渡すときも同じ
+        assertEquals(List.of("6:not_observer"), inMain(head + "bool bump() { count++; return true; }\n"
+                + "bt.when(bump, bt.behavior(\"a\"));"));
+        assertEquals(List.of(), inMain(head + "bool ready() { return count > 0; }\nbt.when(ready, bt.behavior(\"a\"));"));
+        // 条件の中で作った変数は書き換えてよい
+        assertEquals(List.of(), inMain(head + "bt.when(() => { int n = 0; foreach (var x in xs) { n += x; } return n > 1; }, bt.behavior(\"a\"));"));
+        // 行動（bt.run）の中では副作用を書ける
+        assertEquals(List.of(), inMain(head + "bt.run(() => { count++; return mob.idle(); });"));
+    }
+
+    // ------------------------------------------------------------------
+    // 文
+    // ------------------------------------------------------------------
+
+    @Test
+    void switchSectionsCannotFallThrough() {
+        assertEquals(List.of("4:switch_fallthrough"),
+                inMain("int k = 1;\nswitch (k) {\ncase 1:\nk = 2;\ncase 2:\ncase 3:\nk = 3;\nbreak;\ndefault:\nk = 4;\nbreak;\n}"));
+        // 最後の節も同じ（C# と同じ）
+        assertEquals(List.of("6:switch_fallthrough"), inMain("int k = 1;\nswitch (k) {\ncase 1:\nbreak;\ndefault:\nk = 4;\n}"));
+        assertEquals(List.of(), inMain("int k = 1;\nswitch (k) {\ncase 1:\ncase 2:\nk = 2;\nbreak;\ndefault: {\nk = 4;\nbreak;\n}\n}"));
+        assertEquals(List.of("4:no_overlap"), inMain("int k = 1;\nswitch (k) {\ncase \"a\":\nbreak;\n}"));
+        assertEquals(List.of("5:not_constant"), inMain("int k = 1;\nint j = 2;\nswitch (k) {\ncase j:\nbreak;\n}"));
+        assertEquals(List.of(), inMain("const int A = 1;\nint k = 1;\nswitch (k) {\ncase A:\nbreak;\n}"));
+        // switch の後に続くのは、break があるか default がないとき
+        assertEquals(List.of("2:missing_return"), inMain("int f(int k) {\nswitch (k) {\ncase 1:\nreturn 1;\n}\n}"));
+        assertEquals(List.of(), inMain("int f(int k) {\nswitch (k) {\ncase 1:\nreturn 1;\ndefault:\nreturn 2;\n}\n}"));
+    }
+
+    // ------------------------------------------------------------------
+    // 診断の位置と文言
+    // ------------------------------------------------------------------
+
+    @Test
+    void diagnosticsCarryPositionsAndBilingualMessages() {
+        String src = "Node main(Mob mob) {\n    int 名前 = \"😀\";\n    return bt.behavior(\"x\");\n}\n";
+        LunexScript.Analysis a = LunexScript.analyze(src, TestDeclarations.AI);
+        assertEquals(1, a.diagnostics().size());
+        Diagnostic d = a.diagnostics().get(0);
+        assertEquals(DiagCode.TYPE_MISMATCH, d.code());
+        Source.Position p = a.syntax().source().position(d.span().start());
+        assertEquals(2, p.line());
+        assertEquals(14, p.column()); // "    int 名前 = " は 13 単位
+        assertEquals("\"😀\"", src.substring(d.span().start(), d.span().end()));
+        assertEquals("string 型の値は int 型にできません", d.message(Locale.JAPANESE));
+        assertEquals("Type string is not assignable to type int", d.message(Locale.ENGLISH));
+    }
+
+    @Test
+    void syntaxErrorsAreReportedTogetherWithTypes() {
+        LunexScript.Analysis a = LunexScript.analyze(
+                "Node main(Mob mob) {\nvar a = ;\nint b = \"x\";\nreturn bt.behavior(\"x\");\n}\n", TestDeclarations.AI);
+        assertEquals(List.of("expected", "type_mismatch"), a.diagnostics().stream().map(d -> d.code().id()).toList());
+        assertNull(LunexScript.format(Source.of("var a = ;")));
+        assertEquals("var a = 1;\n", LunexScript.format(Source.of("var a=1;")));
+    }
+
+    // ------------------------------------------------------------------
+    // 壊れた入力
+    // ------------------------------------------------------------------
+
+    /** 文書の例を切り貼りした壊れた入力でも、検査は例外を投げずに診断を返す（入力中のエディタで毎回走るため）。 */
+    @Test
+    void checkerNeverThrowsOnMutatedSources() throws IOException {
+        Random random = new Random(20261218L);
+        List<DocExample> examples = docExamples();
+        for (int n = 0; n < 1500; n++) {
+            String code = examples.get(random.nextInt(examples.size())).code();
+            StringBuilder b = new StringBuilder(code);
+            int edits = 1 + random.nextInt(4);
+            for (int k = 0; k < edits && b.length() > 0; k++) {
+                int from = random.nextInt(b.length());
+                int to = Math.min(b.length(), from + random.nextInt(12));
+                switch (random.nextInt(3)) {
+                    case 0 -> b.delete(from, to);
+                    case 1 -> {
+                        int start = random.nextInt(code.length());
+                        b.insert(from, code, start, Math.min(code.length(), start + 1 + random.nextInt(20)));
+                    }
+                    default -> b.replace(from, to, List.of("null", "}", "(", "=>", "await ", ";", "x", "\"", "?.", "(int)", "$\"{", "var ")
+                            .get(random.nextInt(12)));
+                }
+            }
+            String mutated = b.toString();
+            LunexScript.Analysis a = assertDoesNotThrow(() -> LunexScript.analyze(mutated, TestDeclarations.forExample(code)), mutated);
+            for (Diagnostic d : a.diagnostics()) {
+                assertTrue(d.span().start() >= 0 && d.span().end() <= mutated.length(), mutated);
+                assertDoesNotThrow(() -> d.message(Locale.JAPANESE));
+            }
+        }
+    }
+}

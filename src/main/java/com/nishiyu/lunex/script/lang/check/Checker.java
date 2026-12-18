@@ -1,0 +1,1656 @@
+package com.nishiyu.lunex.script.lang.check;
+
+import com.nishiyu.lunex.script.lang.DiagCode;
+import com.nishiyu.lunex.script.lang.Diagnostic;
+import com.nishiyu.lunex.script.lang.Source;
+import com.nishiyu.lunex.script.lang.Span;
+import com.nishiyu.lunex.script.lang.syntax.Ast.*;
+import com.nishiyu.lunex.script.lang.syntax.Formatter;
+import com.nishiyu.lunex.script.lang.syntax.Parser;
+import com.nishiyu.lunex.script.lang.types.Declarations;
+import com.nishiyu.lunex.script.lang.types.StandardLibrary;
+import com.nishiyu.lunex.script.lang.types.Type;
+import com.nishiyu.lunex.script.lang.types.TypeResolver;
+import com.nishiyu.lunex.script.lang.types.Types;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 名前解決と型検査（PL-1）。C# に近い規則で、型は厳密に確かめる。
+ *
+ * <ul>
+ *   <li>プログラム: 一番外側に書けるのは関数と const だけ。ホストが入口の形を決めたら {@code main} をその形で書く</li>
+ *   <li>名前: ローカル変数はブロックの範囲。宣言より前の参照、同じ範囲の重複、外側のローカルと同じ名前（C# と同じく誤り）、
+ *       宣言していない名前への代入、const・関数・API への代入は誤り。関数はブロックの先頭へ持ち上げる</li>
+ *   <li>型: {@code var} は初期値から決める。決まらないもの（{@code null} だけ、空の配列、型のないラムダ）は型を求める。
+ *       int → double だけ暗黙に変わり、逆は {@code (int)x}。条件は bool だけ</li>
+ *   <li>null: 同じ関数の中の {@code != null} などの確認で絞り込む。宣言の後で代入されない変数（実質的に final）の絞り込みは
+ *       内側の関数へ持ち込む。代入されうる捕捉変数の絞り込みは、関数呼び出し・{@code await} の後へ持ち越さない</li>
+ *   <li>条件（引数の型に {@code observe} が付いた関数）では、外側の変数への代入と、値を読むだけでない関数の呼び出しを禁じる</li>
+ * </ul>
+ */
+public final class Checker {
+
+    /** 関数 1 つ分の検査の文脈。 */
+    static final class FnCtx {
+        final FnCtx parent;
+        final boolean async;
+        /** 値を読むだけの関数（条件）。外側の内側に作った関数も同じ制約を受ける。 */
+        final boolean observer;
+        final boolean isFunction;
+        /** 期待する戻り値の型（null なら本体から推論する。値を返さない関数なら VOID）。 */
+        Type expectedReturn;
+        final List<Type> returnTypes = new ArrayList<>();
+        final List<Node> returnNodes = new ArrayList<>();
+        boolean bareReturn;
+        /** 副作用（外側への代入・値を読むだけでない呼び出し・await）があった。 */
+        boolean effects;
+        /** 内側の関数が代入する名前（絞り込みを呼び出しの後へ持ち越さない）。 */
+        final Set<String> assignedInClosures;
+        /** 本体（内側の関数を含む）で代入される名前（宣言の後で代入されるか）。 */
+        final Set<String> assignedInBody;
+        final Deque<boolean[]> breakTargets = new ArrayDeque<>();
+
+        FnCtx(FnCtx parent, boolean async, boolean observer, boolean isFunction, Object body) {
+            this.parent = parent;
+            this.async = async;
+            this.observer = observer;
+            this.isFunction = isFunction;
+            this.assignedInClosures = new HashSet<>();
+            this.assignedInBody = new HashSet<>();
+            collect(body, false, assignedInClosures);
+            collect(body, true, assignedInBody);
+        }
+
+        private static void collect(Object body, boolean inClosure, Set<String> out) {
+            if (body instanceof Node n) collectAssigned(n, inClosure, out);
+            else if (body instanceof List<?> list) for (Object o : list) collectAssigned((Node) o, inClosure, out);
+        }
+    }
+
+    /** {@code ?.} の鎖の途中の結果: その項目の型と、手前の {@code ?.} で打ち切られうるか。 */
+    private record Link(Type own, boolean shorted) {
+        Type value() {
+            return shorted ? Types.nullable(own) : own;
+        }
+    }
+
+    /** 条件が真・偽のときの絞り込みの状態。 */
+    private record Facts(Map<Symbol, Type> whenTrue, Map<Symbol, Type> whenFalse) {
+    }
+
+    private static final Set<String> UNSUPPORTED_GLOBALS = Set.of(
+            "eval", "require", "Function", "globalThis", "window", "arguments", "process", "document", "module", "exports");
+
+    private final Source source;
+    private final Declarations decls;
+    private final TypeResolver resolver;
+    private final List<Diagnostic> diags = new ArrayList<>();
+    private final Map<Node, Type> types = new IdentityHashMap<>();
+    private final Map<Ident, Symbol> resolutions = new IdentityHashMap<>();
+    private final Map<Expr, Type> runtimeChecks = new IdentityHashMap<>();
+
+    private Scope scope;
+    private FnCtx fn;
+    private Map<Symbol, Type> narrow = new HashMap<>();
+    /** 呼び方の候補を試す間は診断を出さない。 */
+    private int quiet;
+    /** 黙っている間に出るはずだった誤りの数（呼び方の候補の判定に使う）。 */
+    private int suppressedErrors;
+
+    private Checker(Source source, Declarations decls) {
+        this.source = source;
+        this.decls = decls;
+        this.resolver = new TypeResolver(decls.namedTypes(), this::addDiagnostic);
+    }
+
+    /** 構文解析の結果を検査する。構文の診断も合わせて返す。 */
+    public static CheckResult check(Parser.Result parsed, Declarations decls) {
+        Checker c = new Checker(parsed.source(), decls);
+        c.diags.addAll(parsed.diagnostics());
+        c.checkProgram(parsed.program());
+        List<Diagnostic> sorted = new ArrayList<>(c.diags);
+        sorted.sort(Comparator.comparingInt((Diagnostic d) -> d.span().start()).thenComparingInt(d -> d.span().end()));
+        return new CheckResult(sorted, c.types, c.resolutions, c.runtimeChecks);
+    }
+
+    // ==================================================================
+    // 診断
+    // ==================================================================
+
+    private void addDiagnostic(Diagnostic d) {
+        if (quiet == 0) diags.add(d);
+        else if (d.isError()) suppressedErrors++;
+    }
+
+    private void report(DiagCode code, Span span, Object... args) {
+        addDiagnostic(Diagnostic.of(code, span, args));
+    }
+
+    private void report(DiagCode code, Node at, Object... args) {
+        report(code, at.span(), args);
+    }
+
+    /** 診断に出すソースの抜粋。 */
+    private String text(Node n) {
+        String s = source.slice(n.span()).replaceAll("\\s+", " ");
+        return s.length() > 40 ? s.substring(0, 37) + "..." : s;
+    }
+
+    private static String show(Type t) {
+        return Types.display(t);
+    }
+
+    /** 文の頭の範囲（診断の位置）。 */
+    private static Span head(Node n, int length) {
+        return new Span(n.span().start(), Math.min(n.span().end(), n.span().start() + length));
+    }
+
+    // ==================================================================
+    // プログラム
+    // ==================================================================
+
+    private void checkProgram(Program program) {
+        Scope global = new Scope(null, true);
+        for (Map.Entry<String, Type> e : decls.globals().entrySet()) {
+            Symbol s = new Symbol(e.getKey(), Symbol.Kind.GLOBAL, null, null);
+            s.type = e.getValue();
+            s.initialized = true;
+            global.names.put(e.getKey(), s);
+        }
+        // 一番外側の関数と const（クラスのメンバーに当たる。ローカル変数で隠してよい）
+        scope = new Scope(global, true);
+        fn = new FnCtx(null, false, false, false, program.body);
+        for (Stmt s : program.body) {
+            boolean allowed = s instanceof FunctionDecl || (s instanceof VarDecl v && v.kind == VarKind.CONST)
+                    || s instanceof Empty || s instanceof ErrorStmt;
+            if (!allowed) report(DiagCode.TOP_LEVEL_STATEMENT, head(s, 1 + firstWordLength(s)));
+        }
+        checkStatements(program.body);
+        checkEntry(program);
+    }
+
+    private int firstWordLength(Stmt s) {
+        String t = source.slice(s.span());
+        int i = 0;
+        while (i < t.length() && Character.isJavaIdentifierPart(t.charAt(i))) i++;
+        return Math.max(0, i - 1);
+    }
+
+    private void checkEntry(Program program) {
+        Type.Function entry = decls.entry();
+        if (entry == null) return;
+        String wanted = entrySignature(entry);
+        FunctionDecl main = null;
+        for (Stmt s : program.body) {
+            if (s instanceof FunctionDecl f && f.name.name.equals(Declarations.ENTRY_NAME)) {
+                main = f;
+                break;
+            }
+        }
+        if (main == null) {
+            int end = source.text().length();
+            report(DiagCode.MISSING_MAIN, new Span(end, end), wanted);
+            return;
+        }
+        Symbol sym = resolutions.get(main.name);
+        if (sym == null || !(sym.type instanceof Type.Function actual)) return;
+        boolean ok = actual.params().size() == entry.params().size() && actual.result().equals(entry.result());
+        for (int i = 0; ok && i < entry.params().size(); i++) {
+            ok = actual.params().get(i).type().equals(entry.params().get(i).type()) && !actual.params().get(i).optional();
+        }
+        if (!ok) report(DiagCode.MAIN_SIGNATURE, main.name, wanted);
+    }
+
+    private static String entrySignature(Type.Function entry) {
+        StringBuilder sb = new StringBuilder(show(entry.result())).append(' ').append(Declarations.ENTRY_NAME).append('(');
+        for (int i = 0; i < entry.params().size(); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(show(entry.params().get(i).type())).append(' ').append(entry.params().get(i).name());
+        }
+        return sb.append(')').toString();
+    }
+
+    // ==================================================================
+    // 名前
+    // ==================================================================
+
+    private Symbol declare(Ident name, Symbol.Kind kind, Node declaration) {
+        Symbol sym = new Symbol(name.name, kind, declaration, fn);
+        sym.reassigned = kind.assignable() && fn.assignedInBody.contains(name.name);
+        if (scope.names.containsKey(name.name)) {
+            report(DiagCode.DUPLICATE_DECLARATION, name, name.name);
+        } else {
+            if (scope.lookupOuterUserName(name.name) != null) report(DiagCode.SHADOWED, name, name.name);
+            scope.names.put(name.name, sym);
+        }
+        resolutions.put(name, sym);
+        return sym;
+    }
+
+    private void reportUndeclared(Ident id, boolean assignment) {
+        if (id.name.equals("undefined")) report(DiagCode.UNDEFINED_NOT_SUPPORTED, id);
+        else if (UNSUPPORTED_GLOBALS.contains(id.name)) report(DiagCode.UNSUPPORTED_GLOBAL, id, id.name);
+        else report(assignment ? DiagCode.ASSIGN_TO_UNDECLARED : DiagCode.UNDECLARED, id, id.name);
+    }
+
+    private Type identType(Ident id) {
+        Symbol sym = scope.lookup(id.name);
+        if (sym == null) {
+            reportUndeclared(id, false);
+            return Types.ERROR;
+        }
+        resolutions.put(id, sym);
+        if (sym.kind == Symbol.Kind.FUNCTION) return ensureFunction(sym);
+        if (!sym.initialized || sym.type == null) {
+            report(DiagCode.USE_BEFORE_DECLARATION, id, id.name);
+            return Types.ERROR;
+        }
+        Type narrowed = narrow.get(sym);
+        return narrowed != null ? narrowed : sym.type;
+    }
+
+    /** 関数宣言の型（本体がまだなら検査して、値を読むだけの関数かを決める）。 */
+    private Type ensureFunction(Symbol sym) {
+        if (sym.functionState != 0) return sym.type;
+        int savedQuiet = quiet;
+        quiet = 0;
+        try {
+            FunctionDecl decl = (FunctionDecl) sym.declaration;
+            sym.functionState = 1;
+            Type.Function signature = (Type.Function) sym.type;
+            sym.type = checkFunction(decl, signature, sym.functionScope, sym.owner, Map.of());
+            sym.functionState = 2;
+            return sym.type;
+        } finally {
+            quiet = savedQuiet;
+        }
+    }
+
+    private static void collectAssigned(Node n, boolean inClosure, Set<String> out) {
+        if (n instanceof Lambda || n instanceof FunctionDecl) inClosure = true;
+        if (inClosure) {
+            if (n instanceof Assign a && a.target instanceof Ident id) out.add(id.name);
+            if (n instanceof Update u && u.target instanceof Ident id) out.add(id.name);
+        }
+        for (Node c : n.children()) collectAssigned(c, inClosure, out);
+    }
+
+    /** ノードの中で代入される名前（ループの前に絞り込みを外す）。 */
+    private static Set<String> assignedNames(Node n) {
+        Set<String> out = new HashSet<>();
+        collectAssigned(n, true, out);
+        return out;
+    }
+
+    // ==================================================================
+    // 絞り込み
+    // ==================================================================
+
+    private static boolean narrowable(Symbol s) {
+        return s != null && (s.kind == Symbol.Kind.LOCAL || s.kind == Symbol.Kind.CONST || s.kind == Symbol.Kind.PARAM);
+    }
+
+    /** 関数呼び出し・await の後: 代入されうる捕捉変数の絞り込みを外す。 */
+    private void invalidateVolatile() {
+        narrow.keySet().removeIf(s -> s.reassigned && (s.owner != fn || fn.assignedInClosures.contains(s.name)));
+    }
+
+    private void invalidateNames(Set<String> names) {
+        narrow.keySet().removeIf(s -> names.contains(s.name));
+    }
+
+    /** 2 つの経路の合流: 両方で絞り込まれた名前だけを、両方の型の和で残す。 */
+    private static Map<Symbol, Type> merge(Map<Symbol, Type> a, Map<Symbol, Type> b) {
+        Map<Symbol, Type> out = new HashMap<>();
+        for (Map.Entry<Symbol, Type> e : a.entrySet()) {
+            Type other = b.get(e.getKey());
+            if (other == null) continue;
+            Type u = Types.union(e.getValue(), other);
+            if (!u.equals(e.getKey().type)) out.put(e.getKey(), u);
+        }
+        return out;
+    }
+
+    /** 代入した値の型への絞り込み（{@code Entity? e = x;} で x が null でなければ e も null でない）。 */
+    private void narrowOnAssign(Symbol sym, Type value) {
+        if (!narrowable(sym) || sym.type == null) return;
+        Type declared = sym.type;
+        Type w = Types.widen(value);
+        if (Types.isNullable(declared) && value != Types.ERROR && Types.isAssignable(w, declared) && !w.equals(declared)
+                && (w == Types.NULL || !Types.isNullable(w))) {
+            narrow.put(sym, w == Types.NULL ? Types.NULL : Types.nonNull(declared));
+        } else {
+            narrow.remove(sym);
+        }
+    }
+
+    // ==================================================================
+    // 文
+    // ==================================================================
+
+    /** 文の並び（ブロックの中身）。関数と変数を先に宣言し、関数の本体は最後に（参照されたらその場で）検査する。 */
+    private boolean checkStatements(List<Stmt> body) {
+        List<Symbol> functions = new ArrayList<>();
+        for (Stmt s : body) hoist(s, functions);
+        boolean normal = true;
+        for (Stmt s : body) normal &= checkStmt(s);
+        for (Symbol f : functions) ensureFunction(f);
+        return normal;
+    }
+
+    private void hoist(Stmt s, List<Symbol> functions) {
+        if (s instanceof FunctionDecl f) {
+            Symbol sym = declare(f.name, Symbol.Kind.FUNCTION, f);
+            sym.functionScope = scope;
+            sym.initialized = true;
+            sym.type = signature(f);
+            functions.add(sym);
+        } else if (s instanceof VarDecl v) {
+            for (Declarator d : v.declarators) {
+                declare(d.name, v.kind == VarKind.CONST ? Symbol.Kind.CONST : Symbol.Kind.LOCAL, d);
+            }
+        }
+    }
+
+    /** 関数宣言の型（引数と戻り値の型は必須なので、本体を見ずに決まる）。 */
+    private Type.Function signature(FunctionDecl f) {
+        List<Type.Param> params = new ArrayList<>();
+        for (Param p : f.params) {
+            Type t = p.type == null ? Types.ERROR : resolver.resolve(p.type);
+            types.put(p.type, t);
+            params.add(new Type.Param(p.name.name, t, p.defaultValue != null, false));
+        }
+        Type ret = resolver.resolveResult(f.returnType);
+        types.put(f.returnType, ret);
+        if (f.async && !(ret instanceof Type.Task) && ret != Types.ERROR) {
+            report(DiagCode.ASYNC_RETURN_TYPE, f.returnType);
+            ret = Types.ERROR;
+        }
+        return new Type.Function(List.of(), params, ret, false);
+    }
+
+    private boolean checkStmt(Stmt s) {
+        switch (s) {
+            case VarDecl v -> {
+                for (Declarator d : v.declarators) checkDeclarator(v, d);
+                return true;
+            }
+            case FunctionDecl f -> {
+                return true; // 本体はブロックの最後か、参照されたときに検査する
+            }
+            case Return r -> {
+                checkReturn(r);
+                return false;
+            }
+            case If i -> {
+                return checkIf(i);
+            }
+            case Switch sw -> {
+                return checkSwitch(sw);
+            }
+            case For f -> {
+                return checkFor(f);
+            }
+            case ForEach f -> {
+                return checkForEach(f);
+            }
+            case While w -> {
+                invalidateNames(assignedNames(w));
+                Map<Symbol, Type> before = new HashMap<>(narrow);
+                Facts facts = condition(w.test);
+                narrow = new HashMap<>(facts.whenTrue);
+                boolean[] target = {false};
+                fn.breakTargets.push(target);
+                checkBody(w.body);
+                fn.breakTargets.pop();
+                narrow = before;
+                return !isAlwaysTrue(w.test) || target[0];
+            }
+            case DoWhile d -> {
+                invalidateNames(assignedNames(d));
+                Map<Symbol, Type> before = new HashMap<>(narrow);
+                boolean[] target = {false};
+                fn.breakTargets.push(target);
+                checkBody(d.body);
+                fn.breakTargets.pop();
+                condition(d.test);
+                narrow = before;
+                return !isAlwaysTrue(d.test) || target[0];
+            }
+            case Break b -> {
+                if (!fn.breakTargets.isEmpty()) fn.breakTargets.peek()[0] = true;
+                return false;
+            }
+            case Continue c -> {
+                return false;
+            }
+            case Block b -> {
+                return checkBody(b);
+            }
+            case ExprStmt e -> {
+                check(e.expr, null);
+                return true;
+            }
+            case Empty e -> {
+                return true;
+            }
+            case ErrorStmt e -> {
+                return true;
+            }
+        }
+    }
+
+    private static boolean isAlwaysTrue(Expr test) {
+        return test == null || (test instanceof BoolLit b && b.value);
+    }
+
+    /** if・ループの本体。ブロックなら新しい範囲。 */
+    private boolean checkBody(Stmt body) {
+        Scope saved = scope;
+        scope = new Scope(saved, false);
+        try {
+            if (body instanceof Block b) return checkStatements(b.body);
+            return checkStatements(List.of(body));
+        } finally {
+            scope = saved;
+        }
+    }
+
+    private void checkDeclarator(VarDecl v, Declarator d) {
+        Symbol sym = resolutions.get(d.name); // 持ち上げで宣言済み
+        Type value;
+        if (v.type != null) {
+            Type declared = types.containsKey(v.type) ? types.get(v.type) : resolver.resolve(v.type);
+            types.put(v.type, declared);
+            if (v.kind == VarKind.CONST && declared != Types.ERROR && !(declared instanceof Type.Prim)) {
+                if (v.declarators.get(0) == d) report(DiagCode.CONST_TYPE, v.type, show(declared));
+                declared = Types.ERROR;
+            }
+            if (d.init == null) {
+                value = Types.ERROR;
+            } else {
+                if (v.kind == VarKind.CONST && !isConstant(d.init)) report(DiagCode.NOT_CONSTANT, d.init);
+                value = checkAssignable(d.init, declared);
+            }
+            if (sym != null) {
+                sym.type = declared;
+                sym.initialized = true;
+                narrowOnAssign(sym, value);
+            }
+            return;
+        }
+        // var
+        if (d.init == null) {
+            value = Types.ERROR;
+        } else {
+            value = check(d.init, null);
+            if (value == Types.VOID) {
+                report(DiagCode.VOID_VALUE, d.init);
+                value = Types.ERROR;
+            } else if (value == Types.NULL || Types.containsNever(value)) {
+                report(DiagCode.ANNOTATION_REQUIRED, d.name, d.name.name);
+                value = Types.ERROR;
+            }
+        }
+        if (sym != null) {
+            sym.type = Types.widen(value);
+            sym.initialized = true;
+        }
+    }
+
+    /** コンパイル時の定数（const の値・引数の既定値・case のラベル）か。 */
+    private boolean isConstant(Expr e) {
+        return switch (e) {
+            case NumberLit n -> true;
+            case StringLit s -> true;
+            case BoolLit b -> true;
+            case NullLit n -> true;
+            case ErrorExpr x -> true;
+            case Ident id -> {
+                Symbol sym = scope.lookup(id.name);
+                yield sym != null && sym.kind == Symbol.Kind.CONST;
+            }
+            case Unary u -> isConstant(u.operand);
+            case Cast c -> isConstant(c.operand);
+            case Binary b -> !b.op.equals("??") && isConstant(b.left) && isConstant(b.right);
+            case Conditional c -> isConstant(c.test) && isConstant(c.then) && isConstant(c.otherwise);
+            case InterpolatedString t -> t.exprs.stream().allMatch(this::isConstant);
+            default -> false;
+        };
+    }
+
+    private void checkReturn(Return r) {
+        if (!fn.isFunction) {
+            if (r.value != null) check(r.value, null);
+            return;
+        }
+        Type expected = fn.expectedReturn;
+        if (r.value == null) {
+            fn.bareReturn = true;
+            if (expected != null && expected != Types.VOID && expected != Types.ERROR) {
+                report(DiagCode.MISSING_RETURN, head(r, 6), show(expected));
+            }
+            return;
+        }
+        if (expected == Types.VOID) {
+            check(r.value, null);
+            report(DiagCode.VOID_RETURNS_VALUE, r.value);
+            return;
+        }
+        if (expected != null) {
+            fn.returnTypes.add(checkAssignable(r.value, expected));
+        } else {
+            Type t = check(r.value, null);
+            if (t == Types.VOID) {
+                report(DiagCode.VOID_VALUE, r.value);
+                t = Types.ERROR;
+            }
+            fn.returnTypes.add(t);
+            fn.returnNodes.add(r.value);
+        }
+    }
+
+    private boolean checkIf(If i) {
+        Facts facts = condition(i.test);
+        narrow = new HashMap<>(facts.whenTrue);
+        boolean thenNormal = checkBody(i.then);
+        Map<Symbol, Type> afterThen = narrow;
+        narrow = new HashMap<>(facts.whenFalse);
+        boolean elseNormal = i.otherwise == null || checkBody(i.otherwise);
+        Map<Symbol, Type> afterElse = narrow;
+        if (thenNormal && elseNormal) narrow = merge(afterThen, afterElse);
+        else if (thenNormal) narrow = afterThen;
+        else narrow = afterElse;
+        return thenNormal || elseNormal;
+    }
+
+    private boolean checkSwitch(Switch sw) {
+        Type disc = value(sw.discriminant);
+        Scope saved = scope;
+        scope = new Scope(saved, false);
+        invalidateNames(assignedNames(sw));
+        Map<Symbol, Type> base = new HashMap<>(narrow);
+        List<Symbol> functions = new ArrayList<>();
+        for (SwitchCase c : sw.cases) for (Stmt s : c.body) hoist(s, functions);
+        boolean[] target = {false};
+        fn.breakTargets.push(target);
+        boolean hasDefault = false;
+        try {
+            for (int k = 0; k < sw.cases.size(); k++) {
+                SwitchCase c = sw.cases.get(k);
+                narrow = new HashMap<>(base);
+                if (c.test == null) {
+                    hasDefault = true;
+                } else {
+                    Type t = value(c.test);
+                    if (!isConstant(c.test)) report(DiagCode.NOT_CONSTANT, c.test);
+                    else if (!Types.overlaps(t, disc)) report(DiagCode.NO_OVERLAP, c.test, show(t), show(disc));
+                }
+                boolean normal = true;
+                for (Stmt s : c.body) normal &= checkStmt(s);
+                // 空の節は次の節とラベルを共有する（case 1: case 2: …）。最後の節だけは空にできない
+                boolean last = k == sw.cases.size() - 1;
+                if (normal && (!c.body.isEmpty() || last)) {
+                    report(DiagCode.SWITCH_FALLTHROUGH, head(c, c.test == null ? 7 : 4));
+                }
+            }
+            for (Symbol f : functions) ensureFunction(f);
+        } finally {
+            fn.breakTargets.pop();
+            scope = saved;
+            narrow = base;
+        }
+        return !hasDefault || target[0];
+    }
+
+    private boolean checkFor(For f) {
+        Scope saved = scope;
+        scope = new Scope(saved, false);
+        try {
+            if (f.init instanceof VarDecl v) {
+                for (Declarator d : v.declarators) declare(d.name, v.kind == VarKind.CONST ? Symbol.Kind.CONST : Symbol.Kind.LOCAL, d);
+                for (Declarator d : v.declarators) checkDeclarator(v, d);
+            } else if (f.init instanceof ExprStmt e) {
+                check(e.expr, null);
+            }
+            invalidateNames(assignedNames(f));
+            Map<Symbol, Type> before = new HashMap<>(narrow);
+            if (f.test != null) narrow = new HashMap<>(condition(f.test).whenTrue);
+            boolean[] target = {false};
+            fn.breakTargets.push(target);
+            checkBody(f.body);
+            fn.breakTargets.pop();
+            if (f.update != null) check(f.update, null);
+            narrow = before;
+            return !isAlwaysTrue(f.test) || target[0];
+        } finally {
+            scope = saved;
+        }
+    }
+
+    private boolean checkForEach(ForEach f) {
+        Type iterable = value(f.iterable);
+        Type element;
+        if (iterable instanceof Type.Array a) element = a.element() == Types.NEVER ? Types.ERROR : a.element();
+        else if (iterable == Types.JSON) element = Types.JSON;
+        else if (iterable == Types.ERROR) element = Types.ERROR;
+        else {
+            if (Types.isNullable(iterable)) report(DiagCode.POSSIBLY_NULL, f.iterable, text(f.iterable));
+            else report(DiagCode.NOT_ITERABLE, f.iterable, show(iterable));
+            element = Types.ERROR;
+        }
+        Scope saved = scope;
+        scope = new Scope(saved, false);
+        try {
+            Symbol sym = declare(f.name, Symbol.Kind.LOCAL, f);
+            if (f.type != null) {
+                Type declared = resolver.resolve(f.type);
+                types.put(f.type, declared);
+                if (!Types.isAssignable(element, declared)) {
+                    report(element == Types.DOUBLE && declared == Types.INT ? DiagCode.NARROWING_CONVERSION : DiagCode.TYPE_MISMATCH,
+                            f.type, show(element), show(declared));
+                } else if (element == Types.JSON && declared != Types.JSON) {
+                    runtimeChecks.put(f.iterable, new Type.Array(declared));
+                }
+                sym.type = declared;
+            } else {
+                sym.type = element;
+            }
+            sym.initialized = true;
+            invalidateNames(assignedNames(f));
+            Map<Symbol, Type> before = new HashMap<>(narrow);
+            boolean[] target = {false};
+            fn.breakTargets.push(target);
+            checkBody(f.body);
+            fn.breakTargets.pop();
+            narrow = before;
+            return true;
+        } finally {
+            scope = saved;
+        }
+    }
+
+    // ==================================================================
+    // 関数
+    // ==================================================================
+
+    /**
+     * 関数の本体を検査して型を返す。
+     *
+     * @param contextual 関数宣言ならその型、ラムダなら渡し先が期待する関数の型（引数の型を省ける）
+     * @param defScope   関数を定義した範囲
+     * @param lexical    関数を定義した関数の文脈
+     * @param outerNarrow 定義した場所の絞り込み（宣言の後で代入されない名前の分だけ持ち込む）
+     */
+    private Type.Function checkFunction(FunctionLike f, Type.Function contextual, Scope defScope, FnCtx lexical,
+                                        Map<Symbol, Type> outerNarrow) {
+        Scope savedScope = scope;
+        FnCtx savedFn = fn;
+        Map<Symbol, Type> savedNarrow = narrow;
+        boolean declared = f instanceof FunctionDecl;
+        boolean observer = (!declared && contextual != null && contextual.observer()) || (lexical != null && lexical.observer);
+        FnCtx ctx = new FnCtx(lexical, f.isAsync(), observer, true, f.body());
+        try {
+            scope = new Scope(defScope, false);
+            fn = ctx;
+            narrow = new HashMap<>();
+            for (Map.Entry<Symbol, Type> e : outerNarrow.entrySet()) {
+                if (!e.getKey().reassigned) narrow.put(e.getKey(), e.getValue());
+            }
+            // 引数
+            List<Type.Param> params = new ArrayList<>();
+            for (int i = 0; i < f.params().size(); i++) {
+                Param p = f.params().get(i);
+                Type t;
+                if (declared) {
+                    t = contextual.params().get(i).type();
+                    if (p.defaultValue != null) {
+                        if (!isConstant(p.defaultValue)) report(DiagCode.NOT_CONSTANT, p.defaultValue);
+                        checkAssignable(p.defaultValue, t);
+                    }
+                } else {
+                    Type ctxType = contextual == null ? null : contextual.paramTypeAt(i);
+                    if (p.type != null) {
+                        t = resolver.resolve(p.type);
+                        types.put(p.type, t);
+                    } else if (ctxType != null && !Types.containsTypeVar(ctxType)) {
+                        t = ctxType;
+                    } else {
+                        report(DiagCode.ANNOTATION_REQUIRED, p.name, p.name.name);
+                        t = Types.ERROR;
+                    }
+                }
+                params.add(new Type.Param(p.name.name, t, p.defaultValue != null, false));
+                Symbol sym = declare(p.name, Symbol.Kind.PARAM, p);
+                sym.type = t;
+                sym.initialized = true;
+                types.put(p.name, t);
+            }
+            // 戻り値
+            Type expected = null;   // 値の型（Task なら中身）。null は本体から推論する
+            boolean asyncVoid = false; // Action に渡す async のラムダ（C# の async void。完了を待てない）
+            if (declared) {
+                Type r = contextual.result();
+                expected = f.isAsync() ? (r instanceof Type.Task task ? task.result() : Types.ERROR) : r;
+            } else if (contextual != null) {
+                Type r = contextual.result();
+                if (f.isAsync()) {
+                    if (r instanceof Type.Task task) r = task.result();
+                    else if (r == Types.VOID) asyncVoid = true;
+                    else if (!Types.containsTypeVar(r)) r = Types.ERROR; // 型の誤りは渡すときに出す
+                }
+                if (!Types.containsTypeVar(r)) expected = r;
+            }
+            ctx.expectedReturn = expected;
+            // 本体
+            boolean normal;
+            Node body = f.body();
+            if (body instanceof Block b) {
+                normal = checkStatements(b.body);
+            } else {
+                Expr e = (Expr) body;
+                if (expected == Types.VOID) {
+                    // 値を返さない関数の => の後は、文にできる式だけ（値は捨てる）
+                    check(e, null);
+                    if (!isStatementExpression(e)) report(DiagCode.VOID_RETURNS_VALUE, e);
+                } else if (expected != null) {
+                    ctx.returnTypes.add(checkAssignable(e, expected));
+                } else {
+                    Type t = check(e, null);
+                    if (t != Types.VOID) {
+                        ctx.returnTypes.add(t);
+                        ctx.returnNodes.add(e);
+                    }
+                }
+                normal = false;
+            }
+            // 結果の型
+            Type result;
+            Span head = f.name() != null ? f.name().span() : new Span(f.span().start(), Math.max(f.span().start(), body.span().start()));
+            if (expected == Types.VOID) {
+                result = Types.VOID;
+            } else if (expected != null) {
+                result = expected;
+                if (normal && expected != Types.ERROR) report(DiagCode.MISSING_RETURN, head, show(expected));
+            } else if (ctx.returnTypes.isEmpty()) {
+                result = Types.VOID;
+            } else {
+                result = commonType(ctx.returnTypes, ctx.returnNodes);
+                if ((normal || ctx.bareReturn) && result != Types.ERROR) report(DiagCode.MISSING_RETURN, head, show(result));
+            }
+            if (f.isAsync() && !declared && !asyncVoid) result = new Type.Task(result);
+            if (declared) result = contextual.result();
+            return new Type.Function(List.of(), params, result, observer || !ctx.effects);
+        } finally {
+            scope = savedScope;
+            fn = savedFn;
+            narrow = savedNarrow;
+        }
+    }
+
+    private static boolean isStatementExpression(Expr e) {
+        return !e.parenthesized && (e instanceof Assign || e instanceof Call || e instanceof Update || e instanceof Await
+                || e instanceof New || e instanceof ErrorExpr);
+    }
+
+    /** 副作用を記録する。条件の中なら誤り。 */
+    private void effect(Node at, DiagCode code, String what) {
+        fn.effects = true;
+        if (fn.observer) report(code, at, what);
+    }
+
+    /**
+     * 値の並びの共通の型（C# の最適な共通の型に近い）。null は他の型を null になりうる型にし、int と double は double にまとめる。
+     * 共通の型がなければ、最初に食い違った値で誤りにする。
+     */
+    private Type commonType(List<Type> values, List<? extends Node> at) {
+        Type cur = null;
+        for (int i = 0; i < values.size(); i++) {
+            Type t = Types.widen(values.get(i));
+            if (t == Types.ERROR) return Types.ERROR;
+            if (t == Types.NEVER) continue;
+            if (cur == null || cur == Types.NEVER) {
+                cur = t;
+            } else if (t == Types.NULL) {
+                cur = Types.nullable(cur);
+            } else if (cur == Types.NULL) {
+                cur = Types.nullable(t);
+            } else if (Types.isAssignable(t, cur)) {
+                // そのまま
+            } else if (Types.isAssignable(cur, t)) {
+                cur = t;
+            } else if (Types.isAssignable(Types.nonNull(cur), t) || Types.isAssignable(t, Types.nonNull(cur))) {
+                cur = Types.nullable(Types.isAssignable(Types.nonNull(cur), t) ? t : Types.nonNull(cur));
+            } else {
+                if (i < at.size()) report(DiagCode.TYPE_MISMATCH, at.get(i), show(t), show(cur));
+                return Types.ERROR;
+            }
+        }
+        return cur == null ? Types.NEVER : cur;
+    }
+
+    // ==================================================================
+    // 式
+    // ==================================================================
+
+    /** 型を検査して {@code target} に入れられることを確かめる。json は境界の検査として記録する。 */
+    private Type checkAssignable(Expr e, Type target) {
+        Type t = check(e, target);
+        if (t == Types.VOID && target != Types.VOID) {
+            if (target == Types.ERROR) return Types.ERROR;
+            report(DiagCode.VOID_VALUE, e);
+            return Types.ERROR;
+        }
+        if (!Types.isAssignable(t, target)) {
+            reportMismatch(e, t, target);
+        } else if (containsJson(t) && target != Types.JSON && target != Types.ERROR) {
+            runtimeChecks.put(e, target);
+        }
+        return t;
+    }
+
+    private void reportMismatch(Node at, Type t, Type target) {
+        if (Types.nonNull(t) == Types.DOUBLE && Types.nonNull(target) == Types.INT) {
+            report(DiagCode.NARROWING_CONVERSION, at);
+        } else if (target instanceof Type.Function tf && tf.observer() && isFunctionLike(t)
+                && Types.isAssignable(asObserver(t), target)) {
+            report(DiagCode.NOT_OBSERVER, at, text(at));
+        } else if (Types.isNullable(t) && t != Types.NULL && Types.isAssignable(Types.nonNull(t), target)) {
+            report(DiagCode.POSSIBLY_NULL, at, text(at));
+        } else {
+            report(DiagCode.TYPE_MISMATCH, at, show(Types.widen(t)), show(target));
+        }
+    }
+
+    private static boolean isFunctionLike(Type t) {
+        return t instanceof Type.Function || t instanceof Type.Overloads;
+    }
+
+    private static Type asObserver(Type t) {
+        if (t instanceof Type.Function f) return new Type.Function(f.typeParams(), f.params(), f.result(), true);
+        List<Type.Function> sigs = new ArrayList<>();
+        for (Type.Function f : ((Type.Overloads) t).signatures()) sigs.add(new Type.Function(f.typeParams(), f.params(), f.result(), true));
+        return new Type.Overloads(sigs);
+    }
+
+    private static boolean containsJson(Type t) {
+        return t == Types.JSON || (t instanceof Type.Union u && u.members().contains(Types.JSON));
+    }
+
+    /** 値として使う式（void は誤り）。 */
+    private Type value(Expr e) {
+        Type t = check(e, null);
+        if (t == Types.VOID) {
+            report(DiagCode.VOID_VALUE, e);
+            return Types.ERROR;
+        }
+        return t;
+    }
+
+    /** 式の型。{@code expected} は文脈の型（オブジェクト・配列・ラムダ・new() の推論に使う。代入の検査はしない）。 */
+    private Type check(Expr e, Type expected) {
+        Type t = checkCore(e, expected);
+        types.put(e, t);
+        return t;
+    }
+
+    private Type checkCore(Expr e, Type expected) {
+        return switch (e) {
+            case Ident id -> identType(id);
+            case NumberLit n -> {
+                if (!n.integer) yield Types.DOUBLE;
+                if (n.intValue > Integer.MAX_VALUE) report(DiagCode.INT_OUT_OF_RANGE, n, n.raw);
+                yield Types.INT;
+            }
+            case StringLit s -> new Type.StringLiteral(s.value);
+            case BoolLit b -> Types.BOOL;
+            case NullLit n -> Types.NULL;
+            case ErrorExpr x -> Types.ERROR;
+            case InterpolatedString t -> {
+                for (Expr part : t.exprs) {
+                    Type pt = operand(part);
+                    if (!printable(pt)) report(DiagCode.TYPE_MISMATCH, part, show(pt), "string");
+                }
+                yield Types.STRING;
+            }
+            case ArrayLit a -> checkArray(a, expected);
+            case ObjectLit o -> checkObject(o, expected);
+            case Lambda f -> checkFunction(f, functionTarget(expected), scope, fn, narrow);
+            case Unary u -> checkUnary(u);
+            case Cast c -> checkCast(c);
+            case Update u -> {
+                Type t = assignTarget(u.target, u);
+                if (t != Types.ERROR && !Types.isNumeric(t)) report(DiagCode.UNARY_OPERATOR_TYPE, u, u.op, show(t));
+                if (u.target instanceof Ident id && resolutions.get(id) != null) narrow.remove(resolutions.get(id));
+                yield Types.isNumeric(t) ? t : Types.ERROR;
+            }
+            case Binary b -> checkBinary(b, expected);
+            case Assign a -> checkAssign(a);
+            case Conditional c -> {
+                Facts facts = condition(c.test);
+                narrow = new HashMap<>(facts.whenTrue);
+                Type a = check(c.then, expected);
+                Map<Symbol, Type> afterThen = narrow;
+                narrow = new HashMap<>(facts.whenFalse);
+                Type b = check(c.otherwise, expected);
+                narrow = merge(afterThen, narrow);
+                if (a == Types.VOID || b == Types.VOID) {
+                    report(DiagCode.VOID_VALUE, a == Types.VOID ? c.then : c.otherwise);
+                    yield Types.ERROR;
+                }
+                if (expected != null && expected != Types.VOID && Types.isAssignable(a, expected) && Types.isAssignable(b, expected)
+                        && !(Types.isAssignable(a, b) || Types.isAssignable(b, a))) {
+                    yield expected; // 渡し先の型で決まる（C# 9 の target-typed conditional）
+                }
+                yield commonType(List.of(a, b), List.of(c.then, c.otherwise));
+            }
+            case Call c -> callLink(c).value();
+            case Member m -> memberLink(m).value();
+            case Index i -> indexLink(i).value();
+            case New n -> checkNew(n, expected);
+            case Await a -> {
+                Type t = value(a.operand);
+                effect(a, DiagCode.OBSERVER_CALL, "await");
+                invalidateVolatile();
+                if (t instanceof Type.Task task) yield task.result();
+                if (t != Types.ERROR) report(DiagCode.AWAIT_NOT_TASK, a.operand, show(t));
+                yield Types.ERROR;
+            }
+        };
+    }
+
+    /** 文字列に埋め込める・つなげられる値（数・文字列・bool・json）。 */
+    private static boolean printable(Type t) {
+        return t == Types.ERROR || t == Types.NEVER || t == Types.JSON || t instanceof Type.Prim || t instanceof Type.StringLiteral;
+    }
+
+    private Type checkUnary(Unary u) {
+        if (u.op.equals("!")) {
+            Facts f = condition(u);
+            narrow = merge(f.whenTrue, f.whenFalse);
+            return Types.BOOL;
+        }
+        // -2147483648 は int の最小値（2147483648 だけでは範囲外）
+        if (u.op.equals("-") && u.operand instanceof NumberLit n && n.integer && n.intValue == 2147483648L && !n.parenthesized) {
+            types.put(n, Types.INT);
+            return Types.INT;
+        }
+        Type t = operand(u.operand);
+        if (t == Types.ERROR) return Types.ERROR;
+        if (u.op.equals("~")) {
+            if (t != Types.INT) report(DiagCode.UNARY_OPERATOR_TYPE, u, u.op, show(t));
+            return Types.INT;
+        }
+        if (!Types.isNumeric(t)) {
+            report(DiagCode.UNARY_OPERATOR_TYPE, u, u.op, show(t));
+            return Types.ERROR;
+        }
+        return t;
+    }
+
+    private Type checkCast(Cast c) {
+        Type target = resolver.resolve(c.type);
+        types.put(c.type, target);
+        Type t = operand(c.operand);
+        if (t == Types.ERROR || target == Types.ERROR) return target;
+        if (t == Types.JSON) {
+            runtimeChecks.put(c.operand, target);
+            return target;
+        }
+        boolean ok = Types.isNumeric(target) ? Types.isNumeric(t) : Types.isAssignable(t, target);
+        if (!ok) report(DiagCode.INVALID_CAST, c, show(t), show(target));
+        return target;
+    }
+
+    private Type checkBinary(Binary b, Type expected) {
+        switch (b.op) {
+            case "&&", "||" -> {
+                Facts f = condition(b);
+                narrow = merge(f.whenTrue, f.whenFalse);
+                return Types.BOOL;
+            }
+            case "==", "!=" -> {
+                return checkEquality(b);
+            }
+            case "??" -> {
+                Type left = value(b.left);
+                Type nonNull = Types.nonNull(left);
+                Type right = check(b.right, expected != null ? expected : nonNull);
+                if (right == Types.VOID) {
+                    report(DiagCode.VOID_VALUE, b.right);
+                    return Types.ERROR;
+                }
+                if (nonNull == Types.NEVER) return right;
+                return commonType(List.of(nonNull, right), List.of(b.left, b.right));
+            }
+            default -> {
+                Type left = operand(b.left);
+                Type right = operand(b.right);
+                return arithmetic(b, b.op, left, right);
+            }
+        }
+    }
+
+    /** 演算の項。null の可能性があれば診断して null を除く（続く誤りを出さない）。 */
+    private Type operand(Expr e) {
+        Type t = value(e);
+        if (Types.isNullable(t)) {
+            report(DiagCode.POSSIBLY_NULL, e, text(e));
+            Type nn = Types.nonNull(t);
+            return nn == Types.NEVER ? Types.ERROR : nn;
+        }
+        return t;
+    }
+
+    private Type arithmetic(Node at, String op, Type left, Type right) {
+        if (left == Types.ERROR || right == Types.ERROR) {
+            if (relational(op)) return Types.BOOL;
+            if (op.equals("+") && (isString(left) || isString(right))) return Types.STRING;
+            return Types.ERROR;
+        }
+        boolean nums = Types.isNumeric(left) && Types.isNumeric(right);
+        Type numeric = left == Types.DOUBLE || right == Types.DOUBLE ? Types.DOUBLE : Types.INT;
+        switch (op) {
+            case "+" -> {
+                if (nums) return numeric;
+                // 文字列の連結（C# と同じく、片方が文字列なら数・bool をつなげられる）
+                if ((isString(left) && printable(right)) || (isString(right) && printable(left))) return Types.STRING;
+            }
+            case "-", "*", "/", "%" -> {
+                if (nums) return numeric;
+            }
+            case "<", ">", "<=", ">=" -> {
+                if (nums) return Types.BOOL;
+                report(DiagCode.OPERATOR_TYPE, at, op, show(left), show(right));
+                return Types.BOOL;
+            }
+            case "&", "|", "^" -> {
+                if (left == Types.INT && right == Types.INT) return Types.INT;
+                if (left == Types.BOOL && right == Types.BOOL) return Types.BOOL;
+            }
+            case "<<", ">>" -> {
+                if (left == Types.INT && right == Types.INT) return Types.INT;
+            }
+            default -> {
+            }
+        }
+        report(DiagCode.OPERATOR_TYPE, at, op, show(left), show(right));
+        return Types.ERROR;
+    }
+
+    private static boolean relational(String op) {
+        return op.equals("<") || op.equals(">") || op.equals("<=") || op.equals(">=");
+    }
+
+    private static boolean isString(Type t) {
+        return t == Types.STRING || t instanceof Type.StringLiteral;
+    }
+
+    private Type checkEquality(Binary b) {
+        Type left = value(b.left);
+        Type right = value(b.right);
+        if (!Types.overlaps(left, right)) report(DiagCode.NO_OVERLAP, b, show(left), show(right));
+        return Types.BOOL;
+    }
+
+    // ---- 条件と絞り込み ----
+
+    /** 条件として検査し（bool か json）、真・偽それぞれの絞り込みを返す。{@code narrow} は検査後の状態になる。 */
+    private Facts condition(Expr e) {
+        if (e instanceof Unary u && u.op.equals("!")) {
+            Facts f = condition(u.operand);
+            types.put(u, Types.BOOL);
+            return new Facts(f.whenFalse, f.whenTrue);
+        }
+        if (e instanceof Binary b && (b.op.equals("&&") || b.op.equals("||"))) {
+            Facts left = condition(b.left);
+            boolean and = b.op.equals("&&");
+            narrow = new HashMap<>(and ? left.whenTrue : left.whenFalse);
+            Facts right = condition(b.right);
+            types.put(b, Types.BOOL);
+            Facts result = and
+                    ? new Facts(right.whenTrue, merge(left.whenFalse, right.whenFalse))
+                    : new Facts(merge(left.whenTrue, right.whenTrue), right.whenFalse);
+            narrow = merge(result.whenTrue, result.whenFalse);
+            return result;
+        }
+        if (e instanceof Binary b && (b.op.equals("==") || b.op.equals("!="))) {
+            check(b, Types.BOOL);
+            Ident subject = null;
+            if (b.right instanceof NullLit && b.left instanceof Ident id) subject = id;
+            if (b.left instanceof NullLit && b.right instanceof Ident id) subject = id;
+            Symbol sym = subject == null ? null : resolutions.get(subject);
+            Map<Symbol, Type> base = new HashMap<>(narrow);
+            if (narrowable(sym)) {
+                Type current = base.getOrDefault(sym, sym.type);
+                if (current != null && Types.isNullable(current)) {
+                    Map<Symbol, Type> notNull = new HashMap<>(base);
+                    notNull.put(sym, Types.nonNull(current));
+                    Map<Symbol, Type> isNull = new HashMap<>(base);
+                    isNull.put(sym, Types.NULL);
+                    return b.op.equals("==") ? new Facts(isNull, notNull) : new Facts(notNull, isNull);
+                }
+            }
+            return new Facts(base, new HashMap<>(base));
+        }
+        Type t = check(e, Types.BOOL);
+        if (t == Types.JSON) {
+            runtimeChecks.put(e, Types.BOOL);
+        } else if (t != Types.BOOL && t != Types.ERROR && t != Types.NEVER) {
+            report(DiagCode.CONDITION_NOT_BOOLEAN, e, show(t));
+        }
+        return new Facts(new HashMap<>(narrow), new HashMap<>(narrow));
+    }
+
+    // ---- 代入 ----
+
+    private Type checkAssign(Assign a) {
+        String op = a.op;
+        Type target = assignTarget(a.target, a);
+        Symbol sym = a.target instanceof Ident id ? resolutions.get(id) : null;
+        Type declared = sym != null && sym.kind.assignable() && sym.type != null && sym.initialized ? sym.type : target;
+        Type value;
+        switch (op) {
+            case "=" -> value = declared == Types.ERROR ? check(a.value, null) : checkAssignable(a.value, declared);
+            case "??=" -> {
+                Type nn = Types.nonNull(declared);
+                value = checkAssignable(a.value, nn == Types.NEVER ? Types.ERROR : nn);
+            }
+            default -> {
+                Type left = target == Types.ERROR ? Types.ERROR : (Types.isNullable(target) ? nullableOperand(a.target, target) : target);
+                Type right = operand(a.value);
+                String binop = op.substring(0, op.length() - 1);
+                value = arithmetic(a, binop, left, right);
+                if (value != Types.ERROR && declared != Types.ERROR && !Types.isAssignable(value, declared)) {
+                    reportMismatch(a, value, declared);
+                }
+            }
+        }
+        if (sym != null) {
+            if (op.equals("=")) narrowOnAssign(sym, value);
+            else narrow.remove(sym);
+        }
+        return op.equals("=") ? value : declared;
+    }
+
+    private Type nullableOperand(Expr at, Type t) {
+        report(DiagCode.POSSIBLY_NULL, at, text(at));
+        Type nn = Types.nonNull(t);
+        return nn == Types.NEVER ? Types.ERROR : nn;
+    }
+
+    /** 代入先を検査して、その場所の型を返す。const・関数・ホストの名前には代入できない。 */
+    private Type assignTarget(Expr target, Node at) {
+        switch (target) {
+            case Ident id -> {
+                Symbol sym = scope.lookup(id.name);
+                if (sym == null) {
+                    reportUndeclared(id, true);
+                    return Types.ERROR;
+                }
+                resolutions.put(id, sym);
+                if (!sym.kind.assignable()) {
+                    report(DiagCode.ASSIGN_TO_CONST, id, id.name);
+                    return Types.ERROR; // 値の型の誤りは重ねて出さない
+                }
+                if (!sym.initialized || sym.type == null) {
+                    report(DiagCode.USE_BEFORE_DECLARATION, id, id.name);
+                    return Types.ERROR;
+                }
+                if (sym.owner != fn) effect(id, DiagCode.OBSERVER_ASSIGN, id.name);
+                types.put(id, sym.type);
+                Type narrowed = narrow.get(sym);
+                return narrowed != null ? narrowed : sym.type;
+            }
+            case Member m -> {
+                Link obj = objectOf(m.object, false);
+                Type owner = obj.own;
+                rootEffect(m);
+                Type t = switch (owner) {
+                    case Type.Obj o -> {
+                        Type.Field f = o.fields().get(m.property.name);
+                        if (f == null) {
+                            report(DiagCode.UNKNOWN_PROPERTY, m.property, m.property.name, show(o));
+                            yield Types.ERROR;
+                        }
+                        yield f.type();
+                    }
+                    case Type.Special s when s == Types.JSON || s == Types.ERROR -> s;
+                    default -> {
+                        if (memberType(owner, m.property) != Types.ERROR) report(DiagCode.ASSIGN_TO_CONST, m, text(m));
+                        yield Types.ERROR;
+                    }
+                };
+                types.put(m, t);
+                return t;
+            }
+            case Index i -> {
+                Link obj = objectOf(i.object, false);
+                rootEffect(i);
+                Type idx = value(i.index);
+                Type t = switch (obj.own) {
+                    case Type.Array arr -> {
+                        checkIndex(i.index, idx);
+                        yield arr.element();
+                    }
+                    case Type.Special s when s == Types.JSON || s == Types.ERROR -> s;
+                    default -> {
+                        report(DiagCode.INDEX_TYPE, i.object, show(obj.own));
+                        yield Types.ERROR;
+                    }
+                };
+                types.put(i, t);
+                return t;
+            }
+            default -> {
+                check(target, null);
+                return Types.ERROR; // 構文で診断済み
+            }
+        }
+    }
+
+    private void checkIndex(Expr index, Type t) {
+        if (!Types.isAssignable(t, Types.INT)) {
+            if (Types.nonNull(t) == Types.DOUBLE) report(DiagCode.NARROWING_CONVERSION, index);
+            else report(DiagCode.TYPE_MISMATCH, index, show(t), "int");
+        } else if (t == Types.JSON) {
+            runtimeChecks.put(index, Types.INT);
+        }
+    }
+
+    /** {@code a.b = …} の根の変数がこの関数の外のものなら副作用。 */
+    private void rootEffect(Expr target) {
+        Expr root = target;
+        while (true) {
+            if (root instanceof Member m) root = m.object;
+            else if (root instanceof Index i) root = i.object;
+            else break;
+        }
+        Symbol sym = root instanceof Ident id ? resolutions.get(id) : null;
+        if (sym == null || sym.owner != fn) effect(target, DiagCode.OBSERVER_ASSIGN, text(target));
+    }
+
+    // ---- 項目・添字・呼び出し（?. の鎖） ----
+
+    /** 鎖の手前の式。括弧のない鎖の続きなら、その項目の型と打ち切りの有無を受け継ぐ。 */
+    private Link chainOf(Expr e) {
+        if (!e.parenthesized) {
+            if (e instanceof Member m) return memberLink(m);
+            if (e instanceof Index i) return indexLink(i);
+            if (e instanceof Call c) return callLink(c);
+        }
+        return new Link(value(e), false);
+    }
+
+    /** {@code a.b}・{@code a[i]}・{@code a(…)} の {@code a}: null の可能性を {@code ?.} で外すか、診断する。 */
+    private Link objectOf(Expr object, boolean optional) {
+        Link base = chainOf(object);
+        Type t = base.own;
+        boolean shorted = base.shorted;
+        if (Types.isNullable(t)) {
+            if (optional) {
+                shorted = true;
+            } else {
+                report(DiagCode.POSSIBLY_NULL, object, text(object));
+            }
+            t = Types.nonNull(t);
+            if (t == Types.NEVER) t = Types.ERROR;
+        }
+        return new Link(t, shorted);
+    }
+
+    private Link memberLink(Member m) {
+        Link obj = objectOf(m.object, m.optional);
+        Type t = memberType(obj.own, m.property);
+        Link out = new Link(t, obj.shorted);
+        types.put(m, out.value());
+        return out;
+    }
+
+    private Type memberType(Type owner, Ident name) {
+        String key = name.name;
+        Type t = switch (owner) {
+            case Type.Opaque o -> o.member(key);
+            case Type.Obj o -> {
+                Type.Field f = o.fields().get(key);
+                yield f == null ? null : f.type();
+            }
+            case Type.Special s when s == Types.JSON -> Types.JSON;
+            case Type.Special s when s == Types.ERROR || s == Types.NEVER -> Types.ERROR;
+            default -> StandardLibrary.member(owner, key);
+        };
+        if (t == null) {
+            report(DiagCode.UNKNOWN_PROPERTY, name, key, show(owner));
+            return Types.ERROR;
+        }
+        types.put(name, t);
+        return t;
+    }
+
+    private Link indexLink(Index i) {
+        Link obj = objectOf(i.object, i.optional);
+        Type idx = value(i.index);
+        Type t = switch (obj.own) {
+            case Type.Array a -> {
+                checkIndex(i.index, idx);
+                yield a.element() == Types.NEVER ? Types.ERROR : a.element();
+            }
+            case Type.Prim p when p == Types.STRING -> {
+                checkIndex(i.index, idx);
+                yield Types.STRING;
+            }
+            case Type.StringLiteral s -> {
+                checkIndex(i.index, idx);
+                yield Types.STRING;
+            }
+            case Type.Special s when s == Types.JSON -> {
+                if (!Types.isAssignable(idx, Types.INT) && !Types.isAssignable(idx, Types.STRING)) {
+                    report(DiagCode.TYPE_MISMATCH, i.index, show(idx), "int | string");
+                }
+                yield Types.JSON;
+            }
+            case Type.Obj o when i.index instanceof StringLit key -> {
+                Type.Field f = o.fields().get(key.value);
+                if (f == null) {
+                    report(DiagCode.UNKNOWN_PROPERTY, i.index, key.value, show(o));
+                    yield Types.ERROR;
+                }
+                yield f.type();
+            }
+            case Type.Special s when s == Types.ERROR -> Types.ERROR;
+            default -> {
+                report(DiagCode.INDEX_TYPE, i.object, show(obj.own));
+                yield Types.ERROR;
+            }
+        };
+        Link out = new Link(t, obj.shorted);
+        types.put(i, out.value());
+        return out;
+    }
+
+    private Link callLink(Call c) {
+        Link callee = objectOf(c.callee, c.optional);
+        Type ct = callee.own;
+        String name = text(c.callee);
+        Type result;
+        boolean observerCallee;
+        switch (ct) {
+            case Type.Function f -> {
+                result = callFunction(f, c.args, c);
+                observerCallee = f.observer();
+            }
+            case Type.Overloads o -> {
+                result = callOverloads(o, c, name);
+                observerCallee = o.signatures().stream().allMatch(Type.Function::observer);
+            }
+            case Type.Special s when s == Types.ERROR -> {
+                for (Expr a : c.args) check(a, null);
+                result = Types.ERROR;
+                observerCallee = true;
+            }
+            default -> {
+                report(DiagCode.NOT_CALLABLE, c.callee, show(ct));
+                for (Expr a : c.args) check(a, null);
+                result = Types.ERROR;
+                observerCallee = true;
+            }
+        }
+        if (!observerCallee) effect(c, DiagCode.OBSERVER_CALL, name);
+        invalidateVolatile();
+        Link out = new Link(result, callee.shorted);
+        types.put(c, out.value());
+        return out;
+    }
+
+    private static String countText(int required, int max) {
+        if (max == Integer.MAX_VALUE) return required + "+";
+        return required == max ? String.valueOf(required) : required + "–" + max;
+    }
+
+    /** 引数を検査して戻り値の型を返す。型引数は引数から決める。 */
+    private Type callFunction(Type.Function f, List<Expr> args, Node at) {
+        int max = f.hasRest() ? Integer.MAX_VALUE : f.params().size();
+        if (args.size() < f.requiredCount() || args.size() > max) {
+            report(DiagCode.ARGUMENT_COUNT, at, countText(f.requiredCount(), max), args.size());
+        }
+        if (!f.typeParams().isEmpty()) return callGeneric(f, args);
+        for (int i = 0; i < args.size(); i++) {
+            Type p = f.paramTypeAt(i);
+            if (p == null) check(args.get(i), null);
+            else checkAssignable(args.get(i), p);
+        }
+        return f.result();
+    }
+
+    private Type callGeneric(Type.Function f, List<Expr> args) {
+        Map<Type.TypeVar, Type> bindings = new LinkedHashMap<>();
+        Type[] argTypes = new Type[args.size()];
+        // ラムダでない引数から先に型引数を決める
+        for (int i = 0; i < args.size(); i++) {
+            if (args.get(i) instanceof Lambda) continue;
+            Type p = f.paramTypeAt(i);
+            argTypes[i] = check(args.get(i), p == null || Types.containsTypeVar(p) ? null : p);
+            if (p != null) Types.unify(p, argTypes[i], bindings);
+        }
+        for (int i = 0; i < args.size(); i++) {
+            if (!(args.get(i) instanceof Lambda fe)) continue;
+            Type p = f.paramTypeAt(i);
+            Type ctx = p == null ? null : Types.substitute(p, bindings);
+            argTypes[i] = check(fe, ctx);
+            if (p != null) Types.unify(p, argTypes[i], bindings);
+            Type expected = p == null ? null : Types.substitute(p, bindings);
+            if (expected != null && !Types.containsTypeVar(expected) && !Types.isAssignable(argTypes[i], expected)) {
+                reportMismatch(fe, argTypes[i], expected);
+            }
+        }
+        // ラムダでない引数を、決まった型引数で確かめる
+        for (int i = 0; i < args.size(); i++) {
+            Type p = f.paramTypeAt(i);
+            if (p == null || args.get(i) instanceof Lambda) continue;
+            Type expected = Types.substitute(p, bindings);
+            if (!Types.containsTypeVar(expected) && !Types.isAssignable(argTypes[i], expected)) {
+                reportMismatch(args.get(i), argTypes[i], expected);
+            }
+        }
+        Type result = Types.substitute(f.result(), bindings);
+        return Types.containsTypeVar(result) ? Types.ERROR : result;
+    }
+
+    private Type callOverloads(Type.Overloads o, Call c, String name) {
+        List<Type.Function> sigs = o.signatures();
+        boolean eventStyle = sigs.stream().allMatch(s -> !s.params().isEmpty() && s.params().get(0).type() instanceof Type.StringLiteral);
+        if (eventStyle) {
+            List<String> names = new ArrayList<>();
+            for (Type.Function s : sigs) names.add(Formatter.quote(((Type.StringLiteral) s.params().get(0).type()).value()));
+            if (c.args.isEmpty()) {
+                report(DiagCode.ARGUMENT_COUNT, c, countText(sigs.get(0).requiredCount(), sigs.get(0).params().size()), 0);
+                return Types.ERROR;
+            }
+            Expr first = c.args.get(0);
+            if (!(first instanceof StringLit lit)) {
+                report(DiagCode.EVENT_NAME_LITERAL, first);
+                for (Expr a : c.args) check(a, null);
+                return Types.ERROR;
+            }
+            for (Type.Function s : sigs) {
+                if (((Type.StringLiteral) s.params().get(0).type()).value().equals(lit.value)) {
+                    return callFunction(s, c.args, c);
+                }
+            }
+            report(DiagCode.UNKNOWN_EVENT, first, Formatter.quote(lit.value), String.join(", ", names));
+            for (Expr a : c.args) check(a, null);
+            return Types.ERROR;
+        }
+        List<Type.Function> fits = new ArrayList<>();
+        for (Type.Function s : sigs) {
+            int max = s.hasRest() ? Integer.MAX_VALUE : s.params().size();
+            if (c.args.size() >= s.requiredCount() && c.args.size() <= max) fits.add(s);
+        }
+        if (fits.isEmpty()) {
+            report(DiagCode.NO_MATCHING_OVERLOAD, c, name);
+            for (Expr a : c.args) check(a, null);
+            return Types.ERROR;
+        }
+        if (fits.size() > 1) {
+            for (Type.Function s : fits) {
+                if (quietlyAccepts(s, c.args)) return callFunction(s, c.args, c);
+            }
+            report(DiagCode.NO_MATCHING_OVERLOAD, c, name);
+            for (Expr a : c.args) check(a, null);
+            return Types.ERROR;
+        }
+        return callFunction(fits.get(0), c.args, c);
+    }
+
+    /** 診断を出さずに、引数がこの呼び方に合うか試す（宣言の順に試し、最初に合ったものを使う）。 */
+    private boolean quietlyAccepts(Type.Function s, List<Expr> args) {
+        int before = suppressedErrors;
+        Map<Symbol, Type> savedNarrow = new HashMap<>(narrow);
+        boolean savedEffects = fn.effects;
+        quiet++;
+        int errors = 0;
+        try {
+            for (int i = 0; i < args.size(); i++) {
+                Type p = s.paramTypeAt(i);
+                if (p == null) continue;
+                Type t = check(args.get(i), p);
+                if (!Types.isAssignable(t, p)) errors++;
+            }
+        } finally {
+            quiet--;
+            narrow = savedNarrow;
+            fn.effects = savedEffects;
+        }
+        return errors == 0 && suppressedErrors == before;
+    }
+
+    // ---- 値の組み立て ----
+
+    private static Type.Function functionTarget(Type expected) {
+        if (expected instanceof Type.Function f) return f;
+        if (expected instanceof Type.Union u) {
+            for (Type m : u.members()) if (m instanceof Type.Function f) return f;
+        }
+        return null;
+    }
+
+    private static Type.Obj objectTarget(Type expected) {
+        if (expected instanceof Type.Obj o) return o;
+        if (expected instanceof Type.Union u) {
+            for (Type m : u.members()) if (m instanceof Type.Obj o) return o;
+        }
+        return null;
+    }
+
+    private static Type arrayElementTarget(Type expected) {
+        if (expected instanceof Type.Array a) return a.element();
+        if (expected == Types.JSON) return Types.JSON;
+        if (expected instanceof Type.Union u) {
+            for (Type m : u.members()) if (m instanceof Type.Array a) return a.element();
+            if (u.members().contains(Types.JSON)) return Types.JSON;
+        }
+        return null;
+    }
+
+    private Type checkArray(ArrayLit a, Type expected) {
+        Type element = arrayElementTarget(expected);
+        if (element != null && !Types.containsTypeVar(element)) {
+            for (Expr e : a.elements) checkAssignable(e, element);
+            return element == Types.JSON && expected == Types.JSON ? Types.JSON : new Type.Array(element);
+        }
+        if (a.elements.isEmpty()) return new Type.Array(Types.NEVER);
+        List<Type> elems = new ArrayList<>();
+        for (Expr e : a.elements) elems.add(value(e));
+        Type common = commonType(elems, a.elements);
+        if (common == Types.NULL) common = Types.NEVER; // [null] だけでは型が決まらない
+        return new Type.Array(common);
+    }
+
+    private Type checkObject(ObjectLit o, Type expected) {
+        Type.Obj target = objectTarget(expected);
+        Set<String> seen = new HashSet<>();
+        if (target != null) {
+            for (Property p : o.properties) {
+                String key = p.keyName();
+                if (!seen.add(key)) report(DiagCode.DUPLICATE_DECLARATION, p.key, key);
+                Type.Field f = target.fields().get(key);
+                if (f == null) {
+                    report(DiagCode.UNKNOWN_KEY, p.key, key, show(target));
+                    check(p.value, null);
+                } else {
+                    checkAssignable(p.value, f.type());
+                }
+            }
+            for (Map.Entry<String, Type.Field> e : target.fields().entrySet()) {
+                if (!e.getValue().optional() && !seen.contains(e.getKey())) {
+                    report(DiagCode.MISSING_PROPERTY, o, e.getKey(), show(target));
+                }
+            }
+            return target;
+        }
+        boolean json = expected == Types.JSON || (expected instanceof Type.Union u && u.members().contains(Types.JSON));
+        Map<String, Type.Field> fields = new LinkedHashMap<>();
+        for (Property p : o.properties) {
+            String key = p.keyName();
+            if (!seen.add(key)) report(DiagCode.DUPLICATE_DECLARATION, p.key, key);
+            Type t = json ? checkAssignable(p.value, Types.JSON) : value(p.value);
+            if (!json && (t == Types.NULL || Types.containsNever(t))) {
+                report(DiagCode.ANNOTATION_REQUIRED, p.key, key);
+                t = Types.ERROR;
+            }
+            fields.put(key, new Type.Field(Types.widen(t), false));
+        }
+        return json ? Types.JSON : new Type.Obj(fields);
+    }
+
+    private Type checkNew(New n, Type expected) {
+        if (n.callee == null) {
+            // new()（型は渡し先から決める）
+            Type.MapOf target = expected instanceof Type.MapOf m ? m : null;
+            if (expected instanceof Type.Union u) {
+                for (Type t : u.members()) if (t instanceof Type.MapOf m) target = m;
+            }
+            checkNoArgs(n);
+            if (target != null) return target;
+            if (expected == null || expected == Types.ERROR) {
+                if (expected == null) report(DiagCode.ANNOTATION_REQUIRED, n, "new()");
+                return Types.ERROR;
+            }
+            report(DiagCode.NOT_CONSTRUCTIBLE, n, show(expected));
+            return Types.ERROR;
+        }
+        if (!n.callee.name.equals("Map")) {
+            for (Expr a : n.args) check(a, null);
+            report(DiagCode.NOT_CONSTRUCTIBLE, n.callee, n.callee.name);
+            return Types.ERROR;
+        }
+        checkNoArgs(n);
+        if (n.typeArgs.size() == 2) {
+            Type k = resolver.resolve(n.typeArgs.get(0));
+            Type v = resolver.resolve(n.typeArgs.get(1));
+            types.put(n.typeArgs.get(0), k);
+            types.put(n.typeArgs.get(1), v);
+            return k == Types.ERROR || v == Types.ERROR ? Types.ERROR : new Type.MapOf(k, v);
+        }
+        report(DiagCode.TYPE_ARGUMENT_COUNT, n, "Map", 2);
+        return Types.ERROR;
+    }
+
+    private void checkNoArgs(New n) {
+        if (!n.args.isEmpty()) {
+            report(DiagCode.ARGUMENT_COUNT, n, "0", n.args.size());
+            for (Expr a : n.args) check(a, null);
+        }
+    }
+}

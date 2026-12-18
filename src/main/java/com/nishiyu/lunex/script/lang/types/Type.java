@@ -1,0 +1,190 @@
+package com.nishiyu.lunex.script.lang.types;
+
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Lunex Script の型。比較は構造で行う（{@link Opaque} だけは名前で区別する）。
+ * 作るときは {@link Types} の補助（和の正規化など）を通す。
+ */
+public sealed interface Type {
+
+    /** {@code int}（32 ビット整数）・{@code double}・{@code bool}・{@code string}。 */
+    enum Prim implements Type {
+        INT("int"), DOUBLE("double"), BOOL("bool"), STRING("string");
+
+        private final String display;
+
+        Prim(String display) {
+            this.display = display;
+        }
+
+        public String display() {
+            return display;
+        }
+    }
+
+    /**
+     * 特別な型。{@code NULL} は値 null、{@code VOID} は値を持たない結果、{@code JSON} は外から来た値（境界で検査する）、
+     * {@code ERROR} は既に診断した誤りの型（続く誤りを出さない）、{@code NEVER} は空の配列などの要素（どの型にもなれる）。
+     */
+    enum Special implements Type {
+        NULL("null"), VOID("void"), JSON("json"), ERROR("?"), NEVER("never");
+
+        private final String display;
+
+        Special(String display) {
+            this.display = display;
+        }
+
+        public String display() {
+            return display;
+        }
+    }
+
+    /** 文字列リテラルの型（{@code "command"}）。宣言のイベント名だけに使う。 */
+    record StringLiteral(String value) implements Type {
+    }
+
+    record Array(Type element) implements Type {
+    }
+
+    record MapOf(Type key, Type value) implements Type {
+    }
+
+    /** 完了すると {@code result} を返す処理（{@code async} 関数の戻り値、{@code await} の対象）。値がなければ {@code Task}（結果は void）。 */
+    record Task(Type result) implements Type {
+    }
+
+    /** 構造で比べるオブジェクト型（宣言の {@code { int radius; string? filter; }}。null になりうる項目は省ける）。 */
+    record Obj(Map<String, Field> fields) implements Type {
+        public Obj {
+            fields = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(fields));
+        }
+    }
+
+    record Field(Type type, boolean optional) {
+    }
+
+    /** 関数型の引数。{@code rest} は {@code params T[] xs}（宣言だけ）。 */
+    record Param(String name, Type type, boolean optional, boolean rest) {
+    }
+
+    /**
+     * 関数型。{@code observer} は値を読むだけの関数（条件）で、
+     * 引数の型としては「渡す関数は副作用を持てない」、関数の型としては「条件の中で呼べる」を表す。
+     */
+    record Function(List<TypeVar> typeParams, List<Param> params, Type result, boolean observer) implements Type {
+        public Function {
+            typeParams = List.copyOf(typeParams);
+            params = List.copyOf(params);
+        }
+
+        public int requiredCount() {
+            int n = 0;
+            for (Param p : params) if (!p.optional && !p.rest) n++;
+            return n;
+        }
+
+        public boolean hasRest() {
+            return !params.isEmpty() && params.get(params.size() - 1).rest;
+        }
+
+        /** {@code i} 番目の実引数に対応する引数の型（残りの引数なら要素の型）。範囲外なら null。 */
+        public Type paramTypeAt(int i) {
+            if (i < params.size() && !params.get(i).rest) return params.get(i).type;
+            if (hasRest()) {
+                Type rest = params.get(params.size() - 1).type;
+                return rest instanceof Array a ? a.element : rest;
+            }
+            return null;
+        }
+    }
+
+    /** 同じ名前で呼び方が複数ある関数（イベント名で引数が変わる {@code on} など）。 */
+    record Overloads(List<Function> signatures) implements Type {
+        public Overloads {
+            signatures = List.copyOf(signatures);
+        }
+    }
+
+    /** 和の型。ソースでは {@code T?}（{@code T | null}）としてだけ書ける。 */
+    record Union(Set<Type> members) implements Type {
+        public Union {
+            members = java.util.Collections.unmodifiableSet(new LinkedHashSet<>(members));
+        }
+    }
+
+    /** 宣言の型引数（{@code <U> U[] (Func<T, U> f)} の {@code U}）。 */
+    record TypeVar(String name, int id) implements Type {
+    }
+
+    /**
+     * ホストが宣言する名前で区別する型（{@code Entity}・{@code Mob} など）と、API の入れ物（{@code bt}・{@code Math}）。
+     * 項目は {@link Declarations} の構築中に足し、構築後は変えない。
+     */
+    final class Opaque implements Type {
+        private final String name;
+        private final Opaque supertype;
+        private final boolean namespace;
+        final Map<String, Type> members = new LinkedHashMap<>();
+
+        Opaque(String name, Opaque supertype, boolean namespace) {
+            this.name = name;
+            this.supertype = supertype;
+            this.namespace = namespace;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public Opaque supertype() {
+            return supertype;
+        }
+
+        /** API の入れ物（値として渡すものではない）。 */
+        public boolean isNamespace() {
+            return namespace;
+        }
+
+        /** 項目（親の型の項目を含む）。なければ null。 */
+        public Type member(String key) {
+            for (Opaque t = this; t != null; t = t.supertype) {
+                Type m = t.members.get(key);
+                if (m != null) return m;
+            }
+            return null;
+        }
+
+        public Set<String> memberNames() {
+            Set<String> out = new LinkedHashSet<>();
+            for (Opaque t = this; t != null; t = t.supertype) out.addAll(t.members.keySet());
+            return out;
+        }
+
+        public boolean isSubtypeOf(Opaque other) {
+            for (Opaque t = this; t != null; t = t.supertype) if (t == other) return true;
+            return false;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Opaque other && other.name.equals(name) && other.namespace == namespace;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(name, namespace);
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+}

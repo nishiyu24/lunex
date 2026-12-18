@@ -1,0 +1,334 @@
+package com.nishiyu.lunex.script.lang.syntax;
+
+import com.nishiyu.lunex.script.lang.syntax.Ast.*;
+
+import java.util.List;
+
+/**
+ * 構文木を位置なしの S 式で書く。評価順と構造の比較（文字 → 木 → 文字 → 木の一致）と、優先順位の試験に使う。
+ * コメントは付け先ごとに {@code #前"…"}・{@code #後"…"}・{@code #中"…"} で記す（中身だけを比べ、行・ブロックの違いは見ない）。
+ * 括弧は意味が変わる {@code (a?.b).c}・{@code (a?.b)()} だけを {@code (paren …)} で残す。
+ */
+public final class AstDump {
+
+    private final StringBuilder sb = new StringBuilder();
+    private final boolean comments;
+
+    private AstDump(boolean comments) {
+        this.comments = comments;
+    }
+
+    public static String dump(Node node) {
+        return dump(node, true);
+    }
+
+    public static String dump(Node node, boolean withComments) {
+        AstDump d = new AstDump(withComments);
+        d.node(node);
+        return d.sb.toString();
+    }
+
+    private void open(String head) {
+        sb.append('(').append(head);
+    }
+
+    private void close() {
+        sb.append(')');
+    }
+
+    private void atom(String s) {
+        sb.append(' ').append(s);
+    }
+
+    private void child(Node n) {
+        sb.append(' ');
+        if (n == null) sb.append('_');
+        else node(n);
+    }
+
+    private void children(List<? extends Node> list) {
+        sb.append(" [");
+        for (int i = 0; i < list.size(); i++) {
+            if (i > 0) sb.append(' ');
+            node(list.get(i));
+        }
+        sb.append(']');
+    }
+
+    private void comments(String mark, List<Comment> list) {
+        if (!comments) return;
+        for (Comment c : list) sb.append(" #").append(mark).append(Formatter.quote(c.content()));
+    }
+
+    private void node(Node n) {
+        if (comments && n.hasComments()) sb.append('{');
+        comments("前", n.leading());
+        if (comments && !n.leading().isEmpty()) sb.append(' ');
+        body(n);
+        comments("中", n.dangling());
+        comments("後", n.trailing());
+        if (comments && n.hasComments()) sb.append('}');
+    }
+
+    /** {@code a.b} の {@code a}・{@code f()} の {@code f}。括弧で閉じた {@code ?.} の鎖は意味が違うので印を付ける。 */
+    private void object(Expr e) {
+        if (e.parenthesized && Parser.containsOptionalLink(e)) {
+            sb.append(" (paren ");
+            node(e);
+            sb.append(')');
+        } else {
+            child(e);
+        }
+    }
+
+    private void body(Node n) {
+        switch (n) {
+            case Program p -> {
+                open("program");
+                children(p.body);
+                close();
+            }
+            case VarDecl v -> {
+                open(v.kind.name().toLowerCase(java.util.Locale.ROOT));
+                child(v.type);
+                children(v.declarators);
+                close();
+            }
+            case Declarator d -> {
+                open("decl");
+                child(d.name);
+                child(d.init);
+                close();
+            }
+            case FunctionDecl f -> {
+                open(f.async ? "async-function" : "function");
+                child(f.returnType);
+                child(f.name);
+                children(f.params);
+                child(f.body);
+                close();
+            }
+            case Param p -> {
+                open("param");
+                child(p.type);
+                child(p.name);
+                child(p.defaultValue);
+                close();
+            }
+            case Return r -> {
+                open("return");
+                child(r.value);
+                close();
+            }
+            case If i -> {
+                open("if");
+                child(i.test);
+                child(i.then);
+                child(i.otherwise);
+                close();
+            }
+            case Switch s -> {
+                open("switch");
+                child(s.discriminant);
+                children(s.cases);
+                close();
+            }
+            case SwitchCase c -> {
+                open(c.test == null ? "default" : "case");
+                if (c.test != null) child(c.test);
+                children(c.body);
+                close();
+            }
+            case For f -> {
+                open("for");
+                child(f.init);
+                child(f.test);
+                child(f.update);
+                child(f.body);
+                close();
+            }
+            case ForEach f -> {
+                open("foreach");
+                child(f.type);
+                child(f.name);
+                child(f.iterable);
+                child(f.body);
+                close();
+            }
+            case While w -> {
+                open("while");
+                child(w.test);
+                child(w.body);
+                close();
+            }
+            case DoWhile d -> {
+                open("do-while");
+                child(d.body);
+                child(d.test);
+                close();
+            }
+            case Break b -> sb.append("(break)");
+            case Continue c -> sb.append("(continue)");
+            case Block b -> {
+                open("block");
+                children(b.body);
+                close();
+            }
+            case ExprStmt e -> {
+                open("expr");
+                child(e.expr);
+                close();
+            }
+            case Empty e -> sb.append("(empty)");
+            case ErrorStmt e -> {
+                open("error");
+                atom(Formatter.quote(e.text));
+                close();
+            }
+            case Ident id -> sb.append(id.name);
+            case NumberLit num -> sb.append(num.raw).append(num.integer ? "" : "#d");
+            case StringLit s -> sb.append(Formatter.quote(s.value));
+            case BoolLit b -> sb.append(b.value);
+            case NullLit x -> sb.append("null");
+            case ErrorExpr x -> sb.append("(error-expr)");
+            case InterpolatedString t -> {
+                open("interp");
+                for (int i = 0; i < t.raws.size(); i++) {
+                    atom(Formatter.quote(t.raws.get(i)));
+                    if (i < t.exprs.size()) child(t.exprs.get(i));
+                }
+                close();
+            }
+            case ArrayLit a -> {
+                open("array");
+                children(a.elements);
+                close();
+            }
+            case ObjectLit o -> {
+                open("object");
+                children(o.properties);
+                close();
+            }
+            case Property p -> {
+                open("prop");
+                child(p.key);
+                child(p.value);
+                close();
+            }
+            case Lambda f -> {
+                open(f.async ? "async-lambda" : "lambda");
+                children(f.params);
+                child(f.body);
+                close();
+            }
+            case Cast c -> {
+                open("cast");
+                child(c.type);
+                child(c.operand);
+                close();
+            }
+            case Unary u -> {
+                open(u.op);
+                child(u.operand);
+                close();
+            }
+            case Update u -> {
+                open(u.prefix ? u.op + "x" : "x" + u.op);
+                child(u.target);
+                close();
+            }
+            case Binary b -> {
+                open(b.op);
+                child(b.left);
+                child(b.right);
+                close();
+            }
+            case Assign a -> {
+                open(a.op);
+                child(a.target);
+                child(a.value);
+                close();
+            }
+            case Conditional c -> {
+                open("?:");
+                child(c.test);
+                child(c.then);
+                child(c.otherwise);
+                close();
+            }
+            case Call c -> {
+                open(c.optional ? "call?." : "call");
+                object(c.callee);
+                children(c.args);
+                close();
+            }
+            case Member m -> {
+                open(m.optional ? "?." : ".");
+                object(m.object);
+                child(m.property);
+                close();
+            }
+            case Index i -> {
+                open(i.optional ? "?[]" : "[]");
+                object(i.object);
+                child(i.index);
+                close();
+            }
+            case New nw -> {
+                open("new");
+                child(nw.callee);
+                children(nw.typeArgs);
+                children(nw.args);
+                close();
+            }
+            case Await a -> {
+                open("await");
+                child(a.operand);
+                close();
+            }
+            case NamedType t -> {
+                if (t.args.isEmpty()) {
+                    sb.append(':').append(t.name);
+                } else {
+                    open(":" + t.name);
+                    children(t.args);
+                    close();
+                }
+            }
+            case ArrayType t -> {
+                open(":array");
+                child(t.element);
+                close();
+            }
+            case NullableType t -> {
+                open(":nullable");
+                child(t.inner);
+                close();
+            }
+            case LiteralType t -> sb.append(':').append(Formatter.quote(t.value));
+            case FunctionSig t -> {
+                open(":fn");
+                children(t.typeParams);
+                child(t.result);
+                children(t.params);
+                close();
+            }
+            case ObservedType t -> {
+                open(":observe");
+                child(t.inner);
+                close();
+            }
+            case ObjectType t -> {
+                open(":object");
+                children(t.members);
+                close();
+            }
+            case TypeMember m -> {
+                open((m.rest ? "params " : "") + m.name + (m.optional ? "=" : ""));
+                child(m.type);
+                close();
+            }
+            case TypeParam p -> sb.append('<').append(p.name).append('>');
+        }
+    }
+}

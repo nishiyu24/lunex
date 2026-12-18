@@ -1,0 +1,1019 @@
+package com.nishiyu.lunex.script.lang.syntax;
+
+import com.nishiyu.lunex.script.lang.Span;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Lunex Script の構文木。文字表示とブロック表示の共通の正本（決定 LO-2）。
+ *
+ * <p>各ノードは範囲（{@link Span}）とコメントを持つ。括弧は木に残さない（書式化で優先順位から決め直す）。
+ * ただし意味が変わる {@code (a?.b).c} のために {@link Expr#parenthesized} を記録する。
+ * {@link Node#children()} は子をソース順に返す（コメントの付け先探し・走査・深さの計算に使う）。
+ */
+public final class Ast {
+
+    private Ast() {
+    }
+
+    // ==================================================================
+    // 基底
+    // ==================================================================
+
+    public abstract static sealed class Node
+            permits Program, Stmt, Expr, TypeNode, Declarator, Param, Property, SwitchCase, TypeMember, TypeParam {
+
+        private Span span;
+        private List<Comment> leading = List.of();
+        private List<Comment> trailing = List.of();
+        private List<Comment> dangling = List.of();
+        /** 直前の兄弟との間に空行がある（文・項目の並びで書き戻す）。 */
+        boolean blankLineBefore;
+        /** 木の高さ（葉は 1）。構文解析で数え、上限を超える入力を拒む。 */
+        int depth = 1;
+
+        Node(Span span) {
+            this.span = span;
+        }
+
+        public Span span() {
+            return span;
+        }
+
+        void setSpan(Span span) {
+            this.span = span;
+        }
+
+        public List<Comment> leading() {
+            return leading;
+        }
+
+        public List<Comment> trailing() {
+            return trailing;
+        }
+
+        /** 子がないノードの内側のコメント（空のブロック・空の引数など）。 */
+        public List<Comment> dangling() {
+            return dangling;
+        }
+
+        public boolean blankLineBefore() {
+            return blankLineBefore;
+        }
+
+        void addLeading(Comment c) {
+            if (leading.isEmpty()) leading = new ArrayList<>(2);
+            leading.add(c);
+        }
+
+        void addTrailing(Comment c) {
+            if (trailing.isEmpty()) trailing = new ArrayList<>(2);
+            trailing.add(c);
+        }
+
+        void addDangling(Comment c) {
+            if (dangling.isEmpty()) dangling = new ArrayList<>(2);
+            dangling.add(c);
+        }
+
+        public boolean hasComments() {
+            return !leading.isEmpty() || !trailing.isEmpty() || !dangling.isEmpty();
+        }
+
+        /** 子ノード（ソース順）。 */
+        public abstract List<Node> children();
+
+        static List<Node> list(Object... parts) {
+            List<Node> out = new ArrayList<>();
+            for (Object p : parts) {
+                if (p == null) continue;
+                if (p instanceof Node n) out.add(n);
+                else if (p instanceof List<?> l) for (Object o : l) if (o != null) out.add((Node) o);
+            }
+            return out;
+        }
+    }
+
+    public static final class Program extends Node {
+        public final List<Stmt> body;
+
+        public Program(Span span, List<Stmt> body) {
+            super(span);
+            this.body = body;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(body);
+        }
+    }
+
+    // ==================================================================
+    // 文
+    // ==================================================================
+
+    public abstract static sealed class Stmt extends Node
+            permits VarDecl, FunctionDecl, Return, If, Switch, For, ForEach, While, DoWhile, Break, Continue, Block,
+            ExprStmt, Empty, ErrorStmt {
+        Stmt(Span span) {
+            super(span);
+        }
+    }
+
+    public enum VarKind {
+        /** {@code var x = …;}（型は初期値から決める）。 */
+        VAR,
+        /** {@code int x = …;}（型を書いた変数）。 */
+        TYPED,
+        /** {@code const int x = …;}（定数）。 */
+        CONST
+    }
+
+    /** {@code int a = 1, b = 2;}・{@code var a = 1;}・{@code const int A = 1;}。型は全部の名前で共通。 */
+    public static final class VarDecl extends Stmt {
+        public final VarKind kind;
+        /** 書いた型（{@code var} なら null）。 */
+        public final TypeNode type;
+        public final List<Declarator> declarators;
+
+        public VarDecl(Span span, VarKind kind, TypeNode type, List<Declarator> declarators) {
+            super(span);
+            this.kind = kind;
+            this.type = type;
+            this.declarators = declarators;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(type, declarators);
+        }
+    }
+
+    public static final class Declarator extends Node {
+        public final Ident name;
+        public final Expr init;
+
+        public Declarator(Span span, Ident name, Expr init) {
+            super(span);
+            this.name = name;
+            this.init = init;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(name, init);
+        }
+    }
+
+    /** 関数の宣言とラムダに共通の形。 */
+    public interface FunctionLike {
+        /** 名前（ラムダなら null）。 */
+        Ident name();
+
+        List<Param> params();
+
+        /** 戻り値の型（ラムダなら null）。 */
+        TypeNode returnType();
+
+        /** {@link Block} か、{@code =>} の後の式。 */
+        Node body();
+
+        boolean isAsync();
+
+        Span span();
+    }
+
+    /** {@code int add(int a, int b) { … }}・{@code async Task<int> f() { … }}・{@code int twice(int x) => x * 2;}。 */
+    public static final class FunctionDecl extends Stmt implements FunctionLike {
+        public final boolean async;
+        public final TypeNode returnType;
+        public final Ident name;
+        public final List<Param> params;
+        /** {@link Block} か、{@code =>} の後の式。 */
+        public final Node body;
+
+        public FunctionDecl(Span span, boolean async, TypeNode returnType, Ident name, List<Param> params, Node body) {
+            super(span);
+            this.async = async;
+            this.returnType = returnType;
+            this.name = name;
+            this.params = params;
+            this.body = body;
+        }
+
+        @Override public Ident name() { return name; }
+        @Override public List<Param> params() { return params; }
+        @Override public TypeNode returnType() { return returnType; }
+        @Override public Node body() { return body; }
+        @Override public boolean isAsync() { return async; }
+
+        @Override
+        public List<Node> children() {
+            return list(returnType, name, params, body);
+        }
+    }
+
+    /** 引数。ラムダでは型を省ける（{@code type} が null）。 */
+    public static final class Param extends Node {
+        public final TypeNode type;
+        public final Ident name;
+        public final Expr defaultValue;
+
+        public Param(Span span, TypeNode type, Ident name, Expr defaultValue) {
+            super(span);
+            this.type = type;
+            this.name = name;
+            this.defaultValue = defaultValue;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(type, name, defaultValue);
+        }
+    }
+
+    public static final class Return extends Stmt {
+        public final Expr value;
+
+        public Return(Span span, Expr value) {
+            super(span);
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(value);
+        }
+    }
+
+    public static final class If extends Stmt {
+        public final Expr test;
+        public final Stmt then;
+        public final Stmt otherwise;
+
+        public If(Span span, Expr test, Stmt then, Stmt otherwise) {
+            super(span);
+            this.test = test;
+            this.then = then;
+            this.otherwise = otherwise;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(test, then, otherwise);
+        }
+    }
+
+    public static final class Switch extends Stmt {
+        public final Expr discriminant;
+        public final List<SwitchCase> cases;
+
+        public Switch(Span span, Expr discriminant, List<SwitchCase> cases) {
+            super(span);
+            this.discriminant = discriminant;
+            this.cases = cases;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(discriminant, cases);
+        }
+    }
+
+    public static final class SwitchCase extends Node {
+        /** {@code default} なら null。 */
+        public final Expr test;
+        public final List<Stmt> body;
+
+        public SwitchCase(Span span, Expr test, List<Stmt> body) {
+            super(span);
+            this.test = test;
+            this.body = body;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(test, body);
+        }
+    }
+
+    public static final class For extends Stmt {
+        /** {@link VarDecl}、{@link ExprStmt}、または null。 */
+        public final Stmt init;
+        public final Expr test;
+        public final Expr update;
+        public final Stmt body;
+
+        public For(Span span, Stmt init, Expr test, Expr update, Stmt body) {
+            super(span);
+            this.init = init;
+            this.test = test;
+            this.update = update;
+            this.body = body;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(init, test, update, body);
+        }
+    }
+
+    /** {@code foreach (var x in xs)}・{@code foreach (Entity e in list)}。 */
+    public static final class ForEach extends Stmt {
+        /** 書いた型（{@code var} なら null）。 */
+        public final TypeNode type;
+        public final Ident name;
+        public final Expr iterable;
+        public final Stmt body;
+
+        public ForEach(Span span, TypeNode type, Ident name, Expr iterable, Stmt body) {
+            super(span);
+            this.type = type;
+            this.name = name;
+            this.iterable = iterable;
+            this.body = body;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(type, name, iterable, body);
+        }
+    }
+
+    public static final class While extends Stmt {
+        public final Expr test;
+        public final Stmt body;
+
+        public While(Span span, Expr test, Stmt body) {
+            super(span);
+            this.test = test;
+            this.body = body;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(test, body);
+        }
+    }
+
+    public static final class DoWhile extends Stmt {
+        public final Stmt body;
+        public final Expr test;
+
+        public DoWhile(Span span, Stmt body, Expr test) {
+            super(span);
+            this.body = body;
+            this.test = test;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(body, test);
+        }
+    }
+
+    public static final class Break extends Stmt {
+        public Break(Span span) {
+            super(span);
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    public static final class Continue extends Stmt {
+        public Continue(Span span) {
+            super(span);
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    public static final class Block extends Stmt {
+        public final List<Stmt> body;
+        /** ソースで 1 行に書かれていた（{@code { x = 1; }}）。文が 1 つまでなら 1 行のまま書き戻す。 */
+        public final boolean singleLine;
+
+        public Block(Span span, List<Stmt> body, boolean singleLine) {
+            super(span);
+            this.body = body;
+            this.singleLine = singleLine;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(body);
+        }
+    }
+
+    public static final class ExprStmt extends Stmt {
+        public final Expr expr;
+
+        public ExprStmt(Span span, Expr expr) {
+            super(span);
+            this.expr = expr;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(expr);
+        }
+    }
+
+    public static final class Empty extends Stmt {
+        public Empty(Span span) {
+            super(span);
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    /** 構文エラーで読み飛ばした文。原文をそのまま持ち、書式化でも消さない。 */
+    public static final class ErrorStmt extends Stmt {
+        public final String text;
+
+        public ErrorStmt(Span span, String text) {
+            super(span);
+            this.text = text;
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    // ==================================================================
+    // 式
+    // ==================================================================
+
+    public abstract static sealed class Expr extends Node
+            permits Ident, NumberLit, StringLit, InterpolatedString, BoolLit, NullLit, ArrayLit, ObjectLit, Lambda,
+            Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, ErrorExpr {
+        /** ソースで括弧に囲まれていた。 */
+        public boolean parenthesized;
+
+        Expr(Span span) {
+            super(span);
+        }
+    }
+
+    public static final class Ident extends Expr {
+        public final String name;
+
+        public Ident(Span span, String name) {
+            super(span);
+            this.name = name;
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    /** 数値。小数点・指数・末尾の {@code d} がなければ int。 */
+    public static final class NumberLit extends Expr {
+        /** 原文（{@code 0xFF}・{@code 1_000} などの書き方を残す）。 */
+        public final String raw;
+        public final boolean integer;
+        /** 整数の値（{@code integer} のとき）。int の範囲は検査器が確かめる。 */
+        public final long intValue;
+        public final double value;
+
+        public NumberLit(Span span, String raw, boolean integer, long intValue, double value) {
+            super(span);
+            this.raw = raw;
+            this.integer = integer;
+            this.intValue = intValue;
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    public static final class StringLit extends Expr {
+        public final String value;
+
+        public StringLit(Span span, String value) {
+            super(span);
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    /** {@code $"価格: {price}"}。 */
+    public static final class InterpolatedString extends Expr {
+        /** 文字の部分の原文（エスケープ・{@code {{}}} を含む）。{@code exprs.size() + 1} 個。 */
+        public final List<String> raws;
+        /** 文字の部分の中身。 */
+        public final List<String> cooked;
+        public final List<Expr> exprs;
+
+        public InterpolatedString(Span span, List<String> raws, List<String> cooked, List<Expr> exprs) {
+            super(span);
+            this.raws = raws;
+            this.cooked = cooked;
+            this.exprs = exprs;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(exprs);
+        }
+    }
+
+    public static final class BoolLit extends Expr {
+        public final boolean value;
+
+        public BoolLit(Span span, boolean value) {
+            super(span);
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    public static final class NullLit extends Expr {
+        public NullLit(Span span) {
+            super(span);
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    /** {@code [1, 2, 3]}（C# のコレクション式）。 */
+    public static final class ArrayLit extends Expr {
+        public final List<Expr> elements;
+        /** ソースで {@code [} の直後に改行があった（1 要素 1 行で書き戻す）。 */
+        public final boolean multiline;
+
+        public ArrayLit(Span span, List<Expr> elements, boolean multiline) {
+            super(span);
+            this.elements = elements;
+            this.multiline = multiline;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(elements);
+        }
+    }
+
+    /** {@code { radius: 12, filter: "x" }}。 */
+    public static final class ObjectLit extends Expr {
+        public final List<Property> properties;
+        public final boolean multiline;
+
+        public ObjectLit(Span span, List<Property> properties, boolean multiline) {
+            super(span);
+            this.properties = properties;
+            this.multiline = multiline;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(properties);
+        }
+    }
+
+    public static final class Property extends Node {
+        /** 名前（{@link Ident} か、引用符付きの {@link StringLit}）。 */
+        public final Expr key;
+        public final Expr value;
+
+        public Property(Span span, Expr key, Expr value) {
+            super(span);
+            this.key = key;
+            this.value = value;
+        }
+
+        public String keyName() {
+            return key instanceof Ident id ? id.name : ((StringLit) key).value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(key, value);
+        }
+    }
+
+    /** {@code x => x + 1}・{@code (int a, int b) => { … }}・{@code async () => …}。 */
+    public static final class Lambda extends Expr implements FunctionLike {
+        public final List<Param> params;
+        /** {@link Block} か、{@code =>} の後の式。 */
+        public final Node body;
+        public final boolean async;
+
+        public Lambda(Span span, List<Param> params, Node body, boolean async) {
+            super(span);
+            this.params = params;
+            this.body = body;
+            this.async = async;
+        }
+
+        @Override public Ident name() { return null; }
+        @Override public List<Param> params() { return params; }
+        @Override public TypeNode returnType() { return null; }
+        @Override public Node body() { return body; }
+        @Override public boolean isAsync() { return async; }
+
+        @Override
+        public List<Node> children() {
+            return list(params, body);
+        }
+    }
+
+    public static final class Unary extends Expr {
+        /** {@code ! - + ~} */
+        public final String op;
+        public final Expr operand;
+
+        public Unary(Span span, String op, Expr operand) {
+            super(span);
+            this.op = op;
+            this.operand = operand;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(operand);
+        }
+    }
+
+    public static final class Update extends Expr {
+        /** {@code ++} か {@code --} */
+        public final String op;
+        public final boolean prefix;
+        public final Expr target;
+
+        public Update(Span span, String op, boolean prefix, Expr target) {
+            super(span);
+            this.op = op;
+            this.prefix = prefix;
+            this.target = target;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(target);
+        }
+    }
+
+    /** 二項演算（論理演算 {@code && || ??} を含む）。 */
+    public static final class Binary extends Expr {
+        public final String op;
+        public final Expr left;
+        public final Expr right;
+
+        public Binary(Span span, String op, Expr left, Expr right) {
+            super(span);
+            this.op = op;
+            this.left = left;
+            this.right = right;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(left, right);
+        }
+    }
+
+    public static final class Assign extends Expr {
+        /** {@code =}、{@code +=} など。 */
+        public final String op;
+        public final Expr target;
+        public final Expr value;
+
+        public Assign(Span span, String op, Expr target, Expr value) {
+            super(span);
+            this.op = op;
+            this.target = target;
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(target, value);
+        }
+    }
+
+    public static final class Conditional extends Expr {
+        public final Expr test;
+        public final Expr then;
+        public final Expr otherwise;
+
+        public Conditional(Span span, Expr test, Expr then, Expr otherwise) {
+            super(span);
+            this.test = test;
+            this.then = then;
+            this.otherwise = otherwise;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(test, then, otherwise);
+        }
+    }
+
+    public static final class Call extends Expr {
+        public final Expr callee;
+        public final List<Expr> args;
+        /** {@code f?.(…)}（{@code a?.b()} の {@code ?.} は {@link Member#optional}） */
+        public final boolean optional;
+        /** ソースで {@code (} の直後に改行があった（1 引数 1 行で書き戻す）。 */
+        public final boolean multiline;
+
+        public Call(Span span, Expr callee, List<Expr> args, boolean optional, boolean multiline) {
+            super(span);
+            this.callee = callee;
+            this.args = args;
+            this.optional = optional;
+            this.multiline = multiline;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(callee, args);
+        }
+    }
+
+    public static final class Member extends Expr {
+        public final Expr object;
+        public final Ident property;
+        /** {@code a?.b} */
+        public final boolean optional;
+
+        public Member(Span span, Expr object, Ident property, boolean optional) {
+            super(span);
+            this.object = object;
+            this.property = property;
+            this.optional = optional;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(object, property);
+        }
+    }
+
+    public static final class Index extends Expr {
+        public final Expr object;
+        public final Expr index;
+        /** {@code a?[i]} */
+        public final boolean optional;
+
+        public Index(Span span, Expr object, Expr index, boolean optional) {
+            super(span);
+            this.object = object;
+            this.index = index;
+            this.optional = optional;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(object, index);
+        }
+    }
+
+    /** {@code new Map<string, int>()}、型を文脈から決める {@code new()}（{@code callee} が null）。 */
+    public static final class New extends Expr {
+        public final Ident callee;
+        public final List<TypeNode> typeArgs;
+        public final List<Expr> args;
+
+        public New(Span span, Ident callee, List<TypeNode> typeArgs, List<Expr> args) {
+            super(span);
+            this.callee = callee;
+            this.typeArgs = typeArgs;
+            this.args = args;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(callee, typeArgs, args);
+        }
+    }
+
+    /** {@code (int)x}・{@code (double)n}。 */
+    public static final class Cast extends Expr {
+        public final TypeNode type;
+        public final Expr operand;
+
+        public Cast(Span span, TypeNode type, Expr operand) {
+            super(span);
+            this.type = type;
+            this.operand = operand;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(type, operand);
+        }
+    }
+
+    public static final class Await extends Expr {
+        public final Expr operand;
+
+        public Await(Span span, Expr operand) {
+            super(span);
+            this.operand = operand;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(operand);
+        }
+    }
+
+    /** 構文エラーの位置に置く式。 */
+    public static final class ErrorExpr extends Expr {
+        public ErrorExpr(Span span) {
+            super(span);
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    // ==================================================================
+    // 型
+    // ==================================================================
+
+    public abstract static sealed class TypeNode extends Node
+            permits NamedType, ArrayType, NullableType, FunctionSig, ObjectType, LiteralType, ObservedType {
+        TypeNode(Span span) {
+            super(span);
+        }
+    }
+
+    /** {@code int}・{@code Entity}・{@code Map<string, int>}・{@code Func<Entity, bool>}・{@code void} など。 */
+    public static final class NamedType extends TypeNode {
+        public final String name;
+        public final List<TypeNode> args;
+
+        public NamedType(Span span, String name, List<TypeNode> args) {
+            super(span);
+            this.name = name;
+            this.args = args;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(args);
+        }
+    }
+
+    /** {@code T[]}。 */
+    public static final class ArrayType extends TypeNode {
+        public final TypeNode element;
+
+        public ArrayType(Span span, TypeNode element) {
+            super(span);
+            this.element = element;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(element);
+        }
+    }
+
+    /** {@code T?}（null になりうる）。 */
+    public static final class NullableType extends TypeNode {
+        public final TypeNode inner;
+
+        public NullableType(Span span, TypeNode inner) {
+            super(span);
+            this.inner = inner;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(inner);
+        }
+    }
+
+    /** 文字列リテラルの型（{@code "command"}）。宣言のイベント名だけに使う。 */
+    public static final class LiteralType extends TypeNode {
+        public final String value;
+
+        public LiteralType(Span span, String value) {
+            super(span);
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    /** 宣言だけの関数の形 {@code <U> U[] (Func<T, U> f, int? n = null)}（結果の型、引数の並び）。 */
+    public static final class FunctionSig extends TypeNode {
+        public final List<TypeParam> typeParams;
+        public final TypeNode result;
+        public final List<TypeMember> params;
+
+        public FunctionSig(Span span, List<TypeParam> typeParams, TypeNode result, List<TypeMember> params) {
+            super(span);
+            this.typeParams = typeParams;
+            this.result = result;
+            this.params = params;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(typeParams, result, params);
+        }
+    }
+
+    /** 宣言だけの印 {@code observe}: 値を読むだけの関数（条件）。 */
+    public static final class ObservedType extends TypeNode {
+        public final TypeNode inner;
+
+        public ObservedType(Span span, TypeNode inner) {
+            super(span);
+            this.inner = inner;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(inner);
+        }
+    }
+
+    /** 宣言だけのオブジェクトの形 {@code { int radius; string? filter; }}（{@code T?} の項目は省ける）。 */
+    public static final class ObjectType extends TypeNode {
+        public final List<TypeMember> members;
+
+        public ObjectType(Span span, List<TypeMember> members) {
+            super(span);
+            this.members = members;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(members);
+        }
+    }
+
+    /** オブジェクトの項目、または関数の形の引数（{@code T name}、{@code T name = null}、{@code params T[] rest}）。 */
+    public static final class TypeMember extends Node {
+        public final TypeNode type;
+        public final String name;
+        public final boolean optional;
+        public final boolean rest;
+
+        public TypeMember(Span span, TypeNode type, String name, boolean optional, boolean rest) {
+            super(span);
+            this.type = type;
+            this.name = name;
+            this.optional = optional;
+            this.rest = rest;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(type);
+        }
+    }
+
+    public static final class TypeParam extends Node {
+        public final String name;
+
+        public TypeParam(Span span, String name) {
+            super(span);
+            this.name = name;
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+}

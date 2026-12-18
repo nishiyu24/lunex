@@ -1,0 +1,195 @@
+package com.nishiyu.lunex.script.lang.types;
+
+import com.nishiyu.lunex.script.lang.DiagCode;
+import com.nishiyu.lunex.script.lang.Diagnostic;
+import com.nishiyu.lunex.script.lang.syntax.Ast;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * 型（{@link Ast.TypeNode}）を {@link Type} にする。名前は組み込みの型・宣言の型・型引数の順に探す。
+ * {@code Func<A, R>}・{@code Action<A>} は関数型、{@code Task} は {@code Task<void>}、{@code T?} は {@code T | null}。
+ * {@code void} は戻り値（{@code Func} の最後の型引数は除く）にだけ書ける。
+ */
+public final class TypeResolver {
+
+    private static int nextVarId;
+
+    private final Map<String, Type> named;
+    private final Consumer<Diagnostic> report;
+
+    public TypeResolver(Map<String, Type> named, Consumer<Diagnostic> report) {
+        this.named = named;
+        this.report = report;
+    }
+
+    static synchronized Type.TypeVar freshVar(String name) {
+        return new Type.TypeVar(name, ++nextVarId);
+    }
+
+    public Type resolve(Ast.TypeNode node) {
+        return resolve(node, Map.of());
+    }
+
+    public Type resolve(Ast.TypeNode node, Map<String, Type> env) {
+        Type t = resolveInner(node, env);
+        if (t == Types.VOID && !allowVoid) {
+            report.accept(Diagnostic.of(DiagCode.VOID_VALUE, node.span()));
+            return Types.ERROR;
+        }
+        return t;
+    }
+
+    private boolean allowVoid;
+
+    /** 戻り値の型（{@code void} を許す）。 */
+    public Type resolveResult(Ast.TypeNode node, Map<String, Type> env) {
+        boolean saved = allowVoid;
+        allowVoid = true;
+        try {
+            return resolveInner(node, env);
+        } finally {
+            allowVoid = saved;
+        }
+    }
+
+    public Type resolveResult(Ast.TypeNode node) {
+        return resolveResult(node, Map.of());
+    }
+
+    private Type resolveInner(Ast.TypeNode node, Map<String, Type> env) {
+        boolean saved = allowVoid;
+        // 型の中の型（配列の要素・型引数など）は void にならない。Func の最後と Task の引数は別に扱う
+        if (!(node instanceof Ast.FunctionSig)) allowVoid = false;
+        try {
+            return switch (node) {
+                case Ast.NamedType n -> named(n, env, saved);
+                case Ast.ArrayType a -> new Type.Array(resolve(a.element, env));
+                case Ast.NullableType n -> {
+                    Type inner = resolve(n.inner, env);
+                    if (Types.isNullable(inner) && inner != Types.ERROR) {
+                        report.accept(Diagnostic.of(DiagCode.UNSUPPORTED_TYPE_SYNTAX, n.span(), "T??"));
+                    }
+                    yield inner == Types.ERROR ? inner : Types.nullable(inner);
+                }
+                case Ast.LiteralType l -> new Type.StringLiteral(l.value);
+                case Ast.ObjectType o -> {
+                    Map<String, Type.Field> fields = new LinkedHashMap<>();
+                    for (Ast.TypeMember m : o.members) {
+                        if (fields.containsKey(m.name)) report.accept(Diagnostic.of(DiagCode.DUPLICATE_DECLARATION, m.span(), m.name));
+                        Type ft = resolve(m.type, env);
+                        fields.put(m.name, new Type.Field(ft, Types.isNullable(ft)));
+                    }
+                    yield new Type.Obj(fields);
+                }
+                case Ast.ObservedType o -> {
+                    allowVoid = saved;
+                    Type inner = resolveInner(o.inner, env);
+                    if (inner instanceof Type.Function f) {
+                        yield new Type.Function(f.typeParams(), f.params(), f.result(), true);
+                    }
+                    report.accept(Diagnostic.of(DiagCode.UNSUPPORTED_TYPE_SYNTAX, o.span(), "observe " + Types.display(inner)));
+                    yield Types.ERROR;
+                }
+                case Ast.FunctionSig f -> {
+                    Map<String, Type> inner = env;
+                    List<Type.TypeVar> vars = new ArrayList<>();
+                    if (!f.typeParams.isEmpty()) {
+                        inner = new HashMap<>(env);
+                        for (Ast.TypeParam p : f.typeParams) {
+                            Type.TypeVar v = freshVar(p.name);
+                            vars.add(v);
+                            inner.put(p.name, v);
+                        }
+                    }
+                    List<Type.Param> params = new ArrayList<>();
+                    for (Ast.TypeMember m : f.params) {
+                        Type pt = resolve(m.type, inner);
+                        if (m.rest && !(pt instanceof Type.Array) && pt != Types.ERROR) {
+                            report.accept(Diagnostic.of(DiagCode.TYPE_MISMATCH, m.type.span(), Types.display(pt), "T[]"));
+                        }
+                        params.add(new Type.Param(m.name, pt, m.optional, m.rest));
+                    }
+                    yield new Type.Function(vars, params, resolveResult(f.result, inner), false);
+                }
+            };
+        } finally {
+            allowVoid = saved;
+        }
+    }
+
+    private Type named(Ast.NamedType n, Map<String, Type> env, boolean voidAllowed) {
+        switch (n.name) {
+            case "Func" -> {
+                if (n.args.isEmpty()) {
+                    report.accept(Diagnostic.of(DiagCode.TYPE_ARGUMENT_COUNT, n.span(), n.name, "1+"));
+                    return Types.ERROR;
+                }
+                List<Type.Param> params = new ArrayList<>();
+                for (int i = 0; i < n.args.size() - 1; i++) params.add(new Type.Param("arg" + (i + 1), resolve(n.args.get(i), env), false, false));
+                Type result = resolve(n.args.get(n.args.size() - 1), env);
+                return new Type.Function(List.of(), params, result, false);
+            }
+            case "Action" -> {
+                List<Type.Param> params = new ArrayList<>();
+                for (int i = 0; i < n.args.size(); i++) params.add(new Type.Param("arg" + (i + 1), resolve(n.args.get(i), env), false, false));
+                return new Type.Function(List.of(), params, Types.VOID, false);
+            }
+            case "Task" -> {
+                if (n.args.isEmpty()) return new Type.Task(Types.VOID);
+                List<Type> args = resolveArgs(n, env);
+                return arity(n, args, 1) ? new Type.Task(args.get(0)) : Types.ERROR;
+            }
+            case "Map" -> {
+                List<Type> args = resolveArgs(n, env);
+                return arity(n, args, 2) ? new Type.MapOf(args.get(0), args.get(1)) : Types.ERROR;
+            }
+            default -> {
+            }
+        }
+        Type builtin = switch (n.name) {
+            case "int" -> Types.INT;
+            case "double" -> Types.DOUBLE;
+            case "bool" -> Types.BOOL;
+            case "string" -> Types.STRING;
+            case "void" -> Types.VOID;
+            case "json" -> Types.JSON;
+            default -> null;
+        };
+        if (builtin != null) {
+            if (!n.args.isEmpty()) report.accept(Diagnostic.of(DiagCode.TYPE_ARGUMENT_COUNT, n.span(), n.name, 0));
+            if (builtin == Types.VOID && !voidAllowed) {
+                report.accept(Diagnostic.of(DiagCode.VOID_VALUE, n.span()));
+                return Types.ERROR;
+            }
+            return builtin;
+        }
+        Type t = env.get(n.name);
+        if (t == null) t = named.get(n.name);
+        if (t == null || (t instanceof Type.Opaque o && o.isNamespace())) {
+            report.accept(Diagnostic.of(DiagCode.UNKNOWN_TYPE, n.span(), n.name));
+            return Types.ERROR;
+        }
+        if (!n.args.isEmpty()) {
+            report.accept(Diagnostic.of(DiagCode.TYPE_ARGUMENT_COUNT, n.span(), n.name, 0));
+        }
+        return t;
+    }
+
+    private List<Type> resolveArgs(Ast.NamedType n, Map<String, Type> env) {
+        List<Type> args = new ArrayList<>();
+        for (Ast.TypeNode a : n.args) args.add(resolve(a, env));
+        return args;
+    }
+
+    private boolean arity(Ast.NamedType n, List<Type> args, int expected) {
+        if (args.size() == expected) return true;
+        report.accept(Diagnostic.of(DiagCode.TYPE_ARGUMENT_COUNT, n.span(), n.name, expected));
+        return false;
+    }
+}

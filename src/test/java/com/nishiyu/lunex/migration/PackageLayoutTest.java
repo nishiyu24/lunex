@@ -22,10 +22,14 @@ import static org.junit.jupiter.api.Assertions.*;
  * P1（決定 LB）のパッケージ構成ゲート。6 つの大枠（common / bio / machine / lua / api / network）と
  * レジストリ集約（common/registry/ModRegistries）が崩れていないことを検証する。
  * エントリポイント {@code Lunex} だけはパッケージ直下（com.nishiyu.lunex）に置く。
+ * Lua からの移行中（PL-0〜PL-7）は Lunex Script の {@code script} を暫定の 7 つ目として許可する。
+ * PL-7 で {@code lua} を外し、再び 6 領域に戻す（SCRIPT_LANGUAGE.md §9）。
  */
 class PackageLayoutTest {
 
-    private static final Set<String> DOMAINS = Set.of("common", "bio", "machine", "lua", "api", "network");
+    private static final Set<String> DOMAINS = Set.of("common", "bio", "machine", "lua", "api", "network",
+            // PL-0〜PL-7 の暫定（Lunex Script）。PL-7 で lua を外すときに 6 領域へ戻す
+            "script");
     /** パッケージ直下に置いてよいクラス（MOD エントリポイントのみ）。 */
     private static final Set<String> ROOT_CLASSES = Set.of("Lunex.java");
     /** P1 で解体した旧パッケージ（再作成の禁止）。 */
@@ -76,6 +80,26 @@ class PackageLayoutTest {
             if (!firstPackageLine.equals(expected)) offenders.add(rel + " declares '" + firstPackageLine + "'");
         }
         assertEquals(List.of(), offenders, "命名規約違反またはパッケージ宣言とディレクトリの不一致");
+    }
+
+    @Test
+    void scriptLanguageCoreDependsOnlyOnTheJdk() throws IOException {
+        // SCRIPT_LANGUAGE.md §5.1: script/lang/ は Minecraft・NeoForge・LuaJ・MOD の他の領域に依存しない
+        Path langRoot = mainRoot().resolve(Path.of("script", "lang"));
+        assertTrue(Files.isDirectory(langRoot), "script/lang/ がない");
+        List<String> offenders = new ArrayList<>();
+        try (Stream<Path> s = Files.walk(langRoot)) {
+            for (Path p : s.filter(x -> x.toString().endsWith(".java")).toList()) {
+                for (String line : Files.readAllLines(p, StandardCharsets.UTF_8)) {
+                    String t = line.trim();
+                    if (!t.startsWith("import ")) continue;
+                    String target = t.substring("import ".length()).replace("static ", "");
+                    if (target.startsWith("java.") || target.startsWith("com.nishiyu.lunex.script.lang.")) continue;
+                    offenders.add(mainRoot().relativize(p) + ": " + t);
+                }
+            }
+        }
+        assertEquals(List.of(), offenders, "script/lang/ は JDK と script/lang/ だけを参照する");
     }
 
     @Test

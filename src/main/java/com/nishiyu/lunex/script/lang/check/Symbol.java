@@ -1,0 +1,61 @@
+package com.nishiyu.lunex.script.lang.check;
+
+import com.nishiyu.lunex.script.lang.syntax.Ast;
+import com.nishiyu.lunex.script.lang.types.Type;
+
+/** 名前 1 つの宣言（変数・引数・関数・ホストの名前）。名前解決の結果として {@link CheckResult} に残る。 */
+public final class Symbol {
+
+    public enum Kind {
+        /** {@code var x}・{@code int x} のローカル変数。 */
+        LOCAL, CONST, PARAM, FUNCTION, GLOBAL;
+
+        public boolean assignable() {
+            return this == LOCAL || this == PARAM;
+        }
+    }
+
+    final String name;
+    final Kind kind;
+    /** 宣言したノード（ホストの名前は null）。 */
+    final Ast.Node declaration;
+    /** 宣言した関数の文脈（ホストの名前は null）。 */
+    final Checker.FnCtx owner;
+    /** 型。初期化の検査が済むまでは null（関数宣言は遅延して決める）。 */
+    Type type;
+    /** 宣言の文を検査し終えた（それより前の参照は初期化前の参照）。 */
+    boolean initialized;
+    /** 宣言の後で代入される（されなければ絞り込みを内側の関数へ持ち込める。C# の「実質的に final」）。 */
+    boolean reassigned;
+    /** 関数宣言の検査の状態（0: 未、1: 検査中、2: 済）と、それを検査する範囲。 */
+    int functionState;
+    Scope functionScope;
+
+    Symbol(String name, Kind kind, Ast.Node declaration, Checker.FnCtx owner) {
+        this.name = name;
+        this.kind = kind;
+        this.declaration = declaration;
+        this.owner = owner;
+    }
+
+    public String name() {
+        return name;
+    }
+
+    public Kind kind() {
+        return kind;
+    }
+
+    public Ast.Node declaration() {
+        return declaration;
+    }
+
+    public Type type() {
+        return type;
+    }
+
+    @Override
+    public String toString() {
+        return kind + " " + name;
+    }
+}

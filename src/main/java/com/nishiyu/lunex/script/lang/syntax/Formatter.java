@@ -1,0 +1,887 @@
+package com.nishiyu.lunex.script.lang.syntax;
+
+import com.nishiyu.lunex.script.lang.syntax.Ast.*;
+
+import java.util.List;
+
+/**
+ * 構文木から正規形のソースを書く（保存の正本は Java が書式化したソース）。
+ *
+ * <p>規則: 字下げは空白 4 つ、文末にセミコロン、文字列は二重引用符、括弧は優先順位に必要なものだけ、改行は LF。
+ * 引数・配列・オブジェクトは、ソースで開き括弧の直後に改行があれば 1 項目 1 行、なければ 1 行に並べる。
+ * 文が 1 つの 1 行のブロック（{@code { x = 1; }}）は 1 行のまま。文の間の空行は 1 行にまとめて残す。
+ * 型のない引数 1 つのラムダは括弧を付けない（{@code x => x + 1}）。
+ *
+ * <p>コメントは付いたノードの近くへ戻す。文や 1 項目 1 行の項目では行コメントのまま書き、
+ * 式の途中ではブロックコメントに直す（行コメントのままだと後ろのコードを消すため）。
+ * 一度書式化した結果をもう一度解析・書式化すると、同じ文字列になる。
+ */
+public final class Formatter {
+
+    private static final String INDENT = "    ";
+
+    // 式の優先順位（大きいほど強い）
+    private static final int P_ASSIGN = 1;
+    private static final int P_COND = 2;
+    private static final int P_NULLISH = 3;
+    private static final int P_UNARY = 15;
+    private static final int P_POSTFIX = 16;
+    private static final int P_CALL = 17;
+    private static final int P_PRIMARY = 18;
+
+    private final StringBuilder out = new StringBuilder();
+    private int indent;
+    private boolean atLineStart = true;
+
+    private Formatter() {
+    }
+
+    public static String format(Program program) {
+        Formatter f = new Formatter();
+        f.program(program);
+        return f.out.toString();
+    }
+
+    // ==================================================================
+    // 出力
+    // ==================================================================
+
+    private void write(String s) {
+        if (s.isEmpty()) return;
+        if (atLineStart) {
+            out.append(INDENT.repeat(indent));
+            atLineStart = false;
+        }
+        out.append(s);
+    }
+
+    private void newline() {
+        out.append('\n');
+        atLineStart = true;
+    }
+
+    // ==================================================================
+    // コメント
+    // ==================================================================
+
+    /** 式の途中に置けるブロックコメントの形。 */
+    private static String inlineComment(Comment c) {
+        if (c.kind() == Comment.Kind.BLOCK) return c.text();
+        String body = c.text().substring(2).stripTrailing().replace("*/", "*\\/");
+        if (!body.startsWith(" ")) body = " " + body;
+        return "/*" + body + " */";
+    }
+
+    private void leadingInline(Node n) {
+        for (Comment c : n.leading()) {
+            write(inlineComment(c));
+            write(" ");
+        }
+    }
+
+    private void trailingInline(Node n) {
+        for (Comment c : n.trailing()) {
+            write(" ");
+            write(inlineComment(c));
+        }
+    }
+
+    private void danglingInline(Node n) {
+        boolean first = true;
+        for (Comment c : n.dangling()) {
+            if (!first) write(" ");
+            write(inlineComment(c));
+            first = false;
+        }
+    }
+
+    /** 行の頭に置くノードの前のコメント（行コメント・単独行のものは 1 行ずつ）。 */
+    private void leadingLines(Node n) {
+        for (Comment c : n.leading()) {
+            if (c.kind() == Comment.Kind.LINE || c.placement() != Comment.Placement.REMAINING) {
+                write(c.text());
+                newline();
+                if (c.blankLineAfter()) newline();
+            } else {
+                write(c.text());
+                write(" ");
+            }
+        }
+    }
+
+    /** 行の末尾に置くノードの後ろのコメント。単独行だったものは次の行に書く。 */
+    private void trailingLines(Node n) {
+        for (Comment c : n.trailing()) {
+            if (c.placement() == Comment.Placement.OWN_LINE) {
+                newline();
+                write(c.text());
+            } else {
+                write(" ");
+                write(c.text());
+            }
+        }
+    }
+
+    /** 1 行に並べると壊れるコメント（行コメントか単独行）が直接付いているか。 */
+    private static boolean hasBreakingComment(Node n) {
+        for (List<Comment> list : List.of(n.leading(), n.trailing(), n.dangling())) {
+            for (Comment c : list) {
+                if (c.kind() == Comment.Kind.LINE || c.placement() == Comment.Placement.OWN_LINE) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean anyBreakingComment(List<? extends Node> items) {
+        for (Node n : items) if (hasBreakingComment(n)) return true;
+        return false;
+    }
+
+    // ==================================================================
+    // 文
+    // ==================================================================
+
+    private void program(Program p) {
+        for (Comment c : p.leading()) {
+            write(c.text());
+            newline();
+        }
+        statementLines(p.body);
+        if (!p.body.isEmpty() && !p.dangling().isEmpty()) newline();
+        for (int i = 0; i < p.dangling().size(); i++) {
+            if (i > 0) newline();
+            write(p.dangling().get(i).text());
+        }
+        if (!out.isEmpty()) newline();
+    }
+
+    /** 文を 1 行ずつ（空行を残す）。最後の文の後ろには改行を書かない。 */
+    private void statementLines(List<Stmt> body) {
+        for (int i = 0; i < body.size(); i++) {
+            Stmt s = body.get(i);
+            if (i > 0) {
+                newline();
+                if (s.blankLineBefore()) newline();
+            }
+            statementLine(s);
+        }
+    }
+
+    private void statementLine(Stmt s) {
+        leadingLines(s);
+        statementCore(s);
+        trailingLines(s);
+    }
+
+    /** if・ループの本体: ブロックなら同じ行に、文ならその文を続けて書く。前のコメントは式の扱い。 */
+    private void body(Stmt s) {
+        if (s instanceof Empty && !s.hasComments()) {
+            write(";");
+            return;
+        }
+        write(" ");
+        leadingInline(s);
+        statementCore(s);
+        trailingLines(s);
+    }
+
+    private void statementCore(Stmt s) {
+        switch (s) {
+            case VarDecl v -> {
+                varDecl(v);
+                write(";");
+            }
+            case FunctionDecl f -> {
+                if (f.async) write("async ");
+                type(f.returnType);
+                write(" ");
+                expr(f.name, P_PRIMARY);
+                params(f, f.params);
+                write(" ");
+                if (f.body instanceof Block b) {
+                    block(b);
+                } else {
+                    write("=> ");
+                    expr((Expr) f.body, P_ASSIGN);
+                    write(";");
+                }
+            }
+            case Return r -> {
+                write("return");
+                if (r.value != null) {
+                    write(" ");
+                    expr(r.value, 0);
+                }
+                if (!r.dangling().isEmpty()) {
+                    write(" ");
+                    danglingInline(r);
+                }
+                write(";");
+            }
+            case If i -> {
+                write("if (");
+                expr(i.test, 0);
+                write(")");
+                body(i.then);
+                if (i.otherwise != null) {
+                    if (i.then instanceof Block && i.then.trailing().isEmpty()) {
+                        write(" ");
+                    } else {
+                        newline();
+                    }
+                    write("else");
+                    body(i.otherwise);
+                }
+            }
+            case Switch sw -> {
+                write("switch (");
+                expr(sw.discriminant, 0);
+                write(") {");
+                indent++;
+                for (int k = 0; k < sw.cases.size(); k++) {
+                    SwitchCase c = sw.cases.get(k);
+                    newline();
+                    if (k > 0 && c.blankLineBefore()) newline();
+                    switchCase(c);
+                }
+                if (!sw.dangling().isEmpty()) {
+                    for (Comment c : sw.dangling()) {
+                        newline();
+                        write(c.text());
+                    }
+                }
+                indent--;
+                newline();
+                write("}");
+            }
+            case For f -> {
+                write("for (");
+                if (f.init instanceof VarDecl v) {
+                    leadingInline(v);
+                    varDecl(v);
+                    trailingInline(v);
+                } else if (f.init instanceof ExprStmt es) {
+                    leadingInline(es);
+                    expr(es.expr, 0);
+                    trailingInline(es);
+                }
+                write(";");
+                if (f.test != null) {
+                    write(" ");
+                    expr(f.test, 0);
+                }
+                write(";");
+                if (f.update != null) {
+                    write(" ");
+                    expr(f.update, 0);
+                }
+                write(")");
+                body(f.body);
+            }
+            case ForEach f -> {
+                write("foreach (");
+                if (f.type == null) write("var");
+                else type(f.type);
+                write(" ");
+                expr(f.name, P_PRIMARY);
+                write(" in ");
+                expr(f.iterable, 0);
+                write(")");
+                body(f.body);
+            }
+            case While w -> {
+                write("while (");
+                expr(w.test, 0);
+                write(")");
+                body(w.body);
+            }
+            case DoWhile d -> {
+                write("do");
+                body(d.body);
+                if (d.body instanceof Block && d.body.trailing().isEmpty()) write(" ");
+                else newline();
+                write("while (");
+                expr(d.test, 0);
+                write(");");
+            }
+            case Break b -> {
+                write("break");
+                if (!b.dangling().isEmpty()) {
+                    write(" ");
+                    danglingInline(b);
+                }
+                write(";");
+            }
+            case Continue c -> {
+                write("continue");
+                if (!c.dangling().isEmpty()) {
+                    write(" ");
+                    danglingInline(c);
+                }
+                write(";");
+            }
+            case Block b -> block(b);
+            case ExprStmt e -> {
+                boolean wrap = leftmost(e.expr) instanceof ObjectLit;
+                if (wrap) write("(");
+                expr(e.expr, 0);
+                if (wrap) write(")");
+                write(";");
+            }
+            case Empty e -> {
+                if (!e.dangling().isEmpty()) {
+                    danglingInline(e);
+                    write(" ");
+                }
+                write(";");
+            }
+            case ErrorStmt e -> write(e.text);
+        }
+    }
+
+    private void varDecl(VarDecl v) {
+        switch (v.kind) {
+            case VAR -> write("var");
+            case TYPED -> type(v.type);
+            case CONST -> {
+                write("const ");
+                type(v.type);
+            }
+        }
+        write(" ");
+        for (int i = 0; i < v.declarators.size(); i++) {
+            if (i > 0) write(", ");
+            Declarator d = v.declarators.get(i);
+            leadingInline(d);
+            expr(d.name, P_PRIMARY);
+            if (d.init != null) {
+                write(" = ");
+                expr(d.init, P_ASSIGN);
+            }
+            trailingInline(d);
+        }
+    }
+
+    private void switchCase(SwitchCase c) {
+        leadingLines(c);
+        if (c.test == null) {
+            write("default:");
+        } else {
+            write("case ");
+            expr(c.test, 0);
+            write(":");
+        }
+        if (c.body.size() == 1 && c.body.get(0) instanceof Block b && !b.hasComments()) {
+            write(" ");
+            block(b);
+        } else if (!c.body.isEmpty()) {
+            indent++;
+            newline();
+            statementLines(c.body);
+            indent--;
+        }
+        if (!c.dangling().isEmpty()) {
+            indent++;
+            for (Comment k : c.dangling()) {
+                newline();
+                write(k.text());
+            }
+            indent--;
+        }
+        trailingLines(c);
+    }
+
+    private static boolean isSimpleStatement(Stmt s) {
+        return s instanceof ExprStmt || s instanceof Return || s instanceof Break || s instanceof Continue
+                || s instanceof VarDecl || s instanceof Empty;
+    }
+
+    private void block(Block b) {
+        if (b.body.isEmpty() && b.dangling().isEmpty()) {
+            write("{}");
+            return;
+        }
+        if (b.singleLine && b.dangling().isEmpty() && b.body.size() == 1) {
+            Stmt only = b.body.get(0);
+            if (isSimpleStatement(only) && !only.hasComments()) {
+                write("{ ");
+                statementCore(only);
+                write(" }");
+                return;
+            }
+        }
+        write("{");
+        indent++;
+        newline();
+        statementLines(b.body);
+        for (int i = 0; i < b.dangling().size(); i++) {
+            if (i > 0 || !b.body.isEmpty()) newline();
+            write(b.dangling().get(i).text());
+        }
+        indent--;
+        newline();
+        write("}");
+    }
+
+    // ==================================================================
+    // 式
+    // ==================================================================
+
+    private static int precedence(Expr e) {
+        return switch (e) {
+            case Assign a -> P_ASSIGN;
+            case Lambda l -> P_ASSIGN;
+            case Conditional c -> P_COND;
+            case Binary b -> binaryPrecedence(b.op);
+            case Unary u -> P_UNARY;
+            case Cast c -> P_UNARY;
+            case Await a -> P_UNARY;
+            case Update u -> u.prefix ? P_UNARY : P_POSTFIX;
+            case Call c -> P_CALL;
+            case Member m -> P_CALL;
+            case Index i -> P_CALL;
+            case New n -> P_CALL;
+            default -> P_PRIMARY;
+        };
+    }
+
+    private static int binaryPrecedence(String op) {
+        return switch (op) {
+            case "??" -> P_NULLISH;
+            case "||" -> 4;
+            case "&&" -> 5;
+            case "|" -> 6;
+            case "^" -> 7;
+            case "&" -> 8;
+            case "==", "!=" -> 9;
+            case "<", ">", "<=", ">=" -> 10;
+            case "<<", ">>" -> 11;
+            case "+", "-" -> 12;
+            case "*", "/", "%" -> 13;
+            default -> throw new IllegalArgumentException(op);
+        };
+    }
+
+    private static Expr leftmost(Expr e) {
+        while (true) {
+            Expr next = switch (e) {
+                case Binary b -> b.left;
+                case Assign a -> a.target;
+                case Conditional c -> c.test;
+                case Call c -> c.callee;
+                case Member m -> m.object;
+                case Index i -> i.object;
+                case Update u -> u.prefix ? null : u.target;
+                default -> null;
+            };
+            if (next == null) return e;
+            e = next;
+        }
+    }
+
+    private void expr(Expr e, int minPrec) {
+        boolean parens = precedence(e) < minPrec;
+        leadingInline(e);
+        if (parens) write("(");
+        exprCore(e);
+        if (!e.dangling().isEmpty() && !handlesDangling(e)) {
+            write(" ");
+            danglingInline(e);
+        }
+        if (parens) write(")");
+        trailingInline(e);
+    }
+
+    private static boolean handlesDangling(Expr e) {
+        return e instanceof ObjectLit || e instanceof ArrayLit || e instanceof Call || e instanceof New || e instanceof Lambda;
+    }
+
+    private void exprCore(Expr e) {
+        switch (e) {
+            case Ident id -> write(id.name);
+            case NumberLit n -> write(n.raw);
+            case StringLit s -> write(quote(s.value));
+            case BoolLit b -> write(b.value ? "true" : "false");
+            case NullLit n -> write("null");
+            case ErrorExpr x -> write("/*error*/");
+            case InterpolatedString t -> {
+                write("$\"");
+                for (int i = 0; i < t.raws.size(); i++) {
+                    write(t.raws.get(i));
+                    if (i < t.exprs.size()) {
+                        write("{");
+                        // ?: は書式指定の : と紛れるので括弧で囲む（C# と同じ）
+                        expr(t.exprs.get(i), P_NULLISH);
+                        write("}");
+                    }
+                }
+                write("\"");
+            }
+            case ArrayLit a -> list("[", "]", a.elements, a.multiline, a);
+            case ObjectLit o -> {
+                if (o.properties.isEmpty()) {
+                    if (o.dangling().isEmpty()) {
+                        write("{}");
+                    } else if (hasBreakingComment(o)) {
+                        danglingLines("{", "}", o);
+                    } else {
+                        write("{ ");
+                        danglingInline(o);
+                        write(" }");
+                    }
+                } else if (o.multiline || anyBreakingComment(o.properties)) {
+                    multilineItems("{", "}", o.properties);
+                } else {
+                    write("{ ");
+                    for (int i = 0; i < o.properties.size(); i++) {
+                        if (i > 0) write(", ");
+                        Property p = o.properties.get(i);
+                        leadingInline(p);
+                        property(p);
+                        trailingInline(p);
+                    }
+                    write(" }");
+                }
+            }
+            case Lambda l -> lambda(l);
+            case Unary u -> {
+                write(u.op);
+                if ((u.op.equals("-") || u.op.equals("+")) && startsWithSign(u.operand, u.op)) write(" ");
+                expr(u.operand, P_UNARY);
+            }
+            case Cast c -> {
+                write("(");
+                type(c.type);
+                write(")");
+                expr(c.operand, P_UNARY);
+            }
+            case Update u -> {
+                if (u.prefix) {
+                    write(u.op);
+                    expr(u.target, P_CALL);
+                } else {
+                    expr(u.target, P_CALL);
+                    write(u.op);
+                }
+            }
+            case Binary b -> {
+                int p = binaryPrecedence(b.op);
+                boolean rightAssoc = b.op.equals("??");
+                binaryOperand(b.left, rightAssoc ? p + 1 : p, b.op);
+                write(" ");
+                write(b.op);
+                write(" ");
+                binaryOperand(b.right, rightAssoc ? p : p + 1, b.op);
+            }
+            case Assign a -> {
+                expr(a.target, P_CALL);
+                write(" ");
+                write(a.op);
+                write(" ");
+                expr(a.value, P_ASSIGN);
+            }
+            case Conditional c -> {
+                expr(c.test, P_NULLISH);
+                write(" ? ");
+                expr(c.then, P_ASSIGN);
+                write(" : ");
+                expr(c.otherwise, P_ASSIGN);
+            }
+            case Call c -> {
+                object(c.callee, false);
+                list("(", ")", c.args, c.multiline, c);
+            }
+            case Member m -> {
+                object(m.object, true);
+                write(m.optional ? "?." : ".");
+                expr(m.property, P_PRIMARY);
+            }
+            case Index i -> {
+                object(i.object, false);
+                write(i.optional ? "?[" : "[");
+                expr(i.index, 0);
+                write("]");
+            }
+            case New n -> {
+                write("new");
+                if (n.callee != null) {
+                    write(" ");
+                    expr(n.callee, P_PRIMARY);
+                }
+                if (!n.typeArgs.isEmpty()) {
+                    write("<");
+                    for (int i = 0; i < n.typeArgs.size(); i++) {
+                        if (i > 0) write(", ");
+                        type(n.typeArgs.get(i));
+                    }
+                    write(">");
+                }
+                list("(", ")", n.args, false, n);
+            }
+            case Await a -> {
+                write("await ");
+                expr(a.operand, P_UNARY);
+            }
+        }
+    }
+
+    private static boolean startsWithSign(Expr operand, String op) {
+        // 単項演算の中身に括弧は付かない（優先順位が同じ）ので、そのまま続くと -- や ++ になる
+        if (operand instanceof Unary inner) return inner.op.equals(op);
+        if (operand instanceof Update up && up.prefix) return up.op.startsWith(op);
+        if (operand instanceof NumberLit n) return n.raw.startsWith(op);
+        return false;
+    }
+
+    /** {@code ??} と {@code || &&} は並べるときに括弧が要る。 */
+    private void binaryOperand(Expr operand, int minPrec, String op) {
+        if (operand instanceof Binary inner && (precedence(inner) >= minPrec)) {
+            boolean mix = (op.equals("??") && (inner.op.equals("||") || inner.op.equals("&&")))
+                    || ((op.equals("||") || op.equals("&&")) && inner.op.equals("??"));
+            if (mix) {
+                leadingInline(inner);
+                write("(");
+                exprCore(inner);
+                write(")");
+                trailingInline(inner);
+                return;
+            }
+        }
+        expr(operand, minPrec);
+    }
+
+    /** {@code a.b} の {@code a}。括弧で閉じた {@code ?.} の鎖と数値は括弧を残す。 */
+    private void object(Expr object, boolean member) {
+        boolean keep = (object.parenthesized && Parser.containsOptionalLink(object))
+                || (member && object instanceof NumberLit);
+        if (keep) {
+            leadingInline(object);
+            write("(");
+            exprCore(object);
+            write(")");
+            trailingInline(object);
+        } else {
+            expr(object, P_CALL);
+        }
+    }
+
+    private void property(Property p) {
+        if (p.key instanceof StringLit s) write(quote(s.value));
+        else expr(p.key, P_PRIMARY);
+        write(": ");
+        expr(p.value, P_ASSIGN);
+    }
+
+    /** 引数・配列の並び。 */
+    private void list(String open, String close, List<Expr> items, boolean multiline, Expr owner) {
+        if (items.isEmpty()) {
+            if (hasBreakingComment(owner) && !owner.dangling().isEmpty()) {
+                danglingLines(open, close, owner);
+                return;
+            }
+            write(open);
+            danglingInline(owner);
+            write(close);
+            return;
+        }
+        if (multiline || anyBreakingComment(items)) {
+            multilineItems(open, close, items);
+            return;
+        }
+        write(open);
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) write(", ");
+            expr(items.get(i), P_ASSIGN);
+        }
+        write(close);
+    }
+
+    /** 中身のない括弧の中のコメントを 1 行ずつ書く。 */
+    private void danglingLines(String open, String close, Node owner) {
+        write(open);
+        indent++;
+        for (Comment c : owner.dangling()) {
+            newline();
+            write(c.text());
+        }
+        indent--;
+        newline();
+        write(close);
+    }
+
+    private void multilineItems(String open, String close, List<? extends Node> items) {
+        write(open);
+        indent++;
+        for (int i = 0; i < items.size(); i++) {
+            Node item = items.get(i);
+            newline();
+            if (i > 0 && item.blankLineBefore()) newline();
+            leadingLines(item);
+            if (item instanceof Property p) {
+                property(p);
+            } else {
+                Expr e = (Expr) item;
+                // 前後のコメントはここで行として書く（expr に二重に書かせない）
+                boolean parens = precedence(e) < P_ASSIGN;
+                if (parens) write("(");
+                exprCore(e);
+                if (!e.dangling().isEmpty() && !handlesDangling(e)) {
+                    write(" ");
+                    danglingInline(e);
+                }
+                if (parens) write(")");
+            }
+            if (i < items.size() - 1) write(",");
+            trailingLines(item);
+        }
+        indent--;
+        newline();
+        write(close);
+    }
+
+    private void lambda(Lambda l) {
+        if (l.async) write("async ");
+        boolean bare = l.params.size() == 1 && l.params.get(0).type == null && l.params.get(0).defaultValue == null
+                && !l.params.get(0).hasComments();
+        if (bare) expr(l.params.get(0).name, P_PRIMARY);
+        else params(l, l.params);
+        write(" => ");
+        if (l.body instanceof Block b) {
+            leadingInline(b);
+            block(b);
+            trailingInline(b);
+        } else {
+            Expr body = (Expr) l.body;
+            if (leftmost(body) instanceof ObjectLit) {
+                leadingInline(body);
+                write("(");
+                exprCore(body);
+                write(")");
+                trailingInline(body);
+            } else {
+                expr(body, P_ASSIGN);
+            }
+        }
+    }
+
+    private void params(Node owner, List<Param> params) {
+        write("(");
+        if (params.isEmpty() && owner instanceof Lambda) danglingInline(owner);
+        for (int i = 0; i < params.size(); i++) {
+            if (i > 0) write(", ");
+            Param p = params.get(i);
+            leadingInline(p);
+            if (p.type != null) {
+                type(p.type);
+                write(" ");
+            }
+            expr(p.name, P_PRIMARY);
+            if (p.defaultValue != null) {
+                write(" = ");
+                expr(p.defaultValue, P_ASSIGN);
+            }
+            trailingInline(p);
+        }
+        write(")");
+    }
+
+    // ==================================================================
+    // 型
+    // ==================================================================
+
+    private void type(TypeNode t) {
+        leadingInline(t);
+        switch (t) {
+            case NamedType n -> {
+                write(n.name);
+                if (!n.args.isEmpty()) {
+                    write("<");
+                    for (int i = 0; i < n.args.size(); i++) {
+                        if (i > 0) write(", ");
+                        type(n.args.get(i));
+                    }
+                    write(">");
+                }
+            }
+            case ArrayType a -> {
+                type(a.element);
+                write("[]");
+            }
+            case NullableType n -> {
+                type(n.inner);
+                write("?");
+            }
+            case LiteralType l -> write(quote(l.value));
+            case ObservedType o -> {
+                write("observe ");
+                type(o.inner);
+            }
+            case FunctionSig f -> {
+                if (!f.typeParams.isEmpty()) {
+                    write("<");
+                    for (int i = 0; i < f.typeParams.size(); i++) {
+                        if (i > 0) write(", ");
+                        write(f.typeParams.get(i).name);
+                    }
+                    write("> ");
+                }
+                type(f.result);
+                write(" (");
+                for (int i = 0; i < f.params.size(); i++) {
+                    if (i > 0) write(", ");
+                    typeMember(f.params.get(i));
+                }
+                write(")");
+            }
+            case ObjectType o -> {
+                write("{ ");
+                for (TypeMember m : o.members) {
+                    typeMember(m);
+                    write("; ");
+                }
+                write("}");
+            }
+        }
+        if (!t.dangling().isEmpty()) {
+            write(" ");
+            danglingInline(t);
+        }
+        trailingInline(t);
+    }
+
+    private void typeMember(TypeMember m) {
+        leadingInline(m);
+        if (m.rest) write("params ");
+        type(m.type);
+        write(" ");
+        write(m.name);
+        if (m.optional) write(" = null");
+        trailingInline(m);
+    }
+
+    /** 二重引用符の文字列リテラル（C# のエスケープ）。 */
+    public static String quote(String value) {
+        StringBuilder sb = new StringBuilder(value.length() + 2).append('"');
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                case '\b' -> sb.append("\\b");
+                case '\f' -> sb.append("\\f");
+                case '\0' -> sb.append("\\0");
+                case '\u0007' -> sb.append("\\a");
+                case '\u000B' -> sb.append("\\v");
+                case '\u2028', '\u2029', '\u0085' -> sb.append(String.format("\\u%04X", (int) c));
+                default -> {
+                    if (c < 0x20 || c == 0x7F) sb.append(String.format("\\u%04X", (int) c));
+                    else sb.append(c);
+                }
+            }
+        }
+        return sb.append('"').toString();
+    }
+}
