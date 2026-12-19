@@ -28,7 +28,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ul>
  *
  * <p>行は {@code void Main()} の本体。{@code @@} があれば、その前はクラスのメンバー（{@code enum}・フィールド・メソッド。PC-6a）、
- * さらに {@code ##} があれば、その前はクラスの外に書く。
+ * さらに {@code ##} があれば、その前はクラスの外に書く。{@code mob:} で始まる行はモブの個別プログラム
+ * （{@code MobScript} の {@code Task Main(Mob mob)}。{@code Entity}・{@code Player}・{@code Mob} の型のパターン。PC-6b）。
  */
 class CSharpAgreementTest {
 
@@ -97,7 +98,64 @@ class CSharpAgreementTest {
             "@@ Direction d = (Direction)2; Console.WriteLine(d == Direction.North);",
             "enum E { A, B } @@ int a = 3; Console.WriteLine((a)-1); Console.WriteLine((a) + 1);",
             "enum E { A, B } @@ int i = 1; E e = (E)i; E f = (E)(-1); Console.WriteLine(e); Console.WriteLine(f);",
-            "@@ Console.WriteLine(Probe.GetRedstone(\"p\", Direction.Up));");
+            "@@ Console.WriteLine(Probe.GetRedstone(\"p\", Direction.Up));",
+            // PC-6b: パターンと switch 式
+            "int x = 1; Console.WriteLine(x is int);",
+            "int x = 5; x = x switch { 1 => 2, _ => 3 };",
+            "int x = 5; Console.WriteLine(x is > 0 and < 10 or 20);",
+            "int x = 5; Console.WriteLine(x is not (1 or 2));",
+            "int x = 5; Console.WriteLine(x is (1));",
+            "int x = 5; Console.WriteLine(x is -1 or +2);",
+            "int x = 3; Console.WriteLine(x is 1 + 2);",
+            "const int K = 3; @@ int x = 3; Console.WriteLine(x is K);",
+            "@@ const int K = 3; int x = 3; Console.WriteLine(x is K or > K);",
+            "string? s = null; if (s is not null) Console.WriteLine(s.Length);",
+            "string? s = null; if (s is string t) Console.WriteLine(t.Length); else Console.WriteLine(0);",
+            "string? s = null; if (s is null) return; Console.WriteLine(s.Length);",
+            "string? s = null; if (s is not string t) return; Console.WriteLine(t.Length);",
+            "string? s = null; Console.WriteLine(s is \"a\" or \"b\");",
+            "int? n = 1; if (n is int k) Console.WriteLine(k + 1);",
+            "int? n = 1; if (n is not int k) return; Console.WriteLine(k);",
+            "int? n = 1; if (!(n is int k)) return; Console.WriteLine(k);",
+            "int? n = null; Console.WriteLine(n is > 0);",
+            "int? n = 3; Console.WriteLine(n is null);",
+            "int x = 1; var r = x is int k; Console.WriteLine(k);",
+            "int x = 1; if (x is int k) { } Console.WriteLine(k);",
+            "int x = 1; if (x is int k && k > 0) Console.WriteLine(k);",
+            "int x = 1; Console.WriteLine(x is int k ? k : 0);",
+            "int x = 1; Console.WriteLine(x switch { < 0 => -1, 0 => 0, > 0 => 1 });",
+            "bool b = true; Console.WriteLine(b switch { true => 1, false => 0 });",
+            "enum E { A, B } @@ E e = E.A; Console.WriteLine(e switch { E.A => 1, E.B => 2, _ => 3 });",
+            "enum E { A, B } @@ E e = E.A; Console.WriteLine(e is E.A or E.B); Console.WriteLine(e is > E.A);",
+            "double d = 1; Console.WriteLine(d is 1); Console.WriteLine(d is > 0.5 and < 1.5);",
+            "double d = 1; Console.WriteLine(d switch { < 0 => 1, >= 0 => 2, _ => 3 });",
+            "int x = 2; switch (x) { case 1 or 2: Console.WriteLine(1); break; case > 5 when x < 10: break; case int k: Console.WriteLine(k); break; }",
+            "int x = 2; switch (x) { case 1: case 2: break; default: break; case > 2: break; }",
+            "int x = 1; var s = x switch { 1 => \"a\", _ => null }; Console.WriteLine(s);",
+            "int x = 1; double d = x switch { 1 => 1, _ => 2.5 }; Console.WriteLine(d);",
+            "int x = 1; var d = x switch { 1 => 1, _ => 2.5 }; Console.WriteLine(d);",
+            "int x = 1; int? n = x switch { 1 => 1, _ => null }; Console.WriteLine(n);",
+            "string? s = \"a\"; Console.WriteLine(s switch { null => 0, \"a\" => 1, _ => 2 });",
+            "string? s = \"a\"; if (s != null) Console.WriteLine(s switch { \"a\" => 1, string t => t.Length });",
+            "string s = \"a\"; Console.WriteLine(s switch { \"a\" => 1, _ => 2 });",
+            "string s = \"a\"; Console.WriteLine(s switch { \"a\" => 1, string t when t.Length > 3 => 2, string t => t.Length });",
+            "int x = 1; while (x is > 0 and < 5) x++; Console.WriteLine(x);",
+            "int x = 1; Func<int, bool> f = v => v is > 0; Console.WriteLine(f(x));",
+            "int? n = 1; Func<int> f = () => n is int k ? k : 0; Console.WriteLine(f());",
+            "int? n = 1; if (n is int k) { Func<int> f = () => k; Console.WriteLine(f()); }",
+            "int x = 1; Console.WriteLine(x switch { 1 => x switch { 1 => \"a\", _ => \"b\" }, _ => \"c\" });",
+            "int x = 1; Console.WriteLine(-x switch { -1 => 1, _ => 2 });",
+            "int x = 1; Console.WriteLine(x switch { 1 => 2, _ => 3 } + 1);",
+            "int x = 1; switch (x) { case int k when k > 0: Console.WriteLine(k); break; case int k: Console.WriteLine(-k); break; }",
+            "dynamic d = 1; if (d is int n) Console.WriteLine(n + 1);",
+            "dynamic d = \"a\"; Console.WriteLine(d is string); Console.WriteLine(d is null);",
+            "mob: void F(Entity? e) { if (e is Mob m) Console.WriteLine(m.Health); } @@ F(mob);",
+            "mob: void F(Entity e) { Console.WriteLine(e switch { Player p => 1, Mob m => 2, _ => 3 }); } @@ F(mob);",
+            "mob: void F(Entity? e) { Console.WriteLine(e switch { null => 0, Player => 1, Entity => 2 }); } @@ F(mob);",
+            "mob: void F(Entity e) { if (e is Player p) Console.WriteLine(p.Type); } @@ F(mob);",
+            "mob: void F(Entity e) { switch (e) { case Mob m: Console.WriteLine(m.Health); break; case Player: break; default: break; } } @@ F(mob);",
+            "mob: @@ Console.WriteLine(mob is Entity);",
+            "mob: @@ Console.WriteLine(mob is not null);");
 
     static final List<String> BOTH_REJECT = List.of(
             "int x = 2147483647 + 1;",
@@ -177,7 +235,37 @@ class CSharpAgreementTest {
             "@@ Direction d = 0 + 1;",
             "Func<int, int> f = x => x; Console.WriteLine((f)(1));",
             "enum E { A } @@ E e = (E)-1;",
-            "@@ Console.WriteLine(Direction.up);");
+            "@@ Console.WriteLine(Direction.up);",
+            // PC-6b: パターンと switch 式
+            "int x = 1; Console.WriteLine(x is > 5 and < 3);",
+            "int x = 1; Console.WriteLine(x switch { > 0 => 1, 1 => 2, _ => 3 });",
+            "int x = 1; Console.WriteLine(x switch { _ => 1, 2 => 2 });",
+            "int x = 1; switch (x) { case > 0: break; case 1: break; }",
+            "int x = 1; switch (x) { case 1: break; case 1: break; }",
+            "int x = 1; Console.WriteLine(x is _);",
+            "int x = 1; switch (x) { case _: break; }",
+            "int? n = null; Console.WriteLine(n switch { 1 => 1, int => 2 });",
+            "int? n = 1; n = null; Console.WriteLine(n switch { 1 => 1, int => 2 });",
+            "string? s = null; Console.WriteLine(s switch { \"a\" => 1, string t => 2 });",
+            "int x = 1; Console.WriteLine(x is null);",
+            "int x = 1; Console.WriteLine(x is 1.5);",
+            "int x = 1; Console.WriteLine(x is \"a\");",
+            "string s = \"a\"; Console.WriteLine(s is > \"a\");",
+            "bool b = true; Console.WriteLine(b is > false);",
+            "int x = 1; int y = 2; Console.WriteLine(x is y);",
+            "int x = 1; Console.WriteLine(x is 1 or int k);",
+            "string? s = null; Console.WriteLine(s switch { not string t => 1, _ => 2 });",
+            "int? n = 1; if (n is int k) { } Console.WriteLine(k);",
+            "int? n = 1; if (n is int k) { } int k = 2;",
+            "int? n = 1; while (n is int k) { n = null; } Console.WriteLine(k);",
+            "int x = 1; switch (x) { case int k when k > 0: case 5: Console.WriteLine(k); break; }",
+            "int x = 1; var r = x switch { 1 => \"a\", 2 => 3, _ => \"c\" };",
+            "int x = 1; var r = x switch { 1 => 1, _ => null };",
+            "int x = 1; switch (x) { case 1 when 5: break; }",
+            "enum E { A } enum F { B } @@ E e = E.A; Console.WriteLine(e is F.B);",
+            "mob: void F(Entity? e) { Console.WriteLine(e switch { Player => 1, Entity => 2 }); } @@ F(mob);",
+            "mob: void F(Entity e) { Console.WriteLine(e switch { Entity => 1, Mob => 2 }); } @@ F(mob);",
+            "mob: void F(Player p) { Console.WriteLine(p is Mob m); } @@");
 
     static final List<String> SUBSET = List.of(
             "long l = 1; Console.WriteLine(l);",
@@ -188,9 +276,7 @@ class CSharpAgreementTest {
             "char c = 'a';",
             "string s = \"a\"; Console.WriteLine(s[0]);",
             "object o = 1; Console.WriteLine(o);",
-            "int x = 1; Console.WriteLine(x is int);",
             "var t = (1, 2);",
-            "int x = 5; x = x switch { 1 => 2, _ => 3 };",
             "int x = int.MaxValue;",
             "uint u = 1;",
             "float f = 1.5f;",
@@ -227,13 +313,32 @@ class CSharpAgreementTest {
             "enum E { A } @@ Console.WriteLine(Enum.GetValues<E>().Length);",
             "enum E { A } @@ Console.WriteLine(E.A.HasFlag(E.A));",
             "enum E { A } @@ dynamic d = E.A;",
-            "@@ Console.WriteLine(Json.Stringify(Direction.Up));");
+            "@@ Console.WriteLine(Json.Stringify(Direction.Up));",
+            // PC-6b: パターンの範囲の外（B2.7）
+            "string? s = null; Console.WriteLine(s is { Length: 1 });",
+            "int x = 1; Console.WriteLine(x is var y);",
+            "List<int> l = [1]; Console.WriteLine(l is [1]);",
+            "int x = 1; Console.WriteLine(x is 1 or _);",
+            "enum E { A } @@ E e = E.A; Console.WriteLine(e is 0);",
+            "double d = 1; Console.WriteLine(d is 0.0 / 0.0);",
+            "int? n = 1; if (n is int k) { int G() => k; Console.WriteLine(G()); }",
+            "dynamic d = 1; Console.WriteLine(d is 1);",
+            // PC-6b: C# は警告（と実行時の例外）で済ませるが、Lunex は警告を持たないので誤りにする（B4.10）
+            "int x = 1; Console.WriteLine(x switch { 1 => 1 });",
+            "double d = 1; Console.WriteLine(d switch { < 0 => 1, >= 0 => 2 });",
+            "enum E { A, B } @@ E e = E.A; Console.WriteLine(e switch { E.A => 1, E.B => 2 });",
+            "int x = 1; Console.WriteLine(x switch { _ when x > 0 => 1 });",
+            "string s = \"a\"; Console.WriteLine(s is int);",
+            "int x = 1; Console.WriteLine(x is double);",
+            "mob: void F(Entity e) { Console.WriteLine(e is int); } @@ F(mob);",
+            "mob: void F(Player p) { Console.WriteLine(p is Mob); } @@");
 
     @Test
     void lunexAndCSharpAgree() throws IOException {
         Assumptions.assumeTrue(DotNet.available(), "dotnet (.NET 10 SDK) がない");
         ScriptLedger ledger = ScriptLedger.fromRegistries();
         Declarations decls = ledger.declarations(ledger.full(HostKind.MACHINE));
+        Declarations mobDecls = ledger.declarations(ledger.full(HostKind.MOB));
         Map<String, String> common = new LinkedHashMap<>();
         common.put("GlobalUsings.cs", "global using System;\nglobal using System.Collections.Generic;\nglobal using System.Linq;\n"
                 + "global using System.Threading.Tasks;\n");
@@ -246,10 +351,12 @@ class CSharpAgreementTest {
         List<List<String>> lunex = new ArrayList<>();
         for (int i = 0; i < all.size(); i++) {
             String program = program(all.get(i));
-            each.put("S" + i + ".cs", "#nullable enable\nnamespace S" + i + "\n{\nusing " + CSharpStubs.namespaceOf(HostKind.MACHINE) + ";\n"
+            boolean mob = all.get(i).startsWith("mob:");
+            HostKind host = mob ? HostKind.MOB : HostKind.MACHINE;
+            each.put("S" + i + ".cs", "#nullable enable\nnamespace S" + i + "\n{\nusing " + CSharpStubs.namespaceOf(host) + ";\n"
                     + program + "}\n");
             List<String> codes = new ArrayList<>();
-            for (Diagnostic d : LunexScript.analyze(program, decls).diagnostics()) if (d.isError()) codes.add(d.code().id());
+            for (Diagnostic d : LunexScript.analyze(program, mob ? mobDecls : decls).diagnostics()) if (d.isError()) codes.add(d.code().id());
             lunex.add(codes);
         }
         Map<String, Set<String>> csharp = DotNet.errorsPerFile(DotNet.workDir("agreement"), common, each);
@@ -268,6 +375,8 @@ class CSharpAgreementTest {
 
     /** 行をプログラムにする（{@code 外 ## メンバー @@ 本体}。印がなければ本体だけ）。 */
     static String program(String row) {
+        boolean mob = row.startsWith("mob:");
+        if (mob) row = row.substring(4).trim();
         String outer = "";
         String members = "";
         String body = row;
@@ -280,6 +389,10 @@ class CSharpAgreementTest {
                 outer = members.substring(0, hash).trim() + "\n";
                 members = members.substring(hash + 2).trim();
             }
+        }
+        if (mob) {
+            return outer + "public class Program : MobScript {\n" + (members.isEmpty() ? "" : members + "\n")
+                    + "public override async Task Main(Mob mob) {\n" + body + "\n}\n}\n";
         }
         return outer + "public class Program : MachineScript {\n" + (members.isEmpty() ? "" : members + "\n")
                 + "public override void Main() {\n" + body + "\n}\n}\n";

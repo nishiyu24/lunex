@@ -518,8 +518,8 @@ class ScriptStandardLibraryTest {
     @Test
     void olderSnapshotFormatsAreRejected() {
         assertEquals(5, Snapshot.FORMAT_VERSION); // PC-6a: enum の値
-        assertEquals(4, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION);
-        assertEquals(4, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION);
+        assertEquals(5, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6b: パターン
+        assertEquals(5, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6b: IS_TYPE・NO_MATCH
     }
 
     // ------------------------------------------------------------------

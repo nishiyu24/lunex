@@ -197,6 +197,7 @@ public final class BlockTree {
             case ForEach f -> f.name == id;
             case Member m -> m.property == id;
             case NamedArg na -> na.name == id;
+            case TypePattern tp -> tp.designation == id;
             case New nw -> nw.callee == id;
             case null, default -> false;
         };

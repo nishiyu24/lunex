@@ -6,9 +6,9 @@
 
 | 判断したいこと | 参照先 |
 | --- | --- |
-| 次に何を実装するか | PE・PL・PC-1〜3・PC-5（前倒し）と PC-6a（`enum`）まで実装済み。次は [PC-6b のパターンと `switch` 式](#pc6-plan)。PC-6 を [PC-4 のブラウザ・実機での確認](#pc-plan)より先に進める（[B11](#open)。2026-12-20 決定）。[PC-4〜6 の完了条件](#pc-plan) |
+| 次に何を実装するか | PE・PL・PC-1〜3・PC-5（前倒し）と PC-6a（`enum`）・PC-6b（パターンと `switch` 式）まで実装済み。次は [PC-6c の LINQ の基本](#pc6-plan)。PC-6 を [PC-4 のブラウザ・実機での確認](#pc-plan)より先に進める（[B11](#open)。2026-12-20 決定）。[PC-4〜6 の完了条件](#pc-plan) |
 | 並行して進められる作業は何か | [PI-0](#pi-plan) ではゲーム内 IDE の編集の層を、Enderframe を待たずに作れる。[PG-0](#pg-plan) では Lunex Script のブラウザ実行を検証できる。[P2 の Basic](#p2) は[保存・復旧方式](#pipeline)の決定後に着手できる。 |
-| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)、[PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)、[PC-3 の台帳の API・名前付き引数・イベント](#pc3-rules)、[PC-3 の是正（C# との照合・record・定数）](#pc3-csharp-rules)、[PC-6a の `enum`](#pc6a-rules)。拡張子は `.cs`。API の C# のクラスは [`docs/csharp/LunexApi.cs`](csharp/LunexApi.cs) |
+| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)、[PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)、[PC-3 の台帳の API・名前付き引数・イベント](#pc3-rules)、[PC-3 の是正（C# との照合・record・定数）](#pc3-csharp-rules)、[PC-6a の `enum`](#pc6a-rules)、[PC-6b のパターンと `switch` 式](#pc6b-rules)。拡張子は `.cs`。API の C# のクラスは [`docs/csharp/LunexApi.cs`](csharp/LunexApi.cs) |
 | 何を確認してから完了にするか | [実機・ブラウザ・計測の残件](#plan-status) ・ [共通の試験](#plan-gates) ・ [運用ルール](#plan-rules) |
 
 <a id="contents"></a>
@@ -23,7 +23,7 @@
   - [監査](#audit) ・ [設計判断](#decisions) ・ [C# への移行](#pc-plan) ・ [Lunex Playground](#pg-plan) ・ [ゲーム内 IDE](#pi-plan) ・ [例](#examples) ・ [構文と型](#language) ・ [標準ライブラリ](#pc2-rules)
   - [実行](#runtime) ・ [共有 AI](#pe5-rules) ・ [マシン](#pl6-rules) ・ [個別プログラム](#pl6b-rules) ・ [画面](#pl6c-rules)
   - [保存](#persistence) ・ [API](#catalog) ・ [エディタ](#editor) ・ [互換性](#migration) ・ [段別の検証](#phases) ・ [事前判断](#open)
-- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history) ・ [PC-3 の変更点とアドオンの移行](#pc3-history) ・ [PC-6a の変更点とアドオンの移行](#pc6a-history)
+- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history) ・ [PC-3 の変更点とアドオンの移行](#pc3-history) ・ [PC-6a の変更点とアドオンの移行](#pc6a-history) ・ [PC-6b の変更点とアドオンの移行](#pc6b-history)
 
 ### 読み方
 
@@ -218,7 +218,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 #### A10.2 完了した段の記録
 
-PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5・PE-6・PL-6a・PL-6b・PL-6c・PL-7・PC-1・PC-2・PC-3 は 2026-12-19、PC-6a は 2026-12-20 の記録。件数は各段の当時の結果であり、累計ではない。GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する。PE-4 で 12 件、PE-6 で 21 件）を含まない。破壊的変更・実測条件は[付録](#history)に残した。
+PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5・PE-6・PL-6a・PL-6b・PL-6c・PL-7・PC-1・PC-2・PC-3 は 2026-12-19、PC-6a・PC-6b は 2026-12-20 の記録。件数は各段の当時の結果であり、累計ではない。GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する。PE-4 で 12 件、PE-6 で 21 件）を含まない。破壊的変更・実測条件は[付録](#history)に残した。
 
 | 段 | 到達点 | 単体 ／ GameTest |
 | --- | --- | ---: |
@@ -244,6 +244,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | [PC-2](#pc2-results) | 標準ライブラリを C# の名前と型へ（`Console`・`Math`・`Random`・`List<T>`・`Dictionary<K, V>`・`IEnumerable<T>`・`dynamic`）。旧名は新しい書き方を示す診断。表示は C# と同じ（`True`）。保存形式は版 3（[破壊的変更](#pc2-history)）。ブラウザと実機での確認は未実施 | 379 ／ 124 |
 | [PC-3](#pc3-results) | 台帳の API を C# の名前と書き方へ（PascalCase、名前付き引数、`+=` のイベント、`Bt`・`Server`・`Direction.East`、値の型の `new`）。オブジェクト `{ … }` を廃止。台帳の名前の検証とアドオンの移行の手順。命令 `ARRANGE`、版 3（[破壊的変更](#pc3-history)）。ブラウザと実機での確認は未実施 | 386 ／ 124 |
 | [PC-6a](#pc6a-results) | クラスの中の `enum`。台帳の `Direction` を C# の `enum` にし、`case Direction.Up:`・辞書の鍵・`(int)` に使えるようにした。アドオンが列挙を宣言できる（`enumType`）。命令 `E2I`・`TO_ENUM`、版 4、保存形式の版 5（[破壊的変更](#pc6a-history)）。ブラウザと実機での確認は未実施 | 413 ／ 124 |
+| [PC-6b](#pc6b-results) | パターン（定数・関係・型・`not`・`and`・`or`・破棄）、`is` のパターン、`switch` 式、`switch` 文の `case` のパターンと `when`。網羅しない `switch` 式は誤り。ホストの型（`Entity` → `Player`・`Mob`）と `dynamic` は実行時の型で調べる。命令 `IS_TYPE`・`NO_MATCH`、版 5（[破壊的変更](#pc6b-history)）。ブラウザと実機での確認は未実施 | 425 ／ 124 |
 
 <a id="plan-roadmap"></a>
 
@@ -262,7 +263,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | 7 | [PL-6〜7](#phases) | PE-6、撤去は全ホスト移行後 | マシン、個別プログラム、クライアント、対話を Lunex Script で動かし、旧経路と旧ワールドの互換を撤去。PL-6 は 6a マシン（端末・タイマー・マシンのイベントを含む）→ 6b `mechanical` の個別プログラム → 6c 画面（クライアント）・テンプレート・エディタの権限と機能・残り → PL-7 の順 | PL-6a 完了（2026-12-19。[実装結果](#pl6-results)。実機・ブラウザでの確認は残件）。PL-6b 完了（2026-12-19。[実装結果](#pl6b-results)。実機・ブラウザでの確認は残件）。PL-6c 完了（2026-12-19。[実装結果](#pl6c-results)。実機・ブラウザでの確認は残件）。PL-7 完了（2026-12-19。[実装結果](#pl7-results)。実機・ブラウザでの確認は残件） |
 | 8 | [PC-0〜1](#pc-plan) | PL-7、利用者の判断（2026-12-19） | C# の部分集合へ移す設計と、外枠（`.cs`・クラス・`Main`・フィールド） | 完了（2026-12-19。[実装結果](#pc1-results)。ブラウザと実機での確認は残件） |
 | 9 | [PC-2〜5](#pc-plan) | PC-1、各段は順次 | 標準ライブラリと台帳の API を C# の名前と書き方へ（PC-2・3。`json` は `dynamic`、`Math` は C# と同じ丸め、オプションは名前付き引数、イベントは `+=`。[PC-2 の判断](#pc2-decisions)・[PC-3 の判断](#pc3-decisions)）、エディタ・見本・ガイドの追従と実機確認（PC-4）、C# のスタブと Roslyn での照合（PC-5） | PC-2 完了（2026-12-19。[実装結果](#pc2-results)。ブラウザと実機での確認は残件）。PC-3 完了（2026-12-19。[実装結果](#pc3-results)。判断は [B2.5](#pc3-decisions)。ブラウザと実機での確認は残件）。PC-3 の是正と PC-5 の前倒し完了（2026-12-19。[実装結果](#pc3-csharp-results)。判断は [B2.6](#pc3-csharp-decisions)）。次は PC-4 |
-| 10 | [PC-6](#pc6-plan) | PC-5、各小段は順次。PC-4 より先に進める（[B11](#open)。2026-12-20 決定） | よく使う C# を足す（`enum`・パターンと `switch` 式・LINQ・自分で書く `record`・タプルと辞書の `foreach`・書式と数の読み取り・`try`/`catch`・小物・クラスのメンバー）。各小段を C# のコンパイラーと .NET 10 で照合する | 設計済み（2026-12-19。[B2.7](#pc6-plan)）。PC-6a 完了（2026-12-20。[実装結果](#pc6a-results)。規則は [B4.9](#pc6a-rules)。ブラウザと実機での確認は残件）。次は PC-6b |
+| 10 | [PC-6](#pc6-plan) | PC-5、各小段は順次。PC-4 より先に進める（[B11](#open)。2026-12-20 決定） | よく使う C# を足す（`enum`・パターンと `switch` 式・LINQ・自分で書く `record`・タプルと辞書の `foreach`・書式と数の読み取り・`try`/`catch`・小物・クラスのメンバー）。各小段を C# のコンパイラーと .NET 10 で照合する | 設計済み（2026-12-19。[B2.7](#pc6-plan)）。PC-6a 完了（2026-12-20。[実装結果](#pc6a-results)。規則は [B4.9](#pc6a-rules)）。PC-6b 完了（2026-12-20。[実装結果](#pc6b-results)。規則は [B4.10](#pc6b-rules)）。ブラウザと実機での確認は残件。次は PC-6c |
 | 11 | [PG-0〜5](#pg-plan) | PC-3 の是正・PC-5（完了）。PG-0 は PC-4・6 と並行できる | 本体の言語処理系をブラウザで動かす検証、構文・型検査、実行、編集支援、ガイドとの連携、仮想ホスト | 提案（2026-12-19）。未着手 |
 | 12 | [PI-0〜5](#pi-plan) | PI-0 は今すぐ（PC-4・6 と並行できる）。PI-1 以降は Enderframe の M6f-7 の配布候補。PI-5 は Bulix の `contenteditable` | Enderframe の上の Scratch 風のブロックと簡易 IDE。編集の層、ブロックの自由配置、文字の編集（C2 → C1）、実行とコンソール、PI-4 で Web エディタを撤去 | 決定（2026-12-20。[B2.9](#pi-plan)）。未着手 |
 | 13 | [P2](#p2) | PL-7（完了）、保存・復旧方式の決定 | Basic と A/B の往復 | 未着手（PC と並行できる） |
@@ -696,7 +697,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 
 [目次に戻る](#contents) ・ [工程表](#plan-roadmap) ・ [英語の言語ガイド](guide/language.html)
 
-PL の規則に対する PC-1 の変更は [B4.5](#pc1-rules)、PC-2 の変更は [B4.6](#pc2-rules)、PC-3 の変更は [B4.7](#pc3-rules)、PC-3 の是正は [B4.8](#pc3-csharp-rules)、PC-6a の `enum` は [B4.9](#pc6a-rules) を優先する。PL の記録に出てくる `.lx` と `main` は旧形式。現行の入口はホストの基底クラスを継承したクラスの `Main`。PL・PE の記録の `console.log`・`json`・`Map`・`Math.floor` などは PC-2 より前の名前（[対応表](#pc2-rules)）。`bt.run`・`mob.attackMelee`・`on("tick", …)`・`mob.on("hurt", …)`・`system.chat`・`wait`・オプションのオブジェクト `{ speed: 1.2 }` などは PC-3 より前の書き方（[規則](#pc3-rules)・[変更点](#pc3-history)）。
+PL の規則に対する PC-1 の変更は [B4.5](#pc1-rules)、PC-2 の変更は [B4.6](#pc2-rules)、PC-3 の変更は [B4.7](#pc3-rules)、PC-3 の是正は [B4.8](#pc3-csharp-rules)、PC-6a の `enum` は [B4.9](#pc6a-rules)、PC-6b のパターンと `switch` 式は [B4.10](#pc6b-rules) を優先する。PL の記録に出てくる `.lx` と `main` は旧形式。現行の入口はホストの基底クラスを継承したクラスの `Main`。PL・PE の記録の `console.log`・`json`・`Map`・`Math.floor` などは PC-2 より前の名前（[対応表](#pc2-rules)）。`bt.run`・`mob.attackMelee`・`on("tick", …)`・`mob.on("hurt", …)`・`system.chat`・`wait`・オプションのオブジェクト `{ speed: 1.2 }` などは PC-3 より前の書き方（[規則](#pc3-rules)・[変更点](#pc3-history)）。
 
 <a id="audit"></a>
 
@@ -891,7 +892,7 @@ PC-3 の是正で「Lunex が通すプログラムは C# でもある」こと�
 | 小段 | 足すもの | 入れないもの | 主な作業と難しい所 |
 | --- | --- | --- | --- |
 | PC-6a `enum`（実装済み。[B4.9](#pc6a-rules)・[B10.16](#pc6a-results)） | クラスの中に書く `enum`（値の指定・`(int)` との変換・`==`・大小の比較・`switch` のラベル・`ToString()` は名前）。台帳の `Direction` を C# の `enum` にし、`case Direction.Up:` を書けるようにした。アドオンが宣言できる列挙の型 | `[Flags]`・ビット演算と足し算・`++`、`Enum.Parse`・`Enum.GetValues`、`0` からの暗黙の変換、同じ値の項目、クラスの外の `enum`、値の型の指定（`: byte`） | 実行時の値は型と値を持つ（文字にすると名前、定義にない値は数）。台帳・C# のクラス（`LunexApi.cs`）・結び付けで `Direction` の形が変わった。保存形式を版 5 に上げた |
-| PC-6b パターンと `switch` 式 | `is null`・`is not null`、型のパターン（`e is Mob m`）、定数・関係（`is > 0 and < 10`）・`not`・`and`・`or`・破棄 `_`、`switch` 式、`switch` 文の `case Mob m:`・`when`。絞り込み（null の検査）とつなぐ | プロパティのパターン（`{ X: 0 }`）・位置のパターン・リストのパターン（後で足すかを決める） | 網羅しない `switch` 式の扱い（[B11](#open)）。型のパターンはホストの型（`Entity` → `Mob`）と `record`・`dynamic` で意味を決める |
+| PC-6b パターンと `switch` 式（実装済み。[B4.10](#pc6b-rules)・[B10.17](#pc6b-results)） | `is null`・`is not null`、型のパターン（`e is Mob m`）、定数・関係（`is > 0 and < 10`）・`not`・`and`・`or`・破棄 `_`、`switch` 式、`switch` 文の `case Mob m:`・`when`。絞り込み（null の検査）とつないだ | プロパティのパターン（`{ X: 0 }`）・位置のパターン・リストのパターン・`var` のパターン（後で足すかを決める） | 網羅しない `switch` 式は誤り（[B11](#open)）。型のパターンはホストの型（`Entity` → `Mob`）を実行時の型で、`dynamic` は `int`・`double`・`bool`・`string` で調べる。値の集まりで網羅と「前の腕に含まれる」を判定する（`Space`） |
 | PC-6c LINQ の基本 | `IEnumerable<T>` に `Where`・`Select`・`Any`・`All`・`Count(pred)`・`First`・`FirstOrDefault`・`Last`・`Single`・`Sum`・`Min`・`Max`・`Average`・`OrderBy`・`OrderByDescending`・`ThenBy`・`Take`・`Skip`・`Distinct`・`Reverse`・`ToList`・`ToArray`・`ToDictionary`・`Contains`。`List` の `Count()` も使えるようにする（今は配列だけ） | `GroupBy`・`Join`・`SelectMany`・`Aggregate`・クエリ式（`from … select`） | 遅延評価にするか（[B11](#open)）。C# は遅延で、列挙の途中の変更や副作用の順が結果に出る。遅延にすると、途中まで進んだ列挙を保存・復元できる形にする必要がある。`First` の空は実行時の誤り、`FirstOrDefault` の値の型は `default_of_value_type` と同じ扱い |
 | PC-6d 自分で書く `record` | クラスの中に書く位置指定の `record`（`record Waypoint(int X, int Z);`）、`with` 式、比較・文字・`Json.Stringify`。メソッドを持てる `record`（本体 `{ … }` の中にメソッド） | `record struct`・継承・`init` のプロパティを個別に書く形 | 型の宣言を検査器・コンパイラ・保存形式に通す（今の値の型はホストの宣言だけ）。名前の衝突（台帳の型・ホストの名前） |
 | PC-6e タプルと辞書の `foreach` | タプル `(int, string)`・名前付きの要素 `(int X, int Z)`・分解 `var (a, b) = …`・`(a, b) = (b, a)`、`KeyValuePair<K, V>`（`Key`・`Value`）、`foreach (var (k, v) in dict)`・`foreach (var kv in dict)` | タプルの要素への代入（C# のタプルは書き換えられる値の型。Lunex は値を共有するので誤りにする。[B11](#open)） | 値の型の写し（C# の struct の意味）を、書き換えを禁じることで避ける。辞書の `foreach` は今の `not_iterable` をやめる |
@@ -911,7 +912,7 @@ PC-3 の是正で「Lunex が通すプログラムは C# でもある」こと�
 - 足すほど実行器と保存形式が大きくなる。特に LINQ の遅延評価（PC-6c）と、`await` をまたぐ `try`・`finally`（PC-6g）は、途中の状態を保存・復元できる形にする必要があり、PL-2 以来の保存の仕組みに手が入る。誤りが入りやすい。
 - 書き方が増えると、ブロックの種類とパレットも増える。ブロックで書く人には覚えることが増える（文字で書く人向けの機能が多い）。
 - C# の例外の文言（`Message`）や、遅延評価の細かな順番など、照合しきれない違いが残る。
-- PC-4（ブラウザと実機での確認）の前に PC-6 を進めると、確かめていない変更が積み重なる。利用者はこの順を選んだ（2026-12-20）。PC-1〜3 と PC-6a の変更は、ブラウザと実機でまだ確かめていない。
+- PC-4（ブラウザと実機での確認）の前に PC-6 を進めると、確かめていない変更が積み重なる。利用者はこの順を選んだ（2026-12-20）。PC-1〜3 と PC-6a・PC-6b の変更は、ブラウザと実機でまだ確かめていない。
 - `Direction` を `enum` にした（PC-6a）のは、台帳と C# のクラスとアドオンの宣言の形を変える破壊的変更だった（[変更点](#pc6a-history)）。
 
 <a id="pg-plan"></a>
@@ -1479,7 +1480,7 @@ PC-3 の後に、C# と違う所を直した（PC-5 の照合を前倒しした�
 | 試験 | 確かめること |
 | --- | --- |
 | `CSharpCompileTest` | 台帳から作ったクラスが `docs/csharp/LunexApi.cs` と同じ（`LUNEX_UPDATE_SNAPSHOTS=true` で作り直す）。文書の例・同梱の AI・GameTest の AI・`templates.js` のひな形・ホストのひな形・モブの見本（33 本）が、それぞれのホストの名前空間で C# としてコンパイルできる |
-| `CSharpAgreementTest` | 短いプログラムを Lunex と C# の両方で検査し、表と同じ判断になる（是正の時点で 115。どちらも通す 35・どちらも誤り 51・部分集合の外 29。PC-6a で 187）。行の `@@` の前はクラスのメンバー、`##` の前はクラスの外に書く（PC-6a）。C# のコンパイラは構文の誤りがあると本体の検査をしないので、誤りの出たファイルを除いて組み立て直す |
+| `CSharpAgreementTest` | 短いプログラムを Lunex と C# の両方で検査し、表と同じ判断になる（是正の時点で 115。どちらも通す 35・どちらも誤り 51・部分集合の外 29。PC-6a で 187、PC-6b で 286）。行が `mob:` で始まればモブの個別プログラム（PC-6b）。行の `@@` の前はクラスのメンバー、`##` の前はクラスの外に書く（PC-6a）。C# のコンパイラは構文の誤りがあると本体の検査をしないので、誤りの出たファイルを除いて組み立て直す |
 | `CSharpRunTest` | 同じプログラムを Lunex と .NET で動かし、出力が同じ（`Dictionary` の順番と列挙の途中の変更、`record` の比較と文字、文字列のメソッド、数の表示と `F` の書式・整数の割り算とあふれ・`Math`、`List` と配列）。`ToUpper`・`ToLower` は U+0000〜U+10FFFF のすべての文字で比べる |
 
 **C# でない書き方の案内を消した**
@@ -1558,6 +1559,41 @@ PC-3 の後に、C# と違う所を直した（PC-5 の照合を前倒しした�
 - 台帳の enum の項目を並べ替えたり途中に足したりすると値が変わる。使っていたプログラムの ID が変わり、保存した実行状態は `PROGRAM_CHANGED` で復元しない。アドオンは項目を末尾に足すだけにする。
 - `string.Join` の enum の並びは、宣言の上では `IEnumerable<object?>` に見える（要素に enum だけを受ける特別な扱い）。補完の説明が C# と少し違う。
 - ブロックのパレットに enum を宣言するブロックはない（文字で書く）。Web エディタのブロックの見た目はブラウザで確かめていない。
+
+<a id="pc6b-rules"></a>
+
+#### B4.10 PC-6b で確定した規則: パターンと `switch` 式（2026-12-20）
+
+決定は [B2.7](#pc6-plan)・[B11](#open)、結果は [B10.17](#pc6b-results)、破壊的変更とアドオンの移行は [付録](#pc6b-history)。意味は C# と同じにし、同じにできない所と C# が警告で済ませる所は誤りにした（C# より狭い）。C# と同じ判断であることは `CSharpAgreementTest`（パターンの 101 行。モブの個別プログラムの 12 行を含む）と `CSharpRunTest`（3 例）で確かめた。
+
+| 項目 | 規則 |
+| --- | --- |
+| 書けるパターン | 定数（数・文字列・`true`・`false`・`null`・enum の項目・`const` の名前と、それらの定数の計算）、関係（`< <= > >=` と定数）、型（`int`・`Mob m`・`Player _`）、`not`・`and`・`or`（強さは `not` > `and` > `or`）、括弧、破棄 `_`。プロパティ・位置・リスト・`var` のパターンと `(a, b)` は `unsupported_pattern` |
+| 書ける場所 | `x is パターン`（強さは `<` などの関係の演算子と同じ）、`x switch { パターン when 条件 => 値, … }`（強さは単項の演算子と `*` の間。`-x switch` は `(-x) switch`。C# と同じ）、`switch` 文の `case パターン when 条件:` |
+| 名前 1 つ | `e is Mob` の `Mob` は、同じ名前の値がなければ型、あれば値（C# と同じく値を先に引く）。enum の型の名前も型として書ける |
+| 型と合わないパターン | 調べる値の型で書けない定数・型は `pattern_type`（`int` の `x is null`・`x is 1.5`・`x is double`、`string` の `s is int`、`Player` の `p is Mob`）。C# は型のパターンの一部（`x is double` など）を警告で通すが、Lunex は警告を持たないので誤り。enum の値に `0` は書けない（C# は書ける）。`int` の値を `double` のパターンには書ける（`d is 1`） |
+| 定数でない値 | `pattern_not_constant`（`x is y`。`case j:` も同じで、PC-6a までの `not_constant` から変わった） |
+| 関係のパターン | `int`・`double`・enum（値で比べる）だけ。ほかは `relational_pattern_type`。`NaN` はどの関係にも合わない。`NaN` の定数は `pattern_nan`（C# は書ける。`x != x` で調べる） |
+| `dynamic` | 型のパターン（`int`・`double`・`bool`・`string`）と `null` だけ。定数・関係は `pattern_on_dynamic`（C# は書ける。JSON の数の表し方で結果が変わるので、型を先に調べさせる）。`dynamic` の値の `switch` 文の定数の `case` も同じ（破壊的変更） |
+| ホストの型 | 宣言の親の型（`.opaque("Mob", "Entity")`）で判定する。`Entity` の値の `is Mob` は実行時の型（`HostValue.hostType()` から親をたどる）で調べる。`Mob` の値の `is Entity` は null でないかだけ。関係のない型は `pattern_type` |
+| 合わない・含まれる | どの値も合わないパターンは `pattern_never_matches`（C# の CS8518）。前の腕・`case` がすべて受ける腕・`case` は `subsumed_pattern`（CS8510・CS8120）。判定は型で行い、流れの解析で分かる値（`int? n = 3;` の後）は使わない（C# と同じ）。同じ定数の `case` は `duplicate_case` のまま |
+| 網羅 | すべての値を扱わない `switch` 式は `switch_not_exhaustive`（例を 1 つ示す）。C# は警告と実行時の例外（CS8509・CS8524・CS8846）。enum はすべての項目を書いても `_` が要る（`(E)7` がありうる）。`double` は `NaN` を扱う腕が要る。`when` のある腕は網羅に数えない。null になりうる型は `null` の腕が要る。ただし流れの解析で null でないと分かれば要らない（C# の CS8655 と同じ） |
+| 破棄 `_` | `switch` 式の腕のパターン全体にだけ書ける。`x is _`・`case _:`・`x is 1 or _` は `discard_place`（前 2 つは C# でも誤り。`1 or _` は C# では書ける） |
+| パターンの変数 | 範囲は C# と同じ。`if` の条件・式の文・`return`・宣言の初期値のものは囲むブロックの終わりまで（`if (n is not int k) return;` の後で `k` を使える）。`while`・`do`・`for`・`foreach` の式・`switch` の値のものはその文だけ、`switch` 式の腕・`case` の節（同じ本体の `case` の並び）のものはその中だけ、ラムダの式の本体のものはその中だけ。同じ範囲の同じ名前は `duplicate_declaration`。値が入らない経路で読むと `unassigned`（C# の CS0165）。合わない値がない `int x; x is int k` の後は入っているとみなす（C# と同じ）。`or` の中と、`switch` の `not` の中の変数は `pattern_variable_place`（C# の CS8780。`is` の `not` の中は書ける）。ローカル関数から外のパターンの変数を使うと `pattern_variable_capture`（C# は書ける。ラムダからは使える） |
+| 反復ごとの変数 | `while`・`for` の条件・更新、`do` の条件のパターンの変数は反復ごとに新しい（ラムダが捕まえた値を次の反復が書き換えない。C# と同じ） |
+| 絞り込み | 調べる値が変数なら、合った側・合わなかった側で null かどうかを絞り込む（`is not null`・`is "a"`・`is int k`・`switch` の腕）。`null` を入れた変数も、null でない側では宣言の型の値として扱う（PC-6b で `== null` も同じにした） |
+| `switch` 式の型 | 腕の値の共通の型（C# の最適な共通の型。`int` と `double` なら `double`、`"a"` と `null` なら `string?`）。決まらなければ渡し先の型（`int? n = x switch { 1 => 1, _ => null };`）。どちらもなければ `switch_expression_type`（CS8506）。`await` を腕に書ける |
+| `switch` 文 | `case` を書いた順に調べ、`default` は書いた位置によらず最後（C# と同じ）。パターンがすべての値を扱えば `default` がなくても次の文へ抜けない（C# と同じ） |
+| 実行 | パターンは比べる命令の並びにする。型のパターンは、型で決まるものは null の検査、`dynamic` とホストの派生の型は `IS_TYPE`（型表の番号）。どの腕にも合わなければ `NO_MATCH`（網羅の検査を通れば起きない。実行時の誤り `SWITCH_NO_MATCH`） |
+| エディタ | 整形は、`{` の直後に改行のある `switch` 式は腕を 1 行に 1 つ（最後の腕の後のカンマは消す。enum と同じ）、ないものは 1 行。括弧は優先順位に要るものだけ（`x is 1 == true` は `(x is 1) == true`）。ブロックはパターンを 1 つの欄（パターンの中は入れ子のブロック）にし、パターンの変数は札（範囲は上の規則）。パターンの欄の置き換えはパターン 1 つだけを受ける。パレットに `a is …` と `a switch { … }` を足した。名前の変更・説明はパターンの変数にも効く |
+
+**弱点**
+
+- C# が警告で通す所（網羅しない `switch` 式、`x is double` のような必ず偽の型の判定、`dynamic` の定数のパターン、`x is 1 or _`、enum の `0`、`NaN` の定数、ローカル関数からのパターンの変数）を誤りにしたので、C# で書けるプログラムが Lunex では通らないことがある。誤りの文言は理由と書き直し方を示す。
+- 網羅の判定は値の集まり（`int` の区間、`double` の順序の鍵、文字列、型の並び）で行う。`when` のある腕は数えないので、C# と同じく `when` で分けた `switch` 式には `_` が要る。
+- 型のパターンのホストの型は、実行時の値の `hostType()`（`Entity`・`Player`・`Mob`）に頼る。モブの AI の `MobAi` は自分を `Mob`、プレイヤーを `Player`、ほかを `Entity` と返すので、ほかのモブは `Mob` に合わない（`Mob` はこのプログラムが動かすモブだけ）。
+- プロパティのパターン（`{ Health: > 0 }`）がないので、値の項目は `&&` で調べる。
+- Web エディタのパターンのブロックの見た目は、ブラウザで確かめていない。
 
 <a id="runtime"></a>
 
@@ -2420,7 +2456,38 @@ C# でない書き方の案内を消し、値の型を `record` にし、台帳�
 **残件**
 
 - ブラウザと実機での確認は PC-4 で行う（PC-6 の後。enum のブロックの見た目、補完の種類 `constant`・`type` の表示を含む）。
-- 次は PC-6b（パターンと `switch` 式）。
+- 次は PC-6b（パターンと `switch` 式）。実装した（[B10.17](#pc6b-results)）。
+
+<a id="pc6b-results"></a>
+
+#### B10.17 PC-6b の実装結果（2026-12-20）
+
+パターンと `switch` 式を足した。規則は [B4.10](#pc6b-rules)、決定は [B2.7](#pc6-plan)、破壊的変更とアドオンの移行の手順は [付録](#pc6b-history)。
+
+| 部分 | 変えたこと |
+| --- | --- |
+| 構文 | `Ast.Pattern`（`ConstantPattern`・`TypePattern`・`RelationalPattern`・`NotPattern`・`BinaryPattern`・`DiscardPattern`）、`Ast.IsPattern`・`Ast.SwitchExpr`・`Ast.SwitchArm`。`SwitchCase` は `test` をやめて `pattern`（`default` は null）と `when` の `guard`。`as` と `>>>` は今までどおり `unsupported_operator` |
+| 型と検査 | パターンの検査、値の集まり（`check/Space`）による網羅・含まれる・合わないの判定、パターンの変数の範囲（ブロックの頭で先に宣言し、値が入るまでは読めない）、null の絞り込み。`CheckResult.patternTypes`（パターンの型）、`Symbol.patternVariable()` |
+| 実行 | 命令 `IS_TYPE`・`NO_MATCH`（82 個）。`switch` 文をパターンの判定の並びで書く。捕まえたパターンの変数は範囲の頭（ループの条件では反復ごと）で新しいセルにする。言語・コンパイラ・命令形式の版 5。実行時の誤り `SWITCH_NO_MATCH` |
+| 保存 | 保存形式は変えない（版 5 のまま）。版が上がったので、PC-6a の版で保存した実行状態は `PROGRAM_CHANGED` で復元しない |
+| エディタ | 整形・`AstDump`・ブロック（パターンの欄・腕の行・パターンの変数の札）・ブロックの置き換え（パターンの欄）・名前の位置。パレットに `a is …`・`a switch { … }` |
+| 診断 | 14 種類を足した（`unsupported_pattern`・`pattern_type`・`pattern_not_constant`・`relational_pattern_type`・`pattern_on_dynamic`・`pattern_nan`・`pattern_never_matches`・`subsumed_pattern`・`switch_not_exhaustive`・`switch_expression_type`・`pattern_variable_place`・`discard_place`・`unassigned`・`pattern_variable_capture`）。136 種類 |
+
+| 試験（件数） | 確認したこと |
+| --- | --- |
+| `CSharpAgreementTest`（行を足した） | 286 の短いプログラム（どちらも通す 119・どちらも誤り 106・部分集合の外 61）で Lunex と C# の判断が表と同じ。パターンの 101 行（定数・関係・型・組み合わせ・null の絞り込み・変数の範囲と値の入り方・網羅・含まれる・`switch` 式の型・`when`・`dynamic`・モブの `Entity`・`Player`・`Mob`）。モブの個別プログラムの行（`mob:`）を照合できるようにした |
+| `CSharpRunTest`（例を足した） | 10 のプログラムの出力が .NET と同じ。`is` の各パターン、`int?`・`string?`、`double` の `-0.0` と `NaN`、enum の定義にない値、`switch` 式の型・`when`・入れ子・`-x switch`・ラムダ、`switch` 文のパターンと `when`、`if` の条件の変数を後で使う、`while` の条件の変数を反復ごとに捕まえる |
+| `ScriptPatternTest`（12 件、新規） | 誤用 31 通りの診断の種類、網羅しないときに示す値、絞り込み、ホストの型と `dynamic` の実行時の型、ループの変数が反復ごとに新しい、`await` をまたぐ `switch` 式とパターンの変数の保存・復元、プログラムの ID、整形・`AstDump`、ブロック、パターンの欄の置き換え、名前の変更と説明 |
+| `ScriptSyntaxTest`・`ScriptTypeTest`・`ScriptStandardLibraryTest`（書き換え） | `x is int` は使える（代わりに `as`・プロパティ・リスト・位置・`var` のパターンが範囲の外）。`int` の `case "a"` は `pattern_type`、`case j:` は `pattern_not_constant`。版の数 |
+
+**照合で見つけて直した違い**　`int? n = null;` の後の `n is > 0` を誤りにしていた（流れの解析で `null` 型に絞り込んだ値で調べていた。C# と同じく宣言の型で調べ、網羅に null が要るかだけ流れの解析を見るようにした）。`null` を入れた変数の null でない側を `never` 型にしていた（`int? q = null; if (q == null) return; q + 1` が誤りだった。`== null` も同じに直した）。
+
+**件数**　`./gradlew test` は 425 件（計測用の 2 件は既定で飛ばす。照合の試験は .NET 10 SDK のある環境で動いた）。`./gradlew runGameTestServer` は 124 件すべて合格した（3 回続けて実行した。GameTest は足していない）。`./gradlew build`・`./gradlew runData`・`node --test src/test/js/lunex_script_check.mjs` も通った。
+
+**残件**
+
+- ブラウザと実機での確認は PC-4 で行う（PC-6 の後。パターンのブロックの見た目を含む）。実機のモブの値（`MobAi`・`MobHost` の `hostType`）での `is Mob`・`is Player` は GameTest で確かめていない（単体試験は宣言の親の型と偽のホストの値で確かめた）。
+- 次は PC-6c（LINQ の基本）。
 
 <a id="open"></a>
 
@@ -2448,9 +2515,10 @@ C# でない書き方の案内を消し、値の型を `record` にし、台帳�
 | PC-4 前 | ブラウザと実機での確認の範囲（4 つのホスト）、見本を足すか | 未決。Web エディタは PI-4 で消すので、Web エディタの追従は壊れない程度にとどめる（2026-12-20） |
 | PI 前 | ブロックの置き方、座標の置き場所、文字の編集の水準、Enderframe を変えるか、M6f を待つか、Web エディタを消す時期 | 決定済み（2026-12-20、[B2.9](#pi-plan)）。自由配置で親子関係で管理し、つながっていないブロックは捨てる。座標はクライアントの手元だけ（保存では送らず、取り直したら自動で並べる）。C2 から C1。Enderframe は変えず、M6f を待つ。PI-4 で消す |
 | PI-4 前 | [PG-3](#pg-plan) で Monaco を GitHub Pages の側にだけ残すか。イベントを独立したハットにするためにメソッドグループ（`+= OnX;`）を PC-6 に足すか | 未決 |
+| PC-6b 中 | 範囲の外のパターン、C# が警告で通す所、`dynamic` のパターン、破棄の場所、パターンの変数の範囲とローカル関数、`switch` 式の型、網羅に null が要るか | 実装で決めた（2026-12-20、[B4.10](#pc6b-rules)。利用者には確かめていない）。プロパティ・位置・リスト・`var` は範囲の外。C# の警告（網羅しない・必ず偽の型の判定）は誤り。`dynamic` は型のパターンだけ。破棄は `switch` 式の腕全体だけ。範囲は C# と同じで、ローカル関数からは使えない。型は C# の最適な共通の型か渡し先の型。null は流れの解析で決める（C# と同じ） |
 | PC-6a 中 | `enum` を書ける場所、値に書けるもの、同じ値の項目、名前の衝突、`0` からの変換、型変換の読み方、見える範囲、名前の変更 | 実装で決めた（2026-12-20、[B4.9](#pc6a-rules)。利用者には確かめていない）。クラスの中だけ、値は数と演算子の定数だけ、同じ値と台帳の名前との衝突は誤り、`0` からの暗黙の変換はない（C# より狭い）。型変換の読み方と見える範囲は C# と同じ。名前の変更は断る |
 | PG-0 終了時 | TeaVM と WebAssembly を採用するか、検査と実行をどこまで公開するか | [試作結果の判断基準](#pg-plan)は JVM 版との一致、対応ブラウザ、配布サイズと起動時間。実行に差が残る場合は、一致を確認できた検査機能から公開する案を検討する |
-| PC-6 前 | PC-4 との順番。LINQ を遅延評価にするか（PC-6c）。網羅しない `switch` 式（PC-6b）。タプルの要素への代入（PC-6e）。`catch` できる誤りと `Message` の文言（PC-6g）。`static` のフィールドを共有 AI でどう扱うか（PC-6i）。`Direction` を `enum` にするか（PC-6a） | 決定済み（2026-12-20、[B2.7](#pc6-plan)）。利用者は推奨案を採り、順番だけは PC-6a から始めることを選んだ（PC-4 は PC-6 の後）。PC-6a は実装した（[B10.16](#pc6a-results)）。当時の推奨案: 順番は PC-4 を先に（PC-1〜3 と是正の変更をブラウザと実機で確かめてから足す）。LINQ は C# と同じ遅延評価（結果を C# と同じにするため。代償は保存の仕組みの複雑さ）。網羅しない `switch` 式は誤り（C# は警告と実行時の例外。Lunex は警告を持たないので狭い方に寄せる）。タプルの要素への代入は誤り（値の共有が見えないように）。`catch` できるのは .NET の例外に当たる実行時の誤りだけで、`Message` は Lunex の文言。共有 AI の `static` のフィールドは誤り（個体を隔てる約束を守る）。`Direction` は `enum` にする（`switch` で使えるため。アドオンは書き直す） |
+| PC-6 前 | PC-4 との順番。LINQ を遅延評価にするか（PC-6c）。網羅しない `switch` 式（PC-6b）。タプルの要素への代入（PC-6e）。`catch` できる誤りと `Message` の文言（PC-6g）。`static` のフィールドを共有 AI でどう扱うか（PC-6i）。`Direction` を `enum` にするか（PC-6a） | 決定済み（2026-12-20、[B2.7](#pc6-plan)）。利用者は推奨案を採り、順番だけは PC-6a から始めることを選んだ（PC-4 は PC-6 の後）。PC-6a・PC-6b は実装した（[B10.16](#pc6a-results)・[B10.17](#pc6b-results)）。当時の推奨案: 順番は PC-4 を先に（PC-1〜3 と是正の変更をブラウザと実機で確かめてから足す）。LINQ は C# と同じ遅延評価（結果を C# と同じにするため。代償は保存の仕組みの複雑さ）。網羅しない `switch` 式は誤り（C# は警告と実行時の例外。Lunex は警告を持たないので狭い方に寄せる）。タプルの要素への代入は誤り（値の共有が見えないように）。`catch` できるのは .NET の例外に当たる実行時の誤りだけで、`Message` は Lunex の文言。共有 AI の `static` のフィールドは誤り（個体を隔てる約束を守る）。`Direction` は `enum` にする（`switch` で使えるため。アドオンは書き直す） |
 
 ---
 
@@ -2970,3 +3038,28 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 3. 列挙を名前で区別する型と入れ物の項目（`.opaque("Mode", …)` と `.namespace("Mode").property("Fast", "Mode")`）で書いていたら、`.enumType("Mode", 日本語, 英語).constant("Fast").doc(日本語, 英語)` に置き換える。値は宣言の順に 0 から。並べ替えると保存した実行状態が復元しなくなるので、項目は末尾に足す。
 4. `ScriptHost.resolve` で `Direction` を戻していたら消す（enum の値は宣言から引く）。
 5. 再ビルドし、同梱のスクリプトと文書の例で、`Direction` を文字列やホストの値として扱っていた所（`Console.WriteLine(side)` の表示を当てにした所など）を確かめる。
+
+
+<a id="pc6b-history"></a>
+
+### PC-6b　パターンと `switch` 式
+
+結果は [B10.17](#pc6b-results)、規則は [B4.10](#pc6b-rules)、決定は [B2.7](#pc6-plan)。ソースは足すだけなので、今のプログラムはほぼそのまま動く。保存した実行状態は復元しない。
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| `x is int` は `unsupported_operator`。`switch` 式は構文の誤り | パターンを書ける（[B4.10](#pc6b-rules)） |
+| `switch` 文の `case` は値の式（`EQ` で比べる）。`dynamic` の値の `switch` 文に `case 1:` を書けた | `case` はパターン。`dynamic` の値には定数の `case` を書けない（`pattern_on_dynamic`。`case int n when n == 1:` と書く） |
+| `int` の値の `case "a":` は `no_overlap`、`case j:` は `not_constant` | `pattern_type`、`pattern_not_constant` |
+| `int? q = null; if (q == null) return;` の後の `q` は `never` 型 | `int`（宣言の型の null でない値） |
+| `Ast.SwitchCase.test`（`default` は null） | `Ast.SwitchCase.pattern`（`Ast.Pattern`。`default` は null）と `guard`（`when` の条件。なければ null） |
+| `Ast.Expr`・`Ast.Node` | `IsPattern`・`SwitchExpr`、`SwitchArm`・`Pattern`（`ConstantPattern`・`TypePattern`・`RelationalPattern`・`NotPattern`・`BinaryPattern`・`DiscardPattern`）を足した。これらを網羅する `switch` を書いたアドオンは項目を足す |
+| `CheckResult` は 4 項目 | 5 項目目 `patternTypes`（型のパターンの型。4 項目の構築子は残した） |
+| 診断 122 種類、命令 80 個、言語・コンパイラ・命令形式の版 4 | 136 種類、82 個（`IS_TYPE`・`NO_MATCH`）、版 5。PC-6a の版で保存した実行状態は `PROGRAM_CHANGED` で復元しない。マシンとモブの個別プログラムは止まったまま（起動し直すと `Main` から動く）、共有 AI は `Main` からやり直す |
+
+**アドオンの移行の手順**
+
+1. 構文木を読むアドオンは、`SwitchCase.test` を `SwitchCase.pattern`（と `guard`）に置き換える。定数の `case` は `ConstantPattern` の `value` に元の式がある。
+2. `Ast.Expr`・`Ast.Node` を網羅する `switch` に、上の表の項目を足す。
+3. ホストの値を返す関数は、`HostValue.hostType()` に宣言の型の名前（`Entity` の派生なら `Player`・`Mob` など、`.opaque(名前, 親)` で宣言した名前）を返す。型のパターンはこの名前と宣言の親で判定する。
+4. 再ビルドし、`dynamic` の値の `switch` 文で定数の `case` を使っていないか確かめる。

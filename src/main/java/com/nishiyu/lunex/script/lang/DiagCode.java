@@ -203,7 +203,34 @@ public enum DiagCode {
     TYPE_NAME_TAKEN(ERROR, "{0} はすでにある型・API の名前なので、自分の型の名前に使えません",
             "{0} is already the name of a type or an API, so it cannot name your own type"),
     INCONSISTENT_ACCESSIBILITY(ERROR, "{1} の {0} は、それより見える範囲の狭い型 {2} を使っています（{2} を同じ修飾子にするか、{0} を private にします）",
-            "{0} uses the type {2}, which is less accessible than the {1} member (give {2} the same modifier or make {0} private)");
+            "{0} uses the type {2}, which is less accessible than the {1} member (give {2} the same modifier or make {0} private)"),
+
+    // ---- パターンと switch 式（PC-6b） ----
+    UNSUPPORTED_PATTERN(ERROR, "パターン {0} は使えません（使えるのは定数・型・< などの比較・not・and・or・_）",
+            "The {0} pattern is not supported (use constant, type, relational, not, and, or and _ patterns)"),
+    PATTERN_TYPE(ERROR, "{0} 型の値は {1} のパターンで調べられません", "A value of type {0} cannot be tested with the pattern {1}"),
+    PATTERN_NOT_CONSTANT(ERROR, "パターンの値は定数（数・文字列・bool・null・enum の項目・const）にしてください",
+            "A pattern value must be a constant (a number, string, bool, null, enum member or const)"),
+    RELATIONAL_PATTERN_TYPE(ERROR, "< > <= >= のパターンで調べられるのは int・double・enum だけです（{0} 型です）",
+            "Relational patterns (< > <= >=) can only test int, double and enum values (got {0})"),
+    PATTERN_ON_DYNAMIC(ERROR, "dynamic の値は定数・比較のパターンで調べられません。先に int などの型のパターン（d is int n）で調べます",
+            "A dynamic value cannot be tested with a constant or relational pattern; test its type first (d is int n)"),
+    PATTERN_NAN(ERROR, "NaN はパターンに書けません（NaN かどうかは x != x で確かめます）", "NaN cannot be used in a pattern (test x != x for NaN)"),
+    PATTERN_NEVER_MATCHES(ERROR, "このパターンに合う値はありません", "No value can match this pattern"),
+    SUBSUMED_PATTERN(ERROR, "このパターンには届きません（前の case・腕がすべての値を扱っています）",
+            "This pattern is never reached (earlier cases or arms already handle all its values)"),
+    SWITCH_NOT_EXHAUSTIVE(ERROR, "switch 式が {0} などの値を扱っていません。最後に _ => … を足します",
+            "The switch expression does not handle values such as {0}; add _ => … at the end"),
+    SWITCH_EXPRESSION_TYPE(ERROR, "switch 式の腕の値に共通の型がありません（{0} と {1}）。型をそろえるか、型を書いた変数に入れます",
+            "The switch expression arms have no common type ({0} and {1}); make them match or assign the result to a typed variable"),
+    PATTERN_VARIABLE_PLACE(ERROR, "パターンの変数 {0} は or の中（switch では not の中も）では宣言できません",
+            "The pattern variable {0} cannot be declared inside or (or inside not in a switch)"),
+    DISCARD_PLACE(ERROR, "_ だけのパターンは switch 式の腕にだけ書けます（switch 文では default: を使います）",
+            "A lone _ pattern can only be a switch expression arm (use default: in a switch statement)"),
+    UNASSIGNED(ERROR, "{0} には値が入っていないことがあります（パターンに合わなかった経路）",
+            "{0} may not have been assigned (on the path where the pattern did not match)"),
+    PATTERN_VARIABLE_CAPTURE(ERROR, "パターンの変数 {0} はローカル関数の中からは使えません（ラムダからは使えます）",
+            "The pattern variable {0} cannot be used inside a local function (lambdas can use it)");
 
     private final Diagnostic.Severity severity;
     private final String ja;

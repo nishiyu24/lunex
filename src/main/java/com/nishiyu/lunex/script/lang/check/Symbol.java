@@ -42,6 +42,8 @@ public final class Symbol {
     boolean iterationVariable;
     /** const の値（{@link Checker} の定数の計算。int は Long、double は Double）。分からなければ null。 */
     Object constant;
+    /** パターンの変数（{@code e is Mob m} の {@code m}。PC-6b）。宣言は {@link Ast.TypePattern}。 */
+    boolean patternVariable;
 
     Symbol(String name, Kind kind, Ast.Node declaration, Checker.FnCtx owner) {
         this.name = name;
@@ -69,6 +71,11 @@ public final class Symbol {
     /** 宣言の後で代入される（関数の本体と内側の関数のどこかで。PL-5 の関数への切り出しで使う）。 */
     public boolean reassigned() {
         return reassigned;
+    }
+
+    /** パターンの変数（{@code e is Mob m} の {@code m}。PC-6b）。 */
+    public boolean patternVariable() {
+        return patternVariable;
     }
 
     /** クラスのメンバー（フィールド・const・メソッド）。 */

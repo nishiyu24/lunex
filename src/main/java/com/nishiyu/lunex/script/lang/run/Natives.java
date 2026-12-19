@@ -138,6 +138,12 @@ public final class Natives {
         return null;
     }
 
+    /** ホストの型 {@code hostType} の値が型 {@code name} の値か（同じ型か親の型。PC-6b の型のパターン）。 */
+    boolean isA(String hostType, String name) {
+        for (String t : chain(hostType)) if (t.equals(name)) return true;
+        return false;
+    }
+
     private String[] chain(String hostType) {
         return chains.computeIfAbsent(hostType, t -> {
             List<String> out = new ArrayList<>();

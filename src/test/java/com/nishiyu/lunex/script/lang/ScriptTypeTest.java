@@ -575,8 +575,8 @@ class ScriptTypeTest {
         // 最後の節も同じ（C# と同じ）
         assertEquals(List.of("6:switch_fallthrough"), inMain("int k = 1;\nswitch (k) {\ncase 1:\nbreak;\ndefault:\nk = 4;\n}"));
         assertEquals(List.of(), inMain("int k = 1;\nswitch (k) {\ncase 1:\ncase 2:\nk = 2;\nbreak;\ndefault: {\nk = 4;\nbreak;\n}\n}"));
-        assertEquals(List.of("4:no_overlap"), inMain("int k = 1;\nswitch (k) {\ncase \"a\":\nbreak;\n}"));
-        assertEquals(List.of("5:not_constant"), inMain("int k = 1;\nint j = 2;\nswitch (k) {\ncase j:\nbreak;\n}"));
+        assertEquals(List.of("4:pattern_type"), inMain("int k = 1;\nswitch (k) {\ncase \"a\":\nbreak;\n}"));
+        assertEquals(List.of("5:pattern_not_constant"), inMain("int k = 1;\nint j = 2;\nswitch (k) {\ncase j:\nbreak;\n}"));
         assertEquals(List.of(), inMain("const int A = 1;\nint k = 1;\nswitch (k) {\ncase A:\nbreak;\n}"));
         // switch の後に続くのは、break があるか default がないとき
         assertEquals(List.of("2:missing_return"), inMain("int f(int k) {\nswitch (k) {\ncase 1:\nreturn 1;\n}\n}"));

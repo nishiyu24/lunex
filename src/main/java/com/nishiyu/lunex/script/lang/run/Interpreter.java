@@ -391,6 +391,16 @@ final class Interpreter {
                 fr.push(new EnumValue((Type.EnumType) program.constant(code[pc + 1]), (Integer) v));
                 fr.pc = pc + 2;
             }
+            case Op.IS_TYPE -> {
+                Object v = fr.pop();
+                fr.push(isType(v, program.checkType(code[pc + 1])));
+                fr.pc = pc + 2;
+            }
+            case Op.NO_MATCH -> {
+                Object v = fr.pop();
+                fr.pc = pc + 1;
+                throw new ScriptError(RuntimeCode.SWITCH_NO_MATCH, Values.display(v));
+            }
             case Op.CHECK_TYPE -> {
                 Object v = fr.pop();
                 fr.push(checkJson(v, program.checkType(code[pc + 1]), program.name(code[pc + 2])));
@@ -1172,6 +1182,21 @@ final class Interpreter {
             case Double d -> "double " + Values.formatDouble(d);
             case Boolean b -> "bool " + b;
             default -> Values.typeName(v);
+        };
+    }
+
+    /** 型のパターンの判定（PC-6b。{@link Op#IS_TYPE}）。ホストの値は宣言の型の親をたどって比べる。 */
+    private boolean isType(Object v, Type t) {
+        if (v == null) return false;
+        return switch (t) {
+            case Type.Prim p when p == Types.INT -> v instanceof Integer;
+            case Type.Prim p when p == Types.DOUBLE -> v instanceof Double;
+            case Type.Prim p when p == Types.BOOL -> v instanceof Boolean;
+            case Type.Prim p when p == Types.STRING -> v instanceof String;
+            case Type.EnumType et -> v instanceof EnumValue ev && ev.type().equals(et);
+            case Type.Opaque o -> v instanceof HostValue h && natives.isA(h.hostType(), o.name());
+            case Type.Obj o when o.name() != null -> v instanceof ScriptMap m && o.name().equals(m.record());
+            default -> true;
         };
     }
 

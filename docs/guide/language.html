@@ -135,6 +135,58 @@
   <li>The editor cannot rename an enum yet.</li>
 </ul>
 
+<h3 id="patterns">Patterns and switch expressions</h3>
+
+<p>Test a value against a pattern with <code>is</code>, choose a value with a <code>switch</code> expression, and use patterns in <code>case</code> labels with an optional <code>when</code> condition. They behave as in C#.</p>
+
+<pre><code class="language-csharp">public class Program : MobScript {
+    static string Size(double health) =&gt; health switch {
+        &lt;= 0 =&gt; "dead",
+        &gt; 0 and &lt; 5 =&gt; "weak",
+        _ =&gt; "fine"
+    };
+
+    public override async Task Main(Mob mob) {
+        mob.Hurt += (amount, source, attacker) =&gt; {
+            string who = attacker switch {
+                null =&gt; "nobody",
+                Player p =&gt; $"player {p.Type}",
+                Mob =&gt; "another mob",
+                _ =&gt; "an entity"
+            };
+            Console.WriteLine($"{who} hit me, I am {Size(mob.Health)}");
+            if (attacker is not null &amp;&amp; amount is &gt; 4 and &lt; 100) {
+                Console.WriteLine(attacker.Type);
+            }
+        };
+    }
+}
+</code></pre>
+
+<table>
+<thead><tr><th>Pattern</th><th>Example</th><th>Matches</th></tr></thead>
+<tbody>
+<tr><td>Constant</td><td><code>x is 0</code>, <code>s is "a"</code>, <code>e is Mode.Idle</code>, <code>x is null</code></td><td>The value equals the constant. Use numbers, strings, <code>true</code>, <code>false</code>, <code>null</code>, enum members and <code>const</code> names.</td></tr>
+<tr><td>Relational</td><td><code>x is &gt; 0</code>, <code>d is &lt;= 1.5</code></td><td>An <code>int</code>, <code>double</code> or enum value compared with a constant. <code>NaN</code> never matches.</td></tr>
+<tr><td>Type</td><td><code>e is Mob</code>, <code>e is Player p</code>, <code>d is int n</code></td><td>The value is not null and has that type. <code>p</code> receives the value with the new type. A host value is tested by its type at run time, so an <code>Entity</code> can be a <code>Player</code> or a <code>Mob</code>. A <code>dynamic</code> value can be tested for <code>int</code>, <code>double</code>, <code>bool</code> and <code>string</code>.</td></tr>
+<tr><td>Combined</td><td><code>is not null</code>, <code>is &gt; 0 and &lt; 10</code>, <code>is 1 or 2</code>, <code>is not (1 or 2)</code></td><td><code>not</code> binds tighter than <code>and</code>, and <code>and</code> binds tighter than <code>or</code>. Use parentheses to group.</td></tr>
+<tr><td>Discard</td><td><code>_ =&gt; "other"</code></td><td>Any value, including null. Only as a whole arm of a <code>switch</code> expression. Use <code>default</code> in a <code>switch</code> statement.</td></tr>
+</tbody>
+</table>
+
+<p>A pattern variable such as <code>p</code> in <code>e is Player p</code> follows C# scope rules. In an <code>if</code> condition or an expression statement, it stays in scope until the end of the enclosing block. After <code>if (n is not int k) return;</code>, you can use <code>k</code>. In a <code>while</code> or <code>for</code> condition, a <code>switch</code> arm or a <code>case</code> section, the variable belongs only to that statement, arm or section. Reading it where the pattern may not have matched reports <code>unassigned</code>. A loop condition makes a fresh variable each iteration, so a lambda keeps the value from its own iteration. A <code>null</code> check with <code>is null</code> or <code>is not null</code> narrows a nullable variable like <code>== null</code>.</p>
+
+<p>A <code>switch</code> expression tries its arms in order and produces the value of the first arm that matches. Its type is the common type of the arm values, or the target type, as in <code>int? n = x switch { 1 =&gt; 1, _ =&gt; null };</code>. Arms with unrelated types report <code>switch_expression_type</code>. A <code>switch</code> statement tests its <code>case</code> labels in order, and checks <code>default</code> last wherever you write it.</p>
+
+<p>Lunex reports these cases as errors:</p>
+<ul>
+  <li>A <code>switch</code> expression that does not handle every value reports <code>switch_not_exhaustive</code> and names a missing value. C# only warns and throws at run time. Add <code>_ =&gt; …</code>. An enum needs <code>_</code> even when every member has an arm, because a cast can create other values. A <code>double</code> needs an arm for <code>NaN</code>, such as <code>_</code>. A nullable value needs a <code>null</code> arm, unless the compiler already knows it is not null.</li>
+  <li>An arm or a <code>case</code> that earlier ones already cover reports <code>subsumed_pattern</code>, and a pattern that no value can match reports <code>pattern_never_matches</code>, as in C#. A type test that can never be true, such as <code>x is double</code> for an <code>int</code>, reports <code>pattern_type</code>, where C# only warns.</li>
+  <li>A pattern variable inside <code>or</code>, or inside <code>not</code> in a <code>switch</code>, reports <code>pattern_variable_place</code>. A local function cannot use a pattern variable from outside, which reports <code>pattern_variable_capture</code>. A lambda can use it.</li>
+  <li>Constant and relational patterns on <code>dynamic</code> report <code>pattern_on_dynamic</code>. Test the type first, as in <code>d is int n &amp;&amp; n &gt; 0</code>. A <code>NaN</code> constant reports <code>pattern_nan</code>. Use <code>x != x</code> to test for <code>NaN</code>.</li>
+  <li>Property patterns (<code>{ Length: 0 }</code>), positional patterns, list patterns (<code>[1, 2]</code>) and <code>var</code> patterns report <code>unsupported_pattern</code>. A <code>_</code> inside another pattern, as in <code>x is 1 or _</code>, reports <code>discard_place</code>. The constant <code>0</code> does not match an enum.</li>
+</ul>
+
 <h2 id="library">Standard library</h2>
 
 <p>The standard library uses C# names and types. Most calls return the same results as .NET 10 with invariant globalization, and Lunex reports an error where it does not. Tests compare dictionary order, records, strings, number formatting and case conversion with .NET. This program prints the keys of a dictionary, an average and a die roll.</p>
@@ -230,13 +282,13 @@
 
 <p>To read a program in a C# IDE, make a project for one host, add <code>LunexApi.cs</code> and a global <code>using Lunex.MachineApi;</code> (or the namespace for your host), and add your files. The classes have no implementation, so the project compiles but does not run.</p>
 
-<p>Lunex is a subset of C#. Enums have <a href="#enums">fewer features</a>. <code>long</code>, <code>char</code>, <code>object</code>, <code>try</code>, <code>throw</code>, tuples, <code>switch</code> expressions, <code>with</code>, object initializers, <code>default</code>, <code>nameof</code>, verbatim and raw strings, ranges and the <code>!</code> operator are unavailable. Some of them report a plain syntax error rather than naming the missing feature.</p>
+<p>Lunex is a subset of C#. Enums have <a href="#enums">fewer features</a>. Patterns have <a href="#patterns">fewer forms</a>. <code>long</code>, <code>char</code>, <code>object</code>, <code>try</code>, <code>throw</code>, tuples, <code>with</code>, object initializers, <code>default</code>, <code>nameof</code>, verbatim and raw strings, ranges and the <code>!</code> operator are unavailable. Some of them report a plain syntax error rather than naming the missing feature.</p>
 
 <h2 id="migration">Upgrade older files</h2>
 
 <p>Rename <code>.lx</code> files to <code>.cs</code> manually. Wrap the program in a class with the appropriate base, move functions and constants into that class and replace lowercase <code>main</code> with the host signature above. Update the selected startup file. Restarting runs <code>Main</code> from the beginning, so check for side effects such as item transfers first.</p>
 
-<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. <code>Direction</code> is now an enum, so <code>Console.WriteLine(Direction.Up)</code> prints <code>Up</code> and a direction can be a dictionary key. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
+<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. <code>Direction</code> is now an enum, so <code>Console.WriteLine(Direction.Up)</code> prints <code>Up</code> and a direction can be a dictionary key. A <code>case</code> label is now a pattern, so a <code>switch</code> statement on a <code>dynamic</code> value cannot use a constant label such as <code>case 1:</code>. Write <code>case int n when n == 1:</code> instead. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>Before</th><th>Now</th></tr></thead>

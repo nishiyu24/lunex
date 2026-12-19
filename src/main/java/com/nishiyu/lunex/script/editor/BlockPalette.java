@@ -93,7 +93,10 @@ public final class BlockPalette {
         }
         for (String[] v : new String[][]{{"a + b", "0 + 0", "足す・つなげる", "Add or concatenate"}, {"a == b", "0 == 0", "等しい", "Equals"},
                 {"a < b", "0 < 0", "より小さい", "Less than"}, {"a && b", "true && true", "かつ", "And"},
-                {"a || b", "true || true", "または", "Or"}, {"!a", "!true", "でない", "Not"}}) {
+                {"a || b", "true || true", "または", "Or"}, {"!a", "!true", "でない", "Not"},
+                {"a is …", "0 is > 0", "パターンに合うか（is null・is > 0 and < 10・is Mob m）", "Whether the value matches a pattern (is null, is > 0 and < 10, is Mob m)"},
+                {"a switch { … }", "0 switch { 0 => \"zero\", _ => \"other\" }", "パターンで値を選ぶ（すべての値を扱う。_ は残りすべて）",
+                        "Chooses a value by pattern (must handle every value; _ matches the rest)"}}) {
             out.add(new Item("operator", "operator", v[0], null, v[1], new Doc(v[2], v[3]), ""));
         }
         return out;

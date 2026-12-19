@@ -22,7 +22,7 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Node
-            permits Program, Stmt, Expr, TypeNode, Declarator, Param, SwitchCase, TypeMember, TypeParam, EnumMember {
+            permits Program, Stmt, Expr, TypeNode, Declarator, Param, SwitchCase, TypeMember, TypeParam, EnumMember, Pattern, SwitchArm {
 
         private Span span;
         private List<Comment> leading = List.of();
@@ -165,6 +165,25 @@ public final class Ast {
     public static boolean has(List<Mod> mods, Modifier kind) {
         for (Mod m : mods) if (m.kind == kind) return true;
         return false;
+    }
+
+    /**
+     * {@code roots} の中で宣言するパターンの変数（{@code Mob m} の {@code m}。破棄 {@code _} を除く。PC-6b）。
+     * ラムダ・ローカル関数・{@code switch} 式の腕は別の範囲なので中を見ない（腕の前の調べる式は見る）。
+     * 検査器とコンパイラーが同じ規則で範囲の頭に変数を置くのに使う。
+     */
+    public static List<TypePattern> patternVariables(Node... roots) {
+        List<TypePattern> out = new ArrayList<>();
+        java.util.ArrayDeque<Node> stack = new java.util.ArrayDeque<>();
+        for (int i = roots.length - 1; i >= 0; i--) if (roots[i] != null) stack.push(roots[i]);
+        while (!stack.isEmpty()) {
+            Node n = stack.pop();
+            if (n instanceof Lambda || n instanceof FunctionDecl || n instanceof SwitchArm) continue;
+            if (n instanceof TypePattern tp && tp.designation != null && !tp.designation.name.equals("_")) out.add(tp);
+            List<Node> children = n.children();
+            for (int i = children.size() - 1; i >= 0; i--) stack.push(children.get(i));
+        }
+        return out;
     }
 
     /** {@code using System.Linq;}（PC-1）。名前は点でつないだ 1 つの名前として持つ。 */
@@ -424,20 +443,24 @@ public final class Ast {
         }
     }
 
+    /** {@code case パターン when 条件:}（PC-6b）か {@code default:}。 */
     public static final class SwitchCase extends Node {
-        /** {@code default} なら null。 */
-        public final Expr test;
+        /** {@code default} なら null。{@code case 1:} は定数のパターン。 */
+        public final Pattern pattern;
+        /** {@code when} の条件（なければ null）。 */
+        public final Expr guard;
         public final List<Stmt> body;
 
-        public SwitchCase(Span span, Expr test, List<Stmt> body) {
+        public SwitchCase(Span span, Pattern pattern, Expr guard, List<Stmt> body) {
             super(span);
-            this.test = test;
+            this.pattern = pattern;
+            this.guard = guard;
             this.body = body;
         }
 
         @Override
         public List<Node> children() {
-            return list(test, body);
+            return list(pattern, guard, body);
         }
     }
 
@@ -601,7 +624,7 @@ public final class Ast {
 
     public abstract static sealed class Expr extends Node
             permits Ident, NumberLit, StringLit, InterpolatedString, BoolLit, NullLit, ArrayLit, NamedArg, Lambda,
-            Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, ErrorExpr {
+            Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, IsPattern, SwitchExpr, ErrorExpr {
         /** ソースで括弧に囲まれていた。 */
         public boolean parenthesized;
 
@@ -973,9 +996,178 @@ public final class Ast {
         }
     }
 
+    /** {@code x is パターン}（PC-6b）。 */
+    public static final class IsPattern extends Expr {
+        public final Expr subject;
+        public final Pattern pattern;
+
+        public IsPattern(Span span, Expr subject, Pattern pattern) {
+            super(span);
+            this.subject = subject;
+            this.pattern = pattern;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(subject, pattern);
+        }
+    }
+
+    /** {@code x switch { パターン when 条件 => 値, … }}（PC-6b）。 */
+    public static final class SwitchExpr extends Expr {
+        public final Expr subject;
+        public final List<SwitchArm> arms;
+        /** ソースで {@code {} の直後に改行があった（1 腕 1 行で書き戻す）。 */
+        public final boolean multiline;
+
+        public SwitchExpr(Span span, Expr subject, List<SwitchArm> arms, boolean multiline) {
+            super(span);
+            this.subject = subject;
+            this.arms = arms;
+            this.multiline = multiline;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(subject, arms);
+        }
+    }
+
+    /** {@code switch} 式の腕 1 つ。 */
+    public static final class SwitchArm extends Node {
+        public final Pattern pattern;
+        /** {@code when} の条件（なければ null）。 */
+        public final Expr guard;
+        public final Expr value;
+
+        public SwitchArm(Span span, Pattern pattern, Expr guard, Expr value) {
+            super(span);
+            this.pattern = pattern;
+            this.guard = guard;
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(pattern, guard, value);
+        }
+    }
+
     /** 構文エラーの位置に置く式。 */
     public static final class ErrorExpr extends Expr {
         public ErrorExpr(Span span) {
+            super(span);
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    // ==================================================================
+    // パターン（PC-6b）
+    // ==================================================================
+
+    /**
+     * {@code is}・{@code switch} のパターン。C# の部分集合: 定数・型（と変数）・関係・{@code not}・{@code and}・{@code or}・破棄 {@code _}。
+     * 名前 1 つ（{@code e is Mob}）は構文だけでは型か定数か分からないので {@link ConstantPattern} にし、検査器が型の名前なら型のパターンとして扱う。
+     */
+    public abstract static sealed class Pattern extends Node
+            permits ConstantPattern, TypePattern, RelationalPattern, NotPattern, BinaryPattern, DiscardPattern {
+        /** ソースで括弧に囲まれていた。 */
+        public boolean parenthesized;
+
+        Pattern(Span span) {
+            super(span);
+        }
+    }
+
+    /** {@code 1}・{@code null}・{@code "a"}・{@code State.Idle}（と、型の名前かもしれない名前 1 つ）。 */
+    public static final class ConstantPattern extends Pattern {
+        public final Expr value;
+
+        public ConstantPattern(Span span, Expr value) {
+            super(span);
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(value);
+        }
+    }
+
+    /** {@code int}・{@code Mob m}・{@code string _}。{@code designation} は変数の名前（なければ null、{@code _} は破棄）。 */
+    public static final class TypePattern extends Pattern {
+        public final TypeNode type;
+        public final Ident designation;
+
+        public TypePattern(Span span, TypeNode type, Ident designation) {
+            super(span);
+            this.type = type;
+            this.designation = designation;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(type, designation);
+        }
+    }
+
+    /** {@code > 0}・{@code <= 10}。 */
+    public static final class RelationalPattern extends Pattern {
+        public final String op;
+        public final Expr value;
+
+        public RelationalPattern(Span span, String op, Expr value) {
+            super(span);
+            this.op = op;
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(value);
+        }
+    }
+
+    public static final class NotPattern extends Pattern {
+        public final Pattern operand;
+
+        public NotPattern(Span span, Pattern operand) {
+            super(span);
+            this.operand = operand;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(operand);
+        }
+    }
+
+    /** {@code and}・{@code or}。 */
+    public static final class BinaryPattern extends Pattern {
+        public final String op;
+        public final Pattern left;
+        public final Pattern right;
+
+        public BinaryPattern(Span span, String op, Pattern left, Pattern right) {
+            super(span);
+            this.op = op;
+            this.left = left;
+            this.right = right;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(left, right);
+        }
+    }
+
+    /** {@code _}（{@code switch} 式の腕だけ）。 */
+    public static final class DiscardPattern extends Pattern {
+        public DiscardPattern(Span span) {
             super(span);
         }
 

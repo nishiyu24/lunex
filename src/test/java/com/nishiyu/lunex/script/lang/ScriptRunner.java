@@ -71,6 +71,29 @@ final class ScriptRunner implements ScriptHost {
     CompiledProgram program;
     ScriptInstance inst;
 
+    /** 別の宣言で動かす（イベントの購読だけを持つ。PC-6b の Entity・Player・Mob の型のパターンの試験）。 */
+    ScriptRunner(Limits limits, Declarations decls) {
+        this.limits = limits;
+        this.natives = Natives.standard(decls)
+                .subscription(null, c -> {
+                    c.subscribe(c.stringArg(0), c.arg(1));
+                    return null;
+                })
+                .build();
+        this.scheduler = new ScriptScheduler(limits);
+    }
+
+    static ScriptRunner start(String src, Declarations decls) {
+        ScriptRunner r = new ScriptRunner(Limits.DEFAULT, decls);
+        LunexScript.Analysis a = LunexScript.analyze(src, decls);
+        assertEquals(List.of(), a.diagnostics().stream().map(d -> d.describe(a.syntax().source())).toList(), "診断:\n" + src);
+        r.program = LunexScript.compile(src, decls);
+        r.inst = ScriptInstance.create(r.program, r.natives, r, Limits.DEFAULT);
+        r.inst.start();
+        r.scheduler.add(r.inst);
+        return r;
+    }
+
     ScriptRunner(Limits limits) {
         this.limits = limits;
         this.natives = Natives.standard(DECLS)

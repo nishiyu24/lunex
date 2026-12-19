@@ -154,8 +154,9 @@ public final class BlockEdit {
             }
             case Expr e -> {
                 if (tree.isNamePosition(e)) code = name(rep.code());
-                else code = expression(rep.code(), tree.parent(e) instanceof Expr);
+                else code = expression(rep.code(), tree.parent(e) instanceof Expr || tree.parent(e) instanceof Ast.Pattern);
             }
+            case Ast.Pattern p -> code = pattern(rep.code(), tree.parent(p) instanceof Ast.Pattern);
             case TypeNode t -> code = type(rep.code());
             default -> throw new Failed(NOT_EDITABLE, BlockTree.kindName(n));
         }
@@ -233,7 +234,8 @@ public final class BlockEdit {
             case BLOCK -> list.owner().span().start() + 1;
             case CASE -> {
                 SwitchCase c = (SwitchCase) list.owner();
-                int from = c.test != null ? c.test.span().end() : c.span().start() + "default".length();
+                int from = c.guard != null ? c.guard.span().end()
+                        : c.pattern != null ? c.pattern.span().end() : c.span().start() + "default".length();
                 int colon = text.indexOf(':', from);
                 if (colon < 0 || colon >= c.span().end() + 1) throw new Failed(BAD_TARGET, "case");
                 yield colon + 1;
@@ -287,6 +289,20 @@ public final class BlockEdit {
         if (!single) throw new Failed(BAD_CODE, "one expression expected");
         String s = code.strip();
         return inOperator ? "(" + s + ")" : s;
+    }
+
+    /** パターン 1 つか（PC-6b）。{@code inPattern} なら括弧で囲む（前後の and・or と結び付かないように）。 */
+    private static String pattern(String code, boolean inPattern) {
+        if (code == null || code.isBlank()) throw new Failed(BAD_CODE, "empty");
+        Parser.Result r = Parser.parse("async Task " + CHECK_FN + "() {\n" + CHECK_FN + "(\nnull is " + code + "\n);\n}");
+        if (r.hasErrors()) throw new Failed(BAD_CODE, firstMessage(r));
+        List<Stmt> body = r.program().body;
+        boolean single = body.size() == 1 && body.get(0) instanceof FunctionDecl f && f.body instanceof Block b
+                && b.body.size() == 1 && b.body.get(0) instanceof ExprStmt es && es.expr instanceof Call c && c.args.size() == 1
+                && c.args.get(0) instanceof IsPattern ip && !ip.parenthesized;
+        if (!single) throw new Failed(BAD_CODE, "one pattern expected");
+        String s = code.strip();
+        return inPattern ? "(" + s + ")" : s;
     }
 
     /** 識別子 1 つ（オブジェクトの鍵なら文字列も可）。 */

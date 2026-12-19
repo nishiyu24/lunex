@@ -31,6 +31,7 @@ public enum RuntimeCode {
     KEY_NOT_FOUND("鍵 {0} は Dictionary にありません", "The key {0} was not present in the dictionary"),
     DUPLICATE_KEY("鍵 {0} は Dictionary にもうあります", "An item with the key {0} has already been added"),
     COLLECTION_MODIFIED("foreach・ForEach の途中で List・Dictionary が変わりました", "The collection was modified during foreach or ForEach"),
+    SWITCH_NO_MATCH("switch 式のどの腕にも合いませんでした（{0}）", "No arm of the switch expression matched ({0})"),
     FORMAT_NOT_SUPPORTED("書式 {0} は使えません（使えるのは F・F0〜F99）", "Format {0} is not supported (use F or F0 to F99)"),
     STOPPED("プログラムを停止しました", "The program was stopped");
 

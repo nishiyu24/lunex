@@ -25,6 +25,8 @@ public final class Formatter {
     private static final int P_ASSIGN = 1;
     private static final int P_COND = 2;
     private static final int P_NULLISH = 3;
+    /** {@code x switch { … }}（PC-6b。{@code *} より強く、単項演算より弱い）。 */
+    private static final int P_SWITCH = 14;
     private static final int P_UNARY = 15;
     private static final int P_POSTFIX = 16;
     private static final int P_CALL = 17;
@@ -463,11 +465,15 @@ public final class Formatter {
 
     private void switchCase(SwitchCase c) {
         leadingLines(c);
-        if (c.test == null) {
+        if (c.pattern == null) {
             write("default:");
         } else {
             write("case ");
-            expr(c.test, 0);
+            pattern(c.pattern, PP_OR);
+            if (c.guard != null) {
+                write(" when ");
+                expr(c.guard, P_NULLISH);
+            }
             write(":");
         }
         if (c.body.size() == 1 && c.body.get(0) instanceof Block b && !b.hasComments()) {
@@ -535,6 +541,8 @@ public final class Formatter {
             case Unary u -> P_UNARY;
             case Cast c -> P_UNARY;
             case Await a -> P_UNARY;
+            case IsPattern p -> 10;
+            case SwitchExpr s -> P_SWITCH;
             case Update u -> u.prefix ? P_UNARY : P_POSTFIX;
             case Call c -> P_CALL;
             case Member m -> P_CALL;
@@ -575,7 +583,7 @@ public final class Formatter {
     }
 
     private static boolean handlesDangling(Expr e) {
-        return e instanceof ArrayLit || e instanceof Call || e instanceof New || e instanceof Lambda;
+        return e instanceof ArrayLit || e instanceof Call || e instanceof New || e instanceof Lambda || e instanceof SwitchExpr;
     }
 
     private void exprCore(Expr e) {
@@ -684,7 +692,120 @@ public final class Formatter {
                 write("await ");
                 expr(a.operand, P_UNARY);
             }
+            case IsPattern p -> {
+                expr(p.subject, 10);
+                write(" is ");
+                pattern(p.pattern, PP_OR);
+            }
+            case SwitchExpr sx -> switchExpr(sx);
         }
+    }
+
+    // ---- パターン（PC-6b） ----
+
+    private static final int PP_OR = 1;
+    private static final int PP_AND = 2;
+    private static final int PP_NOT = 3;
+    private static final int PP_PRIMARY = 4;
+
+    private static int patternPrecedence(Pattern p) {
+        return switch (p) {
+            case BinaryPattern b -> b.op.equals("or") ? PP_OR : PP_AND;
+            case NotPattern n -> PP_NOT;
+            default -> PP_PRIMARY;
+        };
+    }
+
+    /** パターン。括弧は優先順位に必要なものだけ（式と同じ）。定数と比べる値は {@code <<} の強さで書く（C# の文法）。 */
+    private void pattern(Pattern p, int minPrec) {
+        boolean parens = patternPrecedence(p) < minPrec;
+        leadingInline(p);
+        if (parens) write("(");
+        switch (p) {
+            case ConstantPattern c -> expr(c.value, 11);
+            case TypePattern t -> {
+                type(t.type);
+                if (t.designation != null) {
+                    write(" ");
+                    expr(t.designation, P_PRIMARY);
+                }
+            }
+            case RelationalPattern r -> {
+                write(r.op);
+                write(" ");
+                expr(r.value, 11);
+            }
+            case NotPattern n -> {
+                write("not ");
+                pattern(n.operand, PP_NOT);
+            }
+            case BinaryPattern b -> {
+                int prec = patternPrecedence(b);
+                pattern(b.left, prec);
+                write(" ");
+                write(b.op);
+                write(" ");
+                pattern(b.right, prec + 1);
+            }
+            case DiscardPattern d -> write("_");
+        }
+        if (!p.dangling().isEmpty()) {
+            write(" ");
+            danglingInline(p);
+        }
+        if (parens) write(")");
+        trailingInline(p);
+    }
+
+    /**
+     * {@code x switch { 1 => "a", _ => "b" }}。ソースで {@code {} の直後に改行があれば 1 腕 1 行（最後の腕の後のカンマは書かない。
+     * enum の項目と同じ）、なければ 1 行。
+     */
+    private void switchExpr(SwitchExpr sx) {
+        expr(sx.subject, P_UNARY);
+        write(" switch ");
+        if (sx.arms.isEmpty()) {
+            write("{");
+            danglingInline(sx);
+            write("}");
+            return;
+        }
+        if (!sx.multiline && !anyBreakingComment(sx.arms)) {
+            write("{ ");
+            for (int i = 0; i < sx.arms.size(); i++) {
+                if (i > 0) write(", ");
+                SwitchArm arm = sx.arms.get(i);
+                leadingInline(arm);
+                switchArm(arm);
+                trailingInline(arm);
+            }
+            write(" }");
+            return;
+        }
+        write("{");
+        indent++;
+        for (int i = 0; i < sx.arms.size(); i++) {
+            SwitchArm arm = sx.arms.get(i);
+            newline();
+            if (i > 0 && arm.blankLineBefore()) newline();
+            leadingLines(arm);
+            switchArm(arm);
+            if (i < sx.arms.size() - 1) write(",");
+            trailingLines(arm);
+        }
+        indent--;
+        newline();
+        write("}");
+    }
+
+    private void switchArm(SwitchArm arm) {
+        pattern(arm.pattern, PP_OR);
+        if (arm.guard != null) {
+            write(" when ");
+            expr(arm.guard, P_NULLISH);
+        }
+        write(" => ");
+        expr(arm.value, P_ASSIGN);
     }
 
     private static boolean startsWithSign(Expr operand, String op) {

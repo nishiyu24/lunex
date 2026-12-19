@@ -148,7 +148,16 @@ public final class Op {
     /** int を enum の値に（{@code (State)1}）。引数: 定数表の番号（{@code Type.EnumType}）。 */
     public static final int TO_ENUM = 79;
 
-    public static final int COUNT = 80;
+    // ---- PC-6b: パターン ----
+    /**
+     * 型のパターン（{@code e is Mob}・{@code d is int}）。値を取り出し、型表の型の値なら true（null は false）。
+     * ホストの型は親の型をたどって比べる。引数: 型表の番号。
+     */
+    public static final int IS_TYPE = 80;
+    /** どの腕にも合わない {@code switch} 式（調べた値を取り出して実行時の誤り。網羅の検査を通ったプログラムでは起きない）。 */
+    public static final int NO_MATCH = 81;
+
+    public static final int COUNT = 82;
 
     private static final String[] NAMES = {
             "CONST", "NULL", "TRUE", "FALSE", "INT", "POP", "DUP",
@@ -163,6 +172,7 @@ public final class Op {
             "GET_ITEM", "SET_ITEM", "SET_LIST_ITEM", "ITER_START", "ITER_NEXT",
             "ARRANGE",
             "E2I", "TO_ENUM",
+            "IS_TYPE", "NO_MATCH",
     };
 
     /** 決まった引数の数（{@link #MAKE_CLOSURE}・{@link #NEW_OBJECT}・{@link #ARRANGE} は先頭の固定部分だけ）。 */
@@ -172,7 +182,7 @@ public final class Op {
         if (NAMES.length != COUNT) throw new AssertionError("Op names");
         for (int op : new int[]{CONST, INT, LOAD_LOCAL, STORE_LOCAL, NEW_CELL, BOX_LOCAL, LOAD_CELL, STORE_CELL, LOAD_CAPTURE,
                 STORE_CAPTURE, LOAD_MODULE, STORE_MODULE, LOAD_GLOBAL, JUMP, JUMP_IF_FALSE, JUMP_IF_TRUE, JUMP_IF_NULL,
-                JUMP_IF_NOT_NULL, INTERP, GET_MEMBER, SET_MEMBER, CALL, NEW_ARRAY, GET_FIELD, TO_ENUM}) {
+                JUMP_IF_NOT_NULL, INTERP, GET_MEMBER, SET_MEMBER, CALL, NEW_ARRAY, GET_FIELD, TO_ENUM, IS_TYPE}) {
             OPERANDS[op] = 1;
         }
         for (int op : new int[]{MAKE_CLOSURE, JUMP_IF_PRESENT, CHECK_TYPE, CALL_METHOD}) OPERANDS[op] = 2;

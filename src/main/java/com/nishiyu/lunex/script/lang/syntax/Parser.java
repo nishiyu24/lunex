@@ -786,9 +786,15 @@ public final class Parser {
         try {
             while (!at("}")) {
                 Token c = cur();
-                Expr test = null;
+                Pattern pattern = null;
+                Expr guard = null;
                 if (eat("case")) {
-                    test = parseExpression();
+                    // case パターン when 条件:（PC-6b。case 1: は定数のパターン）
+                    pattern = parsePattern();
+                    if (cur().isIdent("when")) {
+                        next();
+                        guard = parseGuard();
+                    }
                 } else if (eat("default")) {
                     if (sawDefault) report(DiagCode.DUPLICATE_DEFAULT, c);
                     sawDefault = true;
@@ -801,7 +807,7 @@ public final class Parser {
                     if (cur().kind() == Token.Kind.EOF) fail(DiagCode.EXPECTED, "'}'", cur().display());
                     body.add(parseStatement());
                 }
-                cases.add(fin(new SwitchCase(from(c.start()), test, body)));
+                cases.add(fin(new SwitchCase(from(c.start()), pattern, guard, body)));
             }
         } finally {
             ctx = saved;
@@ -925,20 +931,194 @@ public final class Parser {
 
     private Expr parseBinary(int minPrec) {
         int start = cur().start();
-        Expr left = parseUnary();
+        Expr left = parseSwitchOperand();
         while (true) {
             Token op = cur();
             int prec = binaryPrecedence(op);
             if (prec == 0 || prec < minPrec) return left;
             String text = op.text();
             switch (text) {
-                case "is", "as", ">>>" -> throw fail(DiagCode.UNSUPPORTED_OPERATOR, text);
+                case "as", ">>>" -> throw fail(DiagCode.UNSUPPORTED_OPERATOR, text);
+                case "is" -> {
+                    // x is パターン（PC-6b。関係演算子と同じ強さで左から）
+                    next();
+                    Pattern pattern = parsePattern();
+                    left = fin(new IsPattern(from(start), left, pattern));
+                    continue;
+                }
                 default -> {
                 }
             }
             next();
             Expr right = parseBinary(prec + 1);
             left = fin(new Binary(from(start), text, left, right));
+        }
+    }
+
+    /** 単項の式と、それに続く {@code switch { … }}（C# と同じく {@code *} より強く、単項演算より弱い。PC-6b）。 */
+    private Expr parseSwitchOperand() {
+        int start = cur().start();
+        Expr e = parseUnary();
+        while (at("switch") && peek(1).is("{")) {
+            enter();
+            try {
+                next();
+                int openIdx = pos;
+                expect("{");
+                List<SwitchArm> arms = new ArrayList<>();
+                while (!at("}")) {
+                    int armStart = cur().start();
+                    Pattern pattern = parsePattern();
+                    Expr guard = null;
+                    if (cur().isIdent("when")) {
+                        next();
+                        guard = parseGuard();
+                    }
+                    expect("=>");
+                    Expr value = parseExpression();
+                    arms.add(fin(new SwitchArm(from(armStart), pattern, guard, value)));
+                    if (!eat(",")) break;
+                }
+                expect("}");
+                e = fin(new SwitchExpr(from(start), e, arms, multilineAfter(openIdx)));
+            } finally {
+                exit();
+            }
+        }
+        return e;
+    }
+
+    /** {@code when} の条件（{@code when x => …} をラムダと読まない）。 */
+    private Expr parseGuard() {
+        return parseConditional();
+    }
+
+    // ------------------------------------------------------------------
+    // パターン（PC-6b）
+    // ------------------------------------------------------------------
+
+    /** パターン: {@code or} → {@code and} → {@code not} → 基本の順に弱い（C# と同じ）。 */
+    private Pattern parsePattern() {
+        enter();
+        try {
+            int start = cur().start();
+            Pattern left = parseAndPattern();
+            while (cur().isIdent("or")) {
+                next();
+                Pattern right = parseAndPattern();
+                left = fin(new BinaryPattern(from(start), "or", left, right));
+            }
+            return left;
+        } finally {
+            exit();
+        }
+    }
+
+    private Pattern parseAndPattern() {
+        int start = cur().start();
+        Pattern left = parseNotPattern();
+        while (cur().isIdent("and")) {
+            next();
+            Pattern right = parseNotPattern();
+            left = fin(new BinaryPattern(from(start), "and", left, right));
+        }
+        return left;
+    }
+
+    private Pattern parseNotPattern() {
+        enter();
+        try {
+            if (cur().isIdent("not")) {
+                int start = next().start();
+                Pattern operand = parseNotPattern();
+                return fin(new NotPattern(from(start), operand));
+            }
+            return parsePrimaryPattern();
+        } finally {
+            exit();
+        }
+    }
+
+    private Pattern parsePrimaryPattern() {
+        Token t = cur();
+        int start = t.start();
+        if (t.is("(")) {
+            next();
+            Pattern inner = parsePattern();
+            if (at(",")) fail(DiagCode.UNSUPPORTED_PATTERN, "(…, …)");
+            expect(")");
+            inner.parenthesized = true;
+            inner.setSpan(from(start));
+            return inner;
+        }
+        if (t.is("<") || t.is("<=") || t.is(">") || t.is(">=")) {
+            next();
+            Expr value = parseBinary(9);
+            return fin(new RelationalPattern(from(start), t.text(), value));
+        }
+        if (t.is("{")) fail(DiagCode.UNSUPPORTED_PATTERN, "{ … }");
+        if (t.is("[")) fail(DiagCode.UNSUPPORTED_PATTERN, "[ … ]");
+        if (t.is("var")) fail(DiagCode.UNSUPPORTED_PATTERN, "var");
+        if (t.isIdent("_") && !peek(1).is(".") && !peek(1).is("(") && !peek(1).is("[")) {
+            next();
+            return fin(new DiscardPattern(t.span()));
+        }
+        // 型（int・Mob m・List<int> xs）。名前 1 つで変数がなければ定数のパターンにする（型かは検査器が決める）
+        boolean typeStart = isTypeKeyword(t) && !isStringStatic(t);
+        int after = -1;
+        if (typeStart || isIdent(t)) after = scanPatternType(pos);
+        if (after > 0) {
+            Token follow = tokenAt(after);
+            boolean designation = isIdent(follow) && !follow.isIdent("and") && !follow.isIdent("or") && !follow.isIdent("when");
+            boolean complex = after > pos + 1; // List<int>・int[]
+            if (typeStart || designation || complex) {
+                TypeNode type = parsePatternType();
+                Ident name = null;
+                if (designation) name = parseBindingName();
+                return fin(new TypePattern(from(start), type, name));
+            }
+        }
+        Expr value = parseBinary(9);
+        return fin(new ConstantPattern(from(start), value));
+    }
+
+    /** パターンの型を読める字句の並びの次の位置（{@code ?} は含めない。C# でもパターンに null になりうる型は書けない）。 */
+    private int scanPatternType(int i) {
+        int end = scanType(i);
+        if (end < 0) return -1;
+        // scanType は末尾の ? も読むので、? の手前で止める
+        int j = i;
+        Token t = tokenAt(j);
+        j++;
+        if (tokenAt(j).is("<") && !isTypeKeyword(t)) {
+            int depth = 0;
+            while (j < end) {
+                Token a = tokenAt(j);
+                if (a.is("<")) depth++;
+                else if (a.is(">")) depth--;
+                else if (a.is(">>")) depth -= 2;
+                j++;
+                if (depth <= 0) break;
+            }
+        }
+        while (j < end && tokenAt(j).is("[")) j += 2;
+        return j;
+    }
+
+    /** パターンの型（{@link #parseType} と同じだが末尾の {@code ?} を読まない）。 */
+    private TypeNode parsePatternType() {
+        enter();
+        try {
+            int start = cur().start();
+            TypeNode t = parseTypePrimary();
+            while (at("[") && peek(1).is("]")) {
+                next();
+                next();
+                t = fin(new ArrayType(from(start), t));
+            }
+            return t;
+        } finally {
+            exit();
         }
     }
 

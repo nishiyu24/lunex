@@ -67,6 +67,8 @@ public final class Checker {
         final Deque<boolean[]> breakTargets = new ArrayDeque<>();
         /** この関数を含むクラスのメソッド（ラムダ・ローカル関数ならそれを含むメソッド。クラスの外・初期値の中なら null）。 */
         FunctionDecl member;
+        /** メソッドの中のローカル関数（外側のパターンの変数を使えない。PC-6b）。 */
+        boolean localFunction;
 
         FnCtx(FnCtx parent, boolean async, boolean observer, boolean isFunction, Object body) {
             this.parent = parent;
@@ -131,6 +133,15 @@ public final class Checker {
     private final Map<Node, Type> types = new IdentityHashMap<>();
     private final Map<Ident, Symbol> resolutions = new IdentityHashMap<>();
     private final Map<Expr, Type> runtimeChecks = new IdentityHashMap<>();
+    /** 型を調べるパターンと、その型（PC-6b）。 */
+    private final Map<Pattern, Type> patternTypes = new IdentityHashMap<>();
+    /** 範囲の頭で先に宣言したパターンの変数（パターンを検査するときに結ぶ）。 */
+    private final Map<Ident, Symbol> predeclared = new IdentityHashMap<>();
+    /**
+     * 絞り込みの印: パターンの変数に、値が入っていない経路（{@code if (!(o is int k)) …} の中）。C# の確実な代入の解析に当たり、
+     * 読むと {@link DiagCode#UNASSIGNED}。合流ではどちらかの経路で値がなければ残る。
+     */
+    private static final Type UNASSIGNED = new Type.StringLiteral("\u0000unassigned");
 
     private Scope scope;
     private FnCtx fn;
@@ -163,7 +174,7 @@ public final class Checker {
         c.linkNamedArguments();
         List<Diagnostic> sorted = new ArrayList<>(c.diags);
         sorted.sort(Comparator.comparingInt((Diagnostic d) -> d.span().start()).thenComparingInt(d -> d.span().end()));
-        return new CheckResult(sorted, c.types, c.resolutions, c.runtimeChecks);
+        return new CheckResult(sorted, c.types, c.resolutions, c.runtimeChecks, c.patternTypes);
     }
 
     /**
@@ -184,6 +195,7 @@ public final class Checker {
                 if (out.containsKey(sym.name) || sym.type == null) continue;
                 if (sym.kind != Symbol.Kind.FUNCTION && !sym.initialized) continue; // 宣言より前・初期化中
                 Type narrowed = narrow.get(sym);
+                if (narrowed == UNASSIGNED) narrowed = null;
                 out.put(sym.name, new Probe.Visible(sym.name, sym.kind, narrowed != null ? narrowed : sym.type, s.global));
             }
         }
@@ -540,10 +552,16 @@ public final class Checker {
                 case VarDecl v -> {
                     fieldInit++;
                     fieldInitFn = fn;
+                    Scope saved = scope;
+                    scope = new Scope(saved, false); // 初期値のパターンの変数はその初期値だけ
                     try {
-                        for (Declarator d : v.declarators) checkField(v, d);
+                        for (Declarator d : v.declarators) {
+                            predeclarePatternVariables(d.init);
+                            checkField(v, d);
+                        }
                     } finally {
                         fieldInit--;
+                        scope = saved;
                     }
                 }
                 case FunctionDecl f -> {
@@ -700,8 +718,23 @@ public final class Checker {
             report(DiagCode.USE_BEFORE_DECLARATION, id, id.name);
             return Types.ERROR;
         }
+        if (sym.patternVariable) checkPatternVariableCapture(id, sym);
         Type narrowed = narrow.get(sym);
+        if (narrowed == UNASSIGNED) {
+            report(DiagCode.UNASSIGNED, id, id.name);
+            return sym.type;
+        }
         return narrowed != null ? narrowed : sym.type;
+    }
+
+    /** ローカル関数の中から外側のパターンの変数を使っていないか（呼ぶ所ごとの確実な代入を追わないので、狭く誤りにする）。 */
+    private void checkPatternVariableCapture(Ident id, Symbol sym) {
+        for (FnCtx c = fn; c != null && c != sym.owner; c = c.parent) {
+            if (c.localFunction) {
+                report(DiagCode.PATTERN_VARIABLE_CAPTURE, id, id.name);
+                return;
+            }
+        }
     }
 
     /** インスタンスのメンバーを、フィールドの初期値・static のメソッドの中で使っていないか。 */
@@ -759,21 +792,32 @@ public final class Checker {
 
     /** 関数呼び出し・await の後: 代入されうる捕捉変数の絞り込みを外す。 */
     private void invalidateVolatile() {
-        narrow.keySet().removeIf(s -> s.reassigned && (s.owner != fn || fn.assignedInClosures.contains(s.name)));
+        narrow.entrySet().removeIf(e -> e.getValue() != UNASSIGNED && e.getKey().reassigned
+                && (e.getKey().owner != fn || fn.assignedInClosures.contains(e.getKey().name)));
     }
 
     private void invalidateNames(Set<String> names) {
-        narrow.keySet().removeIf(s -> names.contains(s.name));
+        narrow.entrySet().removeIf(e -> e.getValue() != UNASSIGNED && names.contains(e.getKey().name));
     }
 
-    /** 2 つの経路の合流: 両方で絞り込まれた名前だけを、両方の型の和で残す。 */
+    /**
+     * 2 つの経路の合流: 両方で絞り込まれた名前だけを、両方の型の和で残す。値の入っていない印（{@link #UNASSIGNED}）は
+     * どちらかにあれば残す。
+     */
     private static Map<Symbol, Type> merge(Map<Symbol, Type> a, Map<Symbol, Type> b) {
         Map<Symbol, Type> out = new HashMap<>();
         for (Map.Entry<Symbol, Type> e : a.entrySet()) {
             Type other = b.get(e.getKey());
+            if (e.getValue() == UNASSIGNED || other == UNASSIGNED) {
+                out.put(e.getKey(), UNASSIGNED);
+                continue;
+            }
             if (other == null) continue;
             Type u = Types.union(e.getValue(), other);
             if (!u.equals(e.getKey().type)) out.put(e.getKey(), u);
+        }
+        for (Map.Entry<Symbol, Type> e : b.entrySet()) {
+            if (e.getValue() == UNASSIGNED) out.put(e.getKey(), UNASSIGNED);
         }
         return out;
     }
@@ -818,7 +862,36 @@ public final class Checker {
             for (Declarator d : v.declarators) {
                 declare(d.name, v.kind == VarKind.CONST ? Symbol.Kind.CONST : Symbol.Kind.LOCAL, d);
             }
+            for (Declarator d : v.declarators) predeclarePatternVariables(d.init);
+        } else {
+            // 式の文・return・if の条件のパターンの変数は、囲むブロックの変数（C# と同じ）
+            predeclarePatternVariables(blockLevelExpression(s));
         }
+    }
+
+    /** 文のうち、パターンの変数を囲むブロックに置く式（{@code VarDecl} の初期値は別に扱う）。なければ null。 */
+    public static Expr blockLevelExpression(Stmt s) {
+        return switch (s) {
+            case ExprStmt e -> e.expr;
+            case Return r -> r.value;
+            case If i -> i.test;
+            default -> null;
+        };
+    }
+
+    /**
+     * {@code roots} の中のパターンの変数を、今の範囲に先に宣言する（宣言より前の参照・外側の名前との重なりを C# と同じく誤りにする）。
+     * 型と値はパターンを検査するときに決まる。
+     */
+    private List<Symbol> predeclarePatternVariables(Node... roots) {
+        List<Symbol> out = new ArrayList<>();
+        for (TypePattern tp : Ast.patternVariables(roots)) {
+            Symbol sym = declare(tp.designation, Symbol.Kind.LOCAL, tp);
+            sym.patternVariable = true;
+            predeclared.put(tp.designation, sym);
+            out.add(sym);
+        }
+        return out;
     }
 
     /** 関数宣言の型（引数と戻り値の型は必須なので、本体を見ずに決まる）。 */
@@ -876,27 +949,42 @@ public final class Checker {
                 return checkForEach(f);
             }
             case While w -> {
-                invalidateNames(assignedNames(w));
-                Map<Symbol, Type> before = new HashMap<>(narrow);
-                Facts facts = condition(w.test);
-                narrow = new HashMap<>(facts.whenTrue);
-                boolean[] target = {false};
-                fn.breakTargets.push(target);
-                checkBody(w.body);
-                fn.breakTargets.pop();
-                narrow = before;
-                return !isAlwaysTrue(w.test) || target[0];
+                // 条件のパターンの変数は while の中だけ（反復ごとに新しい変数。C# と同じ）
+                Scope saved = scope;
+                scope = new Scope(saved, false);
+                try {
+                    predeclarePatternVariables(w.test);
+                    invalidateNames(assignedNames(w));
+                    Map<Symbol, Type> before = new HashMap<>(narrow);
+                    Facts facts = condition(w.test);
+                    narrow = new HashMap<>(facts.whenTrue);
+                    boolean[] target = {false};
+                    fn.breakTargets.push(target);
+                    checkBody(w.body);
+                    fn.breakTargets.pop();
+                    narrow = before;
+                    return !isAlwaysTrue(w.test) || target[0];
+                } finally {
+                    scope = saved;
+                }
             }
             case DoWhile d -> {
-                invalidateNames(assignedNames(d));
-                Map<Symbol, Type> before = new HashMap<>(narrow);
-                boolean[] target = {false};
-                fn.breakTargets.push(target);
-                checkBody(d.body);
-                fn.breakTargets.pop();
-                condition(d.test);
-                narrow = before;
-                return !isAlwaysTrue(d.test) || target[0];
+                Scope saved = scope;
+                scope = new Scope(saved, false);
+                try {
+                    predeclarePatternVariables(d.test);
+                    invalidateNames(assignedNames(d));
+                    Map<Symbol, Type> before = new HashMap<>(narrow);
+                    boolean[] target = {false};
+                    fn.breakTargets.push(target);
+                    checkBody(d.body);
+                    fn.breakTargets.pop();
+                    condition(d.test);
+                    narrow = before;
+                    return !isAlwaysTrue(d.test) || target[0];
+                } finally {
+                    scope = saved;
+                }
             }
             case Break b -> {
                 if (!fn.breakTargets.isEmpty()) fn.breakTargets.peek()[0] = true;
@@ -923,6 +1011,18 @@ public final class Checker {
 
     private static boolean isAlwaysTrue(Expr test) {
         return test == null || (test instanceof BoolLit b && b.value);
+    }
+
+    /** 式の中のパターンの変数をその式だけの範囲に置いて、値として検査する（foreach の対象・switch 文の値）。 */
+    private Type valueInOwnScope(Expr e) {
+        Scope saved = scope;
+        scope = new Scope(saved, false);
+        try {
+            predeclarePatternVariables(e);
+            return value(e);
+        } finally {
+            scope = saved;
+        }
     }
 
     /** if・ループの本体。ブロックなら新しい範囲。 */
@@ -1063,8 +1163,14 @@ public final class Checker {
         return thenNormal || elseNormal;
     }
 
+    /**
+     * switch 文（PC-6b でパターンと when）。{@code case} のパターンの変数はその節だけの変数。前の {@code case} がすべて受ける
+     * {@code case} は誤り（C# と同じ）。{@code default} は書いた位置によらず最後に調べる。
+     */
     private boolean checkSwitch(Switch sw) {
-        Type disc = value(sw.discriminant);
+        Type disc = valueInOwnScope(sw.discriminant);
+        Space.Domain domain = patternDomain(sw.discriminant, disc);
+        Symbol subject = subjectSymbol(sw.discriminant);
         Scope saved = scope;
         scope = new Scope(saved, false);
         invalidateNames(assignedNames(sw));
@@ -1074,30 +1180,60 @@ public final class Checker {
         boolean[] target = {false};
         fn.breakTargets.push(target);
         boolean hasDefault = false;
+        boolean bad = disc == Types.ERROR;
         Set<Object> labels = new HashSet<>();
+        Space remaining = domain.universe;
         try {
-            for (int k = 0; k < sw.cases.size(); k++) {
-                SwitchCase c = sw.cases.get(k);
-                narrow = new HashMap<>(base);
-                if (c.test == null) {
-                    hasDefault = true;
-                } else {
-                    Type t = value(c.test);
-                    if (!isConstant(c.test)) report(DiagCode.NOT_CONSTANT, c.test);
-                    else if (!Types.overlaps(t, disc)) report(DiagCode.NO_OVERLAP, c.test, show(t), show(disc));
-                    else {
-                        Object label = constants.get(c.test);
-                        if (label instanceof Long n && disc == Types.DOUBLE) label = (double) n;
-                        if (label != null && !labels.add(label)) report(DiagCode.DUPLICATE_CASE, c.test, text(c.test));
+            int k = 0;
+            while (k < sw.cases.size()) {
+                // 節: 本体のない case の並びと、本体のある case（空の節は次の節とラベルを共有する）
+                int end = k;
+                while (end < sw.cases.size() - 1 && sw.cases.get(end).body.isEmpty()) end++;
+                Scope switchScope = scope;
+                scope = new Scope(switchScope, false);
+                try {
+                    List<Symbol> sectionVars = new ArrayList<>();
+                    for (int j = k; j <= end; j++) sectionVars.addAll(predeclarePatternVariables(sw.cases.get(j).pattern, sw.cases.get(j).guard));
+                    Map<Symbol, Type> sectionBase = new HashMap<>(base);
+                    for (Symbol v : sectionVars) sectionBase.put(v, UNASSIGNED);
+                    Map<Symbol, Type> entry = null;
+                    for (int j = k; j <= end; j++) {
+                        SwitchCase c = sw.cases.get(j);
+                        narrow = new HashMap<>(sectionBase);
+                        Map<Symbol, Type> labelState;
+                        if (c.pattern == null) {
+                            hasDefault = true;
+                            labelState = narrow;
+                        } else {
+                            PatternResult pr = checkPattern(c.pattern, domain, PatternPlace.CASE, true, false, false);
+                            boolean labelBad = bad || pr.bad;
+                            if (!labelBad) {
+                                Object label = c.pattern instanceof ConstantPattern cp && !patternTypes.containsKey(cp) ? constants.get(cp.value) : null;
+                                if (label instanceof Long n && domain.kind == Space.Domain.Kind.DOUBLE) label = (double) n;
+                                if (label != null && !labels.add(label)) {
+                                    report(DiagCode.DUPLICATE_CASE, c.pattern, text(c.pattern));
+                                } else if (pr.matched.intersect(domain.universe).isEmpty()) {
+                                    report(DiagCode.PATTERN_NEVER_MATCHES, c.pattern);
+                                } else if (pr.matched.intersect(remaining).isEmpty()) {
+                                    report(DiagCode.SUBSUMED_PATTERN, c.pattern);
+                                }
+                            }
+                            Facts f = patternFacts(pr, subject, domain, labelBad ? domain.universe : remaining, labelBad);
+                            narrow = f.whenTrue;
+                            labelState = c.guard != null ? condition(c.guard).whenTrue : narrow;
+                            if (c.guard == null && !labelBad) remaining = remaining.minus(pr.matched);
+                        }
+                        entry = entry == null ? labelState : merge(entry, labelState);
                     }
+                    narrow = entry;
+                    SwitchCase last = sw.cases.get(end);
+                    boolean normal = true;
+                    for (Stmt s : last.body) normal &= checkStmt(s);
+                    if (normal) report(DiagCode.SWITCH_FALLTHROUGH, head(last, last.pattern == null ? 7 : 4));
+                } finally {
+                    scope = switchScope;
                 }
-                boolean normal = true;
-                for (Stmt s : c.body) normal &= checkStmt(s);
-                // 空の節は次の節とラベルを共有する（case 1: case 2: …）。最後の節だけは空にできない
-                boolean last = k == sw.cases.size() - 1;
-                if (normal && (!c.body.isEmpty() || last)) {
-                    report(DiagCode.SWITCH_FALLTHROUGH, head(c, c.test == null ? 7 : 4));
-                }
+                k = end + 1;
             }
             for (Symbol f : functions) ensureFunction(f);
         } finally {
@@ -1105,7 +1241,358 @@ public final class Checker {
             scope = saved;
             narrow = base;
         }
-        return !hasDefault || target[0];
+        // パターンですべての値を扱えば、default がなくても最後まで進まない（C# と同じ）
+        boolean exhaustive = hasDefault || (!bad && remaining.intersect(domain.required()).isEmpty());
+        return !exhaustive || target[0];
+    }
+
+    // ==================================================================
+    // パターン（PC-6b）
+    // ==================================================================
+
+    private enum PatternPlace { IS, CASE, ARM }
+
+    /**
+     * パターンの検査の結果。{@code matched} は合う値、{@code bad} は誤りを出した（網羅などの誤りを重ねない）、
+     * {@code whenTrue}・{@code whenFalse} は合ったとき・合わなかったときに値の入る変数、{@code variables} は宣言した変数。
+     */
+    private record PatternResult(Space matched, boolean bad, Set<Symbol> whenTrue, Set<Symbol> whenFalse, List<Symbol> variables) {
+        static PatternResult of(Space matched) {
+            return new PatternResult(matched, false, Set.of(), Set.of(), List.of());
+        }
+
+        static PatternResult failed(Space.Domain d) {
+            return new PatternResult(d.universe, true, Set.of(), Set.of(), List.of());
+        }
+    }
+
+    /** {@code x is パターン} の真・偽の絞り込み。 */
+    private Facts isFacts(IsPattern ip) {
+        Type input = value(ip.subject);
+        Space.Domain d = patternDomain(ip.subject, input);
+        PatternResult pr = checkPattern(ip.pattern, d, PatternPlace.IS, true, false, false);
+        boolean bad = pr.bad || input == Types.ERROR;
+        if (!bad && pr.matched.intersect(d.universe).isEmpty()) report(DiagCode.PATTERN_NEVER_MATCHES, ip.pattern);
+        return patternFacts(pr, subjectSymbol(ip.subject), d, d.universe, bad);
+    }
+
+    /**
+     * パターンで調べる値の型。変数なら宣言の型で調べ（{@code int? n = null;} の後の {@code n is > 0} も書ける。C# と同じく
+     * 合わない・前の腕に含まれるの判定は型で決める）、網羅に null が要るかだけ今の絞り込みを見る。
+     */
+    private Space.Domain patternDomain(Expr subject, Type flow) {
+        Symbol sym = subjectSymbol(subject);
+        Type declared = sym != null && sym.type != null && flow != Types.ERROR ? sym.type : flow;
+        return Space.Domain.of(declared, namedTypes).withFlow(flow);
+    }
+
+    /** 絞り込める調べる値（名前 1 つの変数・引数）。 */
+    private Symbol subjectSymbol(Expr e) {
+        if (!(e instanceof Ident id)) return null;
+        Symbol sym = resolutions.get(id);
+        return narrowable(sym) ? sym : null;
+    }
+
+    /**
+     * パターンに合ったとき・合わなかったときの絞り込み。{@code reach} はパターンまで届く値（switch なら前の腕が受けなかった値）。
+     * 調べる値が変数なら null かどうかを絞り込み、パターンの変数は値の入る側でだけ読めるようにする。
+     * 合わない値がなければ（{@code int x; x is int k}）、合わなかった側へは進まないので、合った側と同じにする（C# と同じ）。
+     */
+    private Facts patternFacts(PatternResult pr, Symbol subject, Space.Domain d, Space reach, boolean bad) {
+        Map<Symbol, Type> whenTrue = new HashMap<>(narrow);
+        Map<Symbol, Type> whenFalse = new HashMap<>(narrow);
+        for (Symbol v : pr.variables) {
+            if (pr.whenTrue.contains(v)) whenTrue.remove(v);
+            else whenTrue.put(v, UNASSIGNED);
+            if (pr.whenFalse.contains(v)) whenFalse.remove(v);
+            else whenFalse.put(v, UNASSIGNED);
+        }
+        Space yes = pr.matched.intersect(reach);
+        Space no = reach.minus(pr.matched);
+        if (!bad && subject != null) {
+            Type current = narrow.getOrDefault(subject, subject.type);
+            if (current == Types.NULL) current = subject.type; // null を入れた変数も、null でない側では宣言の型の値
+            if (current != null && current != UNASSIGNED && Types.isNullable(current)) {
+                if (!yes.nul) whenTrue.put(subject, Types.nonNull(current));
+                else if (!yes.hasValues()) whenTrue.put(subject, Types.NULL);
+                if (!no.nul) whenFalse.put(subject, Types.nonNull(current));
+                else if (!no.hasValues()) whenFalse.put(subject, Types.NULL);
+            }
+        }
+        if (!bad && no.isEmpty()) whenFalse = new HashMap<>(whenTrue);
+        return new Facts(whenTrue, whenFalse);
+    }
+
+    /**
+     * パターン 1 つを、調べる値の型 {@code d} で検査する。{@code top} はパターンの一番外（括弧の中を含む）、
+     * {@code underOr}・{@code underNot} は {@code or}・{@code not} の中か（変数を宣言できるか）。
+     */
+    private PatternResult checkPattern(Pattern p, Space.Domain d, PatternPlace place, boolean top, boolean underOr, boolean underNot) {
+        return switch (p) {
+            case DiscardPattern x -> {
+                if (!(place == PatternPlace.ARM && top)) {
+                    report(DiagCode.DISCARD_PLACE, x);
+                    yield PatternResult.failed(d);
+                }
+                yield PatternResult.of(d.universe);
+            }
+            case ConstantPattern cp -> {
+                if (cp.value instanceof Ident id && !id.parenthesized) {
+                    Type named = patternTypeName(id);
+                    if (named != null) yield typeTest(cp, named, d, null, place, underOr, underNot);
+                }
+                Type ct = value(cp.value);
+                if (ct == Types.ERROR || d.type == Types.ERROR) yield PatternResult.failed(d);
+                if (!isConstant(cp.value)) {
+                    report(DiagCode.PATTERN_NOT_CONSTANT, cp.value);
+                    yield PatternResult.failed(d);
+                }
+                Object c = constants.get(cp.value);
+                if (c == null) yield PatternResult.failed(d); // 定数の計算の誤り（診断済み）
+                if (c == NULL_CONSTANT) {
+                    if (!d.universe.nul) {
+                        report(DiagCode.PATTERN_TYPE, cp, show(d.type), "null");
+                        yield PatternResult.failed(d);
+                    }
+                    yield PatternResult.of(Space.NULL);
+                }
+                if (d.dynamic) {
+                    report(DiagCode.PATTERN_ON_DYNAMIC, cp);
+                    yield PatternResult.failed(d);
+                }
+                if (c instanceof Double x && Double.isNaN(x)) {
+                    report(DiagCode.PATTERN_NAN, cp);
+                    yield PatternResult.failed(d);
+                }
+                Long v = constantKey(c, ct, d);
+                if (v != null) yield PatternResult.of(Space.point(v));
+                if (d.kind == Space.Domain.Kind.STRING && c instanceof String str) yield PatternResult.of(Space.string(str));
+                report(DiagCode.PATTERN_TYPE, cp, show(d.type), text(cp));
+                yield PatternResult.failed(d);
+            }
+            case RelationalPattern rp -> {
+                Type ct = value(rp.value);
+                if (ct == Types.ERROR || d.type == Types.ERROR) yield PatternResult.failed(d);
+                if (!isConstant(rp.value)) {
+                    report(DiagCode.PATTERN_NOT_CONSTANT, rp.value);
+                    yield PatternResult.failed(d);
+                }
+                if (d.dynamic) {
+                    report(DiagCode.PATTERN_ON_DYNAMIC, rp);
+                    yield PatternResult.failed(d);
+                }
+                if (d.kind != Space.Domain.Kind.INT && d.kind != Space.Domain.Kind.DOUBLE && d.kind != Space.Domain.Kind.ENUM) {
+                    report(DiagCode.RELATIONAL_PATTERN_TYPE, rp, show(d.type));
+                    yield PatternResult.failed(d);
+                }
+                Object c = constants.get(rp.value);
+                if (c == null) yield PatternResult.failed(d);
+                if (c instanceof Double x && Double.isNaN(x)) {
+                    report(DiagCode.PATTERN_NAN, rp);
+                    yield PatternResult.failed(d);
+                }
+                Long v = c == NULL_CONSTANT ? null : constantKey(c, ct, d);
+                if (v == null) {
+                    report(DiagCode.PATTERN_TYPE, rp, show(d.type), text(rp));
+                    yield PatternResult.failed(d);
+                }
+                yield PatternResult.of(d.relational(rp.op, v));
+            }
+            case TypePattern tp -> {
+                Type t = resolver.resolve(tp.type);
+                types.put(tp.type, t);
+                yield typeTest(tp, t, d, tp.designation, place, underOr, underNot);
+            }
+            case NotPattern np -> {
+                PatternResult inner = checkPattern(np.operand, d, place, false, underOr, true);
+                yield new PatternResult(d.universe.minus(inner.matched), inner.bad, inner.whenFalse, inner.whenTrue, inner.variables);
+            }
+            case BinaryPattern bp -> {
+                boolean or = bp.op.equals("or");
+                PatternResult l = checkPattern(bp.left, d, place, false, underOr || or, underNot);
+                PatternResult r = checkPattern(bp.right, d, place, false, underOr || or, underNot);
+                List<Symbol> vars = new ArrayList<>(l.variables);
+                vars.addAll(r.variables);
+                Set<Symbol> wt = new HashSet<>(or ? l.whenTrue : union(l.whenTrue, r.whenTrue));
+                Set<Symbol> wf = new HashSet<>(or ? union(l.whenFalse, r.whenFalse) : l.whenFalse);
+                if (or) wt.retainAll(r.whenTrue);
+                else wf.retainAll(r.whenFalse);
+                Space m = or ? l.matched.union(r.matched) : l.matched.intersect(r.matched);
+                yield new PatternResult(m, l.bad || r.bad, wt, wf, vars);
+            }
+        };
+    }
+
+    private static Set<Symbol> union(Set<Symbol> a, Set<Symbol> b) {
+        Set<Symbol> out = new HashSet<>(a);
+        out.addAll(b);
+        return out;
+    }
+
+    /**
+     * 定数の値の区間の鍵（bool は 0・1、int・enum は値、double は {@link Space.Domain#key}）。型が合わなければ null。
+     * C# と同じく int の値は double のパターンに使える。enum には同じ enum の項目だけ（C# は 0 も許すが、Lunex は enum に int を入れない）。
+     */
+    private static Long constantKey(Object c, Type ct, Space.Domain d) {
+        Type t = Types.widen(ct);
+        return switch (d.kind) {
+            case BOOL -> c instanceof Boolean b ? (Long) (b ? 1L : 0L) : null;
+            case INT -> c instanceof Long l && t == Types.INT ? l : null;
+            case DOUBLE -> c instanceof Long l && t == Types.INT ? (Long) Space.Domain.key(l)
+                    : c instanceof Double x ? (Long) Space.Domain.key(x) : null;
+            case ENUM -> c instanceof EnumConst ec && ec.type().equals(d.type) ? (Long) ec.value() : null;
+            default -> null;
+        };
+    }
+
+    /** パターンに書いた名前 1 つが型の名前なら、その型（{@code e is Mob}・{@code s is State}）。値の名前なら null。 */
+    private Type patternTypeName(Ident id) {
+        Symbol sym = scope.lookup(id.name);
+        if (sym != null) {
+            if (!(sym.type instanceof Type.TypeName tn)) return null;
+            resolutions.put(id, sym);
+            return tn.type();
+        }
+        Type named = namedTypes.get(id.name);
+        if (named == null || (named instanceof Type.Opaque o && o.isNamespace())) return null;
+        return named;
+    }
+
+    /** 型のパターン（{@code Mob m}・{@code int}・名前 1 つの {@code Mob}）。 */
+    private PatternResult typeTest(Pattern p, Type t, Space.Domain d, Ident designation, PatternPlace place, boolean underOr, boolean underNot) {
+        Space m = null;
+        if (t == Types.ERROR || d.type == Types.ERROR) {
+            m = d.values();
+        } else if (d.dynamic) {
+            if (t == Types.INT || t == Types.DOUBLE || t == Types.BOOL || t == Types.STRING) m = d.atomsOf(a -> a == t);
+        } else if (d.type instanceof Type.Opaque s && t instanceof Type.Opaque to && !to.isNamespace()) {
+            if (s.isSubtypeOf(to)) m = d.values();
+            else if (to.isSubtypeOf(s)) m = d.atomsOf(a -> a instanceof Type.Opaque ao && ao.isSubtypeOf(to));
+        } else if (t.equals(d.type)) {
+            m = d.values();
+        } else if (t != Types.JSON && !Types.isValueType(t) && !Types.isValueType(d.type) && !(t instanceof Type.Opaque)
+                && Types.isAssignable(d.type, t)) {
+            m = d.values();
+        }
+        boolean bad = t == Types.ERROR || d.type == Types.ERROR;
+        if (m == null) {
+            report(DiagCode.PATTERN_TYPE, p, show(d.type), text(p instanceof TypePattern tp ? tp.type : p));
+            m = d.values();
+            bad = true;
+        }
+        patternTypes.put(p, t);
+        if (designation == null || designation.name.equals("_")) return new PatternResult(m, bad, Set.of(), Set.of(), List.of());
+        if (underOr || (underNot && place != PatternPlace.IS)) report(DiagCode.PATTERN_VARIABLE_PLACE, designation, designation.name);
+        Symbol sym = bindPatternVariable(designation, p, t);
+        return new PatternResult(m, bad, Set.of(sym), Set.of(), List.of(sym));
+    }
+
+    /** パターンの変数を、先に宣言した記号（なければ今の範囲に宣言して）に結び、型を決める。 */
+    private Symbol bindPatternVariable(Ident name, Pattern declaration, Type t) {
+        Symbol sym = predeclared.remove(name);
+        if (sym == null) {
+            sym = declare(name, Symbol.Kind.LOCAL, declaration);
+            sym.patternVariable = true;
+        }
+        sym.type = t;
+        sym.initialized = true;
+        types.put(name, t);
+        return sym;
+    }
+
+    /**
+     * {@code x switch { … }}。腕は上から調べ、型は腕の値の共通の型（C# の自然な型。null と値の型が混ざるなど決まらなければ渡し先の型）。
+     * すべての値を扱わない（C# が警告する）・前の腕がすべて受ける腕は誤り。
+     */
+    private Type checkSwitchExpr(SwitchExpr sx, Type expected) {
+        Type input = value(sx.subject);
+        Space.Domain d = patternDomain(sx.subject, input);
+        Symbol subject = subjectSymbol(sx.subject);
+        boolean bad = input == Types.ERROR;
+        Map<Symbol, Type> base = new HashMap<>(narrow);
+        Space remaining = d.universe;
+        List<Type> values = new ArrayList<>();
+        Map<Symbol, Type> after = null;
+        for (SwitchArm arm : sx.arms) {
+            Scope saved = scope;
+            scope = new Scope(saved, false);
+            try {
+                predeclarePatternVariables(arm.pattern, arm.guard, arm.value);
+                narrow = new HashMap<>(base);
+                PatternResult pr = checkPattern(arm.pattern, d, PatternPlace.ARM, true, false, false);
+                boolean armBad = bad || pr.bad;
+                if (!armBad) {
+                    if (pr.matched.intersect(d.universe).isEmpty()) report(DiagCode.PATTERN_NEVER_MATCHES, arm.pattern);
+                    else if (pr.matched.intersect(remaining).isEmpty()) report(DiagCode.SUBSUMED_PATTERN, arm.pattern);
+                }
+                Facts f = patternFacts(pr, subject, d, armBad ? d.universe : remaining, armBad);
+                narrow = f.whenTrue;
+                if (arm.guard != null) narrow = condition(arm.guard).whenTrue;
+                Type t = check(arm.value, expected);
+                if (t == Types.VOID) {
+                    report(DiagCode.VOID_VALUE, arm.value);
+                    t = Types.ERROR;
+                }
+                values.add(t);
+                after = after == null ? narrow : merge(after, narrow);
+                if (arm.guard == null && !armBad) remaining = remaining.minus(pr.matched);
+                bad |= pr.bad;
+            } finally {
+                scope = saved;
+            }
+        }
+        narrow = after == null ? base : after;
+        if (!bad) {
+            Space left = remaining.intersect(d.required());
+            if (!left.isEmpty()) report(DiagCode.SWITCH_NOT_EXHAUSTIVE, switchKeyword(sx), d.example(left));
+        }
+        if (values.contains(Types.ERROR)) return Types.ERROR;
+        Type natural = naturalSwitchType(values);
+        if (natural != null) return natural;
+        if (expected != null && expected != Types.VOID && expected != Types.ERROR && !values.isEmpty()
+                && values.stream().allMatch(t -> Types.isAssignable(t, expected))) {
+            return expected; // 渡し先の型で決まる（C# の target-typed switch）
+        }
+        if (values.size() >= 2) {
+            report(DiagCode.SWITCH_EXPRESSION_TYPE, switchKeyword(sx), show(Types.widen(values.get(0))), show(Types.widen(values.get(values.size() - 1))));
+        } else {
+            report(DiagCode.ANNOTATION_REQUIRED, switchKeyword(sx), "switch");
+        }
+        return Types.ERROR;
+    }
+
+    /** 診断の位置: {@code switch} の語。 */
+    private Span switchKeyword(SwitchExpr sx) {
+        int at = source.text().indexOf("switch", sx.subject.span().end());
+        return at < 0 || at > sx.span().end() ? sx.span() : new Span(at, at + 6);
+    }
+
+    /**
+     * 腕の値の自然な型（C# の最適な共通の型）: どの値も入る型が値の中にあればそれ。{@code null} は参照型と null になりうる型には入るが、
+     * {@code int} などの値の型との組では型が決まらない（C# と同じ）。決まらなければ null。
+     */
+    private static Type naturalSwitchType(List<Type> values) {
+        boolean sawNull = false;
+        Type best = null;
+        for (Type v : values) {
+            Type t = Types.widen(v);
+            if (t == Types.NEVER) continue;
+            if (t == Types.NULL) {
+                sawNull = true;
+                continue;
+            }
+            if (best == null || Types.isAssignable(best, t)) {
+                best = t;
+            } else if (!Types.isAssignable(t, best)) {
+                return null;
+            }
+        }
+        if (best == null) return sawNull ? null : Types.NEVER;
+        if (sawNull) {
+            if (!Types.isNullable(best) && Types.isValueType(best)) return null;
+            best = Types.nullable(best);
+        }
+        return best;
     }
 
     private boolean checkFor(For f) {
@@ -1114,6 +1601,12 @@ public final class Checker {
         try {
             if (f.init instanceof VarDecl v) {
                 for (Declarator d : v.declarators) declare(d.name, v.kind == VarKind.CONST ? Symbol.Kind.CONST : Symbol.Kind.LOCAL, d);
+                for (Declarator d : v.declarators) predeclarePatternVariables(d.init);
+            } else if (f.init instanceof ExprStmt e) {
+                predeclarePatternVariables(e.expr);
+            }
+            predeclarePatternVariables(f.test, f.update);
+            if (f.init instanceof VarDecl v) {
                 for (Declarator d : v.declarators) checkDeclarator(v, d);
             } else if (f.init instanceof ExprStmt e) {
                 check(e.expr, null);
@@ -1134,7 +1627,7 @@ public final class Checker {
     }
 
     private boolean checkForEach(ForEach f) {
-        Type iterable = value(f.iterable);
+        Type iterable = valueInOwnScope(f.iterable);
         Type element;
         if (iterable instanceof Type.Array || iterable instanceof Type.ListOf || iterable instanceof Type.Seq) {
             element = Types.elementOf(iterable);
@@ -1200,13 +1693,15 @@ public final class Checker {
         FnCtx ctx = new FnCtx(lexical, f.isAsync(), observer, true, f.body());
         ctx.member = lexical != null && lexical.isFunction ? lexical.member
                 : (f instanceof FunctionDecl fd && fieldInit == 0 ? fd : null);
+        ctx.localFunction = declared && lexical != null && lexical.isFunction;
         try {
             // C# 8 から、ラムダ・ローカル関数の引数と中の変数は外側のローカルを隠してよい
             scope = new Scope(defScope, false, true);
             fn = ctx;
             narrow = new HashMap<>();
             for (Map.Entry<Symbol, Type> e : outerNarrow.entrySet()) {
-                if (!e.getKey().reassigned) narrow.put(e.getKey(), e.getValue());
+                // 値の入っていないパターンの変数は、ラムダを作る所で値がないので中でも読めない（C# と同じ）
+                if (!e.getKey().reassigned || e.getValue() == UNASSIGNED) narrow.put(e.getKey(), e.getValue());
             }
             // 引数
             List<Type.Param> params = new ArrayList<>();
@@ -1261,6 +1756,7 @@ public final class Checker {
                 normal = checkStatements(b.body);
             } else {
                 Expr e = (Expr) body;
+                predeclarePatternVariables(e);
                 if (expected == Types.VOID) {
                     // 値を返さない関数の => の後は、文にできる式だけ（値は捨てる）
                     check(e, null);
@@ -1674,6 +2170,12 @@ public final class Checker {
             case Member m -> memberLink(m).value();
             case Index i -> indexLink(i).value();
             case New n -> checkNew(n, expected);
+            case IsPattern ip -> {
+                Facts f = condition(ip);
+                narrow = merge(f.whenTrue, f.whenFalse);
+                yield Types.BOOL;
+            }
+            case SwitchExpr sx -> checkSwitchExpr(sx, expected);
             case Await a -> {
                 Type t = value(a.operand);
                 effect(a, DiagCode.OBSERVER_CALL, "await");
@@ -1841,6 +2343,11 @@ public final class Checker {
 
     /** 条件として検査し（bool か json）、真・偽それぞれの絞り込みを返す。{@code narrow} は検査後の状態になる。 */
     private Facts condition(Expr e) {
+        if (e instanceof IsPattern ip) {
+            Facts f = isFacts(ip);
+            types.put(ip, Types.BOOL);
+            return f;
+        }
         if (e instanceof Unary u && u.op.equals("!")) {
             Facts f = condition(u.operand);
             types.put(u, Types.BOOL);
@@ -1867,6 +2374,9 @@ public final class Checker {
             Map<Symbol, Type> base = new HashMap<>(narrow);
             if (narrowable(sym)) {
                 Type current = base.getOrDefault(sym, sym.type);
+                if (current == UNASSIGNED) current = null;
+                // null を入れた変数も、null でない側では宣言の型の値（C# と同じく、その側を「届かない」とはしない）
+                if (current == Types.NULL) current = sym.type;
                 if (current != null && Types.isNullable(current)) {
                     Map<Symbol, Type> notNull = new HashMap<>(base);
                     notNull.put(sym, Types.nonNull(current));
@@ -2015,8 +2525,14 @@ public final class Checker {
                     return Types.ERROR;
                 }
                 if (sym.owner != fn) effect(id, DiagCode.OBSERVER_ASSIGN, id.name);
+                if (sym.patternVariable) checkPatternVariableCapture(id, sym);
                 types.put(id, sym.type);
                 Type narrowed = narrow.get(sym);
+                if (narrowed == UNASSIGNED) {
+                    // = は値を入れるだけなので読めなくてよい。+= や ++ は今の値を読む
+                    if (!(at instanceof Assign a && a.op.equals("="))) report(DiagCode.UNASSIGNED, id, id.name);
+                    return sym.type;
+                }
                 return narrowed != null ? narrowed : sym.type;
             }
             case Member m -> {

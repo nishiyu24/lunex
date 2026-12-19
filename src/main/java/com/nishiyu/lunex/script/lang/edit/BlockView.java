@@ -277,8 +277,12 @@ public final class BlockView {
                 r.kw("switch").add(slot("value", sw.discriminant));
                 for (SwitchCase c : sw.cases) {
                     r.newRow();
-                    if (c.test == null) r.kw("default");
-                    else r.kw("case").add(slot("case", c.test));
+                    if (c.pattern == null) {
+                        r.kw("default");
+                    } else {
+                        r.kw("case").add(patternSlot("case", c.pattern));
+                        if (c.guard != null) r.kw("when").add(slot("guard", c.guard));
+                    }
                     r.body(body("body", tree.list(tree.id(c) + ":body")));
                 }
             }
@@ -517,12 +521,106 @@ public final class BlockView {
             }
             case Cast c -> r.punct("(").add(type(c.type)).punct(")").add(slot("operand", c.operand));
             case Await a -> r.kw("await").add(slot("operand", a.operand));
+            case IsPattern ip -> r.add(slot("subject", ip.subject)).kw("is").add(patternSlot("pattern", ip.pattern));
+            case SwitchExpr sx -> {
+                // x switch { パターン when 条件 => 値, … }（PC-6b）。腕は 1 行に 1 つ（1 行で書いたものは 1 行）
+                r.add(slot("subject", sx.subject)).kw("switch").punct("{");
+                for (int i = 0; i < sx.arms.size(); i++) {
+                    SwitchArm arm = sx.arms.get(i);
+                    if (sx.multiline) r.newRow();
+                    r.add(patternSlot("pattern", arm.pattern));
+                    if (arm.guard != null) r.kw("when").add(slot("guard", arm.guard));
+                    r.op("=>").add(slot("value", arm.value));
+                    if (i < sx.arms.size() - 1) r.punct(",");
+                }
+                if (sx.multiline) r.newRow();
+                r.punct("}");
+            }
             case ErrorExpr x -> {
                 cat = "error";
                 r.add(new Text(slice(x), "lit"));
             }
         }
         return view(e, cat, false, r);
+    }
+
+    // ==========================================
+    // パターン（PC-6b）
+    // ==========================================
+
+    private Slot patternSlot(String role, Pattern p) {
+        return new Slot(role, pattern(p));
+    }
+
+    /** パターンのブロック。型のパターンの変数は札（参照できるのは、変数の範囲のうちパターンより後）。 */
+    private View pattern(Pattern p) {
+        Rows r = new Rows();
+        switch (p) {
+            case ConstantPattern c -> r.add(slot("value", c.value));
+            case TypePattern t -> {
+                r.add(type(t.type));
+                if (t.designation != null) {
+                    if (t.designation.name.equals("_")) {
+                        r.add(new Text("_", "kw"));
+                    } else {
+                        int[] scope = scopeOfPatternVariable(t);
+                        r.add(new Var(t.designation.name, tree.id(t.designation), "local", typeOf(t.designation), scope[0], scope[1]));
+                    }
+                }
+            }
+            case RelationalPattern rp -> r.op(rp.op).add(slot("value", rp.value));
+            case NotPattern n -> r.kw("not").add(patternSlot("operand", n.operand));
+            case BinaryPattern b -> r.add(patternSlot("left", b.left)).kw(b.op).add(patternSlot("right", b.right));
+            case DiscardPattern d -> r.add(new Text("_", "kw"));
+        }
+        return view(p, "operator", false, r);
+    }
+
+    /**
+     * パターンの変数を参照できる範囲（C# と同じ: 式の文・return・if の条件なら囲むブロックの終わりまで、while・for・
+     * switch の腕・case の節・ラムダの式の本体ならその中）。
+     */
+    private int[] scopeOfPatternVariable(TypePattern t) {
+        int from = t.designation.span().end();
+        Node child = t;
+        for (Node p = tree.parent(t); p != null; child = p, p = tree.parent(p)) {
+            switch (p) {
+                case SwitchArm arm -> {
+                    return new int[]{from, arm.span().end()};
+                }
+                case SwitchCase c -> {
+                    return new int[]{from, c.span().end()};
+                }
+                case While w -> {
+                    return new int[]{from, w.span().end()};
+                }
+                case DoWhile d -> {
+                    return new int[]{from, d.span().end()};
+                }
+                case For f -> {
+                    return new int[]{from, f.span().end()};
+                }
+                case ForEach f -> {
+                    return new int[]{from, child.span().end()};
+                }
+                case Switch sw -> {
+                    return new int[]{from, child.span().end()};
+                }
+                case Lambda l -> {
+                    return new int[]{from, l.span().end()};
+                }
+                case Stmt s when tree.listOf(s) != null -> {
+                    BlockTree.StmtList list = tree.listOf(s);
+                    if (list.kind() == BlockTree.ListKind.PROGRAM || list.kind() == BlockTree.ListKind.CLASS) {
+                        return new int[]{from, s.span().end()};
+                    }
+                    return new int[]{from, containerEnd(list)};
+                }
+                default -> {
+                }
+            }
+        }
+        return new int[]{from, from};
     }
 
     private void list(Rows r, List<Expr> items, boolean multiline, String role) {

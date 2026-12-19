@@ -166,8 +166,12 @@ public final class AstDump {
                 close();
             }
             case SwitchCase c -> {
-                open(c.test == null ? "default" : "case");
-                if (c.test != null) child(c.test);
+                open(c.pattern == null ? "default" : "case");
+                if (c.pattern != null) child(c.pattern);
+                if (c.guard != null) {
+                    atom("when");
+                    child(c.guard);
+                }
                 children(c.body);
                 close();
             }
@@ -313,6 +317,56 @@ public final class AstDump {
                 child(a.operand);
                 close();
             }
+            case IsPattern p -> {
+                open("is");
+                child(p.subject);
+                child(p.pattern);
+                close();
+            }
+            case SwitchExpr x -> {
+                open("switch-expr");
+                child(x.subject);
+                children(x.arms);
+                close();
+            }
+            case SwitchArm a -> {
+                open("arm");
+                child(a.pattern);
+                if (a.guard != null) {
+                    atom("when");
+                    child(a.guard);
+                }
+                child(a.value);
+                close();
+            }
+            case ConstantPattern p -> {
+                open("const");
+                child(p.value);
+                close();
+            }
+            case TypePattern p -> {
+                open("type");
+                child(p.type);
+                if (p.designation != null) child(p.designation);
+                close();
+            }
+            case RelationalPattern p -> {
+                open("rel" + p.op);
+                child(p.value);
+                close();
+            }
+            case NotPattern p -> {
+                open("not");
+                child(p.operand);
+                close();
+            }
+            case BinaryPattern p -> {
+                open(p.op);
+                child(p.left);
+                child(p.right);
+                close();
+            }
+            case DiscardPattern p -> sb.append("(discard)");
             case NamedType t -> {
                 if (t.args.isEmpty()) {
                     sb.append(':').append(t.name);

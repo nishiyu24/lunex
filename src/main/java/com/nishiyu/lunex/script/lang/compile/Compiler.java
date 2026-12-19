@@ -215,6 +215,10 @@ public final class Compiler {
                 walk(na.value, fn, refs); // 引数の名前は名前の参照ではない
                 return;
             }
+            case TypePattern tp -> {
+                if (tp.designation != null) declareIn(tp.designation, fn);
+                return;
+            }
             case Ident id -> {
                 Symbol s = check.resolutions().get(id);
                 if (s != null) refs.add(new Object[]{s, fn});
@@ -299,6 +303,7 @@ public final class Compiler {
             for (Declarator d : v.declarators) {
                 Symbol sym = symbol(d.name);
                 out().span = d.span();
+                newPatternCells(d.init);
                 if (d.init != null) exprTo(d.init, sym.type());
                 else emitDefault(sym.type());
                 store(sym);
@@ -392,6 +397,7 @@ public final class Compiler {
                 out().emit(Op.RETURN);
             } else {
                 Expr e = (Expr) body;
+                newPatternCells(e);
                 if (result == Types.VOID) {
                     expr(e);
                     out().emit(Op.POP);
@@ -510,7 +516,32 @@ public final class Compiler {
         List<Symbol> declared = new ArrayList<>();
         collectDeclarations(body, declared, fns);
         enterScope(declared, fns);
+        blockPatternCells(body);
         for (Stmt s : body) compileStmt(s);
+    }
+
+    /** ブロックの文（式の文・宣言の初期値・return・if の条件）で宣言するパターンの変数の格納場所（PC-6b）。 */
+    private void blockPatternCells(List<Stmt> body) {
+        for (Stmt s : body) {
+            if (s instanceof VarDecl v) {
+                for (Declarator d : v.declarators) newPatternCells(d.init);
+            } else {
+                newPatternCells(com.nishiyu.lunex.script.lang.check.Checker.blockLevelExpression(s));
+            }
+        }
+    }
+
+    /**
+     * パターンの変数のうち、ラムダが捕捉するものの格納場所を範囲の頭で新しく作る（PC-6b）。while・for の条件では反復ごとに作り直す
+     * （C# と同じく反復ごとに別の変数）。捕捉されない変数は枠を取るだけ。
+     */
+    private void newPatternCells(Node... roots) {
+        for (TypePattern tp : Ast.patternVariables(roots)) {
+            Symbol s = symbol(tp.designation);
+            if (s == null) continue;
+            int slot = cur.allocate(s);
+            if (captured.contains(s)) out().emit(Op.NEW_CELL, slot);
+        }
     }
 
     private static void collectDeclarations(List<Stmt> body, List<Symbol> declared, List<FunctionDecl> fns,
@@ -599,6 +630,7 @@ public final class Compiler {
                 Label top = new Label();
                 Label end = new Label();
                 out().place(top);
+                newPatternCells(w.test);
                 expr(w.test);
                 out().jump(Op.JUMP_IF_FALSE, end);
                 loop(new Loop(end, top), w.body);
@@ -612,6 +644,7 @@ public final class Compiler {
                 out().place(top);
                 loop(new Loop(end, cont), d.body);
                 out().place(cont);
+                newPatternCells(d.test);
                 expr(d.test);
                 out().jump(Op.JUMP_IF_TRUE, top);
                 out().place(end);
@@ -652,14 +685,17 @@ public final class Compiler {
             List<Symbol> declared = new ArrayList<>();
             for (Declarator d : v.declarators) declared.add(symbol(d.name));
             enterScope(declared, List.of());
+            for (Declarator d : v.declarators) newPatternCells(d.init);
             compileStmt(v);
-        } else if (f.init != null) {
+        } else if (f.init instanceof ExprStmt es) {
+            newPatternCells(es.expr);
             compileStmt(f.init);
         }
         Label top = new Label();
         Label cont = new Label();
         Label end = new Label();
         out().place(top);
+        newPatternCells(f.test, f.update);
         if (f.test != null) {
             expr(f.test);
             out().jump(Op.JUMP_IF_FALSE, end);
@@ -685,6 +721,7 @@ public final class Compiler {
         int idx = cur.temp();
         int slot = cur.allocate(var);
         Type element = iterable instanceof Type.Array a ? a.element() : Types.JSON;
+        newPatternCells(f.iterable);
         expr(f.iterable);
         out().emit(Op.STORE_LOCAL, arr);
         out().emit(Op.INT, 0);
@@ -728,6 +765,7 @@ public final class Compiler {
         int ver = cur.temp();
         int idx = cur.temp();
         int slot = cur.allocate(var);
+        newPatternCells(f.iterable);
         expr(f.iterable);
         out().emit(Op.DUP);
         out().emit(Op.STORE_LOCAL, src);
@@ -757,8 +795,14 @@ public final class Compiler {
         out().place(end);
     }
 
+    /**
+     * switch 文。{@code case} のパターンを書いた順に調べ（{@code when} があればそれも）、合った節へ飛ぶ。どれにも合わなければ
+     * {@code default}（書いた位置によらない。C# と同じ）、なければ終わりへ。
+     */
     private void compileSwitch(Switch sw) {
         int disc = cur.temp();
+        Type discType = typeOf(sw.discriminant);
+        newPatternCells(sw.discriminant);
         expr(sw.discriminant);
         out().emit(Op.STORE_LOCAL, disc);
         // switch の節は全体で 1 つの範囲（C# と同じ）
@@ -766,21 +810,27 @@ public final class Compiler {
         List<FunctionDecl> fns = new ArrayList<>();
         for (SwitchCase c : sw.cases) collectDeclarations(c.body, declared, fns);
         enterScope(declared, fns);
+        for (SwitchCase c : sw.cases) blockPatternCells(c.body);
         Label end = new Label();
         List<Label> labels = new ArrayList<>();
         Label dflt = null;
         for (SwitchCase c : sw.cases) {
             Label l = new Label();
             labels.add(l);
-            if (c.test == null) {
+            if (c.pattern == null) {
                 dflt = l;
                 continue;
             }
-            out().span = c.test.span();
-            out().emit(Op.LOAD_LOCAL, disc);
-            exprTo(c.test, typeOf(sw.discriminant));
-            out().emit(Op.EQ);
-            out().jump(Op.JUMP_IF_TRUE, l);
+            Label next = new Label();
+            out().span = c.pattern.span();
+            newPatternCells(c.pattern, c.guard);
+            testPattern(c.pattern, disc, discType, next);
+            if (c.guard != null) {
+                expr(c.guard);
+                out().jump(Op.JUMP_IF_FALSE, next);
+            }
+            out().jump(Op.JUMP, l);
+            out().place(next);
         }
         out().jump(Op.JUMP, dflt != null ? dflt : end);
         cur.loops.push(new Loop(end, null));
@@ -789,6 +839,151 @@ public final class Compiler {
             for (Stmt s : sw.cases.get(k).body) compileStmt(s);
         }
         cur.loops.pop();
+        out().place(end);
+    }
+
+    // ==================================================================
+    // パターン（PC-6b）
+    // ==================================================================
+
+    /**
+     * 枠 {@code slot} の値（型 {@code input}）がパターンに合わなければ {@code fail} へ飛ぶ。合えば続き、パターンの変数に値を入れる。
+     * {@code and} は両方、{@code or} は左が合わなければ右、{@code not} は中が合えば失敗。
+     */
+    private void testPattern(Pattern p, int slot, Type input, Label fail) {
+        Span saved = out().span;
+        out().span = p.span();
+        try {
+            switch (p) {
+                case DiscardPattern d -> {
+                }
+                case ConstantPattern c -> {
+                    Type t = check.patternTypes().get(c);
+                    if (t != null) {
+                        typeTest(t, slot, input, fail);
+                        return;
+                    }
+                    out().emit(Op.LOAD_LOCAL, slot);
+                    exprTo(c.value, Types.nonNull(Types.widen(input)));
+                    out().emit(Op.EQ);
+                    out().jump(Op.JUMP_IF_FALSE, fail);
+                }
+                case RelationalPattern r -> {
+                    Type nn = Types.nonNull(Types.widen(input));
+                    if (Types.isNullable(input)) {
+                        out().emit(Op.LOAD_LOCAL, slot);
+                        out().emit(Op.NULL);
+                        out().emit(Op.EQ);
+                        out().jump(Op.JUMP_IF_TRUE, fail);
+                    }
+                    boolean isEnum = nn instanceof Type.EnumType;
+                    boolean isDouble = nn == Types.DOUBLE;
+                    out().emit(Op.LOAD_LOCAL, slot);
+                    if (isEnum) out().emit(Op.E2I);
+                    exprTo(r.value, isDouble ? Types.DOUBLE : null);
+                    if (isEnum) out().emit(Op.E2I);
+                    out().emit(switch (r.op) {
+                        case "<" -> isDouble ? Op.LT_D : Op.LT_I;
+                        case "<=" -> isDouble ? Op.LE_D : Op.LE_I;
+                        case ">" -> isDouble ? Op.GT_D : Op.GT_I;
+                        default -> isDouble ? Op.GE_D : Op.GE_I;
+                    });
+                    out().jump(Op.JUMP_IF_FALSE, fail);
+                }
+                case TypePattern t -> {
+                    typeTest(check.patternTypes().get(t), slot, input, fail);
+                    if (t.designation != null && !t.designation.name.equals("_")) {
+                        Symbol sym = symbol(t.designation);
+                        if (!cur.slots.containsKey(sym)) {
+                            int s = cur.allocate(sym);
+                            if (captured.contains(sym)) out().emit(Op.NEW_CELL, s);
+                        }
+                        out().emit(Op.LOAD_LOCAL, slot);
+                        store(sym);
+                    }
+                }
+                case NotPattern n -> {
+                    Label innerFail = new Label();
+                    testPattern(n.operand, slot, input, innerFail);
+                    out().jump(Op.JUMP, fail);
+                    out().place(innerFail);
+                }
+                case BinaryPattern b -> {
+                    if (b.op.equals("and")) {
+                        testPattern(b.left, slot, input, fail);
+                        testPattern(b.right, slot, input, fail);
+                    } else {
+                        Label right = new Label();
+                        Label ok = new Label();
+                        testPattern(b.left, slot, input, right);
+                        out().jump(Op.JUMP, ok);
+                        out().place(right);
+                        testPattern(b.right, slot, input, fail);
+                        out().place(ok);
+                    }
+                }
+            }
+        } finally {
+            out().span = saved;
+        }
+    }
+
+    /**
+     * 型のパターン。調べる値の型がその型（か派生の型）なら null でないかだけを見る。dynamic の値と、ホストの型の派生の型
+     * （{@code Entity} の値の {@code is Mob}）は {@link Op#IS_TYPE} で実行時の型を見る。
+     */
+    private void typeTest(Type t, int slot, Type input, Label fail) {
+        Type in = Types.nonNull(Types.widen(input));
+        boolean runtime = in == Types.JSON || (in instanceof Type.Opaque s && t instanceof Type.Opaque to && !s.isSubtypeOf(to));
+        out().emit(Op.LOAD_LOCAL, slot);
+        if (runtime) {
+            out().emit(Op.IS_TYPE, checkType(t));
+            out().jump(Op.JUMP_IF_FALSE, fail);
+        } else {
+            out().emit(Op.NULL);
+            out().emit(Op.EQ);
+            out().jump(Op.JUMP_IF_TRUE, fail);
+        }
+    }
+
+    /** {@code x is パターン}: 合えば true。 */
+    private void compileIs(IsPattern ip) {
+        int slot = cur.temp();
+        expr(ip.subject);
+        out().emit(Op.STORE_LOCAL, slot);
+        Label fail = new Label();
+        Label end = new Label();
+        testPattern(ip.pattern, slot, typeOf(ip.subject), fail);
+        out().emit(Op.TRUE);
+        out().jump(Op.JUMP, end);
+        out().place(fail);
+        out().emit(Op.FALSE);
+        out().place(end);
+    }
+
+    /** {@code x switch { … }}: 腕を上から調べ、最初に合った腕の値。どれにも合わなければ実行時の誤り（網羅の検査で起きない）。 */
+    private void compileSwitchExpr(SwitchExpr sx) {
+        int slot = cur.temp();
+        Type input = typeOf(sx.subject);
+        Type result = typeOf(sx);
+        expr(sx.subject);
+        out().emit(Op.STORE_LOCAL, slot);
+        Label end = new Label();
+        for (SwitchArm arm : sx.arms) {
+            Label next = new Label();
+            newPatternCells(arm.pattern, arm.guard, arm.value);
+            testPattern(arm.pattern, slot, input, next);
+            if (arm.guard != null) {
+                expr(arm.guard);
+                out().jump(Op.JUMP_IF_FALSE, next);
+            }
+            exprTo(arm.value, result);
+            out().jump(Op.JUMP, end);
+            out().place(next);
+        }
+        out().span = sx.span();
+        out().emit(Op.LOAD_LOCAL, slot);
+        out().emit(Op.NO_MATCH);
         out().place(end);
     }
 
@@ -924,6 +1119,8 @@ public final class Compiler {
                 expr(a.operand);
                 out().emit(Op.AWAIT);
             }
+            case IsPattern ip -> compileIs(ip);
+            case SwitchExpr sx -> compileSwitchExpr(sx);
             case ErrorExpr x -> throw new IllegalStateException("error expression");
         }
     }

@@ -257,6 +257,160 @@ class CSharpRunTest {
             Console.WriteLine((int)Direction.Right);
             Console.WriteLine((Direction)3);
             Console.WriteLine(Direction.Front == Direction.Front);
+            """,
+            // PC-6b: is のパターン（null・定数・関係・and/or/not・型）と null の絞り込み
+            """
+            enum State { Idle, Walking, Running }
+            static string Size(int n) => n switch {
+                < 0 => "neg",
+                0 => "zero",
+                > 0 and < 10 => "small",
+                10 or 20 or 30 => "round",
+                _ => "big"
+            };
+            static string Kind(double d) => d switch {
+                < 0.0 => "neg",
+                0 => "zero",
+                >= 1.5 and <= 2.5 => "mid",
+                > 0.0 => "pos",
+                _ => "nan"
+            };
+            @@
+            int x = 5;
+            Console.WriteLine(x is 5);
+            Console.WriteLine(x is not 5);
+            Console.WriteLine(x is > 0 and < 10);
+            Console.WriteLine(x is < 0 or > 4);
+            Console.WriteLine(x is not (> 0 and < 3));
+            Console.WriteLine(x is int);
+            Console.WriteLine(x is int k && k == 5);
+            string? s = null;
+            Console.WriteLine(s is null);
+            Console.WriteLine(s is not null);
+            Console.WriteLine(s is string);
+            if (s is not null) Console.WriteLine(s.Length); else Console.WriteLine("none");
+            s = "abc";
+            if (s is string t) Console.WriteLine(t.Length);
+            Console.WriteLine(s is "abc" or "def");
+            Console.WriteLine(s is not "abc");
+            int? n = null;
+            Console.WriteLine(n is null);
+            Console.WriteLine(n is > 0);
+            Console.WriteLine(n is not > 0);
+            n = 3;
+            Console.WriteLine(n is > 0);
+            Console.WriteLine(n is int m ? m * 2 : -1);
+            if (n is not int q) return;
+            Console.WriteLine(q + 1);
+            int[] ints = [-5, 0, 3, 9, 10, 20, 25];
+            foreach (var v in ints) Console.WriteLine(Size(v));
+            double zero = 0.0;
+            double[] doubles = [-1.0, 0.0, -0.0, 1.0, 2.0, 2.5, 3.0, zero / zero];
+            foreach (var d in doubles) Console.WriteLine(Kind(d));
+            State st = State.Running;
+            Console.WriteLine(st is State.Running);
+            Console.WriteLine(st is > State.Idle);
+            Console.WriteLine(st is State.Idle or State.Walking);
+            Console.WriteLine((State)7 is > State.Running);
+            bool b = true;
+            Console.WriteLine(b is true);
+            Console.WriteLine(b is not false);
+            double dd = 2;
+            Console.WriteLine(dd is 2);
+            Console.WriteLine(dd is 2.0 and not 3);
+            """,
+            // PC-6b: switch 式（型・ガード・入れ子・腕の順・パターンの変数）
+            """
+            enum State { Idle, Walking, Running }
+            static string Name(State s) => s switch {
+                State.Idle => "idle",
+                State.Walking => "walk",
+                State.Running => "run",
+                _ => "?"
+            };
+            static int Score(string? s) => s switch {
+                null => -1,
+                "" => 0,
+                string t when t.Length > 3 => 100,
+                string t => t.Length
+            };
+            @@
+            Console.WriteLine(Name(State.Walking));
+            Console.WriteLine(Name((State)9));
+            Console.WriteLine(Score(null));
+            Console.WriteLine(Score(""));
+            Console.WriteLine(Score("ab"));
+            Console.WriteLine(Score("abcdef"));
+            int x = 2;
+            double r = x switch { 1 => 1, 2 => 2.5, _ => 0 };
+            Console.WriteLine(r);
+            var u = x switch { 1 => 1, _ => 2.5 };
+            Console.WriteLine(u);
+            string? w = x switch { 1 => "one", _ => null };
+            Console.WriteLine(w == null);
+            Console.WriteLine(x switch { 2 when x > 5 => "big2", 2 => "two", _ => "other" });
+            Console.WriteLine((x + 1) switch { 3 => "three", _ => "?" } + "!");
+            Console.WriteLine(x switch { > 0 => x switch { 1 => "a", _ => "b" }, _ => "c" });
+            Console.WriteLine(-x switch { -2 => "neg2", _ => "?" });
+            int y = x switch { int _ when x > 100 => 0, _ => 7 } is 7 ? 1 : 0;
+            Console.WriteLine(y);
+            bool flag = false;
+            Console.WriteLine(flag switch { true => "T", false => "F" });
+            int? maybe = null;
+            Console.WriteLine(maybe switch { null => "null", > 0 => "pos", _ => "other" });
+            List<string> log = new();
+            Func<int, string> f = v => v switch { 0 => "z", int k when k % 2 == 0 => $"even{k}", int k => $"odd{k}" };
+            for (int i = 0; i < 4; i++) log.Add(f(i));
+            Console.WriteLine(string.Join(",", log));
+            """,
+            // PC-6b: switch 文のパターンと when、パターンの変数の範囲（if の条件の変数は後ろでも読める）
+            """
+            for (int i = -2; i <= 12; i += 2) {
+                switch (i) {
+                    case < 0:
+                        Console.WriteLine($"{i}: neg");
+                        break;
+                    case 0:
+                    case 2:
+                        Console.WriteLine($"{i}: zero-or-two");
+                        break;
+                    case int k when k > 8:
+                        Console.WriteLine($"{i}: big {k}");
+                        break;
+                    case > 3 and < 7:
+                        Console.WriteLine($"{i}: mid");
+                        break;
+                    default:
+                        Console.WriteLine($"{i}: other");
+                        break;
+                }
+            }
+            string? s = "hello";
+            switch (s) {
+                case null:
+                    Console.WriteLine("null");
+                    break;
+                case "x" or "y":
+                    Console.WriteLine("xy");
+                    break;
+                case string t when t.StartsWith("h"):
+                    Console.WriteLine($"h-word {t.Length}");
+                    break;
+                default:
+                    Console.WriteLine("other");
+                    break;
+            }
+            int? n = 4;
+            if (n is not int v) {
+                Console.WriteLine("no");
+                return;
+            }
+            Console.WriteLine(v * 10);
+            List<Func<int>> fs = new();
+            int j = 0;
+            int?[] values = [1, 2, null, 3];
+            while (j < values.Length && values[j++] is int got) fs.Add(() => got);
+            foreach (var g in fs) Console.WriteLine(g());
             """);
 
     @Test

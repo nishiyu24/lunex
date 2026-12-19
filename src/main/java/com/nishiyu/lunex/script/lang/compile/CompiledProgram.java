@@ -20,11 +20,11 @@ import java.util.Set;
 public final class CompiledProgram {
 
     /** 言語の版（構文と意味を変えたら上げる）。 */
-    public static final int LANGUAGE_VERSION = 4; // PC-6a: enum
+    public static final int LANGUAGE_VERSION = 5; // PC-6b: パターンと switch 式
     /** コンパイラの版（同じソースから違う命令列を作るようになったら上げる）。 */
-    public static final int COMPILER_VERSION = 4; // PC-6a: Direction を enum の定数に
+    public static final int COMPILER_VERSION = 5; // PC-6b: switch 文をパターンの判定で書く
     /** 命令形式の版（{@link Op} の番号・引数を変えたら上げる）。 */
-    public static final int BYTECODE_VERSION = 4; // PC-6a: E2I・TO_ENUM
+    public static final int BYTECODE_VERSION = 5; // PC-6b: IS_TYPE・NO_MATCH
 
     private final List<FunctionProto> functions;
     private final List<Object> constants;
