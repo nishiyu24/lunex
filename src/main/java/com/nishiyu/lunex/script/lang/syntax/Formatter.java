@@ -331,10 +331,7 @@ public final class Formatter {
             }
             case Block b -> block(b);
             case ExprStmt e -> {
-                boolean wrap = leftmost(e.expr) instanceof ObjectLit;
-                if (wrap) write("(");
                 expr(e.expr, 0);
-                if (wrap) write(")");
                 write(";");
             }
             case Empty e -> {
@@ -509,23 +506,6 @@ public final class Formatter {
         };
     }
 
-    private static Expr leftmost(Expr e) {
-        while (true) {
-            Expr next = switch (e) {
-                case Binary b -> b.left;
-                case Assign a -> a.target;
-                case Conditional c -> c.test;
-                case Call c -> c.callee;
-                case Member m -> m.object;
-                case Index i -> i.object;
-                case Update u -> u.prefix ? null : u.target;
-                default -> null;
-            };
-            if (next == null) return e;
-            e = next;
-        }
-    }
-
     private void expr(Expr e, int minPrec) {
         boolean parens = precedence(e) < minPrec;
         leadingInline(e);
@@ -540,7 +520,7 @@ public final class Formatter {
     }
 
     private static boolean handlesDangling(Expr e) {
-        return e instanceof ObjectLit || e instanceof ArrayLit || e instanceof Call || e instanceof New || e instanceof Lambda;
+        return e instanceof ArrayLit || e instanceof Call || e instanceof New || e instanceof Lambda;
     }
 
     private void exprCore(Expr e) {
@@ -565,30 +545,10 @@ public final class Formatter {
                 write("\"");
             }
             case ArrayLit a -> list("[", "]", a.elements, a.multiline, a);
-            case ObjectLit o -> {
-                if (o.properties.isEmpty()) {
-                    if (o.dangling().isEmpty()) {
-                        write("{}");
-                    } else if (hasBreakingComment(o)) {
-                        danglingLines("{", "}", o);
-                    } else {
-                        write("{ ");
-                        danglingInline(o);
-                        write(" }");
-                    }
-                } else if (o.multiline || anyBreakingComment(o.properties)) {
-                    multilineItems("{", "}", o.properties);
-                } else {
-                    write("{ ");
-                    for (int i = 0; i < o.properties.size(); i++) {
-                        if (i > 0) write(", ");
-                        Property p = o.properties.get(i);
-                        leadingInline(p);
-                        property(p);
-                        trailingInline(p);
-                    }
-                    write(" }");
-                }
+            case NamedArg n -> {
+                expr(n.name, P_PRIMARY);
+                write(": ");
+                expr(n.value, P_ASSIGN);
             }
             case Lambda l -> lambda(l);
             case Unary u -> {
@@ -712,13 +672,6 @@ public final class Formatter {
         }
     }
 
-    private void property(Property p) {
-        if (p.key instanceof StringLit s) write(quote(s.value));
-        else expr(p.key, P_PRIMARY);
-        write(": ");
-        expr(p.value, P_ASSIGN);
-    }
-
     /** 引数・配列の並び。 */
     private void list(String open, String close, List<Expr> items, boolean multiline, Expr owner) {
         if (items.isEmpty()) {
@@ -764,20 +717,16 @@ public final class Formatter {
             newline();
             if (i > 0 && item.blankLineBefore()) newline();
             leadingLines(item);
-            if (item instanceof Property p) {
-                property(p);
-            } else {
-                Expr e = (Expr) item;
-                // 前後のコメントはここで行として書く（expr に二重に書かせない）
-                boolean parens = precedence(e) < P_ASSIGN;
-                if (parens) write("(");
-                exprCore(e);
-                if (!e.dangling().isEmpty() && !handlesDangling(e)) {
-                    write(" ");
-                    danglingInline(e);
-                }
-                if (parens) write(")");
+            Expr e = (Expr) item;
+            // 前後のコメントはここで行として書く（expr に二重に書かせない）
+            boolean parens = precedence(e) < P_ASSIGN;
+            if (parens) write("(");
+            exprCore(e);
+            if (!e.dangling().isEmpty() && !handlesDangling(e)) {
+                write(" ");
+                danglingInline(e);
             }
+            if (parens) write(")");
             if (i < items.size() - 1) write(",");
             trailingLines(item);
         }
@@ -798,16 +747,7 @@ public final class Formatter {
             block(b);
             trailingInline(b);
         } else {
-            Expr body = (Expr) l.body;
-            if (leftmost(body) instanceof ObjectLit) {
-                leadingInline(body);
-                write("(");
-                exprCore(body);
-                write(")");
-                trailingInline(body);
-            } else {
-                expr(body, P_ASSIGN);
-            }
+            expr((Expr) l.body, P_ASSIGN);
         }
     }
 

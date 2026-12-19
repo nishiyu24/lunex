@@ -286,7 +286,7 @@ public final class MobHost implements ScriptHost {
             Object v = args[i];
             if (v instanceof Entity e) v = ref(e);
             else if (v instanceof Float f) v = (double) f;
-            else if (v instanceof BlockPos p) v = java.util.Map.of("x", p.getX(), "y", p.getY(), "z", p.getZ());
+            else if (v instanceof BlockPos p) v = com.nishiyu.lunex.script.ai.AiValues.pos(p.getX(), p.getY(), p.getZ());
             a[i] = v;
         }
         return instance.dispatch(event, a);
@@ -296,14 +296,14 @@ public final class MobHost implements ScriptHost {
         return instance != null && !instance.isStopped() && instance.isSubscribed(event);
     }
 
-    /** 攻撃を受けた（{@code mob.on("hurt", …)}。{@code source} は損傷の種類の ID。共有 AI と同じ）。 */
+    /** 攻撃を受けた（{@code mob.Hurt += …}。{@code source} は損傷の種類の ID。共有 AI と同じ）。 */
     public void onHurt(float amount, DamageSource source) {
-        fire("hurt", (double) amount, source.getMsgId(), source.getEntity());
+        fire("Hurt", (double) amount, source.getMsgId(), source.getEntity());
     }
 
     /** 右クリックされた。購読していれば渡して true（クリックを使ったことにする）。 */
     public boolean onClick(Player player) {
-        return fire("click", player);
+        return fire("Click", player);
     }
 
     EntityRef ref(Entity e) {

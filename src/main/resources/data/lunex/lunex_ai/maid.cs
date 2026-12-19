@@ -8,51 +8,48 @@ public class Maid : AiScript {
     string task = "work";
 
     public override Node Main(Mob mob) {
-        mob.sense("@monster", { radius: 10, filter: "attackable" }, {
-            found: e => { enemy = e; },
-            lost: e => {
-                if (enemy == e) {
-                    enemy = null;
-                }
+        mob.Sense("@monster", radius: 10, filter: "attackable", found: e => { enemy = e; }, lost: e => {
+            if (enemy == e) {
+                enemy = null;
             }
         });
-        mob.on("click", player => { master = player; });
-        mob.on("command", name => { task = name; });
+        mob.Click += player => { master = player; };
+        mob.Command += name => { task = name; };
 
-        return bt.priority(
-            bt.named("defend", bt.when(() => enemy != null, bt.run(() => {
+        return Bt.Priority(
+            Bt.Named("defend", Bt.When(() => enemy != null, Bt.Run(() => {
                 var target = enemy;
                 if (target == null) {
-                    return mob.lookAround();
+                    return mob.LookAround();
                 }
-                return mob.attackMelee(target, { speed: 1.3 });
+                return mob.AttackMelee(target, speed: 1.3);
             }))),
-            bt.named("stay", bt.when(() => task == "stay", bt.run(() => mob.wait({ ticks: 0 })))),
-            bt.named("follow", bt.when(() => task == "follow" && master != null, bt.run(() => {
+            Bt.Named("stay", Bt.When(() => task == "stay", Bt.Run(() => mob.Wait(ticks: 0)))),
+            Bt.Named("follow", Bt.When(() => task == "follow" && master != null, Bt.Run(() => {
                 var m = master;
                 if (m == null) {
-                    return mob.lookAround();
+                    return mob.LookAround();
                 }
-                return mob.moveTo(m, { distance: 3.0, speed: 1.2 });
+                return mob.MoveTo(m, distance: 3.0, speed: 1.2);
             }))),
-            bt.named("work", bt.when(() => task == "work", bt.sequence(
-                bt.run(() => mob.findBlock("minecraft:pumpkin", p => { crop = p; }, { radius: 12 })),
-                bt.run(() => {
+            Bt.Named("work", Bt.When(() => task == "work", Bt.Sequence(
+                Bt.Run(() => mob.FindBlock("minecraft:pumpkin", p => { crop = p; }, radius: 12)),
+                Bt.Run(() => {
                     var c = crop;
                     if (c == null) {
-                        return mob.lookAround();
+                        return mob.LookAround();
                     }
-                    return mob.moveTo(c);
+                    return mob.MoveTo(c);
                 }),
-                bt.run(() => {
+                Bt.Run(() => {
                     var c = crop;
                     if (c == null) {
-                        return mob.lookAround();
+                        return mob.LookAround();
                     }
-                    return mob.mine(c);
+                    return mob.Mine(c);
                 })
             ))),
-            bt.named("rest", bt.run(() => mob.lookAround()))
+            Bt.Named("rest", Bt.Run(() => mob.LookAround()))
         );
     }
 }

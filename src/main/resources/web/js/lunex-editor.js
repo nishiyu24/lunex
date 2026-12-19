@@ -77,7 +77,7 @@ export const MONARCH = {
 
 const KIND_MAP = {
     local: "Variable", parameter: "Variable", constant: "Constant", function: "Function", global: "Function",
-    namespace: "Module", property: "Property", method: "Method", type: "Class", keyword: "Keyword",
+    namespace: "Module", property: "Property", method: "Method", event: "Event", type: "Class", keyword: "Keyword",
 };
 
 export const LunexEditor = {

@@ -89,12 +89,12 @@ class ScriptBenchTest {
                             m.set($"key{i}", i);
                         }
                         async Task Sleep(int n) {
-                            await wait(n);
+                            await Wait(n);
                         }
                         for (int i = 0; i < 50; i++) {
                             Sleep(100 + i);
                         }
-                        await wait(1000);
+                        await Wait(1000);
                     }
                 }
                 """, Limits.DEFAULT);

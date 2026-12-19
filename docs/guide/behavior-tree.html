@@ -59,7 +59,7 @@
 <tr><td><code>AMBIENT</code></td><td>Run alongside the root, outside its priority order, without movement or mining</td><td>torch_placing</td></tr>
 </tbody></table></div>
 
-<p>The BioPrinter selection order breaks ties within a stage. Select up to three behaviors or <code>mechanical</code> alone. The <code>wait</code> behavior contributes no tree. Individual programs suspend AI during grid mode. <code>mob.setAi</code> and <code>mob.moveTo</code> leave that mode.</p>
+<p>The BioPrinter selection order breaks ties within a stage. Select up to three behaviors or <code>mechanical</code> alone. The <code>wait</code> behavior contributes no tree. Individual programs suspend AI during grid mode. <code>mob.SetAi</code> and <code>mob.MoveTo</code> leave that mode.</p>
 
 <h2 id="lifecycle">Node lifecycle</h2>
 
@@ -87,18 +87,18 @@
   <li><code>invert</code> swaps success and failure. <code>succeed</code> turns failure into success. Both preserve a running result.</li>
   <li><code>loop</code> counts successes up to <code>times</code> and fails if its child fails. Zero means unlimited. <code>retry</code> tries at most once per tick until success or <code>times</code> failures.</li>
   <li><code>cooldown</code> rejects starts for <code>ticks</code> after either success or failure. <code>timeout</code> interrupts an overlong child and fails. Both schedule a wake-up at the deadline.</li>
-  <li><code>guard</code> checks its first child on every evaluation and halts its second when the condition fails. <code>bt.behavior</code> expands a behavior inline up to eight levels deep. Cycles are invalid.</li>
+  <li><code>guard</code> checks its first child on every evaluation and halts its second when the condition fails. <code>bt.behavior</code> (<code>Bt.Behavior</code> in a script) expands a behavior inline up to eight levels deep. Cycles are invalid.</li>
 </ul>
 
 <h2 id="evaluation">When the tree runs</h2>
 
-<p>On a quiet tick, only active tasks advance. Changes wake the tree at its root. This resembles an observer abort in Unreal. Lunex uses <code>priority</code> and <code>guard</code> for interruptions. In a shared script, <code>mob.sense</code> callbacks supply ongoing awareness.</p>
+<p>On a quiet tick, only active tasks advance. Changes wake the tree at its root. This resembles an observer abort in Unreal. Lunex uses <code>priority</code> and <code>guard</code> for interruptions. In a shared script, <code>mob.Sense</code> callbacks supply ongoing awareness.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>Trigger</th><th>Examples</th></tr></thead>
 <tbody>
 <tr><td>Initialization or resumption</td><td>First tick after building, replacing or stopping a tree, or after a gap in ticking</td></tr>
-<tr><td>Notification</td><td>Damage, player click or commands such as <code>mob.command</code>, <code>mob.moveTo</code> and <code>mob.stop</code></td></tr>
+<tr><td>Notification</td><td>Damage, player click or commands such as <code>mob.SendCommand</code>, <code>mob.MoveTo</code> and <code>mob.Stop</code></td></tr>
 <tr><td>Sensor change</td><td>An observed target, blackboard value or light threshold changes.</td></tr>
 <tr><td>Scheduled time</td><td>A cooldown expires, a timeout fires, a loop or retry advances, or a <code>chance</code> node is due.</td></tr>
 <tr><td>Task completion</td><td>The parent can act on success or failure in the same tick.</td></tr>
@@ -117,7 +117,7 @@
 <thead><tr><th>Type</th><th>Values and consumers</th></tr></thead>
 <tbody>
 <tr><td><code>entity</code></td><td><code>entity_near</code>, <code>hurt_by</code> and <code>owner_threat</code> write a selected entity through <code>store</code>.</td></tr>
-<tr><td><code>block</code></td><td><code>find_block</code> and <code>find_water</code> store positions. <code>mob.moveTo</code> writes <code>destination</code>.</td></tr>
+<tr><td><code>block</code></td><td><code>find_block</code> and <code>find_water</code> store positions. <code>mob.MoveTo</code> writes <code>destination</code>.</td></tr>
 <tr><td><code>number</code>, <code>string</code>, <code>bool</code></td><td>Values supplied by Java add-ons</td></tr>
 <tr><td><code>target</code> (read only)</td><td>An entity or a block for <code>move_to</code>, <code>near</code> or <code>look_at</code></td></tr>
 <tr><td><code>any</code> (read only)</td><td>Any value for <code>has</code> or <code>clear</code></td></tr>
@@ -161,7 +161,7 @@
 
 <h2 id="nodes">Node reference</h2>
 
-<p>These are the qualified Java names shown in diagnostics. Use editor completion for the corresponding <a href="shared-ai.html#write">script calls</a>. For example, a condition becomes <code>mob.healthBelow(50)</code> and an action becomes <code>bt.run(() =&gt; mob.attackMelee(target))</code>. Parameters marked “reads” or “writes” name blackboard keys in Java. Scripts pass values or callbacks.</p>
+<p>These are the qualified Java names shown in diagnostics. Use editor completion for the corresponding <a href="shared-ai.html#write">script calls</a>. For example, a condition becomes <code>mob.HealthBelow(50)</code> and an action becomes <code>Bt.Run(() =&gt; mob.AttackMelee(target, speed: 1.2))</code>. Optional parameters keep their node defaults and are passed by name. Parameters marked “reads” or “writes” name blackboard keys in Java. Scripts pass values or callbacks.</p>
 
 <p><a href="#composites">Composites</a> · <a href="#decorators">Decorators</a> · <a href="#conditions">Conditions</a> · <a href="#actions">Actions</a> · <a href="#filters">Entity filters</a></p>
 
@@ -263,7 +263,7 @@
 
 <h2 id="behaviors">Built-in behaviors</h2>
 
-<p>Expand a tree with <code>bt.behavior("lunex:follower")</code>. Combat behaviors share the <code>enemy</code> key.</p>
+<p>Expand a tree with <code>Bt.Behavior("lunex:follower")</code>. Combat behaviors share the <code>enemy</code> key.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>ID</th><th>Stage</th><th>Behavior</th><th>Unlock</th></tr></thead>
@@ -287,7 +287,7 @@
 <tr><td><code>lunex:lumberjack</code></td><td>WORK</td><td>Find and break oak logs within 16 blocks.</td><td>3 iron axes</td></tr>
 <tr><td><code>lunex:breeder</code></td><td>WORK</td><td>Use wheat to breed eligible cows within 10 blocks.</td><td>20 wheat</td></tr>
 <tr><td><code>lunex:fisher</code></td><td>WORK</td><td>Fish at a water source within eight blocks.</td><td>3 fishing rods</td></tr>
-<tr><td><code>lunex:mechanical</code></td><td>WORK</td><td>Walk to <code>destination</code> from <code>mob.moveTo</code>. Select alone for <a href="mob-programs.html">program control</a>.</td><td>At least 1 simple machine and 15% mechanical points</td></tr>
+<tr><td><code>lunex:mechanical</code></td><td>WORK</td><td>Walk to <code>destination</code> from <code>mob.MoveTo</code>. Select alone for <a href="mob-programs.html">program control</a>.</td><td>At least 1 simple machine and 15% mechanical points</td></tr>
 </tbody></table></div>
 
 <h2 id="addons">Java add-ons</h2>
@@ -296,7 +296,7 @@
 
 <pre><code class="language-java">private static final DeferredRegister&lt;BtNodeSpec&gt; NODES = DeferredRegister.create(ModRegistries.BT_NODE_KEY, MODID);
 
-// Call from shared AI with bt.run(() =&gt; mob.spin({ degrees: 15.0 }))
+// Call from shared AI with Bt.Run(() =&gt; mob.Spin(degrees: 15.0))
 public static final BtNodeSpec.Ref SPIN = BtNodeSpec.register(NODES, BtNodeSpec.action("spin")
         .param("degrees", Param.DOUBLE, 15.0)           // Omit the default for a required argument.
         .describe(spinDescriptionJa, "Keeps spinning in place")
@@ -324,7 +324,8 @@ public static final DeferredHolder&lt;BehaviorSpec, BehaviorSpec&gt; IDLE_SPIN =
 <ul>
   <li>Choose <code>BtNodeSpec.action</code>, <code>condition</code>, <code>decorator</code> or <code>composite</code>. Use snake_case and IDs of the form <code>&lt;modid&gt;:&lt;kind&gt;/&lt;name&gt;</code>, such as <code>lunex:action/move_to</code>.</li>
   <li>Declare parameters with <code>Param.STRING</code>, <code>INT</code>, <code>DOUBLE</code> or <code>BOOL</code> from <code>script.lang.decl.Param</code>. Counts, ticks and radii use integers. Distances, speeds and percentages use doubles. Declare blackboard access with <code>.reads(param, type)</code> and <code>.writes(param, type)</code>. Set child limits with <code>.children(min, max)</code>.</li>
-  <li><code>ScriptLedger</code> derives camelCase condition and action calls. For a leaf that writes memory, register a <code>ScriptModuleSpec</code> under <code>ModRegistries.SCRIPT_MODULE_KEY</code> and include the node in <code>coversNodes</code>. Otherwise startup warns and scripts cannot call it.</li>
+  <li><code>ScriptLedger</code> derives C# calls from the snake_case name: <code>spin</code> becomes <code>mob.Spin</code> and <code>move_to</code> becomes <code>mob.MoveTo</code>. Required parameters come first. Optional parameters follow with the node defaults, so scripts pass them by name (<code>mob.Spin(degrees: 30.0)</code>). Composites and decorators become <code>Bt.*</code> methods. For a leaf that writes memory, register a <code>ScriptModuleSpec</code> under <code>ModRegistries.SCRIPT_MODULE_KEY</code> and include the node in <code>coversNodes</code>. Otherwise startup warns and scripts cannot call it.</li>
+  <li>Names in a <code>ScriptModuleSpec</code> follow C# conventions: PascalCase namespaces, types, members, events and record fields, and camelCase parameters. Declare records with <code>.alias("Spot", "{ int X; int Z; }")</code> instead of inline <code>{ … }</code> types. Startup validation rejects other names and suggests the PascalCase form. A record value returned from Java should list its fields in declaration order. Values that do not pass through a declared type, such as pinned values, need <code>Values.record("Spot", fields)</code> to become a record. Lunex no longer points old names to new ones, so scripts that use an old name get an ordinary C# error.</li>
   <li>Claim movement or mining when starting, for example <code>ctx.claim(Resource.MOVE, this)</code>. Clean up in <code>stop</code> only when <code>ctx.release(…)</code> succeeds. Request a path through <code>PathBudget.request(mob, this, …)</code> to respect the shared budget.</li>
   <li><code>DeclarationLedger</code> checks duplicate names, reserved names (<code>cond</code>, <code>action</code>, <code>named</code>) and all behavior trees at startup. Invalid declarations stop development builds.</li>
 </ul>
@@ -343,7 +344,7 @@ return new BtNode.Condition(ctx -&gt; Boolean.TRUE.equals(ctx.sense(wet)));
 <p>Register a skill with <code>DeferredRegister.create(ModRegistries.SKILL_KEY, MODID)</code> and <code>SkillSpec.builder().timing(windup, active, recovery).target(range).effect(…).describe(ja, en).build()</code>. Its effect receives <code>activate(use)</code> once and <code>during(use, tick)</code> on each active tick. See <code>ModSkills.java</code> for <code>lunex:slam</code>, <code>lunex:dash</code> and <code>lunex:heal</code>.</p>
 
 <ul>
-  <li>In shared AI, call <code>bt.run(() =&gt; mob.skill("mymod:spin", { target: enemy }))</code>.</li>
+  <li>In shared AI, call <code>Bt.Run(() =&gt; mob.Skill("mymod:spin", target: enemy))</code>.</li>
   <li>In Java, use <code>BtActions.SKILL.with("id", "mymod:spin", "key", "enemy")</code>.</li>
 </ul>
 

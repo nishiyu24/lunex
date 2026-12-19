@@ -44,7 +44,7 @@
   <li>Select <strong>Boot</strong>. The host compiles the file and calls <code>public override async Task Main(Mob mob)</code> once. The argument identifies the mob running this program.</li>
 </ol>
 
-<p>When <code>Main</code> returns with no waits or subscriptions, the program ends. The grid lock and any <code>moveTo</code> destination remain. <strong>Stop</strong> and <strong>Reboot</strong> cancel grid work, clear the destination and remove the previous program tree, while preserving the grid lock. Clearing memory also discards execution state that could not be restored.</p>
+<p>When <code>Main</code> returns with no waits or subscriptions, the program ends. The grid lock and any <code>MoveTo</code> destination remain. <strong>Stop</strong> and <strong>Reboot</strong> cancel grid work, clear the destination and remove the previous program tree, while preserving the grid lock. Clearing memory also discards execution state that could not be restored.</p>
 
 <h2 id="tunnel">Dig a tunnel</h2>
 
@@ -56,14 +56,14 @@
 
     public override async Task Main(Mob mob) {
         for (int i = 0; i &lt; 8; i++) {
-            await mob.dig(TOOL, LOOT, Direction.FRONT);
-            if (!await mob.forward()) {
-                Console.WriteLine($"Stopped with {mob.getLastGridError()}");
+            await mob.Dig(TOOL, LOOT, Direction.Front);
+            if (!await mob.Forward()) {
+                Console.WriteLine($"Stopped with {mob.GetLastGridError()}");
                 return;
             }
         }
-        await mob.turnRight();
-        await mob.turnRight();
+        await mob.TurnRight();
+        await mob.TurnRight();
         Console.WriteLine("Turned around");
     }
 }
@@ -72,11 +72,11 @@
 <h3 id="grid">Grid actions</h3>
 
 <ul>
-  <li>Grid calls return <code>Task&lt;bool&gt;</code>. Write <code>bool moved = await mob.forward();</code> to get the result. Assigning an unawaited task to a Boolean is a type error.</li>
-  <li>Inspect <code>mob.getLastGridError()</code> after a failure. Reasons include <code>blocked</code>, <code>no_energy</code>, <code>busy</code>, <code>invalid_slot</code>, <code>nothing_to_dig</code> and <code>aborted</code>.</li>
-  <li><code>Direction.FRONT</code>, <code>BACK</code>, <code>LEFT</code> and <code>RIGHT</code> follow the grid heading. Slots start at 1. Invalid indices return <code>0</code>, <code>false</code> or <code>null</code> depending on the operation.</li>
+  <li>Grid calls return <code>Task&lt;bool&gt;</code>. Write <code>bool moved = await mob.Forward();</code> to get the result. Assigning an unawaited task to a Boolean is a type error.</li>
+  <li>Inspect <code>mob.GetLastGridError()</code> after a failure. Reasons include <code>blocked</code>, <code>no_energy</code>, <code>busy</code>, <code>invalid_slot</code>, <code>nothing_to_dig</code> and <code>aborted</code>.</li>
+  <li><code>Direction.Front</code>, <code>Back</code>, <code>Left</code> and <code>Right</code> follow the grid heading. Slots start at 1. Invalid indices return <code>0</code>, <code>false</code> or <code>null</code> depending on the operation.</li>
   <li>Movement and turns take six ticks. Digging depends on block hardness. The script receives the result on its turn in the completion tick. Placement completes immediately and reports the result on the next script turn.</li>
-  <li><code>mob.moveTo(x, y, z)</code> exits grid mode and lets the mechanical behavior walk toward a destination.</li>
+  <li><code>mob.MoveTo(x, y, z)</code> exits grid mode and lets the mechanical behavior walk toward a destination.</li>
 </ul>
 
 <h2 id="fuel">Handle events and refuel</h2>
@@ -86,20 +86,20 @@
 <pre><code class="language-csharp">public class Program : MobScript {
     public override async Task Main(Mob mob) {
         int clicks = 0;
-        mob.on("click", player =&gt; {
+        mob.Click += player =&gt; {
             clicks++;
-            system.chat($"Click {clicks}");
-        });
-        mob.on("hurt", (amount, source, attacker) =&gt; {
+            Server.Chat($"Click {clicks}");
+        };
+        mob.Hurt += (amount, source, attacker) =&gt; {
             if (attacker != null) {
-                Console.WriteLine($"{amount} damage from {attacker.type}");
+                Console.WriteLine($"{amount} damage from {attacker.Type}");
             }
-        });
+        };
         while (true) {
-            if (mob.getEnergy() &lt; 1000) {
-                mob.refuel(3);
+            if (mob.GetEnergy() &lt; 1000) {
+                mob.Refuel(3);
             }
-            await wait(100);
+            await Wait(100);
         }
     }
 }
@@ -113,19 +113,19 @@
 
 <pre><code class="language-csharp">public class Program : MobScript {
     public override async Task Main(Mob mob) {
-        mob.setAi("lunex:maid");
-        await wait(20);
-        mob.command("stay");
-        mob.on("click", player =&gt; {
-            mob.command("follow");
-        });
+        mob.SetAi("lunex:maid");
+        await Wait(20);
+        mob.SendCommand("stay");
+        mob.Click += player =&gt; {
+            mob.SendCommand("follow");
+        };
     }
 }
 </code></pre>
 
-<p><code>mob.setAi</code> exits grid mode because grid movement suspends AI. It uses the same slot as the BioPrinter and <code>/lunex ai set</code>. Stopping the program leaves the AI attached. Call <code>mob.clearAi()</code> to remove it.</p>
+<p><code>mob.SetAi</code> exits grid mode because grid movement suspends AI. It uses the same slot as the BioPrinter and <code>/lunex ai set</code>. Stopping the program leaves the AI attached. Call <code>mob.ClearAi()</code> to remove it.</p>
 
-<p><code>mob.command(name)</code> reaches an active AI subscribed to <code>mob.on("command", …)</code>. Earlier commands are dropped. This example delays for 20 ticks to allow initialization. Each program has its own variables. Use commands to communicate, and keep actions such as <code>mob.attackMelee</code> in the AI script. Editor completion lists the methods available on each host.</p>
+<p><code>mob.SendCommand(name)</code> reaches an active AI subscribed with <code>mob.Command += name =&gt; { … };</code>. Earlier commands are dropped. This example delays for 20 ticks to allow initialization. Each program has its own variables. Use commands to communicate, and keep actions such as <code>mob.AttackMelee</code> in the AI script. Editor completion lists the methods available on each host.</p>
 
 <h2 id="recovery">Diagnose and resume</h2>
 

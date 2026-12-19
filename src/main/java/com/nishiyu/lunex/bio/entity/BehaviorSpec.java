@@ -79,7 +79,7 @@ public final class BehaviorSpec {
     }
 
     /**
-     * ビヘイビア全体を 1 本の木にしたもの（{@code bt.behavior(id)} の展開先）。段が 1 つならその木、複数なら段の順の {@code priority}。
+     * ビヘイビア全体を 1 本の木にしたもの（{@code Bt.Behavior(id)} の展開先）。段が 1 つならその木、複数なら段の順の {@code priority}。
      * 木が無い（wait など）なら、終わらない {@code wait}。
      */
     public TreeSpec combinedTree(ResourceLocation id) {

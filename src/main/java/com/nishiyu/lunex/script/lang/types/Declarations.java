@@ -17,18 +17,20 @@ import java.util.Map;
  * Declarations.standard()
  *     .opaque("Entity")
  *     .opaque("Mob", "Entity")
- *     .member("Mob", "attack", "Act (Entity target, { int? timeout; } options = null)")
- *     .namespace("bt")
- *     .member("bt", "when", "Node (observe Func<bool> condition, Node child)")
- *     .global("wait", "Task (int ticks)")
+ *     .member("Mob", "Attack", "Act (Entity target, int timeout = 0)")
+ *     .event("Mob", "Hurt", "Action<double>")
+ *     .namespace("Bt")
+ *     .member("Bt", "When", "Node (observe Func<bool> condition, Node child)")
+ *     .global("Wait", "Task (int ticks)")
  *     .entry("Node (Mob mob)", "AiScript")
  *     .build();
  * }</pre>
  *
- * 関数は {@code 結果の型 (型 名前, 型 名前 = 既定値, params T[] 残り)}、型引数は前に {@code <U>} と書く。
- * オブジェクトの形は {@code { int radius; string? filter; }}（null になりうる項目は省ける）。
- * 同じ名前の関数を 2 回宣言すると呼び方が増える（イベント名で引数が変わる {@code on} など。イベント名は {@code "command" name} と書く）。
- * {@code observe} を前に付けた関数は値を読むだけの関数で、条件（{@code bt.when} など）の中で呼べる。
+ * 関数は {@code 結果の型 (型 名前, 型 名前 = 既定値, params T[] 残り)}、型引数は前に {@code <U>} と書く。省ける引数は名前でも渡せる
+ * （{@code mob.AttackMelee(target, speed: 1.2)}）。値の型（レコード）は {@code { int X; int Y; int Z; }} と書き、別名を付けて
+ * {@code new Pos(1, 2, 3)} で作る。
+ * 同じ名前の関数を 2 回宣言すると呼び方が増える。イベントは {@link Builder#event} で宣言する（{@code mob.Hurt += …}）。
+ * {@code observe} を前に付けた関数は値を読むだけの関数で、条件（{@code Bt.When} など）の中で呼べる。
  * 引数の型に付けると（{@code observe Func<bool> condition}）「渡す関数は副作用を持てない」の意味になる。
  * {@link Builder#entry} は入口のメソッド {@code Main} の形とプログラムのクラスの基底（ホストが決める）。
  *
@@ -83,7 +85,7 @@ public final class Declarations {
         return new Builder();
     }
 
-    /** 言語の標準（{@code Console}・{@code Json}・{@code Math}・{@code Random}・{@code Array}・{@code string}・{@code wait}）を入れた状態から始める。 */
+    /** 言語の標準（{@code Console}・{@code Json}・{@code Math}・{@code Random}・{@code Array}・{@code string}・{@code Wait}）を入れた状態から始める。 */
     public static Builder standard() {
         Builder b = new Builder();
         StandardLibrary.install(b);
@@ -135,7 +137,8 @@ public final class Declarations {
         /** 型の別名（{@code alias("HttpResponse", "{ bool ok; string body; }")}）。 */
         public Builder alias(String name, String type) {
             if (namedTypes.containsKey(name)) throw new IllegalArgumentException("duplicate type " + name);
-            namedTypes.put(name, parse(type));
+            Type t = parse(type);
+            namedTypes.put(name, t instanceof Type.Obj o && o.name() == null ? o.named(name) : t);
             return this;
         }
 
@@ -177,7 +180,28 @@ public final class Declarations {
         }
 
         /**
-         * 一番外側の名前を外す（AI のホストは {@code await} を使わないので、標準の {@code wait} を外す。PL-3）。
+         * イベント（PC-3。C# の {@code event}）。{@code owner} が null なら一番外側（{@code Tick += () => …}、ホストの基底クラスから
+         * 継承したイベント）、型の名前ならその型の値のイベント（{@code mob.Hurt += …}）。{@code handler} は登録できる関数の型
+         * （{@code Action<Direction, int>}）。
+         */
+        public Builder event(String owner, String name, String handler) {
+            if (!(parse(handler) instanceof Type.Function f) || f.result() != Types.VOID) {
+                throw new IllegalArgumentException("event handler must be an Action: " + handler);
+            }
+            Type.Event ev = new Type.Event(f);
+            if (owner == null) {
+                if (globals.containsKey(name)) throw new IllegalArgumentException("duplicate global " + name);
+                globals.put(name, ev);
+            } else {
+                Type.Opaque o = ownerOf(owner);
+                if (o.members.containsKey(name)) throw new IllegalArgumentException("duplicate declaration " + owner + "." + name);
+                o.members.put(name, ev);
+            }
+            return this;
+        }
+
+        /**
+         * 一番外側の名前を外す（AI のホストは {@code await} を使わないので、標準の {@code Wait} を外す。PL-3）。
          * なければ何もしない。
          */
         public Builder removeGlobal(String name) {

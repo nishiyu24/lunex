@@ -48,6 +48,21 @@ public final class Values {
         if (a instanceof MethodRef x && b instanceof MethodRef y) {
             return x.name().equals(y.name()) && (x.receiver() == y.receiver() || equal(x.receiver(), y.receiver()));
         }
+        // ラムダは C# のデリゲートと同じく「メソッドと対象」で比べる: 同じ所で作り、同じ変数をとらえたものは等しい
+        // （C# はとらえた変数の入れ物を対象にし、何もとらえないラムダは使い回す。Tick -= で外せるかに効く）
+        if (a instanceof Closure x && b instanceof Closure y) {
+            if (x.proto != y.proto || x.captures.length != y.captures.length) return false;
+            for (int i = 0; i < x.captures.length; i++) if (x.captures[i] != y.captures[i]) return false;
+            return true;
+        }
+        // record は同じ名前で、項目がすべて等しければ等しい（C# の record の Equals。配列の項目は参照で比べる）
+        if (a instanceof ScriptMap x && b instanceof ScriptMap y && x.record != null && x.record.equals(y.record)) {
+            if (x.entries.size() != y.entries.size()) return false;
+            for (Map.Entry<Object, Object> e : x.entries.entrySet()) {
+                if (!y.entries.containsKey(e.getKey()) || !equal(e.getValue(), y.entries.get(e.getKey()))) return false;
+            }
+            return true;
+        }
         return false;
     }
 
@@ -64,7 +79,7 @@ public final class Values {
             case Boolean b -> "bool";
             case String s -> "string";
             case ScriptArray a -> "array";
-            case ScriptMap m -> "object";
+            case ScriptMap m -> m.record != null ? m.record : "object";
             case ScriptView w -> "IEnumerable";
             case Closure c -> "function";
             case MethodRef m -> "function";
@@ -84,8 +99,24 @@ public final class Values {
         return switch (v) {
             case null -> "";
             case Boolean b -> b ? "True" : "False";
+            case ScriptMap m when m.record != null -> recordText(m);
             default -> display(v);
         };
+    }
+
+    /**
+     * record の文字（C# のコンパイラが作る {@code ToString}: {@code Pos { X = 1, Y = 2, Z = 3 }}。項目の値は {@link #text} で、
+     * null は空の文字。項目がなければ {@code Pos { }}）。
+     */
+    static String recordText(ScriptMap m) {
+        StringBuilder sb = new StringBuilder(m.record).append(" { ");
+        boolean first = true;
+        for (Map.Entry<Object, Object> e : m.entries.entrySet()) {
+            if (!first) sb.append(", ");
+            first = false;
+            sb.append(e.getKey()).append(" = ").append(text(e.getValue()));
+        }
+        return sb.append(first ? "}" : " }").toString();
     }
 
     /** 誤りの文言とホストの表示に使う値の文字（{@code null} は {@code null}、bool は小文字）。 */
@@ -97,6 +128,7 @@ public final class Values {
             case Double d -> formatDouble(d);
             case Boolean b -> b ? "true" : "false";
             case ScriptArray a -> displayContainer(a);
+            case ScriptMap m when m.record != null -> recordText(m);
             case ScriptMap m -> displayContainer(m);
             case ScriptView w -> displayContainer(w);
             case HostValue h -> h.hostType() + "(" + h.hostId() + ")";
@@ -118,7 +150,8 @@ public final class Values {
 
     /**
      * double の表示（.NET Core 3.0 以降の {@code double.ToString()} を InvariantCulture で書いたときと同じ: 往復できる最短の桁。
-     * 整数なら小数点を付けない）。10^15 以上と 10^-4 未満は {@code 1E+15}・{@code 1E-05} の形（指数は 2 桁以上）。
+     * 整数なら小数点を付けない）。10^17 以上と 10^-4 未満は {@code 1E+17}・{@code 1E-05} の形（指数は 2 桁以上）。
+     * 試験 {@code CSharpRunTest} で .NET 10 と比べる。
      * NaN と無限大は {@code NaN}・{@code Infinity}・{@code -Infinity}。
      */
     public static String formatDouble(double d) {
@@ -126,9 +159,15 @@ public final class Values {
         if (Double.isInfinite(d)) return d > 0 ? "Infinity" : "-Infinity";
         if (d == 0) return 1 / d < 0 ? "-0" : "0";
         String sign = d < 0 ? "-" : "";
-        BigDecimal bd = new BigDecimal(Double.toString(Math.abs(d))).stripTrailingZeros();
+        double abs = Math.abs(d);
+        // Java の Double.toString は往復できる最短の桁だが、1 桁で足りるときも 2 桁にする（4.9E-324）。.NET は 1 桁（5E-324）
+        BigDecimal bd = new BigDecimal(Double.toString(abs)).stripTrailingZeros();
+        if (bd.precision() == 2) {
+            BigDecimal one = new BigDecimal(abs).round(new java.math.MathContext(1, java.math.RoundingMode.HALF_EVEN));
+            if (Double.parseDouble(one.toString()) == abs) bd = one.stripTrailingZeros();
+        }
         int exp = bd.precision() - bd.scale() - 1;
-        if (exp >= 15 || exp < -4) {
+        if (exp >= 17 || exp < -4) {
             String digits = bd.unscaledValue().toString();
             String mantissa = digits.length() == 1 ? digits : digits.charAt(0) + "." + digits.substring(1);
             int e = Math.abs(exp);
@@ -245,6 +284,16 @@ public final class Values {
             }
             default -> throw new IllegalArgumentException("cannot pass " + v.getClass().getName() + " to a script");
         };
+    }
+
+    /**
+     * record の値を作る（{@code record("Pos", Map.of("X", 1, "Y", 2, "Z", 3))}。項目は宣言の順に渡す）。ホストの関数の戻り値・
+     * Task の結果・イベントの引数は宣言の型で名前が付くので、Map のまま返してもよい。宣言の型を通らない値（記憶に入れる値など）はこれで作る。
+     */
+    public static ScriptMap record(String name, Map<String, ?> fields) {
+        ScriptMap m = (ScriptMap) fromJava(fields);
+        m.record = name;
+        return m;
     }
 
     /** 数を double として読む。 */

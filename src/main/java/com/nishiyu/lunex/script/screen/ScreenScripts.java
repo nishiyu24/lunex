@@ -103,7 +103,7 @@ public final class ScreenScripts {
 
     /** 実装した名前（試験で、台帳の画面の項目と過不足がないことを確かめる）。 */
     static Set<String> keys() {
-        Set<String> out = new TreeSet<>(Set.of(".fetch", ".on"));
+        Set<String> out = new TreeSet<>(Set.of(".Fetch", ".on", ".off"));
         for (String n : ScriptDirections.NAMES) out.add(ScriptDirections.TYPE + "." + n);
         return out;
     }
@@ -112,9 +112,13 @@ public final class ScreenScripts {
         Natives.Function d = ScriptDirections.bind(key);
         if (d != null) return d;
         return switch (key) {
-            case ".fetch" -> c -> session(c).fetch(c);
+            case ".Fetch" -> c -> session(c).fetch(c);
             case ".on" -> c -> {
                 c.subscribe(c.stringArg(0), c.arg(1));
+                return null;
+            };
+            case ".off" -> c -> {
+                c.unsubscribe(c.stringArg(0), c.arg(1));
                 return null;
             };
             default -> null;
@@ -191,14 +195,14 @@ public final class ScreenScripts {
         scheduler = new ScriptScheduler(Limits.DEFAULT);
     }
 
-    /** 画面の操作（ボタンなど）。購読していれば {@code on("action", (name, value) => …)} に渡す。 */
+    /** 画面の操作（ボタンなど）。登録していれば {@code ScreenAction += (name, value) => …} に渡す。 */
     public boolean action(String sessionId, String name, Object value) {
-        return fire(sessionId, "action", name, value == null ? "" : String.valueOf(value));
+        return fire(sessionId, "ScreenAction", name, value == null ? "" : String.valueOf(value));
     }
 
-    /** マシンからのイベント（{@code screen.broadcastEvent}）。購読していれば {@code on("server_event", (name, json) => …)} に渡す。 */
+    /** マシンからのイベント（{@code Screen.BroadcastEvent}）。登録していれば {@code ServerEvent += (name, json) => …} に渡す。 */
     public boolean serverEvent(String sessionId, String name, String json) {
-        return fire(sessionId, "server_event", name, json == null ? "" : json);
+        return fire(sessionId, "ServerEvent", name, json == null ? "" : json);
     }
 
     private boolean fire(String sessionId, String event, Object... args) {

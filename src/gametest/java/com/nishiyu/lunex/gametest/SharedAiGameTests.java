@@ -138,7 +138,7 @@ public class SharedAiGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void aBrokenDefinitionFallsBackToBehaviors(GameTestHelper helper) {
         String id = "test:broken_" + helper.getTick() + "_" + System.nanoTime();
-        AiDefinitions.putForTest(id, "public class Program : AiScript { public override Node Main(Mob mob) { return bt.priority(; } }");
+        AiDefinitions.putForTest(id, "public class Program : AiScript { public override Node Main(Mob mob) { return Bt.Priority(; } }");
         helper.assertTrue(AiDefinitions.get(id) == null, "誤りのある定義は使えない");
         helper.assertTrue(AiDefinitions.problem(id) != null, "誤りを記録する");
         CustomBioMobEntity broken = mob(helper, new BlockPos(1, 2, 1), id);
@@ -161,12 +161,12 @@ public class SharedAiGameTests {
                 public class Program : AiScript {
                     public override Node Main(Mob mob) {
                         var go = true;
-                        mob.on("command", name => {
+                        mob.Command += name => {
                             while (name == "loop") {
                                 go = false;
                             }
-                        });
-                        return bt.named("idle", bt.when(() => go, bt.run(() => mob.wait({ ticks: 0 }))));
+                        };
+                        return Bt.Named("idle", Bt.When(() => go, Bt.Run(() => mob.Wait(ticks: 0))));
                     }
                 }
                 """);
@@ -197,8 +197,8 @@ public class SharedAiGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 120)
     public static void replacingTheDefinitionRestartsItsMobs(GameTestHelper helper) {
         String id = "test:swap_" + System.nanoTime();
-        String v1 = "public class Program : AiScript { public override Node Main(Mob mob) { return bt.named(\"first\", bt.run(() => mob.wait({ ticks: 0 }))); } }";
-        String v2 = "public class Program : AiScript { public override Node Main(Mob mob) { return bt.named(\"second\", bt.run(() => mob.wait({ ticks: 0 }))); } }";
+        String v1 = "public class Program : AiScript { public override Node Main(Mob mob) { return Bt.Named(\"first\", Bt.Run(() => mob.Wait(ticks: 0))); } }";
+        String v2 = "public class Program : AiScript { public override Node Main(Mob mob) { return Bt.Named(\"second\", Bt.Run(() => mob.Wait(ticks: 0))); } }";
         AiDefinitions.putForTest(id, v1);
         CustomBioMobEntity m = mob(helper, new BlockPos(3, 2, 3), id);
         int[] phase = {0};

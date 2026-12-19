@@ -111,7 +111,7 @@ public final class Op {
     public static final int RETURN = 65;
     /** 引数: 要素の数。 */
     public static final int NEW_ARRAY = 66;
-    /** 引数: 項目の数 n、続いて n 個の名前表の番号。 */
+    /** 引数: 項目の数 n、record の名前の名前表の番号、続いて n 個の項目の名前の名前表の番号。 */
     public static final int NEW_OBJECT = 67;
     public static final int NEW_MAP = 68;
     public static final int AWAIT = 69;
@@ -135,7 +135,14 @@ public final class Op {
      */
     public static final int ITER_NEXT = 76;
 
-    public static final int COUNT = 77;
+    // ---- PC-3: 名前付き引数 ----
+    /**
+     * 書いた順に積んだ引数を、実行時の並び（置き場所の順）に並べ替える。引数: 積んだ数 k、並びの長さ n、続いて k 個の置き場所。
+     * [v0 … vk-1] → [a0 … an-1]（置き場所のない所は「省いた」印 {@code Values.UNSET}）。
+     */
+    public static final int ARRANGE = 77;
+
+    public static final int COUNT = 78;
 
     private static final String[] NAMES = {
             "CONST", "NULL", "TRUE", "FALSE", "INT", "POP", "DUP",
@@ -148,9 +155,10 @@ public final class Op {
             "GET_MEMBER", "SET_MEMBER", "GET_INDEX", "SET_INDEX", "CALL", "CALL_METHOD", "RETURN",
             "NEW_ARRAY", "NEW_OBJECT", "NEW_MAP", "AWAIT", "ARRAY_LEN", "GET_FIELD",
             "GET_ITEM", "SET_ITEM", "SET_LIST_ITEM", "ITER_START", "ITER_NEXT",
+            "ARRANGE",
     };
 
-    /** 決まった引数の数（{@link #MAKE_CLOSURE}・{@link #NEW_OBJECT} は先頭の固定部分だけ）。 */
+    /** 決まった引数の数（{@link #MAKE_CLOSURE}・{@link #NEW_OBJECT}・{@link #ARRANGE} は先頭の固定部分だけ）。 */
     private static final int[] OPERANDS = new int[COUNT];
 
     static {
@@ -161,7 +169,8 @@ public final class Op {
             OPERANDS[op] = 1;
         }
         for (int op : new int[]{MAKE_CLOSURE, JUMP_IF_PRESENT, CHECK_TYPE, CALL_METHOD}) OPERANDS[op] = 2;
-        OPERANDS[NEW_OBJECT] = 1;
+        OPERANDS[NEW_OBJECT] = 2;
+        OPERANDS[ARRANGE] = 2;
         OPERANDS[ITER_NEXT] = 5;
     }
 
@@ -174,7 +183,8 @@ public final class Op {
         int op = code[pc];
         return switch (op) {
             case MAKE_CLOSURE -> 3 + 2 * code[pc + 2];
-            case NEW_OBJECT -> 2 + code[pc + 1];
+            case NEW_OBJECT -> 3 + code[pc + 1];
+            case ARRANGE -> 3 + code[pc + 1];
             default -> 1 + OPERANDS[op];
         };
     }

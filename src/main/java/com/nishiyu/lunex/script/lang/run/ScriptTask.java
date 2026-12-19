@@ -14,7 +14,7 @@ public final class ScriptTask {
     public enum Kind {
         /** {@code async} 関数・イベントの処理・{@code Main}。 */
         FIBER,
-        /** {@code wait(n)}。 */
+        /** {@code Wait(n)}。 */
         TIMER,
         /** ホストの外部の処理（{@link HostOp}）。 */
         HOST
@@ -29,6 +29,8 @@ public final class ScriptTask {
     long deadline;
     /** HOST: 処理の種類・ID・ホストが復元に使う文字列。 */
     String hostKind;
+    /** ホストの処理を始めた関数（{@code Http.Get}）。完了した値に、その関数の宣言の型で record の名前を付ける。 */
+    String nativeKey;
     long opId;
     String payload;
     /** 完了を待っているタスク（受付順）。 */

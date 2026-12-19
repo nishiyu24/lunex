@@ -55,17 +55,97 @@ class ScriptExecTest {
     // 数値
     // ------------------------------------------------------------------
 
+    // ==========================================
+    // 名前付き引数と値の型（PC-3）
+    // ==========================================
+
+    @Test
+    void namedArgumentsAreEvaluatedInSourceOrderAndPassedByName() {
+        // C# と同じく、引数は書いた順に評価し、宣言の位置へ並べ替えて渡す。省いた引数は既定値
+        assertEquals(List.of("c", "a", "114", "a", "c", "b", "152", "1"), run("""
+                int Log(string s, int v) {
+                    Console.WriteLine(s);
+                    return v;
+                }
+                int F(int a, int b = 10, int c = 100) => a + b + c;
+                Console.WriteLine(F(c: Log("c", 3), a: Log("a", 1)) + 100);
+                Console.WriteLine(F(Log("a", 100), c: Log("c", 2), b: Log("b", 50)));
+                Console.WriteLine(F(b: 0, c: 0, a: 1));
+                """));
+    }
+
+    @Test
+    void recordsAreCreatedWithNewByPositionOrByFieldName() {
+        assertEquals(List.of("200 x False", "{\"Ok\":false,\"Status\":1,\"Body\":\"x\",\"Error\":\"e\"}"), run("""
+                var r = new HttpResponse(true, 200, "b", "");
+                var q = new HttpResponse(Status: 1, Body: "x", Error: "e", Ok: false);
+                Console.WriteLine($"{r.Status} {q.Body} {q.Ok}");
+                Console.WriteLine(Json.Stringify(q));
+                """));
+    }
+
+    /** record は C# と同じく、== が項目の値で比べ、文字にすると「名前 { 項目 = 値, … }」になる（PC-3）。 */
+    @Test
+    void recordsCompareByValueAndPrintLikeCSharp() {
+        assertEquals(List.of("True", "False", "True", "True", "Pos { X = 1, Y = 2, Z = 3 }",
+                "HttpResponse { Ok = False, Status = 1, Body = x, Error =  }", "at Pos { X = 1, Y = 2, Z = 3 }", "True", "0"), run("""
+                var a = new Pos(1, 2, 3);
+                var b = new Pos(X: 1, Y: 2, Z: 3);
+                Console.WriteLine(a == b);
+                Console.WriteLine(a == new Pos(1, 2, 4));
+                Console.WriteLine(a != new Pos(1, 2, 4));
+                Pos? none = null;
+                Console.WriteLine(none == null);
+                Console.WriteLine(a);
+                Console.WriteLine(new HttpResponse(false, 1, "x", ""));
+                Console.WriteLine("at " + a);
+                List<Pos> ps = [new Pos(1, 2, 3)];
+                Console.WriteLine(ps.Contains(b));
+                Console.WriteLine(ps.IndexOf(b));
+                """));
+    }
+
+    /**
+     * Dictionary の並びは .NET と同じ: Remove で空いた置き場所に、次に足す項目が入る（後から空いたものから）。
+     * 入れた順ではない（a・b・c から b を消して d を足すと a・d・c）。
+     */
+    @Test
+    void dictionaryOrderFollowsDotNetAfterRemove() {
+        assertEquals(List.of("a,d,c", "f,d,e,g", "x,y"), run("""
+                Dictionary<string, int> d = new();
+                d["a"] = 1;
+                d["b"] = 2;
+                d["c"] = 3;
+                d.Remove("b");
+                d["d"] = 4;
+                Console.WriteLine(string.Join(",", d.Keys));
+                d.Remove("a");
+                d.Remove("c");
+                d.Add("e", 5);
+                d["f"] = 6;
+                d["g"] = 7;
+                Console.WriteLine(string.Join(",", d.Keys));
+                d.Clear();
+                d["x"] = 1;
+                d["y"] = 2;
+                Console.WriteLine(string.Join(",", d.Keys));
+                """));
+    }
+
     @Test
     void intAndDoubleFollowCSharp() {
         assertEquals("2", eval("5 / 2"));
         assertEquals("-3", eval("-7 / 2"));
         assertEquals("-1", eval("-7 % 2"));
         assertEquals("2.5", eval("5 / 2.0"));
-        assertEquals("-2147483648", eval("2147483647 + 1"));
+        // 定数の計算のあふれはコンパイル時の誤り（C# と同じ）。変数の計算は unchecked で回り込む
+        assertEquals(List.of("-2147483648"), run("int m = 2147483647;\nConsole.WriteLine(m + 1);"));
         assertEquals("-2147483648", eval("-2147483648"));
         assertEquals("1", eval("(int)1.9"));
         assertEquals("-1", eval("(int)-1.9"));
-        assertEquals("2147483647", eval("(int)1e20"));
+        // 範囲外の double → int は .NET 9 から飽和する（定数ならコンパイル時の誤り）
+        assertEquals(List.of("2147483647", "-2147483648", "0"), run("double big = 1e20;\ndouble nan = 0.0 / 0;\n"
+                + "Console.WriteLine((int)big);\nConsole.WriteLine((int)-big);\nConsole.WriteLine((int)nan);"));
         assertEquals("0.30000000000000004", eval("0.1 + 0.2"));
         assertEquals("1E+21", eval("1e21"));
         assertEquals("1.5E-07", eval("0.00000015"));
@@ -108,6 +188,8 @@ class ScriptExecTest {
     void randomIntExpressionsMatchJavaSemantics() {
         Random rnd = new Random(7);
         StringBuilder src = new StringBuilder("public class Program : MachineScript {\npublic override void Main() {\n");
+        // 定数の式ではなく変数の式にする（定数の計算のあふれは C# と同じくコンパイル時の誤り）
+        for (int i = 0; i < INT_POOL.length; i++) src.append("int v").append(i).append(" = ").append(INT_POOL[i]).append(";\n");
         List<String> expected = new ArrayList<>();
         while (expected.size() < 400) {
             String[] e = intExpr(rnd, 4);
@@ -125,13 +207,13 @@ class ScriptExecTest {
         assertEquals(expected, r.logs);
     }
 
+    private static final int[] INT_POOL = {0, 1, 2, 3, 7, -5, 31, 100, 2147483647, -2147483647, 65536, 46341};
+
     /** 乱数の式: [Lunex のソース, 前置記法]。 */
     private static String[] intExpr(Random rnd, int depth) {
         if (depth == 0 || rnd.nextInt(4) == 0) {
-            int[] pool = {0, 1, 2, 3, 7, -5, 31, 100, 2147483647, -2147483647, 65536, 46341};
-            int v = pool[rnd.nextInt(pool.length)];
-            String lit = v < 0 ? "(" + v + ")" : Integer.toString(v);
-            return new String[]{lit, Integer.toString(v)};
+            int i = rnd.nextInt(INT_POOL.length);
+            return new String[]{"v" + i, Integer.toString(INT_POOL[i])};
         }
         String[] ops = {"+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>"};
         if (rnd.nextInt(6) == 0) {
@@ -478,15 +560,16 @@ class ScriptExecTest {
                 Console.WriteLine(m.Remove("zz"));
                 Console.WriteLine(string.Join(",", m.Keys));
                 Console.WriteLine(m["c"]);
-                var o = { count: 1, label: "x" };
-                Console.WriteLine(o.count);
-                o.count += 6;
-                Console.WriteLine(o.count);
+                var o = new Dictionary<string, int>();
+                o["count"] = 1;
+                Console.WriteLine(o["count"]);
+                o["count"] += 6;
+                Console.WriteLine(o["count"]);
                 xs[0] = 10;
                 xs[0]++;
                 Console.WriteLine(xs[0]);
-                o.count = xs.Count;
-                Console.WriteLine(o.count);
+                o["count"] = xs.Count;
+                Console.WriteLine(o["count"]);
                 int[] ys = [10, 20];
                 ys[1] += 1;
                 Console.WriteLine(Json.Stringify(ys));

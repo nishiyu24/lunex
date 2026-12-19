@@ -23,7 +23,7 @@ import java.util.function.Consumer;
  * <ul>
  *   <li>{@code list}: 読み込んだ定義と誤り</li>
  *   <li>{@code set <モブ> <ID>} / {@code clear <モブ>}: AI を載せる・外す</li>
- *   <li>{@code command <モブ> <名前>}: {@code mob.on("command", …)} へ送る</li>
+ *   <li>{@code command <モブ> <名前>}: {@code mob.Command += …} へ送る</li>
  *   <li>{@code status <モブ>}: 状態・失敗・実行中の枝</li>
  *   <li>{@code reset <モブ>}: 止めた AI をやり直す</li>
  *   <li>{@code reload}: データパックを除く定義（ワールドのフォルダ）を読み直す</li>

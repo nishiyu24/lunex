@@ -115,7 +115,7 @@ public class MCNetUtil {
 
         for (BlockPos p : routersToUpdate) {
             if (level.getBlockEntity(p) instanceof SimpleMachineBlockEntity sm) {
-                if (sm.getCore().script() != null) sm.getCore().script().fire("network_updated");
+                if (sm.getCore().script() != null) sm.getCore().script().fire("NetworkUpdated");
             }
         }
     }

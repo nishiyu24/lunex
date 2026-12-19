@@ -78,9 +78,9 @@ class MobNativesTest {
         String ok = """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        int a = mob.refuel(1);
-                        int b = mob.refuel(1, 1);
-                        int c = mob.transferTo(3, 4, 4);
+                        int a = mob.Refuel(1);
+                        int b = mob.Refuel(1, 1);
+                        int c = mob.TransferTo(3, 4, 4);
                         Console.WriteLine(a + b + c);
                     }
                 }
@@ -89,7 +89,7 @@ class MobNativesTest {
         String missing = """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        int c = mob.transferTo(3, 4);
+                        int c = mob.TransferTo(3, 4);
                     }
                 }
                 """;
@@ -103,7 +103,7 @@ class MobNativesTest {
         String text = """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        bool moved = mob.forward();
+                        bool moved = mob.Forward();
                     }
                 }
                 """;
@@ -111,7 +111,7 @@ class MobNativesTest {
         String machineOnly = """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        machine.getLabel();
+                        Machine.GetLabel();
                     }
                 }
                 """;

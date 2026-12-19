@@ -105,16 +105,16 @@ class ScriptRefactorTest {
                     public override async Task Main() {
                         int n = 3;
                         Console.WriteLine("start");
-                        await wait(2);
+                        await Wait(2);
                         Console.WriteLine(n);
-                        await wait(1);
+                        await Wait(1);
                         Console.WriteLine("end");
                     }
                 }
                 """;
         String out = extractAndCompare(src, 0, 2, 4, "middle", r -> r.ticks(10));
         assertTrue(out.contains("        await middle(n);\n"), out);
-        assertTrue(out.contains("    async Task middle(int n) {\n        await wait(2);\n"), out);
+        assertTrue(out.contains("    async Task middle(int n) {\n        await Wait(2);\n"), out);
     }
 
     @Test
@@ -124,19 +124,19 @@ class ScriptRefactorTest {
                     public override void Main() {
                         int[] seen = [0];
                         int offset = 10;
-                        on("ping", v => {
+                        Ping += v => {
                             seen[0] = v + offset;
                             Console.WriteLine(seen[0]);
-                        });
+                        };
                         echo("x");
                     }
                 }
                 """;
         String out = extractAndCompare(src, 0, 2, 2, "listen", r -> {
             r.ticks(1);
-            r.dispatch("ping", 5);
+            r.dispatch("Ping", 5);
             r.ticks(2);
-            r.dispatch("ping", 7);
+            r.dispatch("Ping", 7);
             r.ticks(2);
         });
         assertTrue(out.contains("listen(seen, offset);"), out);
@@ -185,9 +185,9 @@ class ScriptRefactorTest {
                 public class Program : MachineScript {
                     public override void Main() {
                         int n = 1;
-                        on("ping", v => {
+                        Ping += v => {
                             Console.WriteLine(n + v);
-                        });
+                        };
                         n = 2;
                     }
                 }
@@ -198,18 +198,16 @@ class ScriptRefactorTest {
                 public class Program : MachineScript {
                     public override async Task Main() {
                         int n = 1;
-                        on("ping", v => {
+                        Ping += v => {
                             n = v;
-                        });
-                        await wait(5);
+                        };
+                        await Wait(5);
                         Console.WriteLine(n);
                     }
                 }
                 """;
         assertEquals("reassigned_outer", extract(waits, 0, 2, 3, "f").reason());
-        // 書けない型（オブジェクトの形）
-        String shaped = "public class Program : MachineScript {\npublic override void Main() {\n    var o = { radius: 1 };\n    Console.WriteLine(o.radius);\n}\n}\n";
-        assertEquals("unnamed_type", extract(shaped, 0, 1, 1, "f").reason());
+        // 書けない型（unnamed_type）は、PC-3 でオブジェクト { … } をなくしてから書く手段がない（値の型にはすべて名前がある）
         // 名前と場所
         String ok = "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(1);\n}\n}\n";
         assertEquals("name_in_use", extract(ok, 0, 0, 0, "Main").reason());
@@ -277,19 +275,21 @@ class ScriptRefactorTest {
                         foreach (var item in ns) {
                             total += helper(item);
                         }
-                        var o = { total: 1 };
-                        Console.WriteLine(total + o.total);
+                        Console.WriteLine(helper(x: total));
                     }
                 }
                 """;
         Refactor.Result r = rename(src, "total", 1, "sum"); // 参照から
         assertTrue(r.ok(), r::reason);
-        assertTrue(r.text().contains("int sum = 0;") && r.text().contains("sum += helper(item);") && r.text().contains("Console.WriteLine(sum + o.total);"), r.text());
-        assertTrue(r.text().contains("{ total: 1 }"), "オブジェクトの鍵は変えない");
+        assertTrue(r.text().contains("int sum = 0;") && r.text().contains("sum += helper(item);") && r.text().contains("Console.WriteLine(helper(x: sum));"), r.text());
         assertEquals(run(src, x -> x.ticks(1)), run(r.text(), x -> x.ticks(1)));
         assertTrue(rename(src, "item", 0, "value").text().contains("helper(value)"));
         assertTrue(rename(src, "helper", 0, "plusOne").text().contains("total += plusOne(item);"));
-        assertTrue(rename(src, "x", 0, "n").text().contains("int helper(int n) => n + 1;"));
+        // 引数の名前を変えると、名前付き引数の名前も変わる（C# と同じ）。名前付き引数の名前からも変えられる
+        Refactor.Result param = rename(src, "x", 0, "n");
+        assertTrue(param.ok(), param::reason);
+        assertTrue(param.text().contains("int helper(int n) => n + 1;") && param.text().contains("helper(n: total)"), param.text());
+        assertEquals(param.text(), rename(src, "x", 2, "n").text(), "helper(x: …) の x から");
         // 別の名前を隠す・隠される
         assertEquals("captured", rename(src, "item", 0, "total").reason(), "外側の total を隠す");
         assertEquals("captured", rename(src, "total", 0, "helper").reason(), "一番外側の helper を隠す");

@@ -37,7 +37,12 @@ class ScriptTypeTest {
 
     /** 共有 AI の Main の本体として包む（{@code mob} が使える）。中身の 1 行目は 2 行目になる（クラスと Main は 1 行目に並べる）。 */
     private static List<String> inMain(String body) {
-        return ai("public class T : AiScript { public override Node Main(Mob mob) {\n" + body + "\nreturn bt.behavior(\"x\");\n}\n}\n");
+        return ai("public class T : AiScript { public override Node Main(Mob mob) {\n" + body + "\nreturn Bt.Behavior(\"x\");\n}\n}\n");
+    }
+
+    /** マシンの Main の本体として包む。中身の 1 行目は 3 行目になる。 */
+    private static List<String> inMachine(String body) {
+        return diagnose("public class Program : MachineScript {\npublic override void Main() {\n" + body + "\n}\n}\n", ScriptRunner.DECLS);
     }
 
     // ------------------------------------------------------------------
@@ -84,7 +89,7 @@ class ScriptTypeTest {
 
     @Test
     void httpExampleRecordsTheJsonBoundary() throws IOException {
-        DocExample ex = docExamples().stream().filter(e -> e.file().endsWith("DESIGN_PLAN.md") && e.code().contains("http.get")).findFirst().orElseThrow();
+        DocExample ex = docExamples().stream().filter(e -> e.file().endsWith("DESIGN_PLAN.md") && e.code().contains("Http.Get")).findFirst().orElseThrow();
         LunexScript.Analysis a = LunexScript.analyze(ex.code(), LedgerDeclarations.forExample(ex.code()));
         // int price = data.items[0].price は実行時に int を確かめる
         Map<Ast.Expr, Type> checks = a.check().runtimeChecks();
@@ -92,10 +97,10 @@ class ScriptTypeTest {
         Map.Entry<Ast.Expr, Type> only = checks.entrySet().iterator().next();
         assertEquals("data.items[0].price", a.syntax().source().slice(only.getKey().span()));
         assertEquals(Types.INT, only.getValue());
-        // async のラムダの引数は on の宣言から決まる
+        // async のラムダの引数はイベントの宣言（ハンドラーの型）から決まる
         assertEquals("Direction", typeOfParam(a, "side"));
         assertEquals("int", typeOfParam(a, "power"));
-        assertEquals("{ bool ok; int status; string body; string error; }", typeOfDeclared(a, "res"));
+        assertEquals("HttpResponse", typeOfDeclared(a, "res"));
     }
 
     // ------------------------------------------------------------------
@@ -104,14 +109,14 @@ class ScriptTypeTest {
 
     /** 共有 AI のクラス（1 行目）。members はクラスの頭の後ろに、Main の前に入る。 */
     private static String aiClass(String members) {
-        return "public class T : AiScript {" + members + " public override Node Main(Mob mob) { return bt.behavior(\"x\"); } }";
+        return "public class T : AiScript {" + members + " public override Node Main(Mob mob) { return Bt.Behavior(\"x\"); } }";
     }
 
     @Test
     void theProgramIsOneClassDerivedFromTheHostBase() {
         String cls = aiClass("");
         assertEquals(List.of(), ai("using System;\nusing System.Collections.Generic;\n" + cls));
-        assertEquals(List.of(), ai("using Lunex;\n" + aiClass("\nconst string ID = \"a\";\nNode Helper() { return bt.behavior(ID); }\n")));
+        assertEquals(List.of(), ai("using Lunex;\n" + aiClass("\nconst string ID = \"a\";\nNode Helper() { return Bt.Behavior(ID); }\n")));
         // 外枠の外
         assertEquals(List.of("1:top_level_statement"), ai("int x = 1;\n" + cls));
         assertEquals(List.of("1:top_level_statement"), ai("tick();\n" + cls));
@@ -122,48 +127,48 @@ class ScriptTypeTest {
         assertEquals(List.of("1:unsupported_using"), ai("using static System.Math;\n" + cls));
         assertEquals(List.of("1:unsupported_using"), ai("using M = System.Math;\n" + cls));
         // クラスがない（PC-1 より前の書き方を含む）
-        assertEquals(List.of("1:missing_class"), ai("Node main(Mob mob) { return bt.behavior(\"x\"); }"));
+        assertEquals(List.of("1:missing_class"), ai("Node main(Mob mob) { return Bt.Behavior(\"x\"); }"));
         assertEquals(List.of("1:missing_class"), ai(""));
         // 基底
-        assertEquals(List.of("1:missing_base"), ai("public class T { public override Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
-        assertEquals(List.of("1:wrong_base"), ai("public class T : MobScript { public override Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
-        assertEquals(List.of("1:wrong_base"), ai("public class T : AiScript<int> { public override Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("1:missing_base"), ai("public class T { public override Node Main(Mob mob) { return Bt.Behavior(\"x\"); } }"));
+        assertEquals(List.of("1:wrong_base"), ai("public class T : MobScript { public override Node Main(Mob mob) { return Bt.Behavior(\"x\"); } }"));
+        assertEquals(List.of("1:wrong_base"), ai("public class T : AiScript<int> { public override Node Main(Mob mob) { return Bt.Behavior(\"x\"); } }"));
         // クラスに書けるのはフィールド・const・メソッドだけ
-        assertEquals(List.of("2:class_member"), ai("public class T : AiScript {\ntick();\npublic override Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("2:class_member"), ai("public class T : AiScript {\ntick();\npublic override Node Main(Mob mob) { return Bt.Behavior(\"x\"); } }"));
         // 入口を求めない宣言ではクラスなしの部品を調べられる
         assertEquals(List.of(), diagnose("int f() { return 1; }", TestDeclarations.MACHINE_SNIPPET));
-        LunexScript.Analysis a = LunexScript.analyze("Node helper() { return bt.behavior(\"x\"); }", TestDeclarations.AI);
+        LunexScript.Analysis a = LunexScript.analyze("Node helper() { return Bt.Behavior(\"x\"); }", TestDeclarations.AI);
         assertEquals("プログラムのクラスがありません。public class Program : AiScript { … } と書いてください",
                 a.diagnostics().get(0).message(Locale.JAPANESE));
     }
 
     @Test
     void mainOverridesTheHostEntry() {
-        assertEquals(List.of("1:missing_main"), ai("public class T : AiScript {\nNode Helper() { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("1:missing_main"), ai("public class T : AiScript {\nNode Helper() { return Bt.Behavior(\"x\"); } }"));
         LunexScript.Analysis a = LunexScript.analyze("public class T : AiScript {}", TestDeclarations.AI);
         assertEquals("Main がありません。public override Node Main(Mob mob) を書いてください", a.diagnostics().get(0).message(Locale.JAPANESE));
         // public override が要る。static は付けない
-        assertEquals(List.of("1:main_modifiers"), ai("public class T : AiScript { Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
-        assertEquals(List.of("1:main_modifiers"), ai("public class T : AiScript { public Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
-        assertEquals(List.of("1:main_modifiers"), ai("public class T : AiScript { public override static Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("1:main_modifiers"), ai("public class T : AiScript { Node Main(Mob mob) { return Bt.Behavior(\"x\"); } }"));
+        assertEquals(List.of("1:main_modifiers"), ai("public class T : AiScript { public Node Main(Mob mob) { return Bt.Behavior(\"x\"); } }"));
+        assertEquals(List.of("1:main_modifiers"), ai("public class T : AiScript { public override static Node Main(Mob mob) { return Bt.Behavior(\"x\"); } }"));
         // 形はホストの入口と同じ
-        assertEquals(List.of("1:main_signature"), ai("public class T : AiScript { public override Node Main() { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("1:main_signature"), ai("public class T : AiScript { public override Node Main() { return Bt.Behavior(\"x\"); } }"));
         assertEquals(List.of("1:main_signature"), ai("public class T : AiScript { public override void Main(Mob mob) {} }"));
-        assertEquals(List.of("1:main_signature"), ai("public class T : AiScript { public override Node Main(Entity mob) { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("1:main_signature"), ai("public class T : AiScript { public override Node Main(Entity mob) { return Bt.Behavior(\"x\"); } }"));
         assertEquals(List.of(), diagnose("public class P : MachineScript { public override void Main() {} }", TestDeclarations.MACHINE));
         assertEquals(List.of("1:main_signature"), diagnose("public class P : MachineScript { public override int Main() { return 0; } }", TestDeclarations.MACHINE));
         assertEquals(List.of("1:main_signature"), diagnose("public class P : MachineScript { public override async Task Main() {} }", TestDeclarations.MACHINE));
         // override できるのは Main だけ
-        assertEquals(List.of("1:override_nothing"), ai(aiClass(" public override Node Helper() { return bt.behavior(\"x\"); }")));
+        assertEquals(List.of("1:override_nothing"), ai(aiClass(" public override Node Helper() { return Bt.Behavior(\"x\"); }")));
     }
 
     @Test
     void modifiersFieldsAndStaticMembers() {
-        assertEquals(List.of("1:duplicate_modifier"), ai(aiClass(" public public Node Helper() { return bt.behavior(\"x\"); }")));
+        assertEquals(List.of("1:duplicate_modifier"), ai(aiClass(" public public Node Helper() { return Bt.Behavior(\"x\"); }")));
         assertEquals(List.of("1:duplicate_modifier"), ai(aiClass(" public private int n = 0;")));
         assertEquals(List.of("1:modifier_not_allowed"), ai(aiClass(" override int n = 0;")));
         assertEquals(List.of("1:modifier_not_allowed"), ai(aiClass(" readonly const int N = 0;")));
-        assertEquals(List.of("1:modifier_not_allowed"), ai("private class T : AiScript { public override Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("1:modifier_not_allowed"), ai("private class T : AiScript { public override Node Main(Mob mob) { return Bt.Behavior(\"x\"); } }"));
         assertEquals(List.of("2:modifier_not_allowed"), inMain("public int n = 0;"));
         // フィールド: static は使えない（値は個体ごと）。var は使えない。既定値のない型は初期値が要る
         assertEquals(List.of("1:static_field"), ai(aiClass(" static int n = 0;")));
@@ -176,13 +181,13 @@ class ScriptTypeTest {
         assertEquals(List.of(), ai(aiClass(" const int K = 2; int b = K * 3; int[] list = [K, 1];")));
         // readonly は初期値でだけ値を入れる
         assertEquals(List.of("1:assign_to_readonly"),
-                ai("public class T : AiScript { readonly int n = 1; public override Node Main(Mob mob) { n = 2; return bt.behavior(\"x\"); } }"));
+                ai("public class T : AiScript { readonly int n = 1; public override Node Main(Mob mob) { n = 2; return Bt.Behavior(\"x\"); } }"));
         // static のメソッドからはインスタンスのメンバーを使えない（static のメソッドと const は使える）
         assertEquals(List.of("1:instance_from_static"), ai(aiClass(" int n = 0; static int Get() { return n; }")));
         assertEquals(List.of("1:instance_from_static"), ai(aiClass(" int Inst() { return 1; } static int Get() { return Inst(); }")));
         assertEquals(List.of(), ai(aiClass(" const int K = 1; static int One() { return K; } static int Two() { return One() + One(); }")));
         // フィールドはローカル変数で隠してよい
-        assertEquals(List.of(), ai("public class T : AiScript { int n = 1; public override Node Main(Mob mob) { int n = 2; return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of(), ai("public class T : AiScript { int n = 1; public override Node Main(Mob mob) { int n = 2; return Bt.Behavior(\"x\"); } }"));
     }
 
     // ------------------------------------------------------------------
@@ -193,8 +198,8 @@ class ScriptTypeTest {
     void namesAreBlockScoped() {
         assertEquals(List.of("3:undeclared"), inMain("for (int i = 0; i < 3; i++) {}\nuse(i);"));
         assertEquals(List.of("2:undeclared"), inMain("foo();"));
-        assertEquals(List.of("2:undefined_not_supported"), inMain("var u = undefined;"));
-        assertEquals(List.of("2:unsupported_global"), inMain("eval(\"1\");"));
+        assertEquals(List.of("2:undeclared"), inMain("var u = undefined;"));
+        assertEquals(List.of("2:undeclared"), inMain("eval(\"1\");"));
         assertEquals(List.of("2:use_before_declaration"), inMain("int a = b + 1;\nint b = 1;"));
         assertEquals(List.of("2:use_before_declaration"), inMain("int c = c + 1;"));
         assertEquals(List.of("3:duplicate_declaration"), inMain("int d = 1;\nint d = 2;"));
@@ -211,11 +216,12 @@ class ScriptTypeTest {
 
     @Test
     void shadowingAnEnclosingLocalIsAnErrorButTopLevelAndHostNamesMayBeHidden() {
-        assertEquals(List.of("3:shadowed"), inMain("int s = 1;\nlater(() => { int s = 2; });"));
+        // ラムダ・ローカル関数の中は、外側のローカル・引数を隠してよい（C# 8 から）
+        assertEquals(List.of(), inMain("int s = 1;\nlater(() => { int s = 2; });"));
         assertEquals(List.of("3:shadowed"), inMain("int s = 1;\nif (s > 0) { var s2 = 1; foreach (var s in new List<int>()) {} }"));
-        assertEquals(List.of("2:shadowed"), inMain("later(() => { var mob = 1; });"));
+        assertEquals(List.of(), inMain("later(() => { var mob = 1; });"));
         // 一番外側の関数・const（クラスのメンバーに当たる）と、ホストの名前は隠してよい
-        assertEquals(List.of(), ai("public class T : AiScript { const int n = 1;\npublic override Node Main(Mob mob) { int n = 2; return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of(), ai("public class T : AiScript { const int n = 1;\npublic override Node Main(Mob mob) { int n = 2; return Bt.Behavior(\"x\"); } }"));
         assertEquals(List.of(), inMain("int wait = 1;\nint tick = wait + 1;"));
         // 兄弟のラムダは同じ名前を使える
         assertEquals(List.of(), inMain("later(() => { int a = 1; });\nlater(() => { int a = 2; });"));
@@ -247,7 +253,7 @@ class ScriptTypeTest {
         assertEquals(List.of("3:type_mismatch"), inMain("string[] xs = [\"a\"];\nforeach (int x in xs) {}"));
         assertEquals(List.of("2:not_constructible"), inMain("var m = new Foo();"));
         assertEquals(List.of("2:argument_count"), inMain("use();"));
-        assertEquals(List.of("2:unknown_property"), inMain("var h = mob.speed;"));
+        assertEquals(List.of("2:unknown_property"), inMain("var h = mob.Speed;"));
         assertEquals(List.of("2:unknown_type"), inMain("Thing q = null;"));
         assertEquals(List.of("2:void_value"), inMain("void v = tick();"));
         assertEquals(List.of("2:type_mismatch"), inMain("int[] ys = [1, \"a\"];"));
@@ -292,24 +298,139 @@ class ScriptTypeTest {
     }
 
     @Test
-    void objectLiteralsAreCheckedAgainstTheExpectedShape() {
-        assertEquals(List.of("2:unknown_key"), inMain("mob.sense(\"@m\", { radius: 12, range: 3 }, {});"));
-        assertEquals(List.of("2:missing_property"), inMain("mob.sense(\"@m\", { filter: \"x\" }, {});"));
-        assertEquals(List.of("2:type_mismatch"), inMain("mob.sense(\"@m\", { radius: \"12\" }, {});"));
-        assertEquals(List.of("2:narrowing_conversion"), inMain("mob.sense(\"@m\", { radius: 12.5 }, {});"));
-        assertEquals(List.of(), inMain("mob.sense(\"@m\", { radius: 12 }, { found: e => { use(e); } });"));
+    void namedArgumentsBindByParameterName() {
+        // 省ける引数は名前で渡す（C# の名前付き引数。PC-3）。途中を飛ばしてもよい
+        assertEquals(List.of(), inMain("mob.Sense(\"@m\", radius: 12, found: e => { use(e); });"));
+        assertEquals(List.of(), inMain("mob.Sense(\"@m\", lost: e => { use(e); }, radius: 3);"));
+        assertEquals(List.of(), inMain("mob.Sense(\"@m\", 12, \"attackable\");"));
+        assertEquals(List.of(), inMain("Entity? e = pick();\nif (e != null) { Bt.Run(() => mob.MoveTo(e, distance: 3.0)); }"));
+        // 必須の引数も名前で渡せる（宣言の名前）
+        assertEquals(List.of(), inMain("mob.Sense(group: \"@m\");"));
+        // 宣言にない名前・同じ引数を 2 回・名前の後の位置の引数・必須の引数がない
+        assertEquals(List.of("2:unknown_parameter"), inMain("mob.Sense(\"@m\", range: 3);"));
+        assertEquals(List.of("2:duplicate_argument"), inMain("mob.Sense(\"@m\", radius: 1, radius: 2);"));
+        assertEquals(List.of("2:duplicate_argument"), inMain("mob.Sense(\"@m\", 1, radius: 2);"));
+        assertEquals(List.of("2:named_argument_order"), inMain("mob.Sense(\"@m\", radius: 1, \"attackable\");"));
+        assertEquals(List.of("2:missing_argument"), inMain("mob.Sense(radius: 1);"));
+        // 型は宣言の引数の型で確かめる
+        assertEquals(List.of("2:type_mismatch"), inMain("mob.Sense(\"@m\", radius: \"12\");"));
+        assertEquals(List.of("2:narrowing_conversion"), inMain("mob.Sense(\"@m\", radius: 12.5);"));
+        // ラムダの引数の型も名前付き引数の宣言から決まる
+        assertEquals(List.of("2:possibly_null"), inMain("mob.Sense(\"@m\", found: e => { Entity? x = pick(); use(x); });"));
+        // 多重定義は名前付き引数も含めて選ぶ
+        assertEquals(List.of(), inMain("Bt.Run(() => mob.MoveTo(new Pos(1, 2, 3), speed: 2.0));"));
+        // 名前で合う呼び方が 1 つなら、その呼び方の型で確かめる（Pos の呼び方に distance はない）
+        assertEquals(List.of("2:type_mismatch"), inMain("Bt.Run(() => mob.MoveTo(new Pos(1, 2, 3), distance: 2.0));"));
+        // 自分の関数にも名前付き引数で渡せる
+        assertEquals(List.of(), inMain("int f(int a, int b = 2, int c = 3) { return a + b + c; }\nint n = f(1, c: 5) + f(c: 1, a: 2);"));
+        assertEquals(List.of("3:unknown_parameter"), inMain("int f(int a) { return a; }\nint n = f(b: 1);"));
+        // 名前付き引数は呼び出しの中だけ
+        assertEquals(List.of("2:named_argument_place"), inMain("var p = new List<int>(capacity: 3);"));
     }
 
     @Test
-    void eventNamesMustBeDeclaredStringLiterals() {
-        assertEquals(List.of("3:event_name_literal"), inMain("var ev = \"command\";\nmob.on(ev, (string n) => {});"));
-        assertEquals(List.of("2:unknown_event"), inMain("mob.on(\"click\", (string n) => {});"));
-        // イベントごとにコールバックの引数の型が変わる
-        assertEquals(List.of(), inMain("mob.on(\"hurt\", (attacker, amount) => { if (attacker != null) { use(attacker); } double d = amount * 2; });"));
-        assertEquals(List.of("2:possibly_null"), inMain("mob.on(\"hurt\", (attacker, amount) => { use(attacker); });"));
+    void objectLiteralsAreReplacedByRecordsAndNamedArguments() {
+        // オブジェクト { … } は書けない（C# と同じく式の誤り）
+        assertEquals(List.of("2:expected"), inMain("mob.Sense(\"@m\", { radius: 12 });"));
+        // 値の型は new で作る（位置か項目の名前）
+        assertEquals(List.of(), inMain("Pos p = new Pos(1, 2, 3);\nvar q = new Pos(X: 1, Z: 3, Y: 2);\nint x = p.X + q.Z;"));
+        assertEquals(List.of("2:argument_count"), inMain("var p = new Pos(1, 2);"));
+        assertEquals(List.of("2:missing_argument"), inMain("var p = new Pos(X: 1, Y: 2);"));
+        assertEquals(List.of("2:type_mismatch"), inMain("var p = new Pos(1, 2, \"3\");"));
+        // record の項目は作るときだけ決まる（C# の init）。変えた値は新しく作る
+        assertEquals(List.of("3:record_init_only"), inMain("var p = new Pos(1, 2, 3);\np.X = 5;"));
+        assertEquals(List.of("3:record_init_only"), inMain("var p = new Pos(1, 2, 3);\np.X++;"));
+        assertEquals(List.of("3:record_init_only"), inMain("var p = new Pos(1, 2, 3);\np.X += 1;"));
+        // record は文字にできる（Pos { X = 1, Y = 2, Z = 3 }）
+        assertEquals(List.of(), inMain("Pos p = new Pos(1, 2, 3);\nstring s = $\"{p}\" + p;"));
+        // record は名前で区別する（項目が同じでも別の record には入れられない。C# と同じ）
+        var twins = com.nishiyu.lunex.script.lang.types.Declarations.standard()
+                .alias("Pos", "{ int X; int Y; int Z; }")
+                .alias("Spot", "{ int X; int Y; int Z; }")
+                .entry("void ()", "MachineScript").build();
+        String main = "public class T : MachineScript { public override void Main() {\n%s\n}\n}\n";
+        assertEquals(List.of("2:type_mismatch"), diagnose(String.format(main, "Spot s = new Pos(1, 2, 3);"), twins));
+        assertEquals(List.of("2:no_overlap"), diagnose(String.format(main, "bool same = new Pos(1, 2, 3) == new Spot(1, 2, 3);"), twins));
+        assertEquals(List.of(), diagnose(String.format(main, "Spot s = new Spot(1, 2, 3);\nbool same = s == new Spot(X: 1, Y: 2, Z: 3);"), twins));
+    }
+
+    /**
+     * デリゲートの型は名前で区別する（C# と同じ。PC-3）。FindAll などは {@code Predicate<T>}、ConvertAll は {@code Converter<T, U>} を取り、
+     * {@code Func<T, bool>} の変数は渡せない。ラムダとメソッドはどちらにもなれる。var に入れたラムダは Func・Action になる（C# 10 の自然な型）。
+     */
+    @Test
+    void constantsFollowCSharp() {
+        // C# と同じく、定数の計算のあふれ・0 での割り算・範囲外の変換はコンパイル時の誤り（実行時は unchecked で回り込む）
+        assertEquals(List.of("3:constant_overflow"), inMachine("int x = 2147483647 + 1;"));
+        assertEquals(List.of("4:constant_overflow"), inMachine("const int A = 2147483647;\nint x = A + 1;"));
+        assertEquals(List.of("3:constant_overflow"), inMachine("int x = -2147483648 / -1;"));
+        assertEquals(List.of("3:constant_overflow"), inMachine("int x = -(-2147483648);"));
+        assertEquals(List.of(), inMachine("int x = -2147483648;\nint y = 1 << 40;\nint m = 2147483647;\nint z = m + 1;"));
+        assertEquals(List.of("3:constant_division_by_zero"), inMachine("int x = 1 / 0;"));
+        assertEquals(List.of("4:constant_division_by_zero"), inMachine("const int B = 1 - 1;\nint x = 5 % B;"));
+        assertEquals(List.of(), inMachine("double x = 1.0 / 0;\nconst double D = 1;\ndouble y = D / 0;"));
+        assertEquals(List.of("3:constant_conversion"), inMachine("int x = (int)1e20;"));
+        assertEquals(List.of("3:constant_conversion"), inMachine("int x = (int)(0.0 / 0);"));
+        assertEquals(List.of(), inMachine("int x = (int)1e9;\nint y = (int)-2.9;"));
+        assertEquals(List.of("3:double_out_of_range"), inMachine("double x = 1e400;"));
+        // case のラベルの重なり（const も値で比べる）
+        assertEquals(List.of("5:duplicate_case"), inMachine("const int A = 1;\nint x = 1;\nswitch (x) { case A: break; case 1: break; }"));
+        assertEquals(List.of("4:duplicate_case"), inMachine("string s = \"a\";\nswitch (s) { case \"a\": break; case \"a\": break; }"));
+        assertEquals(List.of(), inMachine("int x = 1;\nswitch (x) { case 1: break; case 2: break; }"));
+    }
+
+    @Test
+    void statementsAndNamesFollowCSharp() {
+        // if・ループの本体に宣言だけは書けない
+        assertEquals(List.of("3:embedded_declaration"), inMachine("if (true) int y = 1;"));
+        assertEquals(List.of("3:embedded_declaration"), inMachine("while (true) var y = 1;"));
+        // foreach の変数には代入できない
+        assertEquals(List.of("4:assign_to_iteration_variable"), inMachine("List<int> l = [1];\nforeach (var v in l) v = 2;"));
+        assertEquals(List.of("4:assign_to_iteration_variable"), inMachine("List<int> l = [1];\nforeach (var v in l) { v++; }"));
+        // ラムダ・ローカル関数の中は外側のローカルを隠してよい（C# 8 から）。同じ関数の中で隠すのは誤り
+        assertEquals(List.of(), inMachine("int z = 1;\nFunc<int, int> h = z => z;\nConsole.WriteLine(h(z));"));
+        assertEquals(List.of(), inMachine("int z = 1;\nvoid L() { int z = 2; }\nL();"));
+        assertEquals(List.of("3:shadowed"), inMachine("Action a = () => { int q = 1; { int q = 2; } };"));
+        assertEquals(List.of("3:shadowed"), inMachine("{ int a = 1; }\nint a = 2;"));
+        // null との比較はどの型でも書ける
+        assertEquals(List.of(), inMachine("string s = \"a\";\nbool b = s == null;\nvar p = new Pos(1, 2, 3);\nbool c = p != null;"));
+    }
+
+    @Test
+    void delegateTypesAreNominal() {
+        String list = "List<int> xs = [1, 2];\n";
+        assertEquals(List.of(), inMain(list + "var a = xs.FindAll(x => x > 1);"));
+        assertEquals(List.of(), inMain(list + "bool Big(int x) => x > 1;\nvar a = xs.FindAll(Big);"));
+        assertEquals(List.of(), inMain(list + "Predicate<int> big = x => x > 1;\nvar a = xs.FindAll(big);\nbool b = xs.Exists(big);"));
+        assertEquals(List.of(), inMain(list + "Converter<int, string> s = x => x.ToString();\nList<string> a = xs.ConvertAll(s);"));
+        assertEquals(List.of("4:type_mismatch"), inMain(list + "Func<int, bool> big = x => x > 1;\nvar a = xs.FindAll(big);"));
+        assertEquals(List.of("4:type_mismatch"), inMain(list + "var big = (int x) => x > 1;\nvar a = xs.FindAll(big);"));
+        assertEquals(List.of("4:type_mismatch"), inMain(list + "Func<int, string> s = x => x.ToString();\nvar a = xs.ConvertAll(s);"));
+        assertEquals(List.of("3:type_mismatch"), inMain("Predicate<int> p = x => x > 1;\nFunc<int, bool> f = p;"));
+        assertEquals(List.of(), inMain("var f = (int x) => x > 1;\nFunc<int, bool> g = f;\nvar h = () => { };\nAction a = h;"));
+    }
+
+    @Test
+    void eventsAreSubscribedWithPlusEquals() {
+        assertEquals(List.of(), inMain("mob.Command += name => { string s = name; };"));
+        // イベントごとにハンドラーの引数の型が変わる
+        assertEquals(List.of(), inMain("mob.Hurt += (attacker, amount) => { if (attacker != null) { use(attacker); } double d = amount * 2; };"));
+        assertEquals(List.of("2:possibly_null"), inMain("mob.Hurt += (attacker, amount) => { use(attacker); };"));
         // ラムダの引数の型と数は宣言に合わせる（C# と同じ）
-        assertEquals(List.of("2:type_mismatch"), inMain("mob.on(\"command\", (int n) => {});"));
-        assertEquals(List.of("2:type_mismatch"), inMain("mob.on(\"command\", () => {});"));
+        assertEquals(List.of("2:type_mismatch"), inMain("mob.Command += (int n) => {};"));
+        assertEquals(List.of("2:type_mismatch"), inMain("mob.Command += () => {};"));
+        // 名前を付けた関数も登録できる
+        assertEquals(List.of(), inMain("void OnCommand(string name) { }\nmob.Command += OnCommand;"));
+        // -= で外せる（C# と同じ）。+= と -= 以外の使い方は誤り
+        assertEquals(List.of(), inMain("mob.Command -= name => { };"));
+        assertEquals(List.of(), inMain("void OnCommand(string name) { }\nmob.Command += OnCommand;\nmob.Command -= OnCommand;"));
+        assertEquals(List.of("2:type_mismatch"), inMain("mob.Command -= (int n) => { };"));
+        assertEquals(List.of("2:event_usage"), inMain("var h = mob.Command;"));
+        assertEquals(List.of("2:event_usage"), inMain("mob.Command = name => { };"));
+        // C# にない名前は、ふつうの「ない」の誤りだけ（続きのラムダの型の誤りは出さない）
+        assertEquals(List.of("2:unknown_property"), inMain("mob.on(\"command\", name => { });"));
+        assertEquals(List.of("2:undeclared"), inMain("bt.Run(() => mob.Idle());"));
+        assertEquals(List.of("2:unknown_property"), inMain("mob.command(\"stay\");"));
     }
 
     @Test
@@ -321,13 +442,13 @@ class ScriptTypeTest {
         assertEquals(List.of(), inMain("int r(int x) { if (x <= 0) { return 0; } return r(x - 1); }"));
         assertEquals(List.of("2:type_mismatch"), inMain("int f() { return \"a\"; }"));
         assertEquals(List.of("2:await_not_task"), inMain("async Task f() { await 1; }"));
-        assertEquals(List.of(), inMain("async Task<int> f() { await wait(1); return 1; }\nasync Task g() { int n = await f(); }"));
+        assertEquals(List.of(), inMain("async Task<int> f() { await Wait(1); return 1; }\nasync Task g() { int n = await f(); }"));
         assertEquals(List.of("2:async_return_type"), inMain("async int f() { return 1; }"));
         assertEquals(List.of("2:void_returns_value"), inMain("async Task f() { return 1; }"));
         assertEquals(List.of(), inMain("int twice(int x) => x * 2;\nvoid log() => Console.WriteLine(\"x\");"));
         assertEquals(List.of("2:void_returns_value"), inMain("void bad() => 1;"));
         // Action に渡すラムダは、文にできる式なら値を捨てられる。ただの値は返せない
-        assertEquals(List.of(), inMain("later(() => tick());\nlater(() => mob.idle());"));
+        assertEquals(List.of(), inMain("later(() => tick());\nlater(() => mob.Idle());"));
         assertEquals(List.of("2:void_returns_value"), inMain("later(() => 1);"));
         assertEquals(List.of("2:missing_return"), inMain("Func<int> f = () => { };"));
         assertEquals(List.of(), inMain("var f = (int x) => x * 2;\nint y = f(3);\nFunc<int, bool> p = x => x > 0;\nbool q = p(1);"));
@@ -351,11 +472,11 @@ class ScriptTypeTest {
 
     @Test
     void nullChecksNarrowWithinTheSameFunction() {
-        assertEquals(List.of("3:possibly_null"), inMain("Entity? e = pick();\nvar h = e.health;"));
-        assertEquals(List.of(), inMain("Entity? e = pick();\nif (e != null) { var h = e.health; }"));
-        assertEquals(List.of(), inMain("Entity? e = pick();\nbool h = e != null && e.health > 1;"));
-        assertEquals(List.of(), inMain("Entity? e = pick();\ndouble h = e == null ? 0 : e.health;"));
-        assertEquals(List.of(), inMain("Entity? e = pick();\ndouble h = e?.health ?? 0;"));
+        assertEquals(List.of("3:possibly_null"), inMain("Entity? e = pick();\nvar h = e.Health;"));
+        assertEquals(List.of(), inMain("Entity? e = pick();\nif (e != null) { var h = e.Health; }"));
+        assertEquals(List.of(), inMain("Entity? e = pick();\nbool h = e != null && e.Health > 1;"));
+        assertEquals(List.of(), inMain("Entity? e = pick();\ndouble h = e == null ? 0 : e.Health;"));
+        assertEquals(List.of(), inMain("Entity? e = pick();\ndouble h = e?.Health ?? 0;"));
         // 早期の return の後は絞り込まれたまま
         assertEquals(List.of(), inMain("void f() {\nvar e = pick();\nif (e == null) { return; }\nuse(e);\n}"));
         // 代入で型が変わる
@@ -399,7 +520,7 @@ class ScriptTypeTest {
                     later(() => { e = null; });
                     if (e != null) {
                         use(e);
-                        await wait(1);
+                        await Wait(1);
                         use(e);
                     }
                 }"""));
@@ -422,25 +543,25 @@ class ScriptTypeTest {
     @Test
     void conditionsMayOnlyReadValues() {
         String head = "var task = \"idle\";\nint count = 0;\nList<int> xs = [1, 2];\n";
-        assertEquals(List.of("5:observer_assign"), inMain(head + "bt.when(() => { task = \"x\"; return true; }, bt.behavior(\"a\"));"));
-        assertEquals(List.of("5:observer_call"), inMain(head + "bt.when(() => Random.Shared.NextDouble() < 0.5, bt.behavior(\"a\"));"));
-        assertEquals(List.of("5:observer_call"), inMain(head + "bt.when(() => { Console.WriteLine(\"x\"); return true; }, bt.behavior(\"a\"));"));
-        assertEquals(List.of("5:observer_call"), inMain(head + "bt.check(() => { var a = mob.idle(); return true; });"));
-        assertEquals(List.of("5:observer_assign"), inMain(head + "bt.when(() => xs.Exists(x => { count = x; return true; }), bt.behavior(\"a\"));"));
-        assertEquals(List.of("5:observer_call"), inMain(head + "bt.when(() => { xs.Add(1); return true; }, bt.behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_assign"), inMain(head + "Bt.When(() => { task = \"x\"; return true; }, Bt.Behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_call"), inMain(head + "Bt.When(() => Random.Shared.NextDouble() < 0.5, Bt.Behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_call"), inMain(head + "Bt.When(() => { Console.WriteLine(\"x\"); return true; }, Bt.Behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_call"), inMain(head + "Bt.Check(() => { var a = mob.Idle(); return true; });"));
+        assertEquals(List.of("5:observer_assign"), inMain(head + "Bt.When(() => xs.Exists(x => { count = x; return true; }), Bt.Behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_call"), inMain(head + "Bt.When(() => { xs.Add(1); return true; }, Bt.Behavior(\"a\"));"));
         // 読むだけの関数は呼べる（自分で書いた関数も、副作用がなければ）
         assertEquals(List.of(), inMain(head + "bool ready() { return task == \"go\" && count > 0; }\n"
-                + "bt.when(() => ready() && xs.Exists(x => x > Math.Abs(count)) && \"ab\".Contains(task), bt.behavior(\"a\"));"));
+                + "Bt.When(() => ready() && xs.Exists(x => x > Math.Abs(count)) && \"ab\".Contains(task), Bt.Behavior(\"a\"));"));
         assertEquals(List.of("6:observer_call"), inMain(head + "bool bump() { count++; return true; }\n"
-                + "bt.when(() => bump(), bt.behavior(\"a\"));"));
+                + "Bt.When(() => bump(), Bt.Behavior(\"a\"));"));
         // 関数をそのまま渡すときも同じ
         assertEquals(List.of("6:not_observer"), inMain(head + "bool bump() { count++; return true; }\n"
-                + "bt.when(bump, bt.behavior(\"a\"));"));
-        assertEquals(List.of(), inMain(head + "bool ready() { return count > 0; }\nbt.when(ready, bt.behavior(\"a\"));"));
+                + "Bt.When(bump, Bt.Behavior(\"a\"));"));
+        assertEquals(List.of(), inMain(head + "bool ready() { return count > 0; }\nBt.When(ready, Bt.Behavior(\"a\"));"));
         // 条件の中で作った変数は書き換えてよい
-        assertEquals(List.of(), inMain(head + "bt.when(() => { int n = 0; foreach (var x in xs) { n += x; } return n > 1; }, bt.behavior(\"a\"));"));
+        assertEquals(List.of(), inMain(head + "Bt.When(() => { int n = 0; foreach (var x in xs) { n += x; } return n > 1; }, Bt.Behavior(\"a\"));"));
         // 行動（bt.run）の中では副作用を書ける
-        assertEquals(List.of(), inMain(head + "bt.run(() => { count++; return mob.idle(); });"));
+        assertEquals(List.of(), inMain(head + "Bt.Run(() => { count++; return mob.Idle(); });"));
     }
 
     // ------------------------------------------------------------------
@@ -468,7 +589,7 @@ class ScriptTypeTest {
 
     @Test
     void diagnosticsCarryPositionsAndBilingualMessages() {
-        String src = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    int 名前 = \"😀\";\n    return bt.behavior(\"x\");\n}\n}\n";
+        String src = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    int 名前 = \"😀\";\n    return Bt.Behavior(\"x\");\n}\n}\n";
         LunexScript.Analysis a = LunexScript.analyze(src, TestDeclarations.AI);
         assertEquals(1, a.diagnostics().size());
         Diagnostic d = a.diagnostics().get(0);
@@ -484,7 +605,7 @@ class ScriptTypeTest {
     @Test
     void syntaxErrorsAreReportedTogetherWithTypes() {
         LunexScript.Analysis a = LunexScript.analyze(
-                "public class Program : AiScript {\npublic override Node Main(Mob mob) {\nvar a = ;\nint b = \"x\";\nreturn bt.behavior(\"x\");\n}\n}\n", TestDeclarations.AI);
+                "public class Program : AiScript {\npublic override Node Main(Mob mob) {\nvar a = ;\nint b = \"x\";\nreturn Bt.Behavior(\"x\");\n}\n}\n", TestDeclarations.AI);
         assertEquals(List.of("expected", "type_mismatch"), a.diagnostics().stream().map(d -> d.code().id()).toList());
         assertNull(LunexScript.format(Source.of("var a = ;")));
         assertEquals("var a = 1;\n", LunexScript.format(Source.of("var a=1;")));

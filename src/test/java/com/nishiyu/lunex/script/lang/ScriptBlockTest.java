@@ -141,9 +141,10 @@ class ScriptBlockTest {
                                 // 何もしない
                                 break;
                         }
-                        var o = { radius: 12, filter: "x", deep: { a: [1, 2] } };
+                        int[]? deep = k > 0 ? xs : null;
                         Func<int, int> f = (int y) => y + (int)(int)Math.Floor(1.5);
-                        Console.WriteLine(o.deep?.a[0] ?? -1 > 0 ? "p" : "n");
+                        Console.WriteLine(deep?.Length ?? -1 > 0 ? "p" : "n");
+                        Console.WriteLine(twice(x: f(1)));
                         { k = k << 1; }
                         ;
                     }
@@ -220,7 +221,16 @@ class ScriptBlockTest {
             BlockTree t = BlockTree.of(a.syntax());
             Map<Integer, BlockView.Var> badges = new HashMap<>();
             gatherVars(BlockView.build(t, a.check()), badges);
+            // 名前付き引数の名前（Area(height: 3)）は引数の名前を指すが、変数の参照ではない（呼び出し側に書く）
+            java.util.Set<Ast.Ident> argNames = new java.util.HashSet<>();
+            java.util.ArrayDeque<Ast.Node> todo = new java.util.ArrayDeque<>(List.of(a.syntax().program()));
+            while (!todo.isEmpty()) {
+                Ast.Node n = todo.pop();
+                if (n instanceof Ast.NamedArg na) argNames.add(na.name);
+                todo.addAll(n.children());
+            }
             for (Map.Entry<Ast.Ident, Symbol> e : a.check().resolutions().entrySet()) {
+                if (argNames.contains(e.getKey())) continue;
                 Symbol sym = e.getValue();
                 if (sym.declaration() == null || sym.kind() == Symbol.Kind.GLOBAL) continue;
                 Ast.Ident declName = switch (sym.declaration()) {
@@ -281,9 +291,9 @@ class ScriptBlockTest {
         BlockView.View root = view("""
                 public class Program : MachineScript {
                     public override void Main() {
-                        on("redstone", (side, power) => {
+                        RedstoneChanged += (side, power) => {
                             Console.WriteLine(power + 1);
-                        });
+                        };
                     }
                 }
                 """, ScriptRunner.DECLS);
@@ -291,12 +301,13 @@ class ScriptBlockTest {
         assertEquals("class", cls.category());
         BlockView.View main = ((BlockView.Body) cls.rows().get(1).get(0)).items().get(0);
         BlockView.Body mainBody = (BlockView.Body) main.rows().get(1).get(0);
+        // RedstoneChanged += (…) => { … }; はイベントのブロック（PC-3。登録先・+=・ハンドラーの 3 つの欄）
         BlockView.View on = mainBody.items().get(0);
         assertEquals("event", on.category());
         assertEquals("ExprStmt", on.kind());
-        BlockView.Name callee = (BlockView.Name) on.rows().get(0).get(0);
-        assertEquals("on", callee.text());
-        BlockView.View lambda = ((BlockView.Slot) on.rows().get(0).get(4)).child();
+        BlockView.View target = ((BlockView.Slot) on.rows().get(0).get(0)).child();
+        assertEquals("RedstoneChanged", ((BlockView.Name) target.rows().get(0).get(0)).text());
+        BlockView.View lambda = ((BlockView.Slot) on.rows().get(0).get(2)).child();
         List<String> params = lambda.rows().get(0).stream().filter(p -> p instanceof BlockView.Var).map(p -> ((BlockView.Var) p).name() + ":" + ((BlockView.Var) p).type()).toList();
         assertEquals(List.of("side:Direction", "power:int"), params);
         BlockView.View log = ((BlockView.Body) lambda.rows().get(1).get(0)).items().get(0);

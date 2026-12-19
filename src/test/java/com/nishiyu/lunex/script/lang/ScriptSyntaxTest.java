@@ -80,20 +80,24 @@ class ScriptSyntaxTest {
         assertEquals("(= s (interp \"a\" b \"c\" (interp \"n\" d \"\") \"\"))", expr("s = $\"a{b}c{$\"n{d}\"}\""));
     }
 
+    /** {@code ??} は {@code ||}・{@code &&} より弱い（C# の優先順位。括弧がなくても誤りにしない）。 */
     @Test
-    void mixingNullishWithLogicalNeedsParentheses() {
-        assertEquals(List.of("nullish_mixed"), codes(Parser.parse("x = a ?? b || c;").diagnostics()));
-        assertEquals(List.of("nullish_mixed"), codes(Parser.parse("x = a && b ?? c;").diagnostics()));
-        assertEquals(List.of(), codes(Parser.parse("x = (a ?? b) || c;").diagnostics()));
+    void nullCoalescingBindsLooserThanLogicalOperators() {
+        Parser.Result r = Parser.parse("x = a ?? b || c;");
+        assertEquals(List.of(), codes(r.diagnostics()));
+        assertEquals("(= x (?? a (|| b c)))", AstDump.dump(((Ast.ExprStmt) r.program().body.get(0)).expr, false));
+        r = Parser.parse("x = a && b ?? c;");
+        assertEquals(List.of(), codes(r.diagnostics()));
+        assertEquals("(= x (?? (&& a b) c))", AstDump.dump(((Ast.ExprStmt) r.program().body.get(0)).expr, false));
     }
 
+    /** C# にない演算子（JS の === や **）は、C# のコンパイラと同じく式の誤りになる。代わりの書き方は案内しない。 */
     @Test
-    void javaScriptOperatorsPointToTheCSharpForm() {
-        Parser.Result r = Parser.parse("x = a === b;");
-        assertEquals(List.of("use_instead"), codes(r.diagnostics()));
-        // 読み続けて == として扱う
-        assertEquals("(= x (== a b))", AstDump.dump(((Ast.ExprStmt) r.program().body.get(0)).expr, false));
-        assertEquals(List.of("use_instead"), codes(Parser.parse("x = a ** b;").diagnostics()));
+    void operatorsThatAreNotCSharpAreSyntaxErrors() {
+        assertEquals(List.of("expected"), codes(Parser.parse("x = a === b;").diagnostics()));
+        assertEquals(List.of("expected"), codes(Parser.parse("x = a ** b;").diagnostics()));
+        assertEquals(List.of("expected"), codes(Parser.parse("x = a !== b;").diagnostics()));
+        // C# の演算子で Lunex にないものは理由を示す
         assertEquals(List.of("unsupported_operator"), codes(Parser.parse("x = a >>> b;").diagnostics()));
     }
 
@@ -337,10 +341,9 @@ class ScriptSyntaxTest {
                 {"using static System.Math;", "unsupported_using"},
                 {"using M = System.Math;", "unsupported_using"},
                 {"void f() { using System; }", "unsupported_module"},
-                {"import x from \"y\";", "unsupported_module"},
-                {"f(...xs);", "unsupported_spread"},
+                {"var xs = [..ys];", "unsupported_spread"},
                 {"var (a, b) = t;", "unsupported_destructuring"},
-                {"[a, b] = c;", "unsupported_destructuring"},
+                {"[a, b] = c;", "invalid_assignment_target"},
                 {"yield return 1;", "unsupported_generator"},
                 {"outer: for (;;) {}", "unsupported_label"},
                 {"goto end;", "unsupported_label"},
@@ -348,9 +351,10 @@ class ScriptSyntaxTest {
                 {"if (x is int) {}", "unsupported_operator"},
                 {"x = typeof(y);", "unsupported_operator"},
                 {"x = a >>> b;", "unsupported_operator"},
-                {"var o = { [k]: 1 };", "unsupported_object_member"},
-                {"var o = { f() {} };", "unsupported_object_member"},
-                {"var a = [1, , 2];", "unsupported_array_hole"},
+                {"var o = { [k]: 1 };", "expected"},
+                {"var o = { a: 1 };", "expected"},
+                {"f(1, { speed: 1.2 });", "expected"},
+                {"var a = [1, , 2];", "expected"},
                 {"long n = 1;", "unsupported_numeric_type"},
                 {"var n = 1L;", "unsupported_numeric_type"},
                 {"var n = 1.5f;", "unsupported_numeric_type"},
@@ -358,18 +362,17 @@ class ScriptSyntaxTest {
                 {"abstract void f() {}", "unsupported_keyword"},
                 {"virtual void f() {}", "unsupported_keyword"},
                 {"sealed class A {}", "unsupported_keyword"},
-                {"f(a: 1);", "unsupported_keyword"},
                 {"x = $\"{a:F2}\";", "unsupported_keyword"},
                 {"var x = new Foo { A = 1 };", "unsupported_keyword"},
-                {"let x = 1;", "use_instead"},
-                {"function f() {}", "use_instead"},
-                {"x = a ** b;", "use_instead"},
-                {"x = 'a';", "use_instead"},
-                {"x = `a${b}`;", "use_instead"},
-                {"for (var x of xs) {}", "use_instead"},
-                {"foreach (var x of xs) {}", "use_instead"},
-                {"var x = new int[3];", "use_instead"},
-                {"var o = { a = 1 };", "use_instead"},
+                {"x = 'a';", "unsupported_keyword"},
+                {"x = `a${b}`;", "unexpected_char"},
+                {"for (var x of xs) {}", "expected"},
+                {"foreach (var x of xs) {}", "expected"},
+                {"var x = new int[3];", "unsupported_array_creation"},
+                {"var x = new int[] { 1 };", "unsupported_array_creation"},
+                {"x = $\"a}b\";", "interpolation_brace"},
+                {"var o = { a = 1 };", "expected"},
+                {"int event = 1;", "reserved_word"},
                 {"var f = (int a, b) => a;", "mixed_lambda_parameters"},
                 {"int x;", "missing_initializer"},
                 {"var x;", "missing_initializer"},
@@ -516,9 +519,12 @@ class ScriptSyntaxTest {
                     // only a comment before return
                     return /* why */ 1;
                 }
-                var empty = {
+                if (b) {
                   // nothing yet
-                };
+                }
+                g(a,speed:1.2,
+                  // why
+                  distance:(3));
                 switch (k) {
                   case 1:
                   case 2:
@@ -555,9 +561,15 @@ class ScriptSyntaxTest {
                     // only a comment before return
                     return /* why */ 1;
                 }
-                var empty = {
+                if (b) {
                     // nothing yet
-                };
+                }
+                g(
+                    a,
+                    speed: 1.2,
+                    // why
+                    distance: 3
+                );
                 switch (k) {
                     case 1:
                     case 2:
@@ -582,8 +594,9 @@ class ScriptSyntaxTest {
         assertEquals("x = a ?? (b && c);\n", format("x = a ?? (b && c);"));
         assertEquals("x = (a?.b).c;\n", format("x = (a?.b).c;"));
         assertEquals("x = a?.b.c;\n", format("x = (a?.b.c);"));
-        assertEquals("f = () => ({ a: 1 });\n", format("f = () => ({ a: 1 });"));
-        assertEquals("x = { a: 1 }.a;\n", format("x = ({ a: 1 }).a;"));
+        assertEquals("x = new Pos(1, 2, 3).X;\n", format("x = (new Pos(1,2,3)).X;"));
+        assertEquals("f(a, speed: 1.2, distance: a + b);\n", format("f(a,speed:(1.2),distance:(a+b));"));
+        assertEquals("f(a: b = 1);\n", format("f(a: (b = 1));"));
         assertEquals("x = - -a;\n", format("x = -(-a);"));
         assertEquals("x = (1).ToString();\n", format("x = (1).ToString();"));
         assertEquals("x = (a = b) + 1;\n", format("x = (a = b) + 1;"));

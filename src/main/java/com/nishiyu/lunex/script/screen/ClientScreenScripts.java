@@ -49,7 +49,7 @@ public final class ClientScreenScripts {
         SCRIPTS.load(sessionId, text);
     }
 
-    /** 画面の操作（{@code on("action", …)}）。 */
+    /** 画面の操作（{@code ScreenAction += …}）。 */
     public static void triggerClientEvent(String sessionId, String actionName, Object value) {
         SCRIPTS.action(sessionId, actionName, value);
     }

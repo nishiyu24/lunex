@@ -104,21 +104,21 @@ public class MobScriptGameTests {
         MobHost host = start(helper, mob, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        if (mob.isMechanical() && mob.getItemCount(1) == 1) {
-                            Console.WriteLine("refuel:" + mob.refuel(1));
+                        if (mob.IsMechanical() && mob.GetItemCount(1) == 1) {
+                            Console.WriteLine("refuel:" + mob.Refuel(1));
                         }
-                        bool f1 = await mob.forward();
-                        bool t = await mob.turnRight();
-                        if (mob.getFacing() == Direction.EAST) {
+                        bool f1 = await mob.Forward();
+                        bool t = await mob.TurnRight();
+                        if (mob.GetFacing() == Direction.East) {
                             Console.WriteLine("east");
                         }
-                        bool f2 = await mob.forward();
+                        bool f2 = await mob.Forward();
                         Console.WriteLine("moved:" + f1 + "," + t + "," + f2);
-                        if (mob.getItemDetail(1) == null) {
+                        if (mob.GetItemDetail(1) == null) {
                             Console.WriteLine("coal used");
                         }
-                        if (!await mob.dig(1, 2, Direction.UP)) {
-                            Console.WriteLine("dig:" + mob.getLastGridError());
+                        if (!await mob.Dig(1, 2, Direction.Up)) {
+                            Console.WriteLine("dig:" + mob.GetLastGridError());
                         }
                         Console.WriteLine("done");
                     }
@@ -149,11 +149,11 @@ public class MobScriptGameTests {
         MobHost host = start(helper, mob, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        Console.WriteLine("refuelExplicit:" + mob.refuel(1, 1));
-                        Console.WriteLine("refuelOmitted:" + mob.refuel(1));
-                        Console.WriteLine("transfer:" + mob.transferTo(3, 4, 4));
-                        Console.WriteLine("transferRest:" + mob.transferTo(3, 5, 64));
-                        mob.transferTo(3, 6, -1);
+                        Console.WriteLine("refuelExplicit:" + mob.Refuel(1, 1));
+                        Console.WriteLine("refuelOmitted:" + mob.Refuel(1));
+                        Console.WriteLine("transfer:" + mob.TransferTo(3, 4, 4));
+                        Console.WriteLine("transferRest:" + mob.TransferTo(3, 5, 64));
+                        mob.TransferTo(3, 6, -1);
                         Console.WriteLine("not reached");
                     }
                 }
@@ -176,8 +176,8 @@ public class MobScriptGameTests {
         MobHost host = start(helper, mob, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        await mob.forward();
-                        mob.moveTo(%d, %d, %d);
+                        await mob.Forward();
+                        mob.MoveTo(%d, %d, %d);
                         Console.WriteLine("done");
                     }
                 }
@@ -198,7 +198,7 @@ public class MobScriptGameTests {
         start(helper, mob, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        mob.moveTo(%d, %d, %d);
+                        mob.MoveTo(%d, %d, %d);
                     }
                 }
                 """.formatted(target.getX(), target.getY(), target.getZ()));
@@ -219,9 +219,9 @@ public class MobScriptGameTests {
         MobHost host = start(helper, mob, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        mob.on("click", p => { Console.WriteLine("click"); });
+                        mob.Click += p => { Console.WriteLine("click"); };
                         while (true) {
-                            await mob.turnLeft();
+                            await mob.TurnLeft();
                         }
                     }
                 }
@@ -246,7 +246,7 @@ public class MobScriptGameTests {
                     public override async Task Main(Mob mob) {
                         int n = 0;
                         while (true) {
-                            n = n + mob.getItemCount(1);
+                            n = n + mob.GetItemCount(1);
                         }
                     }
                 }
@@ -255,8 +255,8 @@ public class MobScriptGameTests {
         MobHost other = start(helper, walker, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        await mob.forward();
-                        await mob.turnLeft();
+                        await mob.Forward();
+                        await mob.TurnLeft();
                         Console.WriteLine("done");
                     }
                 }
@@ -279,7 +279,7 @@ public class MobScriptGameTests {
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
                         Console.WriteLine("before");
-                        mob.setAi("lunex:no_such_ai");
+                        mob.SetAi("lunex:no_such_ai");
                     }
                 }
                 """);
@@ -301,7 +301,7 @@ public class MobScriptGameTests {
         String err = mob.getPersistentData().getString("LastError");
         helper.assertTrue(err.contains("missing.cs"), "拡張子のない名前は .cs を探す: " + err);
 
-        ProgramSync.save(helper.getLevel().getServer(), mob.workspaceId, "bad.cs", "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    machine.getLabel();\n}\n}\n", null);
+        ProgramSync.save(helper.getLevel().getServer(), mob.workspaceId, "bad.cs", "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    Machine.GetLabel();\n}\n}\n", null);
         helper.assertTrue(!host.start("bad.cs"), "型の誤りがあれば動かさない");
         err = mob.getPersistentData().getString("LastError");
         helper.assertTrue(err.contains("bad.cs") && err.contains("3:"), "位置付きの誤り: " + err);
@@ -328,9 +328,9 @@ public class MobScriptGameTests {
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
                         Console.WriteLine("main");
-                        mob.refuel(1, 1);
+                        mob.Refuel(1, 1);
                         while (true) {
-                            if (!await mob.turnLeft()) {
+                            if (!await mob.TurnLeft()) {
                                 Console.WriteLine("turn failed");
                             }
                         }
@@ -383,14 +383,14 @@ public class MobScriptGameTests {
         MobHost host = start(helper, mob, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        Console.WriteLine("gt:" + gtaddon.ping("x"));
+                        Console.WriteLine("gt:" + GtAddon.Ping("x"));
                         int hurts = 0;
-                        mob.on("hurt", (amount, source, attacker) => {
+                        mob.Hurt += (amount, source, attacker) => {
                             hurts = hurts + 1;
                             Console.WriteLine("hurt:" + hurts + ":" + source + ":" + (attacker == null));
-                        });
-                        mob.on("gt_ping", v => { Console.WriteLine("gt_ping:" + v); });
-                        mob.on("click", p => { Console.WriteLine("click:" + p.type); });
+                        };
+                        mob.GtPing += v => { Console.WriteLine("gt_ping:" + v); };
+                        mob.Click += p => { Console.WriteLine("click:" + p.Type); };
                     }
                 }
                 """);
@@ -399,12 +399,12 @@ public class MobScriptGameTests {
         helper.succeedWhen(() -> {
             noError(helper, mob);
             if (!fired[0]) {
-                helper.assertTrue(host.isSubscribed("click"), "main が購読を終える");
+                helper.assertTrue(host.isSubscribed("Click"), "main が購読を終える");
                 fired[0] = true;
                 mob.hurt(helper.getLevel().damageSources().generic(), 1.0F);
                 // 同じ tick の 2 回目は無敵時間で弾かれる（ダメージが入らない）ので、イベントも出ない
                 mob.hurt(helper.getLevel().damageSources().generic(), 1.0F);
-                host.fire("gt_ping", 7.0);
+                host.fire("GtPing", 7.0);
                 player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
                 helper.assertTrue(mob.interact(player, InteractionHand.MAIN_HAND).consumesAction(), "購読していれば素手の右クリックを使う");
             }
@@ -423,13 +423,13 @@ public class MobScriptGameTests {
         MobHost host = start(helper, mob, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        await mob.turnLeft();
-                        mob.setAi("lunex_gametest:guard");
-                        await wait(20);
-                        mob.command("stay");
-                        await wait(20);
-                        Console.WriteLine("path:" + mob.getRunningPath());
-                        mob.clearAi();
+                        await mob.TurnLeft();
+                        mob.SetAi("lunex_gametest:guard");
+                        await Wait(20);
+                        mob.SendCommand("stay");
+                        await Wait(20);
+                        Console.WriteLine("path:" + mob.GetRunningPath());
+                        mob.ClearAi();
                         Console.WriteLine("done");
                     }
                 }
@@ -438,7 +438,7 @@ public class MobScriptGameTests {
             noError(helper, mob);
             helper.assertTrue(logged(host, "done"), "最後まで動く: " + host.log());
             String path = host.log().stream().filter(l -> l.startsWith("path:")).findFirst().orElse("");
-            helper.assertTrue(path.contains("stay"), "mob.command が AI の mob.on(\"command\") に届く: " + path);
+            helper.assertTrue(path.contains("stay"), "mob.SendCommand が AI の mob.Command += … に届く: " + path);
             helper.assertTrue(mob.ai.id() == null && !mob.ai.isRunning(), "clearAi で外れる");
             helper.assertTrue(!mob.isGridLocked(), "setAi でグリッドモードを抜ける");
             mob.discard();

@@ -93,7 +93,7 @@ public final class TypeResolver {
                     allowVoid = saved;
                     Type inner = resolveInner(o.inner, env);
                     if (inner instanceof Type.Function f) {
-                        yield new Type.Function(f.typeParams(), f.params(), f.result(), true);
+                        yield new Type.Function(f.typeParams(), f.params(), f.result(), true, f.delegate());
                     }
                     report.accept(Diagnostic.of(DiagCode.UNSUPPORTED_TYPE_SYNTAX, o.span(), "observe " + Types.display(inner)));
                     yield Types.ERROR;
@@ -133,22 +133,38 @@ public final class TypeResolver {
                     return Types.ERROR;
                 }
                 List<Type.Param> params = new ArrayList<>();
-                for (int i = 0; i < n.args.size() - 1; i++) params.add(new Type.Param("arg" + (i + 1), resolve(n.args.get(i), env), false, false));
+                // 引数の名前は .NET の Invoke と同じ（1 つなら arg、2 つ以上なら arg1・arg2…。名前付き引数で使う）
+                int count = n.args.size() - 1;
+                for (int i = 0; i < count; i++) params.add(new Type.Param(count == 1 ? "arg" : "arg" + (i + 1), resolve(n.args.get(i), env), false, false));
                 Type result = resolve(n.args.get(n.args.size() - 1), env);
-                return new Type.Function(List.of(), params, result, false);
+                return new Type.Function(List.of(), params, result, false, "Func");
+            }
+            case "Predicate" -> {
+                // .NET の Predicate<T>.Invoke(T obj)（List<T>.FindAll などの引数）
+                List<Type> args = resolveArgs(n, env);
+                if (!arity(n, args, 1)) return Types.ERROR;
+                return new Type.Function(List.of(), List.of(new Type.Param("obj", args.get(0), false, false)), Types.BOOL, false, "Predicate");
+            }
+            case "Converter" -> {
+                // .NET の Converter<TInput, TOutput>.Invoke(TInput input)（ConvertAll の引数）
+                List<Type> args = resolveArgs(n, env);
+                if (!arity(n, args, 2)) return Types.ERROR;
+                return new Type.Function(List.of(), List.of(new Type.Param("input", args.get(0), false, false)), args.get(1), false, "Converter");
             }
             case "Action" -> {
                 List<Type.Param> params = new ArrayList<>();
-                for (int i = 0; i < n.args.size(); i++) params.add(new Type.Param("arg" + (i + 1), resolve(n.args.get(i), env), false, false));
-                return new Type.Function(List.of(), params, Types.VOID, false);
+                // .NET の Action<T>.Invoke(T obj)・Action<T1, T2>.Invoke(T1 arg1, T2 arg2)
+                for (int i = 0; i < n.args.size(); i++) {
+                    params.add(new Type.Param(n.args.size() == 1 ? "obj" : "arg" + (i + 1), resolve(n.args.get(i), env), false, false));
+                }
+                return new Type.Function(List.of(), params, Types.VOID, false, "Action");
             }
             case "Task" -> {
                 if (n.args.isEmpty()) return new Type.Task(Types.VOID);
                 List<Type> args = resolveArgs(n, env);
                 return arity(n, args, 1) ? new Type.Task(args.get(0)) : Types.ERROR;
             }
-            case "Dictionary", "Map" -> {
-                if (n.name.equals("Map")) report.accept(Diagnostic.of(DiagCode.RENAMED, n.span(), "Map<K, V>", "Dictionary<K, V>"));
+            case "Dictionary" -> {
                 List<Type> args = resolveArgs(n, env);
                 if (!arity(n, args, 2)) return Types.ERROR;
                 Type key = args.get(0);
@@ -177,10 +193,6 @@ public final class TypeResolver {
             case "string" -> Types.STRING;
             case "void" -> Types.VOID;
             case "dynamic" -> Types.JSON;
-            case "json" -> {
-                report.accept(Diagnostic.of(DiagCode.RENAMED, n.span(), "json", "dynamic"));
-                yield Types.JSON;
-            }
             default -> null;
         };
         if (builtin != null) {

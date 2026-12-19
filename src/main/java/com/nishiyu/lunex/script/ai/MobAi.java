@@ -35,7 +35,7 @@ import java.util.function.Predicate;
  * BioMob 1 体の共有 AI（PE-5）。{@link AiAgent}（スクリプトの個体）とワールドをつなぐ主スレッドの側。
  * <ul>
  *   <li>並列の区間の前（{@link #gather}）: 定義の世代交代を確かめ、取っ手の写し・{@code mob.sense}・観測の値をワールドから読んで渡す</li>
- *   <li>並列の区間の後（{@link #publish}）: 木を組んで AI 段に載せ、条件の変化で木を起こし、行動を {@code bt.run} のノードへ渡す</li>
+ *   <li>並列の区間の後（{@link #publish}）: 木を組んで AI 段に載せ、条件の変化で木を起こし、行動を {@code Bt.Run} のノードへ渡す</li>
  *   <li>エンティティから: 被害・クリック・命令・アドオンのイベントを積む。保存・読み込み・除去</li>
  * </ul>
  * 失敗した・定義がない個体は AI 段を外し、ビヘイビアの木だけで動く（組み込み動作に戻す）。
@@ -59,7 +59,7 @@ public final class MobAi {
     private int starts;
 
     private final Map<Integer, AiAgent.ActResult> readyActs = new HashMap<>();
-    /** {@code bt.run} ごとに最後に作った行動の葉（同じ行動なら使い回す。{@link #buildAct}）。 */
+    /** {@code Bt.Run} ごとに最後に作った行動の葉（同じ行動なら使い回す。{@link #buildAct}）。 */
     private final Map<Integer, BuiltAct> builtActs = new HashMap<>();
     private final Map<Integer, SenseTracker> senses = new HashMap<>();
     private final Map<String, Observation> observations = new LinkedHashMap<>();
@@ -187,19 +187,19 @@ public final class MobAi {
     }
 
     public void onHurt(float amount, DamageSource source) {
-        if (!subscribed("hurt")) return;
+        if (!subscribed("Hurt")) return;
         Entity attacker = source.getEntity();
-        agent.post("hurt", (double) amount, source.getMsgId(), attacker == null ? null : ref(attacker));
+        agent.post("Hurt", (double) amount, source.getMsgId(), attacker == null ? null : ref(attacker));
     }
 
     public void onClick(Player player) {
-        if (!subscribed("click")) return;
-        agent.post("click", ref(player));
+        if (!subscribed("Click")) return;
+        agent.post("Click", ref(player));
     }
 
-    /** AI へ命令を送る（{@code mob.on("command", …)}）。 */
+    /** AI へ命令を送る（{@code mob.Command += name => …}）。 */
     public void command(String name) {
-        if (subscribed("command")) agent.post("command", name);
+        if (subscribed("Command")) agent.post("Command", name);
     }
 
     /**
@@ -356,7 +356,7 @@ public final class MobAi {
         }
         for (AiAgent.ActResult a : agent.takeActs()) readyActs.put(a.slot(), a);
         if (agent.takeAnyConditionChanged()) mob.brain.post(new MobEvent(MobEvent.Kind.SCRIPT, mob.tickCount, null, ""));
-        if (threat == null && agent.isSubscribed("threat")) threat = threatObservation();
+        if (threat == null && agent.isSubscribed("Threat")) threat = threatObservation();
     }
 
     private void install(AiTree tree) {
@@ -416,7 +416,7 @@ public final class MobAi {
         return agent != null && agent.state() == AiAgent.State.ACTIVE;
     }
 
-    /** 外からの入力を受けた回数（{@code bt.run} が失敗の後の待ちをやめる目安。{@link AiAgent#inputs()}）。 */
+    /** 外からの入力を受けた回数（{@code Bt.Run} が失敗の後の待ちをやめる目安。{@link AiAgent#inputs()}）。 */
     long inputs() {
         return agent == null ? 0 : agent.inputs();
     }
@@ -439,14 +439,14 @@ public final class MobAi {
         return r.act();
     }
 
-    /** {@code bt.run} が作った行動の葉と、作ったときの行動の ID・引数。 */
+    /** {@code Bt.Run} が作った行動の葉と、作ったときの行動の ID・引数。 */
     private record BuiltAct(String spec, Map<String, Object> params, BtNode node) {
     }
 
     /**
      * 行動の葉を作る（記憶のキーの引数は、隠したキーに対象を入れて渡す）。作れなければ null。
      * <p>
-     * 同じ {@code bt.run} が前と同じ行動（ID と引数。対象は隠したキーで渡すので含めない）を返したら、前の葉を使い回す（PE-6）。
+     * 同じ {@code Bt.Run} が前と同じ行動（ID と引数。対象は隠したキーで渡すので含めない）を返したら、前の葉を使い回す（PE-6）。
      * BT の木では同じ位置の葉は同じノードなので、葉が持つ状態（{@code find_block} の探し直しの予約など）は次の開始まで残る。
      * 毎回作り直すと、{@code find_block} は初回の探索をモブごとの位相まで待つ（失敗する）ので、いつまでも探さない。
      */
@@ -599,7 +599,7 @@ public final class MobAi {
         }
     }
 
-    /** {@code mob.on("threat", …)}: 主人を脅かす相手（BT の owner_threat と同じ判定）が変わったら送る。 */
+    /** {@code mob.Threat += …}: 主人を脅かす相手（BT の owner_threat と同じ判定）が変わったら送る。 */
     private Observation threatObservation() {
         String hidden = HIDDEN + "threat";
         BtNode leaf = BtConditions.OWNER_THREAT.get().create(Map.of("store", hidden), List.of()).label("owner_threat");
@@ -609,7 +609,7 @@ public final class MobAi {
     private void pollThreat() {
         if (threat == null) return;
         Entity e = threat.evaluate() ? mob.brain.blackboard().entity(HIDDEN + "threat") : null;
-        if (e != null && e != lastThreat) agent.post("threat", ref(e));
+        if (e != null && e != lastThreat) agent.post("Threat", ref(e));
         lastThreat = e;
     }
 
@@ -635,7 +635,7 @@ public final class MobAi {
         void poll() {
             if (match == null) {
                 filter = BtSensing.filter(mob, sense.filter());
-                match = BtSensing.entityType("mob.sense", "group", sense.group()).and(filter);
+                match = BtSensing.entityType("mob.Sense", "group", sense.group()).and(filter);
             }
             double r = BtSensing.sensingRadius(mob, sense.radius());
             int now = mob.tickCount;

@@ -311,9 +311,9 @@ function handMadeFixture() {
             blocks: {id: 0, k: "Program", c: "program", s: 0, e: t.length, st: true, rows: [[{t: "body", role: "body", list: "0:body", items: [cls]}]]}},
         catalog: {palette: [
             {group: "control", c: "control", label: "if", stmt: "if (true) {\n}", doc: {ja: "条件", en: "Condition"}},
-            {group: "event", c: "event", label: "on(\"redstone\")", stmt: "on(\"redstone\", (side, power) => {\n});", doc: {ja: "", en: "Redstone"}},
+            {group: "event", c: "event", label: "RedstoneChanged", stmt: "RedstoneChanged += (side, power) => {\n};", doc: {ja: "", en: "Redstone"}},
             {group: "value", c: "value", label: "0", expr: "0", doc: {ja: "整数", en: "Integer"}},
-            {group: "Math", c: "operator", label: "Math.abs", stmt: "Math.abs(0);", expr: "Math.abs(0)", doc: {ja: "", en: "Absolute"}},
+            {group: "Math", c: "operator", label: "Math.Abs", stmt: "Math.Abs(0);", expr: "Math.Abs(0)", doc: {ja: "", en: "Absolute"}},
         ]},
     };
 }
@@ -360,8 +360,10 @@ test("パレットは置く場所と検索語で絞る", () => {
     assert.ok(stmtGroups.every(g => g.items.every(i => i.stmt)));
     const exprGroups = paletteGroups(palette, {place: "expr"});
     assert.ok(exprGroups.length > 0 && exprGroups.every(g => g.items.every(i => i.expr)));
-    const red = paletteGroups(palette, {place: "stmt", query: "REDSTONE on"}).flatMap(g => g.items);
-    assert.ok(red.some(i => i.label === 'on("redstone")'), JSON.stringify(red.map(i => i.label)));
+    const red = paletteGroups(palette, {place: "stmt", query: "REDSTONE changed"}).flatMap(g => g.items);
+    const changed = red.find(i => i.label === "RedstoneChanged");
+    assert.ok(changed, JSON.stringify(red.map(i => i.label)));
+    assert.equal(changed.stmt, "RedstoneChanged += (side, power) => {\n};", "イベントは += で登録する（PC-3）");
     assert.ok(red.every(i => JSON.stringify(i).toLowerCase().includes("redstone")));
     assert.deepEqual(paletteGroups(palette, {place: "stmt", query: "no-such-thing"}), []);
     assert.ok(paletteGroups(palette, {place: "stmt", query: "条件", lang: "ja_jp"}).length > 0, "日本語の説明も検索する");

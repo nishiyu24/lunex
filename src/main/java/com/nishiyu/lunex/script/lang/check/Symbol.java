@@ -36,6 +36,10 @@ public final class Symbol {
     boolean isStatic;
     /** readonly のフィールド（初期値のほかでは代入できない）。 */
     boolean readonlyField;
+    /** foreach の変数（C# と同じく代入できない）。 */
+    boolean iterationVariable;
+    /** const の値（{@link Checker} の定数の計算。int は Long、double は Double）。分からなければ null。 */
+    Object constant;
 
     Symbol(String name, Kind kind, Ast.Node declaration, Checker.FnCtx owner) {
         this.name = name;
@@ -70,8 +74,13 @@ public final class Symbol {
         return member;
     }
 
-    /** インスタンスのメンバー（フィールドと static でないメソッド。フィールドの初期値・static のメソッドからは使えない）。 */
+    /**
+     * インスタンスのメンバー（フィールドと static でないメソッド。フィールドの初期値・static のメソッドからは使えない）。
+     * ホストの名前のうち API の入れ物でないもの（{@code Wait}・{@code Fetch}・イベントの {@code Tick}）も、ホストの基底クラスから
+     * 継承したインスタンスのメンバーとして扱う（PC-3。C# の基底クラスのメソッド・イベントと同じ）。
+     */
     public boolean instanceMember() {
+        if (kind == Kind.GLOBAL) return !(type instanceof Type.Opaque o && o.isNamespace());
         return member && (kind == Kind.LOCAL || (kind == Kind.FUNCTION && !isStatic));
     }
 

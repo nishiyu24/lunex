@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.script.lang.run;
 
 /**
- * 言語の標準の関数（{@code Console}・{@code Json}・{@code Math}・{@code Random}・{@code Array}・{@code string}・{@code wait}）。
+ * 言語の標準の関数（{@code Console}・{@code Json}・{@code Math}・{@code Random}・{@code Array}・{@code string}・{@code Wait}）。
  * 宣言は {@code StandardLibrary}。PC-2 から C# と同じ名前・結果（{@code Math.Floor} は double、{@code Math.Round} は偶数への丸め）。
  *
  * <p>{@code Array} のうち関数を要素ごとに呼ぶもの（{@code Exists}・{@code ConvertAll} など）は、途中で予算が切れても続きから動かせるよう
@@ -128,7 +128,7 @@ final class StandardNatives {
         b.function("string", "IsNullOrEmpty", c -> c.arg(0) == null || ((String) c.arg(0)).isEmpty());
 
         // 宣言から外したホスト（AI は await を使わない）では結び付けない
-        if (b.declaresGlobal("wait")) b.global("wait", c -> {
+        if (b.declaresGlobal("Wait")) b.global("Wait", c -> {
             int ticks = c.intArg(0);
             if (ticks < 1) throw new ScriptError(RuntimeCode.WAIT_NOT_POSITIVE, ticks);
             return c.timer(ticks);

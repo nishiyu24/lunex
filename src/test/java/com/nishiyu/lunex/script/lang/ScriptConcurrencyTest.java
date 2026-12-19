@@ -32,11 +32,11 @@ class ScriptConcurrencyTest {
                 public override void Main() {
                     int total = 0;
                     int seen = 0;
-                    on("ping", n => {
+                    Ping += n => {
                         total += n;
                         seen++;
                         Console.WriteLine($"{seen} {total}");
-                    });
+                    };
                 }
             }
             """;
@@ -56,7 +56,7 @@ class ScriptConcurrencyTest {
                 futures.add(pool.submit(() -> {
                     go.await();
                     for (int i = 0; i < perProducer; i++) {
-                        if (r.inst.dispatch("ping", 1)) accepted.incrementAndGet();
+                        if (r.inst.dispatch("Ping", 1)) accepted.incrementAndGet();
                         if (i % 16 == 0) Thread.yield();
                     }
                     return null;
@@ -93,7 +93,7 @@ class ScriptConcurrencyTest {
                 pool.submit(() -> {
                     go.await();
                     for (int i = 0; i < 20; i++) {
-                        if (r.inst.dispatch("ping", 1)) accepted.incrementAndGet();
+                        if (r.inst.dispatch("Ping", 1)) accepted.incrementAndGet();
                         else rejected.incrementAndGet();
                     }
                     return null;
@@ -118,8 +118,8 @@ class ScriptConcurrencyTest {
                 public class Program : MachineScript {
                     public override async Task Main() {
                         async Task<int> Fetch(int i) {
-                            var res = await http.get($"https://example.com/{i}");
-                            return res.status;
+                            var res = await Http.Get($"https://example.com/{i}");
+                            return res.Status;
                         }
                         var tasks = new Dictionary<int, Task<int>>();
                         for (int i = 0; i < %d; i++) {
@@ -163,7 +163,7 @@ class ScriptConcurrencyTest {
                                 m[$"k{i}"] = x;
                             }
                             if (round % 20 == 0) {
-                                await wait(1);
+                                await Wait(1);
                             }
                         }
                         Console.WriteLine($"{x} {m.Count} {Json.Stringify(m.Keys.ToList().GetRange(0, 2))}");

@@ -20,7 +20,8 @@ import java.util.Set;
  *
  * <p>ひな形の文字は Java が作り、ブラウザは {@code script_apply} の {@code insert} でそのまま送る。引数は型に合う値
  * （{@code 0}・{@code ""}・{@code false}・{@code null}・{@code []}・ラムダ）で埋め、決められない型（{@code Entity} など）は引数の名前を置く
- * （未宣言の名前として診断が付き、埋める場所が分かる）。イベントは受け取る値の名前をラムダの引数にする。
+ * （未宣言の名前として診断が付き、埋める場所が分かる）。省ける引数は書かない（名前付き引数で足す）。イベントは
+ * {@code mob.Hurt += (amount, source, attacker) => { … };} の形にし、受け取る値の名前をラムダの引数にする（PC-3）。
  */
 public final class BlockPalette {
 
@@ -40,9 +41,9 @@ public final class BlockPalette {
         for (ScriptLedger.CatalogEntry e : catalog) {
             if (!seen.add(e.kind() + " " + e.qualified())) continue; // 呼び方の違う宣言は最初の 1 つ
             Item item = switch (e.kind()) {
-                case EVENT -> event(host, e);
-                case FUNCTION -> function(host, e);
-                case PROPERTY -> property(host, e);
+                case EVENT -> event(decls, e);
+                case FUNCTION -> function(decls, e);
+                case PROPERTY -> property(decls, e);
                 default -> null;
             };
             if (item != null) out.add(item);
@@ -81,9 +82,9 @@ public final class BlockPalette {
             out.add(new Item("console", "call", "Console.WriteLine", "Console.WriteLine(\"\");", null,
                     new Doc("文字を記録に出す（1 行）", "Writes a line to the log"), "void (object? value)"));
         }
-        if (decls.globals().containsKey("wait")) {
+        if (decls.globals().containsKey("Wait")) {
             boolean canAwait = host == HostKind.MOB;
-            out.add(new Item("control", "control", "wait", canAwait ? "await wait(20);" : "wait(20);", null,
+            out.add(new Item("control", "control", "Wait", canAwait ? "await Wait(20);" : "Wait(20);", null,
                     new Doc("tick 数だけ待つ（async の関数の中で await する）", "Waits for ticks (await it inside an async function)"), "Task (int ticks)"));
         }
         for (String[] v : new String[][]{{"0", "整数", "Integer"}, {"0.0", "小数", "Decimal"}, {"\"\"", "文字列", "String"},
@@ -106,24 +107,25 @@ public final class BlockPalette {
     // 台帳から
     // ==========================================
 
-    /** 型の名前の持ち主を、ホストの入口の引数の名前で受ける（{@code Mob} → {@code mob}）。 */
-    private static String receiver(String owner) {
+    /**
+     * 持ち主の書き方。API の入れ物（{@code Http}）はそのまま、型の名前はホストの入口の引数の名前で受ける（{@code Mob} → {@code mob}）。
+     */
+    private static String receiver(Declarations decls, String owner) {
         if (owner == null || owner.isEmpty()) return "";
-        if (Character.isUpperCase(owner.charAt(0))) return Character.toLowerCase(owner.charAt(0)) + owner.substring(1) + ".";
-        return owner + ".";
+        if (decls.globals().get(owner) instanceof com.nishiyu.lunex.script.lang.types.Type.Opaque o && o.isNamespace()) return owner + ".";
+        return Character.toLowerCase(owner.charAt(0)) + owner.substring(1) + ".";
     }
 
-    private static Item event(HostKind host, ScriptLedger.CatalogEntry e) {
-        int paren = e.qualified().indexOf("on(\"");
-        String owner = paren > 0 ? e.qualified().substring(0, paren - 1) : "";
-        String name = e.qualified().substring(paren + 4, e.qualified().length() - 2);
+    private static Item event(Declarations decls, ScriptLedger.CatalogEntry e) {
+        String[] parts = split(e.qualified());
         List<String> params = e.paramNames();
         String lambdaParams = params.size() == 1 ? params.get(0) : "(" + String.join(", ", params) + ")";
-        String code = receiver(owner) + "on(" + Formatter.quote(name) + ", " + lambdaParams + " => {\n});";
-        return new Item("event", "event", receiver(owner) + "on(\"" + name + "\")", code, null, e.doc(), e.signature());
+        String target = receiver(decls, parts[0]) + parts[1];
+        String code = target + " += " + lambdaParams + " => {\n};";
+        return new Item("event", "event", target, code, null, e.doc(), e.signature());
     }
 
-    private static Item function(HostKind host, ScriptLedger.CatalogEntry e) {
+    private static Item function(Declarations decls, ScriptLedger.CatalogEntry e) {
         List<Diagnostic> diags = new ArrayList<>();
         Ast.TypeNode t = Parser.parseType(e.signature(), true, diags);
         boolean observer = false;
@@ -138,20 +140,20 @@ public final class BlockPalette {
             if (m.optional || m.rest) continue;
             args.add(placeholder(m.type, m.name));
         }
-        String call = receiver(parts[0]) + parts[1] + "(" + String.join(", ", args) + ")";
+        String call = receiver(decls, parts[0]) + parts[1] + "(" + String.join(", ", args) + ")";
         boolean returnsValue = !(sig.result instanceof Ast.NamedType nt && nt.name.equals("void"));
         String group = parts[0].isEmpty() ? "global" : parts[0];
-        return new Item(group, observer ? "operator" : "call", receiver(parts[0]) + parts[1], call + ";", returnsValue ? call : null,
+        return new Item(group, observer ? "operator" : "call", receiver(decls, parts[0]) + parts[1], call + ";", returnsValue ? call : null,
                 e.doc(), e.signature());
     }
 
-    private static Item property(HostKind host, ScriptLedger.CatalogEntry e) {
+    private static Item property(Declarations decls, ScriptLedger.CatalogEntry e) {
         String[] parts = split(e.qualified());
-        String code = receiver(parts[0]) + parts[1];
+        String code = receiver(decls, parts[0]) + parts[1];
         return new Item(parts[0].isEmpty() ? "global" : parts[0], "variable", code, null, code, e.doc(), e.signature());
     }
 
-    /** {@code http.get} → {@code [http, get]}、{@code wait} → {@code ["", wait]}。 */
+    /** {@code Http.Get} → {@code [Http, Get]}、{@code Wait} → {@code ["", Wait]}。 */
     private static String[] split(String qualified) {
         int dot = qualified.lastIndexOf('.');
         return dot < 0 ? new String[]{"", qualified} : new String[]{qualified.substring(0, dot), qualified.substring(dot + 1)};

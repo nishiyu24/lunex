@@ -8,7 +8,7 @@ export const Templates = {
             code: `public class Program : MachineScript {
     public override void Main() {
         Console.WriteLine("Hello!");
-        system.chat("Hello!");
+        Server.Chat("Hello!");
     }
 }
 `
@@ -23,8 +23,8 @@ export const Templates = {
 
     async Task Count() {
         for (int i = 1; i <= 5; i++) {
-            system.chat($"Iteration: {i}");
-            await wait(20);
+            Server.Chat($"Iteration: {i}");
+            await Wait(20);
         }
     }
 }
@@ -35,9 +35,9 @@ export const Templates = {
             name: "Event Handling (network)",
             code: `public class Program : MachineScript {
     public override void Main() {
-        on("net_receive", (senderIp, port, data) => {
+        NetReceive += (senderIp, port, data) => {
             Console.WriteLine($"{senderIp}:{port} {data}");
-        });
+        };
     }
 }
 `

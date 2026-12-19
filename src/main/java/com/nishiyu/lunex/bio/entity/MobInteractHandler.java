@@ -37,7 +37,7 @@ public class MobInteractHandler {
         }
 
         if (mob.isMechanical()) {
-            // 個別プログラムが mob.on("click", …) を購読していれば、素手の右クリックはプログラムへ渡す（サーバーだけが購読を知る）
+            // 個別プログラムが mob.Click += … を登録していれば、素手の右クリックはプログラムへ渡す（サーバーだけが購読を知る）
             if (!mob.level().isClientSide && !player.isShiftKeyDown() && stackInHand.isEmpty() && hand == InteractionHand.MAIN_HAND) {
                 com.nishiyu.lunex.script.mob.MobHost host = mob.script();
                 if (host != null && host.isRunning() && host.onClick(player)) return InteractionResult.SUCCESS;

@@ -182,7 +182,7 @@ public final class BlockTree {
         return n.getClass().getSimpleName();
     }
 
-    /** 名前だけを書く位置（宣言の名前・項目の名前）の識別子か。括弧で囲めず、識別子しか置けない。 */
+    /** 名前だけを書く位置（宣言の名前・項目の名前・名前付き引数の名前）の識別子か。括弧で囲めず、識別子しか置けない。 */
     public boolean isNamePosition(Node n) {
         if (!(n instanceof Ident id)) return false;
         Node p = parent(n);
@@ -194,7 +194,7 @@ public final class BlockTree {
             case UsingDirective u -> u.name == id;
             case ForEach f -> f.name == id;
             case Member m -> m.property == id;
-            case Property prop -> prop.key == id;
+            case NamedArg na -> na.name == id;
             case New nw -> nw.callee == id;
             case null, default -> false;
         };

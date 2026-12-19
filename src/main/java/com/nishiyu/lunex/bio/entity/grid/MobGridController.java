@@ -38,7 +38,7 @@ import java.util.concurrent.CompletableFuture;
  * <p>
  * <b>AI との調停規約</b>: グリッド命令（移動・旋回・採掘・設置）を受けるとモブは「グリッドロック」状態になり、
  * 現在のブロック中心へアンカーされる。ロック中は重力・ナビゲーション・AI ゴール（{@code MachineMove} を含む）が停止し、
- * {@link #release()}（個別プログラムの {@code mob.releaseGrid()} / {@code mob.moveTo()} / {@code mob.setAi()}、
+ * {@link #release()}（個別プログラムの {@code mob.ReleaseGrid()} / {@code mob.MoveTo()} / {@code mob.SetAi()}、
  * または UI の Release ボタン）で通常 AI へ戻る。最後に使った API 系統が優先される。
  * プログラムの停止・再起動では進行中の動作のみ中断し（{@link #abortActions()}）、アンカーは維持する。
  * <p>
@@ -518,23 +518,23 @@ public class MobGridController {
                     const int LENGTH = 8;
 
                     public override async Task Main(Mob mob) {
-                        if (mob.getEnergy() < 2000) {
-                            mob.refuel(FUEL, 4);
+                        if (mob.GetEnergy() < 2000) {
+                            mob.Refuel(FUEL, 4);
                         }
-                        Console.WriteLine("energy: " + mob.getEnergy());
+                        Console.WriteLine("energy: " + mob.GetEnergy());
                         for (int i = 1; i <= LENGTH; i++) {
-                            await mob.dig(TOOL, LOOT, Direction.FRONT);
-                            if (!await mob.forward()) {
-                                Console.WriteLine("blocked at step " + i + ": " + mob.getLastGridError());
+                            await mob.Dig(TOOL, LOOT, Direction.Front);
+                            if (!await mob.Forward()) {
+                                Console.WriteLine("blocked at step " + i + ": " + mob.GetLastGridError());
                                 break;
                             }
                         }
-                        await mob.turnRight();
-                        await mob.turnRight();
+                        await mob.TurnRight();
+                        await mob.TurnRight();
                         for (int i = 1; i <= LENGTH; i++) {
-                            await mob.forward();
+                            await mob.Forward();
                         }
-                        mob.releaseGrid();
+                        mob.ReleaseGrid();
                     }
                 }
                 """;

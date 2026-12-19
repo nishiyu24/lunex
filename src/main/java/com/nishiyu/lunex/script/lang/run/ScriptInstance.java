@@ -163,7 +163,7 @@ public final class ScriptInstance {
         return limits;
     }
 
-    /** 個体の時刻（ホストが動いた tick の数）。{@code wait(n)} はこの時刻で n 後に再開できる。 */
+    /** 個体の時刻（ホストが動いた tick の数）。{@code Wait(n)} はこの時刻で n 後に再開できる。 */
     public long clock() {
         return clock;
     }
@@ -260,6 +260,7 @@ public final class ScriptInstance {
     public boolean dispatch(String event, Object... args) {
         if (stopped) return false;
         Object[] converted = convert(args);
+        natives.tagEventArgs(event, converted);
         while (true) {
             int n = queuedEvents.get();
             if (n >= limits.maxQueuedEvents()) {
@@ -361,6 +362,18 @@ public final class ScriptInstance {
         pins.add(new Pin(tag, Values.fromJava(value)));
     }
 
+    /** 名前と値が等しい（{@link Values#equal}）結び付けのうち、最後の 1 つを外す。外したら true。 */
+    public boolean unpin(String tag, Object value) {
+        for (int i = pins.size() - 1; i >= 0; i--) {
+            Pin p = pins.get(i);
+            if (p.tag().equals(tag) && Values.equal(p.value(), value)) {
+                pins.remove(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** 結び付けた値（結び付けた順）。 */
     public List<Pin> pins() {
         return List.copyOf(pins);
@@ -445,7 +458,7 @@ public final class ScriptInstance {
             t.error = new ScriptError(RuntimeCode.HOST_ERROR, t.hostKind, c.error());
         } else {
             try {
-                t.result = Values.fromJava(c.value());
+                t.result = natives.tagTaskResult(t.nativeKey, Values.fromJava(c.value()));
                 t.state = ScriptTask.State.DONE;
             } catch (IllegalArgumentException ex) {
                 t.state = ScriptTask.State.FAILED;
@@ -574,6 +587,22 @@ public final class ScriptInstance {
         long id = nextSubscriptionId++;
         subscriptions.add(new Subscription(id, event, function));
         return id;
+    }
+
+    /**
+     * 購読を外す（C# の {@code -=}）。同じイベントで同じ関数（{@link Values#equal}: 同じメソッドか、同じ所で作り同じ変数をとらえた
+     * ラムダ）の購読のうち、最後の 1 つを外す。なければ何もしない（null も何もしない）。外したら true。
+     */
+    boolean unsubscribe(String event, Object function) {
+        if (function == null) return false;
+        for (int i = subscriptions.size() - 1; i >= 0; i--) {
+            Subscription s = subscriptions.get(i);
+            if (s.event().equals(event) && Values.equal(s.function(), function)) {
+                subscriptions.remove(i);
+                return true;
+            }
+        }
+        return false;
     }
 
     void log(String text) {

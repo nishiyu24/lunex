@@ -124,7 +124,7 @@ public final class DeclarationLedger {
         return false;
     }
 
-    /** BT のノードの名前で、組み立て・修飾ノードに使えない名前（{@code bt.cond.*}・{@code bt.action.*}・{@code bt.named} と重なる）。 */
+    /** BT のノードの名前で、組み立て・修飾ノードに使えない名前（{@code bt.cond.*}・{@code bt.action.*}・{@code Bt.Named} と重なる）。 */
     public static final Set<String> BT_RESERVED = Set.of("cond", "action", "named");
 
     /** ノード名の一意性・予約名・引数の既定値の型。 */

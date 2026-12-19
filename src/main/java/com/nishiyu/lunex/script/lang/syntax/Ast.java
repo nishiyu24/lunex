@@ -22,7 +22,7 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Node
-            permits Program, Stmt, Expr, TypeNode, Declarator, Param, Property, SwitchCase, TypeMember, TypeParam {
+            permits Program, Stmt, Expr, TypeNode, Declarator, Param, SwitchCase, TypeMember, TypeParam {
 
         private Span span;
         private List<Comment> leading = List.of();
@@ -558,7 +558,7 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Expr extends Node
-            permits Ident, NumberLit, StringLit, InterpolatedString, BoolLit, NullLit, ArrayLit, ObjectLit, Lambda,
+            permits Ident, NumberLit, StringLit, InterpolatedString, BoolLit, NullLit, ArrayLit, NamedArg, Lambda,
             Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, ErrorExpr {
         /** ソースで括弧に囲まれていた。 */
         public boolean parenthesized;
@@ -683,41 +683,23 @@ public final class Ast {
         }
     }
 
-    /** {@code { radius: 12, filter: "x" }}。 */
-    public static final class ObjectLit extends Expr {
-        public final List<Property> properties;
-        public final boolean multiline;
-
-        public ObjectLit(Span span, List<Property> properties, boolean multiline) {
-            super(span);
-            this.properties = properties;
-            this.multiline = multiline;
-        }
-
-        @Override
-        public List<Node> children() {
-            return list(properties);
-        }
-    }
-
-    public static final class Property extends Node {
-        /** 名前（{@link Ident} か、引用符付きの {@link StringLit}）。 */
-        public final Expr key;
+    /**
+     * 名前付き引数 {@code speed: 1.2}（PC-3。呼び出しの引数にだけ書ける）。C# と同じく位置の引数の後に置き、
+     * 引数の名前で渡し先を決める。値は書いた順に評価する。
+     */
+    public static final class NamedArg extends Expr {
+        public final Ident name;
         public final Expr value;
 
-        public Property(Span span, Expr key, Expr value) {
+        public NamedArg(Span span, Ident name, Expr value) {
             super(span);
-            this.key = key;
+            this.name = name;
             this.value = value;
         }
 
-        public String keyName() {
-            return key instanceof Ident id ? id.name : ((StringLit) key).value;
-        }
-
         @Override
         public List<Node> children() {
-            return list(key, value);
+            return list(name, value);
         }
     }
 

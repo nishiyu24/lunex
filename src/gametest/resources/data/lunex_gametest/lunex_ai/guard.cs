@@ -4,26 +4,23 @@ public class Guard : AiScript {
     string task = "look";
 
     public override Node Main(Mob mob) {
-        mob.sense("@monster", { radius: 8, filter: "attackable" }, {
-            found: e => { enemy = e; },
-            lost: e => {
-                if (enemy == e) {
-                    enemy = null;
-                }
+        mob.Sense("@monster", radius: 8, filter: "attackable", found: e => { enemy = e; }, lost: e => {
+            if (enemy == e) {
+                enemy = null;
             }
         });
-        mob.on("command", name => { task = name; });
+        mob.Command += name => { task = name; };
 
-        return bt.priority(
-            bt.named("fight", bt.when(() => enemy != null, bt.run(() => {
+        return Bt.Priority(
+            Bt.Named("fight", Bt.When(() => enemy != null, Bt.Run(() => {
                 var target = enemy;
                 if (target == null) {
-                    return mob.lookAround();
+                    return mob.LookAround();
                 }
-                return mob.attackMelee(target, { speed: 1.2 });
+                return mob.AttackMelee(target, speed: 1.2);
             }))),
-            bt.named("stay", bt.when(() => task == "stay", bt.run(() => mob.wait({ ticks: 0 })))),
-            bt.named("look", bt.run(() => mob.wait({ ticks: 0 })))
+            Bt.Named("stay", Bt.When(() => task == "stay", Bt.Run(() => mob.Wait(ticks: 0)))),
+            Bt.Named("look", Bt.Run(() => mob.Wait(ticks: 0)))
         );
     }
 }

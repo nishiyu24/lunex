@@ -2,9 +2,9 @@
 // 失敗した行動が再試行の時刻を予約しなかったとき、次の tick にはまた試すこと（二度と試さなくなる不具合の回帰試験）
 public class Retry : AiScript {
     public override Node Main(Mob mob) {
-        return bt.priority(
-            bt.named("dig", bt.run(() => mob.mine({ x: 0, y: -1000, z: 0 }))),
-            bt.named("idle", bt.run(() => mob.lookAround()))
+        return Bt.Priority(
+            Bt.Named("dig", Bt.Run(() => mob.Mine(new Pos(0, -1000, 0)))),
+            Bt.Named("idle", Bt.Run(() => mob.LookAround()))
         );
     }
 }

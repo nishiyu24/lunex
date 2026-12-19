@@ -55,6 +55,71 @@ public final class Natives {
         return declarations;
     }
 
+    /** 関数の宣言の戻り値の型（record の名前を付けるのに使う。宣言がなければ空）。 */
+    private final Map<String, java.util.Optional<Type>> resultTypes = new java.util.concurrent.ConcurrentHashMap<>();
+    /** イベントの受け取る値の型。 */
+    private final Map<String, java.util.Optional<List<Type>>> eventTypes = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 関数 {@code key}（{@code Owner.member}・{@code .name}）の戻り値に、宣言の型で record の名前を付ける。 */
+    Object tagResult(String key, Object value) {
+        if (value == null) return null;
+        Type t = resultTypes.computeIfAbsent(key, this::declaredResult).orElse(null);
+        return t == null ? value : RecordTags.tag(value, t);
+    }
+
+    /** ホストの処理を始めた関数 {@code key} の {@code Task<T>} の結果に、{@code T} で record の名前を付ける。 */
+    Object tagTaskResult(String key, Object value) {
+        if (value == null || key == null) return value;
+        Type t = resultTypes.computeIfAbsent(key, this::declaredResult).orElse(null);
+        return t instanceof Type.Task task ? RecordTags.tag(value, task.result()) : value;
+    }
+
+    /** イベント {@code event} の引数に、宣言の型で record の名前を付ける。 */
+    void tagEventArgs(String event, Object[] args) {
+        List<Type> types = eventTypes.computeIfAbsent(event, this::declaredEvent).orElse(null);
+        if (types == null) return;
+        for (int i = 0; i < args.length && i < types.size(); i++) RecordTags.tag(args[i], types.get(i));
+    }
+
+    private java.util.Optional<Type> declaredResult(String key) {
+        int dot = key.indexOf('.');
+        if (dot < 0) return java.util.Optional.empty();
+        String owner = key.substring(0, dot);
+        String member = key.substring(dot + 1);
+        Type t;
+        if (owner.isEmpty()) {
+            t = declarations.globals().get(member);
+        } else {
+            Type o = declarations.namedTypes().get(owner);
+            if (o == null) o = declarations.globals().get(owner);
+            t = o instanceof Type.Opaque op ? op.member(member) : null;
+        }
+        Type result = switch (t) {
+            case null -> null;
+            case Type.Function f -> f.result();
+            case Type.Overloads ov -> ov.signatures().stream().map(Type.Function::result).filter(RecordTags::needs).findFirst().orElse(null);
+            case Type.Event e -> null;
+            default -> t; // 値の項目
+        };
+        return RecordTags.needs(result) ? java.util.Optional.of(result) : java.util.Optional.empty();
+    }
+
+    private java.util.Optional<List<Type>> declaredEvent(String event) {
+        Type t = declarations.globals().get(event);
+        if (!(t instanceof Type.Event)) {
+            t = null;
+            for (Type named : declarations.namedTypes().values()) {
+                if (named instanceof Type.Opaque o && o.member(event) instanceof Type.Event e) {
+                    t = e;
+                    break;
+                }
+            }
+        }
+        if (!(t instanceof Type.Event e)) return java.util.Optional.empty();
+        List<Type> types = e.handler().params().stream().map(Type.Param::type).toList();
+        return types.stream().anyMatch(RecordTags::needs) ? java.util.Optional.of(types) : java.util.Optional.empty();
+    }
+
     /** 登録した名前の一覧。 */
     public Set<String> keys() {
         return entries.keySet();
@@ -160,6 +225,43 @@ public final class Natives {
             if (t == null) throw new IllegalArgumentException("undeclared global " + name);
             if (t instanceof Type.Opaque o && o.isNamespace()) throw new IllegalArgumentException(name + " is a namespace");
             entries.put("." + name, new Entry("." + name, fn, Math.max(1, cost), !(t instanceof Type.Function || t instanceof Type.Overloads)));
+            return this;
+        }
+
+        /**
+         * イベントの登録（PC-3）。{@code Tick += h} は {@code on("Tick", h)}、{@code mob.Hurt += h} は {@code mob.on("Hurt", h)} として
+         * この関数を呼ぶ（{@code on} はスクリプトからは名前で呼べない内部の関数）。{@code owner} が null ならホストの基底クラスの
+         * イベント、型の名前ならその型が宣言したイベント。宣言にイベントがなければ誤り。
+         *
+         * <p>{@code -=} で呼ぶ外す関数 {@code off} も入れる。既定は {@link NativeCall#unsubscribe}（{@link NativeCall#subscribe} で
+         * 購読するホスト向け）。別の仕組みで購読するホストは {@link #unsubscription} で替える。
+         */
+        public Builder subscription(String owner, Function fn) {
+            String prefix = owner == null ? "" : owner;
+            if (owner == null) {
+                boolean any = declarations.globals().values().stream().anyMatch(t -> t instanceof Type.Event);
+                if (!any) throw new IllegalArgumentException("no events declared");
+            } else {
+                Type.Opaque o = ownerOf(owner);
+                boolean any = o.memberNames().stream().anyMatch(m -> o.declaringType(m) == o && o.member(m) instanceof Type.Event);
+                if (!any) throw new IllegalArgumentException("no events declared on " + owner);
+            }
+            entries.put(prefix + ".on", new Entry(prefix + ".on", fn, 1, false));
+            entries.putIfAbsent(prefix + ".off", new Entry(prefix + ".off", c -> {
+                c.unsubscribe(c.stringArg(0), c.arg(1));
+                return null;
+            }, 1, false));
+            return this;
+        }
+
+        /**
+         * {@code Tick -= h}・{@code mob.Hurt -= h} の処理を替える（{@link #subscription} の後で呼ぶ）。C# と同じく、同じハンドラー
+         * （{@link Values#equal}）の最後の 1 つを外し、なければ何もしない。
+         */
+        public Builder unsubscription(String owner, Function fn) {
+            String key = (owner == null ? "" : owner) + ".off";
+            if (!entries.containsKey((owner == null ? "" : owner) + ".on")) throw new IllegalArgumentException("no subscription for " + key);
+            entries.put(key, new Entry(key, fn, 1, false));
             return this;
         }
 

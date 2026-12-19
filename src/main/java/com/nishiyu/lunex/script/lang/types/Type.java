@@ -72,10 +72,23 @@ public sealed interface Type {
     record Task(Type result) implements Type {
     }
 
-    /** 構造で比べるオブジェクト型（宣言の {@code { int radius; string? filter; }}。null になりうる項目は省ける）。 */
-    record Obj(Map<String, Field> fields) implements Type {
+    /**
+     * 値の型（C# の位置指定の record。宣言の {@code type Pos : { int X; int Y; int Z; }}。PC-3）。名前で区別し（C# と同じく、
+     * 項目が同じでも別の名前の record には入れられない）、項目は作るときにだけ決まる（init だけ）。{@code ==} は項目の値で比べる。
+     * {@code name} が null のものは宣言の文字列の中の無名の形（台帳の検証が使わせない）。
+     */
+    record Obj(String name, Map<String, Field> fields) implements Type {
         public Obj {
             fields = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(fields));
+        }
+
+        public Obj(Map<String, Field> fields) {
+            this(null, fields);
+        }
+
+        /** 同じ項目で名前を付けたもの。 */
+        public Obj named(String n) {
+            return new Obj(n, fields);
         }
     }
 
@@ -89,11 +102,23 @@ public sealed interface Type {
     /**
      * 関数型。{@code observer} は値を読むだけの関数（条件）で、
      * 引数の型としては「渡す関数は副作用を持てない」、関数の型としては「条件の中で呼べる」を表す。
+     * {@code delegate} は C# のデリゲートの型の名前（{@code Func}・{@code Action}・{@code Predicate}・{@code Converter}。PC-3）。
+     * C# と同じく、名前のあるデリゲートどうしは名前が同じときだけ入れられる（{@code Func<int, bool>} の変数は
+     * {@code Predicate<int>} に渡せない）。ラムダ・メソッド（名前が null）はどのデリゲートにもなれる。
      */
-    record Function(List<TypeVar> typeParams, List<Param> params, Type result, boolean observer) implements Type {
+    record Function(List<TypeVar> typeParams, List<Param> params, Type result, boolean observer, String delegate) implements Type {
         public Function {
             typeParams = List.copyOf(typeParams);
             params = List.copyOf(params);
+        }
+
+        public Function(List<TypeVar> typeParams, List<Param> params, Type result, boolean observer) {
+            this(typeParams, params, result, observer, null);
+        }
+
+        /** 同じ形で、デリゲートの名前を変えたもの。 */
+        public Function withDelegate(String name) {
+            return new Function(typeParams, params, result, observer, name);
         }
 
         public int requiredCount() {
@@ -122,6 +147,13 @@ public sealed interface Type {
         public Overloads {
             signatures = List.copyOf(signatures);
         }
+    }
+
+    /**
+     * イベント（PC-3。C# の {@code event Action<…>}）。ホストの名前と型の項目だけが持ち、{@code mob.Hurt += (…) => { … };} で
+     * ハンドラーを登録するときだけ使える。値として読んだり渡したりはできない。{@code handler} は登録できる関数の型。
+     */
+    record Event(Function handler) implements Type {
     }
 
     /** 和の型。ソースでは {@code T?}（{@code T | null}）としてだけ書ける。 */

@@ -8,17 +8,16 @@ import net.minecraft.core.Direction;
 
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
  * Lunex Script の {@code Direction}（PL-6。宣言は {@link ScriptModules#TYPES}）。値は名前で区別するホストの値で、保存では名前だけを書く。
- * 絶対方向（{@code UP}・{@code NORTH} など）と、向きのあるものから見た相対方向（{@code FRONT}・{@code BACK}・{@code LEFT}・{@code RIGHT}）がある。
+ * 絶対方向（{@code Up}・{@code North} など）と、向きのあるものから見た相対方向（{@code Front}・{@code Back}・{@code Left}・{@code Right}）がある。
  */
 public final class ScriptDirections {
 
-    /** 方向 1 つ（{@code hostId} は {@code UP} などの名前）。 */
+    /** 方向 1 つ（{@code hostId} は {@code Up} などの名前）。 */
     public record Value(String name) implements HostValue {
         @Override
         public String hostType() {
@@ -33,12 +32,12 @@ public final class ScriptDirections {
         /** 絶対方向なら Minecraft の方向、相対方向なら null。 */
         public Direction absolute() {
             return switch (name) {
-                case "UP" -> Direction.UP;
-                case "DOWN" -> Direction.DOWN;
-                case "NORTH" -> Direction.NORTH;
-                case "SOUTH" -> Direction.SOUTH;
-                case "EAST" -> Direction.EAST;
-                case "WEST" -> Direction.WEST;
+                case "Up" -> Direction.UP;
+                case "Down" -> Direction.DOWN;
+                case "North" -> Direction.NORTH;
+                case "South" -> Direction.SOUTH;
+                case "East" -> Direction.EAST;
+                case "West" -> Direction.WEST;
                 default -> null;
             };
         }
@@ -52,21 +51,22 @@ public final class ScriptDirections {
     public static final String TYPE = "Direction";
 
     /** 宣言の順（{@link ScriptModules#TYPES} と同じ）。 */
-    public static final java.util.List<String> NAMES = java.util.List.of("UP", "DOWN", "NORTH", "SOUTH", "EAST", "WEST", "FRONT", "BACK", "LEFT", "RIGHT");
+    public static final java.util.List<String> NAMES = java.util.List.of("Up", "Down", "North", "South", "East", "West", "Front", "Back", "Left", "Right");
 
-    private static final Map<String, Value> VALUES = NAMES.stream().collect(Collectors.toUnmodifiableMap(Function.identity(), Value::new));
+    private static final Map<String, Value> VALUES = NAMES.stream().collect(Collectors.toUnmodifiableMap(n -> n, Value::new));
 
     private ScriptDirections() {
     }
 
-    /** 名前の値（知らない名前なら null）。 */
+    /** 名前の値（{@code Up} など。大文字・小文字も同じ名前だけ。知らない名前なら null）。 */
     public static Value of(String name) {
-        return name == null ? null : VALUES.get(name.toUpperCase(Locale.ROOT));
+        return name == null ? null : VALUES.get(name);
     }
 
     /** Minecraft の方向の値。 */
     public static Value of(Direction direction) {
-        return VALUES.get(direction.getName().toUpperCase(Locale.ROOT));
+        String n = direction.getName();
+        return VALUES.get(n.substring(0, 1).toUpperCase(Locale.ROOT) + n.substring(1));
     }
 
     /** 復元で使う（{@code ScriptHost#resolve}）。{@code Direction} でなければ null。 */
@@ -74,10 +74,11 @@ public final class ScriptDirections {
         return TYPE.equals(hostType) ? of(hostId) : null;
     }
 
-    /** {@code Direction.UP} などの項目の実装。{@code key} が方向の項目でなければ null。 */
+    /** {@code Direction.Up} などの項目の実装。{@code key} が方向の項目でなければ null。 */
     public static Natives.Function bind(String key) {
         if (!key.startsWith(TYPE + ".")) return null;
-        Value v = VALUES.get(key.substring(TYPE.length() + 1));
+        String name = key.substring(TYPE.length() + 1);
+        Value v = VALUES.get(name);
         return v == null ? null : c -> v;
     }
 
@@ -88,7 +89,7 @@ public final class ScriptDirections {
         if (!(value instanceof Value v)) throw new ScriptError(RuntimeCode.NULL_REFERENCE, what);
         Direction d = v.absolute();
         if (d == null) {
-            throw new ScriptError(RuntimeCode.HOST_ERROR, what, v + " は使えません（UP・DOWN・NORTH・SOUTH・EAST・WEST のどれか）");
+            throw new ScriptError(RuntimeCode.HOST_ERROR, what, v + " は使えません（Up・Down・North・South・East・West のどれか）");
         }
         return d;
     }

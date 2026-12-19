@@ -25,8 +25,8 @@ import java.util.Set;
  * <b>スレッド</b>: スクリプトは並列の区間（{@link AiRunner}）でワーカーが動かす（{@link #work}）。それ以外のメソッドは主スレッドが、
  * 区間の外で呼ぶ。区間の開始と終了で前後関係ができるので、同期は要らない。1 つの個体を 2 つのワーカーが同時に動かすことはない。
  * <p>
- * <b>1 回の区間でする仕事</b>（受付順）: (1) 初期化（復元か {@code Main}）、(2) 届いたイベントの関数、(3) 要求された行動の関数（{@code bt.run}）、
- * (4) 条件の関数（{@code bt.when}・{@code bt.check}）。条件は、イベント・行動・観測の値・取っ手の写しが変わったときだけ計算し直す
+ * <b>1 回の区間でする仕事</b>（受付順）: (1) 初期化（復元か {@code Main}）、(2) 届いたイベントの関数、(3) 要求された行動の関数（{@code Bt.Run}）、
+ * (4) 条件の関数（{@code Bt.When}・{@code Bt.Check}）。条件は、イベント・行動・観測の値・取っ手の写しが変わったときだけ計算し直す
  * （条件は観測した値だけを読み、代入・乱数・時刻を使えない（{@code observe}）ので、それ以外では値が変わらない）。
  * 結果は主スレッドが区間の後に受け取り、次の tick の木の評価で使う（約 1 tick 遅れる）。
  * <p>
@@ -207,7 +207,7 @@ public final class AiAgent implements ScriptHost {
     // 主スレッド: 入力
     // ==========================================
 
-    /** イベントを積む（次の区間で、{@code mob.on(name, …)} の関数を受付順に呼ぶ）。購読していなければ積まない。 */
+    /** イベントを積む（次の区間で、{@code mob.Hurt += …} などで登録した関数を受付順に呼ぶ。名前は PascalCase）。購読していなければ積まない。 */
     public void post(String name, Object... args) {
         if (state == State.FAILED || state == State.STOPPED) return;
         if (state == State.ACTIVE && !subscribed.contains(name)) return;
@@ -219,12 +219,12 @@ public final class AiAgent implements ScriptHost {
         inputs++;
     }
 
-    /** {@code mob.on(name, …)} で購読しているか（主スレッドが毎 tick 呼ぶので写しを作らない）。 */
+    /** {@code mob.Hurt += …} などで登録しているか（主スレッドが毎 tick 呼ぶので写しを作らない）。 */
     public boolean isSubscribed(String name) {
         return subscribed.contains(name);
     }
 
-    /** 購読しているイベント（{@code mob.on} の名前。写し）。 */
+    /** 登録しているイベント（{@code Hurt} などの名前。写し）。 */
     public Set<String> subscribed() {
         return Set.copyOf(subscribed);
     }
@@ -243,7 +243,7 @@ public final class AiAgent implements ScriptHost {
         inputs++;
     }
 
-    /** 行動の関数を呼ぶよう求める（{@code bt.run} が始まった）。結果は {@link #takeActs()} に要求の ID 付きで出る。 */
+    /** 行動の関数を呼ぶよう求める（{@code Bt.Run} が始まった）。結果は {@link #takeActs()} に要求の ID 付きで出る。 */
     public long requestRun(int slot) {
         long id = nextRequestId++;
         runRequests.add(new RunRequest(slot, id));
@@ -274,7 +274,7 @@ public final class AiAgent implements ScriptHost {
 
     /**
      * 外からの入力（イベント・感知・探す行動の結果・観測の値・取っ手の写しの変化）を受けた回数。行動の関数の呼び出しは数えない。
-     * {@code bt.run} は、失敗の後にこれが増えたら待ちをやめる（PE-6）。主スレッドだけが読み書きする。
+     * {@code Bt.Run} は、失敗の後にこれが増えたら待ちをやめる（PE-6）。主スレッドだけが読み書きする。
      */
     public long inputs() {
         return inputs;
@@ -653,7 +653,7 @@ public final class AiAgent implements ScriptHost {
     // ワーカー: ホストの関数から（AiNatives）
     // ==========================================
 
-    /** 観測の値（{@code mob.healthBelow(0.5)} など）。値がまだなければ主スレッドに求め、NOT_READY で呼び出しをやり直させる。 */
+    /** 観測の値（{@code mob.HealthBelow(50.0)} など）。値がまだなければ主スレッドに求め、NOT_READY で呼び出しをやり直させる。 */
     Object observe(String spec, Map<String, Object> params, Object target, String display) {
         StringBuilder key = new StringBuilder(spec);
         params.forEach((k, v) -> key.append('|').append(k).append('=').append(AiValues.keyOf(v)));
@@ -671,13 +671,20 @@ public final class AiAgent implements ScriptHost {
         return o.value;
     }
 
-    /** {@code mob.on(name, fn)}。 */
+    /** {@code mob.Hurt += …} など（イベントへの登録。PC-3）。 */
     void subscribe(String event, Object fn) {
         instance.pin(PIN_ON + event, fn);
         subscribed.add(event);
     }
 
-    /** {@code mob.sense(group, options, handlers)}。 */
+    /** {@code mob.Hurt -= h}（C# と同じく、同じハンドラーの最後の 1 つを外す。なければ何もしない）。 */
+    void unsubscribe(String event, Object fn) {
+        if (fn == null || !instance.unpin(PIN_ON + event, fn)) return;
+        for (ScriptInstance.Pin p : instance.pins()) if (p.tag().equals(PIN_ON + event)) return;
+        subscribed.remove(event);
+    }
+
+    /** {@code mob.Sense(group, radius:, filter:, found:, lost:)}。 */
     void sense(String group, int radius, String filter, Object found, Object lost) {
         instance.pin(PIN_SENSE, java.util.Arrays.asList(group, radius, filter, found, lost));
         newSenses.add(new Sense(senseCount++, group, radius, filter));

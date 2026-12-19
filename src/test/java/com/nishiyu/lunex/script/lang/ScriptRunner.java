@@ -24,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 /**
  * PL-2 の試験用の偽のホスト。時刻は {@link ScriptScheduler} の tick だけで進み、HTTP は試験が手で完了させる。
  *
- * <p>宣言: §3.2 の例の {@code http.get} と {@code on("redstone", …)} に加えて、試験用のイベント {@code "ping"}（int）・
- * {@code "message"}（string）と、イベントを通知し直す {@code echo(string)}。
+ * <p>宣言: §3.2 の例の {@code Http.Get} とイベント {@code RedstoneChanged} に加えて、試験用のイベント {@code Ping}（int）・
+ * {@code Message}（string）と、イベントを通知し直す {@code echo(string)}。
  */
 final class ScriptRunner implements ScriptHost {
 
@@ -40,12 +40,13 @@ final class ScriptRunner implements ScriptHost {
     private static Declarations declarations(String entry) {
         return Declarations.standard()
             .opaque("Direction")
-            .alias("HttpResponse", "{ bool ok; int status; string body; string error; }")
-            .namespace("http")
-            .member("http", "get", "Task<HttpResponse> (string url)")
-            .global("on", "void (\"redstone\" event, Action<Direction, int> handler)")
-            .global("on", "void (\"ping\" event, Action<int> handler)")
-            .global("on", "void (\"message\" event, Action<string> handler)")
+            .alias("HttpResponse", "{ bool Ok; int Status; string Body; string Error; }")
+            .alias("Pos", "{ int X; int Y; int Z; }")
+            .namespace("Http")
+            .member("Http", "Get", "Task<HttpResponse> (string url)")
+            .event(null, "RedstoneChanged", "Action<Direction, int>")
+            .event(null, "Ping", "Action<int>")
+            .event(null, "Message", "Action<string>")
             .global("echo", "void (string text)")
             .entry(entry, "MachineScript")
             .build();
@@ -69,17 +70,17 @@ final class ScriptRunner implements ScriptHost {
     ScriptRunner(Limits limits) {
         this.limits = limits;
         this.natives = Natives.standard(DECLS)
-                .function("http", "get", c -> {
+                .function("Http", "Get", c -> {
                     HostOp op = c.beginHostOp("http", c.stringArg(0));
                     httpOps.add(op);
                     return op.task();
                 })
-                .global("on", c -> {
+                .subscription(null, c -> {
                     c.subscribe(c.stringArg(0), c.arg(1));
                     return null;
                 })
                 .global("echo", c -> {
-                    c.instance().dispatch("message", c.stringArg(0));
+                    c.instance().dispatch("Message", c.stringArg(0));
                     return null;
                 })
                 .build();
@@ -167,10 +168,10 @@ final class ScriptRunner implements ScriptHost {
     /** HTTP の応答（{@code HttpResponse}）。 */
     static Map<String, Object> response(boolean ok, int status, String body, String error) {
         Map<String, Object> m = new HashMap<>();
-        m.put("ok", ok);
-        m.put("status", status);
-        m.put("body", body);
-        m.put("error", error);
+        m.put("Ok", ok);
+        m.put("Status", status);
+        m.put("Body", body);
+        m.put("Error", error);
         return m;
     }
 }

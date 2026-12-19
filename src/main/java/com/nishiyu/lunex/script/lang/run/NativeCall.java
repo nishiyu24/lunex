@@ -81,12 +81,19 @@ public final class NativeCall {
 
     /** 外部の処理を始める。完了はスクリプトの tick の開始時に受け取る（{@link HostOp#complete} は他のスレッドからでもよい）。 */
     public HostOp beginHostOp(String kind, String payload) {
-        return instance.beginHostOp(kind, payload);
+        HostOp op = instance.beginHostOp(kind, payload);
+        op.task().nativeKey = name;
+        return op;
     }
 
     /** {@link ScriptInstance#dispatch} で通知するイベントの購読（関数は保存・復元される）。 */
     public long subscribe(String event, Object function) {
         return instance.subscribe(event, function);
+    }
+
+    /** {@link #subscribe} した関数を外す（C# の {@code -=}: 同じ関数の最後の 1 つ。なければ何もしない）。外したら true。 */
+    public boolean unsubscribe(String event, Object function) {
+        return instance.unsubscribe(event, function);
     }
 
     public void log(String text) {

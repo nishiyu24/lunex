@@ -149,7 +149,7 @@ class AiSamplesTest {
         List<AiAgent.ObsRequest> seen = new ArrayList<>();
 
         EntityRef husk = a.handle("33333333-0000-0000-0000-000000000000", "Entity");
-        a.post("hurt", 6.0, "mob", husk);
+        a.post("Hurt", 6.0, "mob", husk);
         AiAgentTest.pass(a);
         assertTrue(a.needsWork(), "体力の観測を待つ（誤りにしない）");
         observe(a, seen, "health_below", Map.of("percent", 50), false);
@@ -157,14 +157,14 @@ class AiSamplesTest {
         assertTrue(a.condition(fight), "攻撃してきた相手と戦う");
         assertFalse(a.condition(enraged), "体力が 50% より上なら第 1 段階");
 
-        a.post("hurt", 6.0, "mob", husk);
+        a.post("Hurt", 6.0, "mob", husk);
         observe(a, seen, "health_below", Map.of("percent", 50), true);
         AiAgentTest.pass(a);
         assertTrue(a.condition(enraged), "50% 以下で第 2 段階");
 
         // 回復しても戻らない（段階は変数に持つ）
         observe(a, seen, "health_below", Map.of("percent", 50), false);
-        a.post("hurt", 1.0, "mob", husk);
+        a.post("Hurt", 1.0, "mob", husk);
         AiAgentTest.pass(a);
         assertTrue(a.condition(enraged), "回復しても第 2 段階のまま");
 
@@ -262,15 +262,15 @@ class AiSamplesTest {
         assertArrayEquals(new int[]{6, 2, 3}, AiValues.posOf(a.takeActs().get(0).act().target()));
 
         // 命令: 待機 → 付き添い（相手がいなければ付き添わない）→ 仕事
-        a.post("command", "stay");
+        a.post("Command", "stay");
         AiAgentTest.pass(a);
         assertTrue(a.condition(stay));
         assertFalse(a.condition(work));
-        a.post("command", "follow");
+        a.post("Command", "follow");
         AiAgentTest.pass(a);
         assertFalse(a.condition(follow), "右クリックした相手がいない");
         EntityRef player = a.handle("44444444-0000-0000-0000-000000000000", "Player");
-        a.post("click", player);
+        a.post("Click", player);
         AiAgentTest.pass(a);
         assertTrue(a.condition(follow));
         a.requestRun(2);
@@ -278,7 +278,7 @@ class AiSamplesTest {
         AiAgent.Act escort = a.takeActs().get(0).act();
         assertEquals("lunex:action/move_to", escort.spec());
         assertSame(player, escort.target());
-        a.post("command", "work");
+        a.post("Command", "work");
         AiAgentTest.pass(a);
         assertTrue(a.condition(work));
 

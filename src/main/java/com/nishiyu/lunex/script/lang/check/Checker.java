@@ -16,6 +16,7 @@ import com.nishiyu.lunex.script.lang.types.Types;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
@@ -107,8 +108,8 @@ public final class Checker {
             Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE);
     private static final Set<Modifier> CLASS_MODIFIERS = java.util.EnumSet.of(Modifier.PUBLIC, Modifier.INTERNAL);
 
-    private static final Set<String> UNSUPPORTED_GLOBALS = Set.of(
-            "eval", "require", "Function", "globalThis", "window", "arguments", "process", "document", "module", "exports");
+    /** 誤りの呼び先の引数を検査している深さ（型のないラムダの引数を続きの誤りにしない）。 */
+    private int unknownCallee;
 
     private final Source source;
     private final Declarations decls;
@@ -131,6 +132,8 @@ public final class Checker {
     /** 補完の位置に置いた仮の名前（{@link #probe}。なければ null）と、そこへ届いたときの様子。 */
     private Ident probeTarget;
     private Probe probeResult = Probe.NONE;
+    /** 自分の関数へ渡した名前付き引数の名前と、その関数（検査の終わりに引数の宣言へ結ぶ。名前の変更が呼び出しにも届く）。 */
+    private final List<Map.Entry<Ident, FunctionDecl>> namedToParams = new ArrayList<>();
 
     private Checker(Source source, Declarations decls) {
         this.source = source;
@@ -143,6 +146,7 @@ public final class Checker {
         Checker c = new Checker(parsed.source(), decls);
         c.diags.addAll(parsed.diagnostics());
         c.checkProgram(parsed.program());
+        c.linkNamedArguments();
         List<Diagnostic> sorted = new ArrayList<>(c.diags);
         sorted.sort(Comparator.comparingInt((Diagnostic d) -> d.span().start()).thenComparingInt(d -> d.span().end()));
         return new CheckResult(sorted, c.types, c.resolutions, c.runtimeChecks);
@@ -444,10 +448,7 @@ public final class Checker {
     }
 
     private void reportUndeclared(Ident id, boolean assignment) {
-        if (id.name.equals("undefined")) report(DiagCode.UNDEFINED_NOT_SUPPORTED, id);
-        else if (UNSUPPORTED_GLOBALS.contains(id.name)) report(DiagCode.UNSUPPORTED_GLOBAL, id, id.name);
-        else if (StandardLibrary.renamedGlobal(id.name) != null) report(DiagCode.RENAMED, id, id.name, StandardLibrary.renamedGlobal(id.name));
-        else report(assignment ? DiagCode.ASSIGN_TO_UNDECLARED : DiagCode.UNDECLARED, id, id.name);
+        report(assignment ? DiagCode.ASSIGN_TO_UNDECLARED : DiagCode.UNDECLARED, id, id.name);
     }
 
     private Type identType(Ident id) {
@@ -458,6 +459,10 @@ public final class Checker {
         }
         resolutions.put(id, sym);
         checkMemberAccess(id, sym);
+        if (sym.type instanceof Type.Event) {
+            report(DiagCode.EVENT_USAGE, id, id.name);
+            return Types.ERROR;
+        }
         if (sym.kind == Symbol.Kind.FUNCTION) return ensureFunction(sym);
         if (!sym.initialized || sym.type == null) {
             report(DiagCode.USE_BEFORE_DECLARATION, id, id.name);
@@ -711,6 +716,10 @@ public final class Checker {
             } else {
                 if (v.kind == VarKind.CONST && !isConstant(d.init)) report(DiagCode.NOT_CONSTANT, d.init);
                 value = checkAssignable(d.init, declared);
+                if (sym != null && v.kind == VarKind.CONST) {
+                    Object c = constants.get(d.init);
+                    sym.constant = declared == Types.DOUBLE && c instanceof Long l ? (Object) (double) l : c;
+                }
             }
             if (sym != null) {
                 sym.type = declared;
@@ -733,9 +742,21 @@ public final class Checker {
             }
         }
         if (sym != null) {
-            sym.type = Types.widen(value);
+            sym.type = naturalType(Types.widen(value));
             sym.initialized = true;
         }
+    }
+
+    /**
+     * var に入れたラムダ・メソッドの型（C# 10 の自然な型: {@code Func<…>}・{@code Action<…>}）。名前のないデリゲートの型を
+     * Func・Action にする（var の変数は {@code Predicate<T>} などには渡せない。C# と同じ）。
+     */
+    private static Type naturalType(Type t) {
+        if (t instanceof Type.Function f && f.delegate() == null && f.typeParams().isEmpty()
+                && f.params().stream().noneMatch(p -> p.optional() || p.rest())) {
+            return f.withDelegate(f.result() == Types.VOID ? "Action" : "Func");
+        }
+        return t;
     }
 
     /** コンパイル時の定数（const の値・引数の既定値・case のラベル）か。 */
@@ -815,6 +836,7 @@ public final class Checker {
         boolean[] target = {false};
         fn.breakTargets.push(target);
         boolean hasDefault = false;
+        Set<Object> labels = new HashSet<>();
         try {
             for (int k = 0; k < sw.cases.size(); k++) {
                 SwitchCase c = sw.cases.get(k);
@@ -825,6 +847,11 @@ public final class Checker {
                     Type t = value(c.test);
                     if (!isConstant(c.test)) report(DiagCode.NOT_CONSTANT, c.test);
                     else if (!Types.overlaps(t, disc)) report(DiagCode.NO_OVERLAP, c.test, show(t), show(disc));
+                    else {
+                        Object label = constants.get(c.test);
+                        if (label instanceof Long n && disc == Types.DOUBLE) label = (double) n;
+                        if (label != null && !labels.add(label)) report(DiagCode.DUPLICATE_CASE, c.test, text(c.test));
+                    }
                 }
                 boolean normal = true;
                 for (Stmt s : c.body) normal &= checkStmt(s);
@@ -885,6 +912,7 @@ public final class Checker {
         scope = new Scope(saved, false);
         try {
             Symbol sym = declare(f.name, Symbol.Kind.LOCAL, f);
+            sym.iterationVariable = true;
             if (f.type != null) {
                 Type declared = resolver.resolve(f.type);
                 types.put(f.type, declared);
@@ -935,7 +963,8 @@ public final class Checker {
         ctx.member = lexical != null && lexical.isFunction ? lexical.member
                 : (f instanceof FunctionDecl fd && fieldInit == 0 ? fd : null);
         try {
-            scope = new Scope(defScope, false);
+            // C# 8 から、ラムダ・ローカル関数の引数と中の変数は外側のローカルを隠してよい
+            scope = new Scope(defScope, false, true);
             fn = ctx;
             narrow = new HashMap<>();
             for (Map.Entry<Symbol, Type> e : outerNarrow.entrySet()) {
@@ -960,7 +989,8 @@ public final class Checker {
                     } else if (ctxType != null && !Types.containsTypeVar(ctxType)) {
                         t = ctxType;
                     } else {
-                        report(DiagCode.ANNOTATION_REQUIRED, p.name, p.name.name);
+                        // 呼び先がすでに誤り（ない関数など）なら、続きの誤りにしない（C# のコンパイラと同じく、元の誤りだけを示す）
+                        if (unknownCallee == 0) report(DiagCode.ANNOTATION_REQUIRED, p.name, p.name.name);
                         t = Types.ERROR;
                     }
                 }
@@ -1111,9 +1141,9 @@ public final class Checker {
     }
 
     private static Type asObserver(Type t) {
-        if (t instanceof Type.Function f) return new Type.Function(f.typeParams(), f.params(), f.result(), true);
+        if (t instanceof Type.Function f) return new Type.Function(f.typeParams(), f.params(), f.result(), true, f.delegate());
         List<Type.Function> sigs = new ArrayList<>();
-        for (Type.Function f : ((Type.Overloads) t).signatures()) sigs.add(new Type.Function(f.typeParams(), f.params(), f.result(), true));
+        for (Type.Function f : ((Type.Overloads) t).signatures()) sigs.add(new Type.Function(f.typeParams(), f.params(), f.result(), true, f.delegate()));
         return new Type.Overloads(sigs);
     }
 
@@ -1135,7 +1165,185 @@ public final class Checker {
     private Type check(Expr e, Type expected) {
         Type t = checkCore(e, expected);
         types.put(e, t);
+        if (t != Types.ERROR) fold(e, t);
         return t;
+    }
+
+    // ---- コンパイル時の定数（C# と同じく、定数の計算のあふれ・0 での割り算・範囲外の変換を誤りにする） ----
+
+    /** 定数の値。int は Long（int の範囲）、double は Double、string、bool、null は {@link #NULL_CONSTANT}。 */
+    private final Map<Expr, Object> constants = new HashMap<>();
+    private static final Object NULL_CONSTANT = new Object() {
+        @Override
+        public String toString() {
+            return "null";
+        }
+    };
+
+    private void fold(Expr e, Type t) {
+        Object v = switch (e) {
+            case NumberLit n -> n.integer ? (n.intValue <= Integer.MAX_VALUE ? (Object) n.intValue : null) : (Object) n.value;
+            case StringLit s -> s.value;
+            case BoolLit b -> b.value;
+            case NullLit n -> NULL_CONSTANT;
+            case Ident id -> {
+                Symbol sym = resolutions.get(id);
+                yield sym != null && sym.kind == Symbol.Kind.CONST ? sym.constant : null;
+            }
+            case Unary u -> foldUnary(u);
+            case Cast c -> foldCast(c, t);
+            case Binary b -> foldBinary(b, t);
+            default -> null;
+        };
+        if (v != null) constants.put(e, v);
+    }
+
+    private static boolean inInt(long v) {
+        return v >= Integer.MIN_VALUE && v <= Integer.MAX_VALUE;
+    }
+
+    private Object foldUnary(Unary u) {
+        Object o = constants.get(u.operand);
+        if (u.op.equals("-") && u.operand instanceof NumberLit n && n.integer && n.intValue == 2147483648L && !n.parenthesized) {
+            return (long) Integer.MIN_VALUE;
+        }
+        if (o == null) return null;
+        switch (u.op) {
+            case "-" -> {
+                if (o instanceof Long l) {
+                    if (!inInt(-l)) {
+                        report(DiagCode.CONSTANT_OVERFLOW, u);
+                        return null;
+                    }
+                    return -l;
+                }
+                if (o instanceof Double d) return -d;
+            }
+            case "+" -> {
+                if (o instanceof Long || o instanceof Double) return o;
+            }
+            case "~" -> {
+                if (o instanceof Long l) return ~l;
+            }
+            case "!" -> {
+                if (o instanceof Boolean b) return !b;
+            }
+            default -> {
+            }
+        }
+        return null;
+    }
+
+    private Object foldCast(Cast c, Type target) {
+        Object o = constants.get(c.operand);
+        if (o == null) return null;
+        if (target == Types.INT) {
+            if (o instanceof Long) return o;
+            if (o instanceof Double d) {
+                double tr = d < 0 ? Math.ceil(d) : Math.floor(d);
+                if (Double.isNaN(d) || tr < Integer.MIN_VALUE || tr > Integer.MAX_VALUE) {
+                    report(DiagCode.CONSTANT_CONVERSION, c, text(c.operand), "int");
+                    return null;
+                }
+                return (long) tr;
+            }
+            return null;
+        }
+        if (target == Types.DOUBLE) {
+            if (o instanceof Long l) return (double) l;
+            if (o instanceof Double) return o;
+            return null;
+        }
+        return o instanceof String || o instanceof Boolean ? o : null;
+    }
+
+    private Object foldBinary(Binary b, Type t) {
+        Object l = constants.get(b.left);
+        Object r = constants.get(b.right);
+        if (l == null || r == null) return null;
+        String op = b.op;
+        if (l instanceof Boolean x && r instanceof Boolean y) {
+            return switch (op) {
+                case "&&", "&" -> x && y;
+                case "||", "|" -> x || y;
+                case "^", "!=" -> x != y;
+                case "==" -> x == y;
+                default -> null;
+            };
+        }
+        if (l instanceof String x && r instanceof String y) {
+            return switch (op) {
+                case "+" -> x + y;
+                case "==" -> x.equals(y);
+                case "!=" -> !x.equals(y);
+                default -> null;
+            };
+        }
+        if (l instanceof Long x && r instanceof Long y && t != Types.DOUBLE) {
+            long v;
+            switch (op) {
+                case "+" -> v = x + y;
+                case "-" -> v = x - y;
+                case "*" -> v = x * y;
+                case "/", "%" -> {
+                    if (y == 0) {
+                        report(DiagCode.CONSTANT_DIVISION_BY_ZERO, b);
+                        return null;
+                    }
+                    v = op.equals("/") ? x / y : x % y;
+                }
+                case "<<" -> v = x.intValue() << (y & 31);
+                case ">>" -> v = x.intValue() >> (y & 31);
+                case "&" -> v = x & y;
+                case "|" -> v = x | y;
+                case "^" -> v = x ^ y;
+                case "==" -> {
+                    return x.longValue() == y.longValue();
+                }
+                case "!=" -> {
+                    return x.longValue() != y.longValue();
+                }
+                case "<" -> {
+                    return x < y;
+                }
+                case ">" -> {
+                    return x > y;
+                }
+                case "<=" -> {
+                    return x <= y;
+                }
+                case ">=" -> {
+                    return x >= y;
+                }
+                default -> {
+                    return null;
+                }
+            }
+            if (!inInt(v)) {
+                report(DiagCode.CONSTANT_OVERFLOW, b);
+                return null;
+            }
+            return v;
+        }
+        if ((l instanceof Long || l instanceof Double) && (r instanceof Long || r instanceof Double)) {
+            double x = ((Number) l).doubleValue();
+            double y = ((Number) r).doubleValue();
+            return switch (op) {
+                case "+" -> x + y;
+                case "-" -> x - y;
+                case "*" -> x * y;
+                case "/" -> x / y;
+                case "%" -> x % y;
+                case "==" -> x == y;
+                case "!=" -> x != y;
+                case "<" -> x < y;
+                case ">" -> x > y;
+                case "<=" -> x <= y;
+                case ">=" -> x >= y;
+                default -> null;
+            };
+        }
+        return null;
     }
 
     private Type checkCore(Expr e, Type expected) {
@@ -1145,7 +1353,10 @@ public final class Checker {
                 yield identType(id);
             }
             case NumberLit n -> {
-                if (!n.integer) yield Types.DOUBLE;
+                if (!n.integer) {
+                    if (Double.isInfinite(n.value)) report(DiagCode.DOUBLE_OUT_OF_RANGE, n, n.raw);
+                    yield Types.DOUBLE;
+                }
                 if (n.intValue > Integer.MAX_VALUE) report(DiagCode.INT_OUT_OF_RANGE, n, n.raw);
                 yield Types.INT;
             }
@@ -1162,7 +1373,11 @@ public final class Checker {
                 yield Types.STRING;
             }
             case ArrayLit a -> checkArray(a, expected);
-            case ObjectLit o -> checkObject(o, expected);
+            case NamedArg n -> {
+                report(DiagCode.NAMED_ARGUMENT_PLACE, n.name, n.name.name);
+                check(n.value, null);
+                yield Types.ERROR; // 渡し先がないので型の誤りを重ねない
+            }
             case Lambda f -> checkFunction(f, functionTarget(expected), scope, fn, narrow);
             case Unary u -> checkUnary(u);
             case Cast c -> checkCast(c);
@@ -1348,7 +1563,9 @@ public final class Checker {
     private Type checkEquality(Binary b) {
         Type left = value(b.left);
         Type right = value(b.right);
-        if (!Types.overlaps(left, right)) report(DiagCode.NO_OVERLAP, b, show(left), show(right));
+        // null との比較は C# と同じくどの型でも書ける（null にならない型ならいつも false）
+        boolean withNull = left == Types.NULL || right == Types.NULL;
+        if (!withNull && !Types.overlaps(left, right)) report(DiagCode.NO_OVERLAP, b, show(left), show(right));
         return Types.BOOL;
     }
 
@@ -1405,6 +1622,8 @@ public final class Checker {
 
     private Type checkAssign(Assign a) {
         String op = a.op;
+        Type.Event event = peekEvent(a.target);
+        if (event != null) return checkSubscription(a, event);
         Type target = assignTarget(a.target, a);
         Symbol sym = a.target instanceof Ident id ? resolutions.get(id) : null;
         Type declared = sym != null && sym.kind.assignable() && sym.type != null && sym.initialized ? sym.type : target;
@@ -1432,6 +1651,64 @@ public final class Checker {
         return op.equals("=") ? value : declared;
     }
 
+    /**
+     * 代入先がイベント（{@code Tick}・{@code mob.Hurt}）なら、その型。診断は出さない（{@code mob.Hurt} の {@code mob} は黙って調べ、
+     * イベントだったときに {@link #checkSubscription} で改めて検査する）。
+     */
+    private Type.Event peekEvent(Expr target) {
+        if (target instanceof Ident id) {
+            Symbol sym = scope.lookup(id.name);
+            return sym != null && sym.type instanceof Type.Event ev ? ev : null;
+        }
+        if (!(target instanceof Member m)) return null;
+        int before = suppressedErrors;
+        Map<Symbol, Type> savedNarrow = new HashMap<>(narrow);
+        boolean savedEffects = fn.effects;
+        quiet++;
+        try {
+            Type owner = Types.nonNull(chainOf(m.object).own);
+            return owner instanceof Type.Opaque o && o.member(m.property.name) instanceof Type.Event ev ? ev : null;
+        } finally {
+            quiet--;
+            suppressedErrors = before;
+            narrow = savedNarrow;
+            fn.effects = savedEffects;
+        }
+    }
+
+    /**
+     * {@code mob.Hurt += (…) => { … };}（PC-3。C# のイベントへのハンドラーの登録）。{@code -=} と、{@code =} など {@code +=} 以外の
+     * 代入は使えない（値はハンドラーの型で検査する。続きの誤りで埋もれないように）。
+     */
+    private Type checkSubscription(Assign a, Type.Event ev) {
+        String name;
+        switch (a.target) {
+            case Ident id -> {
+                Symbol sym = scope.lookup(id.name);
+                resolutions.put(id, sym);
+                checkMemberAccess(id, sym);
+                types.put(id, ev);
+                name = id.name;
+            }
+            case Member m -> {
+                objectOf(m.object, false);
+                types.put(m.property, ev);
+                types.put(m, ev);
+                name = m.property.name;
+            }
+            default -> throw new IllegalStateException("event target");
+        }
+        if (!a.op.equals("+=") && !a.op.equals("-=")) {
+            report(DiagCode.EVENT_USAGE, a.target, name);
+            check(a.value, ev.handler());
+            return Types.ERROR;
+        }
+        // -= は C# と同じく、同じハンドラー（同じメソッドか、同じ所で作ったラムダ）の最後の 1 つを外す。なければ何もしない
+        checkAssignable(a.value, ev.handler());
+        effect(a, DiagCode.OBSERVER_CALL, text(a.target) + " " + a.op);
+        return Types.VOID;
+    }
+
     private Type nullableOperand(Expr at, Type t) {
         report(DiagCode.POSSIBLY_NULL, at, text(at));
         Type nn = Types.nonNull(t);
@@ -1449,9 +1726,17 @@ public final class Checker {
                 }
                 resolutions.put(id, sym);
                 checkMemberAccess(id, sym);
+                if (sym.type instanceof Type.Event) {
+                    report(DiagCode.EVENT_USAGE, id, id.name);
+                    return Types.ERROR;
+                }
                 if (!sym.kind.assignable()) {
                     report(DiagCode.ASSIGN_TO_CONST, id, id.name);
                     return Types.ERROR; // 値の型の誤りは重ねて出さない
+                }
+                if (sym.iterationVariable) {
+                    report(DiagCode.ASSIGN_TO_ITERATION_VARIABLE, id, id.name);
+                    return Types.ERROR;
                 }
                 if (sym.readonlyField) {
                     report(DiagCode.ASSIGN_TO_READONLY, id, id.name);
@@ -1477,7 +1762,9 @@ public final class Checker {
                             report(DiagCode.UNKNOWN_PROPERTY, m.property, m.property.name, show(o));
                             yield Types.ERROR;
                         }
-                        yield f.type();
+                        // record の項目は作るときだけ決まる（C# の位置指定の record の init）
+                        report(DiagCode.RECORD_INIT_ONLY, m.property, show(o) + "." + m.property.name, show(o));
+                        yield Types.ERROR;
                     }
                     case Type.Special s when s == Types.JSON || s == Types.ERROR -> s;
                     default -> {
@@ -1582,15 +1869,6 @@ public final class Checker {
     }
 
     private Link memberLink(Member m) {
-        // 旧名の入れ物の項目（console.log・JSON.parse）は、入れ物だけでなく項目の新しい書き方を示す
-        if (m.object instanceof Ident id && !id.parenthesized && scope.lookup(id.name) == null) {
-            String renamed = StandardLibrary.renamedMember(id.name, m.property.name);
-            if (renamed != null) {
-                report(DiagCode.RENAMED, m, id.name + "." + m.property.name, renamed);
-                types.put(m, Types.ERROR);
-                return new Link(Types.ERROR, false);
-            }
-        }
         Link obj = objectOf(m.object, m.optional);
         Type t = memberType(obj.own, m.property);
         Link out = new Link(t, obj.shorted);
@@ -1612,9 +1890,11 @@ public final class Checker {
             default -> StandardLibrary.member(owner, key);
         };
         if (t == null) {
-            String renamed = owner instanceof Type.Opaque o ? StandardLibrary.renamedMember(o.name(), key) : StandardLibrary.renamed(owner, key);
-            if (renamed != null) report(DiagCode.RENAMED, name, show(Types.widen(owner)) + "." + key, renamed);
-            else report(DiagCode.UNKNOWN_PROPERTY, name, key, show(owner));
+            report(DiagCode.UNKNOWN_PROPERTY, name, key, show(owner));
+            return Types.ERROR;
+        }
+        if (t instanceof Type.Event) {
+            report(DiagCode.EVENT_USAGE, name, key);
             return Types.ERROR;
         }
         String restricted = StandardLibrary.valueTypeRestriction(owner, key);
@@ -1678,13 +1958,16 @@ public final class Checker {
     private Link callLink(Call c) {
         if (fieldInit > 0 && fieldInitFn == fn) report(DiagCode.FIELD_INITIALIZER_CALL, c);
         Link callee = objectOf(c.callee, c.optional);
+        if (c.callee instanceof Ident id && resolutions.get(id) instanceof Symbol s && s.declaration() instanceof FunctionDecl fd) {
+            for (Expr a : c.args) if (a instanceof NamedArg na) namedToParams.add(Map.entry(na.name, fd));
+        }
         Type ct = callee.own;
         String name = text(c.callee);
         Type result;
         boolean observerCallee;
         switch (ct) {
             case Type.Function f -> {
-                result = callFunction(f, c.args, c);
+                result = callFunction(f, c.args, c, name);
                 observerCallee = f.observer();
             }
             case Type.Overloads o -> {
@@ -1692,13 +1975,18 @@ public final class Checker {
                 observerCallee = o.signatures().stream().allMatch(Type.Function::observer);
             }
             case Type.Special s when s == Types.ERROR -> {
-                for (Expr a : c.args) check(a, null);
+                unknownCallee++;
+                try {
+                    for (Expr a : c.args) check(Arguments.value(a), null);
+                } finally {
+                    unknownCallee--;
+                }
                 result = Types.ERROR;
                 observerCallee = true;
             }
             default -> {
                 report(DiagCode.NOT_CALLABLE, c.callee, show(ct));
-                for (Expr a : c.args) check(a, null);
+                for (Expr a : c.args) check(Arguments.value(a), null);
                 result = Types.ERROR;
                 observerCallee = true;
             }
@@ -1710,39 +1998,70 @@ public final class Checker {
         return out;
     }
 
+    /** {@code f(total: 1)} の {@code total} を、関数 {@code f} の引数 {@code total} の宣言へ結ぶ（引数の記号は本体の検査で作るので最後に）。 */
+    private void linkNamedArguments() {
+        for (Map.Entry<Ident, FunctionDecl> e : namedToParams) {
+            for (Param p : e.getValue().params) {
+                if (!p.name.name.equals(e.getKey().name)) continue;
+                Symbol param = resolutions.get(p.name);
+                if (param != null) resolutions.put(e.getKey(), param);
+            }
+        }
+    }
+
     private static String countText(int required, int max) {
         if (max == Integer.MAX_VALUE) return required + "+";
         return required == max ? String.valueOf(required) : required + "–" + max;
     }
 
-    /** 引数を検査して戻り値の型を返す。型引数は引数から決める。 */
-    private Type callFunction(Type.Function f, List<Expr> args, Node at) {
-        int max = f.hasRest() ? Integer.MAX_VALUE : f.params().size();
-        if (args.size() < f.requiredCount() || args.size() > max) {
-            report(DiagCode.ARGUMENT_COUNT, at, countText(f.requiredCount(), max), args.size());
-        }
-        if (!f.typeParams().isEmpty()) return callGeneric(f, args);
+    /**
+     * 引数を検査して戻り値の型を返す。型引数は引数から決める。名前付き引数は宣言の名前で渡し先を決める（PC-3。{@link Arguments}）。
+     * {@code name} は診断に出す関数の名前。
+     */
+    private Type callFunction(Type.Function f, List<Expr> args, Node at, String name) {
+        Arguments.Result bound = Arguments.bind(f, args);
+        reportBinding(bound, f, args, at, name);
+        for (Expr a : args) if (a instanceof NamedArg na) types.put(na.name, Types.VOID);
+        if (!f.typeParams().isEmpty()) return callGeneric(f, args, bound);
         for (int i = 0; i < args.size(); i++) {
-            Type p = f.paramTypeAt(i);
-            if (p == null) check(args.get(i), null);
-            else checkAssignable(args.get(i), p);
+            Type p = Arguments.paramType(f, bound.slots()[i]);
+            Expr v = Arguments.value(args.get(i));
+            Type t = p == null ? check(v, null) : checkAssignable(v, p);
+            if (args.get(i) instanceof NamedArg na) types.put(na, t);
         }
         return f.result();
     }
 
-    private Type callGeneric(Type.Function f, List<Expr> args) {
+    /** 割り当ての誤りを診断する。位置の引数だけなら従来どおり数で示す。 */
+    private void reportBinding(Arguments.Result bound, Type.Function f, List<Expr> args, Node at, String name) {
+        // 名前の書き間違い（unknown_parameter）があれば、それで足りない引数（missing_argument）は重ねて出さない
+        boolean misnamed = bound.issues().stream().anyMatch(i -> i.problem() == Arguments.Problem.UNKNOWN);
+        for (Arguments.Issue issue : bound.issues()) {
+            if (misnamed && issue.problem() == Arguments.Problem.MISSING) continue;
+            switch (issue.problem()) {
+                case ORDER -> report(DiagCode.NAMED_ARGUMENT_ORDER, issue.at());
+                case UNKNOWN -> report(DiagCode.UNKNOWN_PARAMETER, issue.at(), issue.name(), name);
+                case DUPLICATE -> report(DiagCode.DUPLICATE_ARGUMENT, issue.at(), issue.name());
+                case MISSING -> report(DiagCode.MISSING_ARGUMENT, at, issue.name(), name);
+                case COUNT -> report(DiagCode.ARGUMENT_COUNT, at, countText(f.requiredCount(), f.hasRest() ? Integer.MAX_VALUE : f.params().size()), args.size());
+            }
+        }
+    }
+
+    private Type callGeneric(Type.Function f, List<Expr> args, Arguments.Result bound) {
         Map<Type.TypeVar, Type> bindings = new LinkedHashMap<>();
         Type[] argTypes = new Type[args.size()];
         // ラムダでない引数から先に型引数を決める
         for (int i = 0; i < args.size(); i++) {
-            if (args.get(i) instanceof Lambda) continue;
-            Type p = f.paramTypeAt(i);
-            argTypes[i] = check(args.get(i), p == null || Types.containsTypeVar(p) ? null : p);
+            Expr v = Arguments.value(args.get(i));
+            if (v instanceof Lambda) continue;
+            Type p = Arguments.paramType(f, bound.slots()[i]);
+            argTypes[i] = check(v, p == null || Types.containsTypeVar(p) ? null : p);
             if (p != null) Types.unify(p, argTypes[i], bindings);
         }
         for (int i = 0; i < args.size(); i++) {
-            if (!(args.get(i) instanceof Lambda fe)) continue;
-            Type p = f.paramTypeAt(i);
+            if (!(Arguments.value(args.get(i)) instanceof Lambda fe)) continue;
+            Type p = Arguments.paramType(f, bound.slots()[i]);
             Type ctx = p == null ? null : Types.substitute(p, bindings);
             argTypes[i] = check(fe, ctx);
             if (p != null) Types.unify(p, argTypes[i], bindings);
@@ -1753,11 +2072,13 @@ public final class Checker {
         }
         // ラムダでない引数を、決まった型引数で確かめる
         for (int i = 0; i < args.size(); i++) {
-            Type p = f.paramTypeAt(i);
-            if (p == null || args.get(i) instanceof Lambda) continue;
+            Type p = Arguments.paramType(f, bound.slots()[i]);
+            Expr v = Arguments.value(args.get(i));
+            if (args.get(i) instanceof NamedArg na) types.put(na, argTypes[i]);
+            if (p == null || v instanceof Lambda) continue;
             Type expected = Types.substitute(p, bindings);
             if (!Types.containsTypeVar(expected) && !Types.isAssignable(argTypes[i], expected)) {
-                reportMismatch(args.get(i), argTypes[i], expected);
+                reportMismatch(v, argTypes[i], expected);
             }
         }
         Type result = Types.substitute(f.result(), bindings);
@@ -1765,49 +2086,24 @@ public final class Checker {
     }
 
     private Type callOverloads(Type.Overloads o, Call c, String name) {
-        List<Type.Function> sigs = o.signatures();
-        boolean eventStyle = sigs.stream().allMatch(s -> !s.params().isEmpty() && s.params().get(0).type() instanceof Type.StringLiteral);
-        if (eventStyle) {
-            List<String> names = new ArrayList<>();
-            for (Type.Function s : sigs) names.add(Formatter.quote(((Type.StringLiteral) s.params().get(0).type()).value()));
-            if (c.args.isEmpty()) {
-                report(DiagCode.ARGUMENT_COUNT, c, countText(sigs.get(0).requiredCount(), sigs.get(0).params().size()), 0);
-                return Types.ERROR;
-            }
-            Expr first = c.args.get(0);
-            if (!(first instanceof StringLit lit)) {
-                report(DiagCode.EVENT_NAME_LITERAL, first);
-                for (Expr a : c.args) check(a, null);
-                return Types.ERROR;
-            }
-            for (Type.Function s : sigs) {
-                if (((Type.StringLiteral) s.params().get(0).type()).value().equals(lit.value)) {
-                    return callFunction(s, c.args, c);
-                }
-            }
-            report(DiagCode.UNKNOWN_EVENT, first, Formatter.quote(lit.value), String.join(", ", names));
-            for (Expr a : c.args) check(a, null);
-            return Types.ERROR;
-        }
         List<Type.Function> fits = new ArrayList<>();
-        for (Type.Function s : sigs) {
-            int max = s.hasRest() ? Integer.MAX_VALUE : s.params().size();
-            if (c.args.size() >= s.requiredCount() && c.args.size() <= max) fits.add(s);
+        for (Type.Function s : o.signatures()) {
+            if (Arguments.bind(s, c.args).ok()) fits.add(s);
         }
         if (fits.isEmpty()) {
             report(DiagCode.NO_MATCHING_OVERLOAD, c, name);
-            for (Expr a : c.args) check(a, null);
+            for (Expr a : c.args) check(Arguments.value(a), null);
             return Types.ERROR;
         }
         if (fits.size() > 1) {
             for (Type.Function s : fits) {
-                if (quietlyAccepts(s, c.args)) return callFunction(s, c.args, c);
+                if (quietlyAccepts(s, c.args)) return callFunction(s, c.args, c, name);
             }
             report(DiagCode.NO_MATCHING_OVERLOAD, c, name);
-            for (Expr a : c.args) check(a, null);
+            for (Expr a : c.args) check(Arguments.value(a), null);
             return Types.ERROR;
         }
-        return callFunction(fits.get(0), c.args, c);
+        return callFunction(fits.get(0), c.args, c, name);
     }
 
     /** 診断を出さずに、引数がこの呼び方に合うか試す（宣言の順に試し、最初に合ったものを使う）。 */
@@ -1815,13 +2111,14 @@ public final class Checker {
         int before = suppressedErrors;
         Map<Symbol, Type> savedNarrow = new HashMap<>(narrow);
         boolean savedEffects = fn.effects;
+        Arguments.Result bound = Arguments.bind(s, args);
         quiet++;
         int errors = 0;
         try {
             for (int i = 0; i < args.size(); i++) {
-                Type p = s.paramTypeAt(i);
+                Type p = Arguments.paramType(s, bound.slots()[i]);
                 if (p == null) continue;
-                Type t = check(args.get(i), p);
+                Type t = check(Arguments.value(args.get(i)), p);
                 if (!Types.isAssignable(t, p)) errors++;
             }
         } finally {
@@ -1838,14 +2135,6 @@ public final class Checker {
         if (expected instanceof Type.Function f) return f;
         if (expected instanceof Type.Union u) {
             for (Type m : u.members()) if (m instanceof Type.Function f) return f;
-        }
-        return null;
-    }
-
-    private static Type.Obj objectTarget(Type expected) {
-        if (expected instanceof Type.Obj o) return o;
-        if (expected instanceof Type.Union u) {
-            for (Type m : u.members()) if (m instanceof Type.Obj o) return o;
         }
         return null;
     }
@@ -1873,43 +2162,6 @@ public final class Checker {
         if (expected != Types.ERROR) report(DiagCode.COLLECTION_TARGET, a);
         for (Expr e : a.elements) check(e, null);
         return Types.ERROR;
-    }
-
-    private Type checkObject(ObjectLit o, Type expected) {
-        Type.Obj target = objectTarget(expected);
-        Set<String> seen = new HashSet<>();
-        if (target != null) {
-            for (Property p : o.properties) {
-                String key = p.keyName();
-                if (!seen.add(key)) report(DiagCode.DUPLICATE_DECLARATION, p.key, key);
-                Type.Field f = target.fields().get(key);
-                if (f == null) {
-                    report(DiagCode.UNKNOWN_KEY, p.key, key, show(target));
-                    check(p.value, null);
-                } else {
-                    checkAssignable(p.value, f.type());
-                }
-            }
-            for (Map.Entry<String, Type.Field> e : target.fields().entrySet()) {
-                if (!e.getValue().optional() && !seen.contains(e.getKey())) {
-                    report(DiagCode.MISSING_PROPERTY, o, e.getKey(), show(target));
-                }
-            }
-            return target;
-        }
-        boolean json = expected == Types.JSON || (expected instanceof Type.Union u && u.members().contains(Types.JSON));
-        Map<String, Type.Field> fields = new LinkedHashMap<>();
-        for (Property p : o.properties) {
-            String key = p.keyName();
-            if (!seen.add(key)) report(DiagCode.DUPLICATE_DECLARATION, p.key, key);
-            Type t = json ? checkAssignable(p.value, Types.JSON) : value(p.value);
-            if (!json && (t == Types.NULL || Types.containsNever(t))) {
-                report(DiagCode.ANNOTATION_REQUIRED, p.key, key);
-                t = Types.ERROR;
-            }
-            fields.put(key, new Type.Field(Types.widen(t), false));
-        }
-        return json ? Types.JSON : new Type.Obj(fields);
     }
 
     private Type checkNew(New n, Type expected) {
@@ -1949,10 +2201,15 @@ public final class Checker {
             else checkNoArgs(n);
             return new Type.ListOf(e);
         }
+        if (n.typeArgs.isEmpty() && decls.namedTypes().get(n.callee.name) instanceof Type.Obj record) {
+            // new Pos(1, 2, 3)・new Pos(X: 1, Y: 2, Z: 3)（値の型。C# の位置指定のレコード。PC-3）
+            types.put(n.callee, record);
+            callFunction(recordConstructor(record), n.args, n, n.callee.name);
+            return record;
+        }
         if (!n.callee.name.equals("Dictionary")) {
-            for (Expr a : n.args) check(a, null);
-            if (n.callee.name.equals("Map")) report(DiagCode.RENAMED, n.callee, "Map", "Dictionary");
-            else report(DiagCode.NOT_CONSTRUCTIBLE, n.callee, n.callee.name);
+            for (Expr a : n.args) check(Arguments.value(a), null);
+            report(DiagCode.NOT_CONSTRUCTIBLE, n.callee, n.callee.name);
             return Types.ERROR;
         }
         checkNoArgs(n);
@@ -1969,6 +2226,15 @@ public final class Checker {
         }
         report(DiagCode.TYPE_ARGUMENT_COUNT, n, "Dictionary", 2);
         return Types.ERROR;
+    }
+
+    /** 値の型（レコード）を作る関数の形。項目を宣言の順に引数にする（どれも省けない。C# の位置指定のレコードと同じ）。 */
+    public static Type.Function recordConstructor(Type.Obj record) {
+        List<Type.Param> params = new ArrayList<>();
+        for (Map.Entry<String, Type.Field> e : record.fields().entrySet()) {
+            params.add(new Type.Param(e.getKey(), e.getValue().type(), false, false));
+        }
+        return new Type.Function(List.of(), params, record, false);
     }
 
     private void checkNoArgs(New n) {

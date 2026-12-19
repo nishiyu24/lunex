@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * ネットワーク機器の種類の名前（{@code net.getDevices} などの {@code type}）。ブロックの ID に種類の名前が含まれていれば、その種類とみなす。
+ * ネットワーク機器の種類の名前（{@code Net.GetDevices} などの {@code type}）。ブロックの ID に種類の名前が含まれていれば、その種類とみなす。
  * 名前の決め方は、{@link HashMap} の並びで最初に当たった種類。
  */
 public final class DeviceAPIRegistry {

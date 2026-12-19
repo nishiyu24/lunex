@@ -5,36 +5,36 @@ public class Npc : AiScript {
     Pos? bed;
 
     public override Node Main(Mob mob) {
-        return bt.priority(
-            bt.named("sleep", bt.when(() => mob.timeBetween(12000, 1000), bt.sequence(
-                bt.run(() => mob.findBlock("minecraft:red_bed", p => { bed = p; })),
-                bt.run(() => {
+        return Bt.Priority(
+            Bt.Named("sleep", Bt.When(() => mob.TimeBetween(12000, 1000), Bt.Sequence(
+                Bt.Run(() => mob.FindBlock("minecraft:red_bed", p => { bed = p; })),
+                Bt.Run(() => {
                     var b = bed;
                     if (b == null) {
-                        return mob.lookAround();
+                        return mob.LookAround();
                     }
-                    return mob.moveTo(b, { distance: 1.5 });
+                    return mob.MoveTo(b, distance: 1.5);
                 }),
-                bt.run(() => mob.wait({ ticks: 0 }))
+                Bt.Run(() => mob.Wait(ticks: 0))
             ))),
-            bt.named("work", bt.when(() => mob.timeBetween(1000, 9000), bt.sequence(
-                bt.run(() => mob.findBlock("minecraft:composter", p => { workplace = p; })),
-                bt.run(() => {
+            Bt.Named("work", Bt.When(() => mob.TimeBetween(1000, 9000), Bt.Sequence(
+                Bt.Run(() => mob.FindBlock("minecraft:composter", p => { workplace = p; })),
+                Bt.Run(() => {
                     var w = workplace;
                     if (w == null) {
-                        return mob.lookAround();
+                        return mob.LookAround();
                     }
-                    return mob.moveTo(w, { distance: 2.0 });
+                    return mob.MoveTo(w, distance: 2.0);
                 }),
-                bt.run(() => {
+                Bt.Run(() => {
                     var w = workplace;
                     if (w == null) {
-                        return mob.lookAround();
+                        return mob.LookAround();
                     }
-                    return mob.lookAt(w, { ticks: 100 });
+                    return mob.LookAt(w, ticks: 100);
                 })
             ))),
-            bt.named("free", bt.run(() => mob.wander({ radius: 6 })))
+            Bt.Named("free", Bt.Run(() => mob.Wander(radius: 6)))
         );
     }
 }

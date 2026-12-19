@@ -11,13 +11,13 @@ import java.util.Map;
  * @param params   ノードの引数（String・Integer・Double・Boolean）
  * @param children 子
  * @param slot     条件（{@link #CHECK}）・行動（{@link #RUN}）の番号。それ以外は -1
- * @param label    表示名（{@code bt.named}。なければ空）
+ * @param label    表示名（{@code Bt.Named}。なければ空）
  */
 public record AiTree(String kind, Map<String, Object> params, List<AiTree> children, int slot, String label) {
 
-    /** {@code bt.check}（{@code bt.when} は BT の guard と、この条件で組む）。 */
+    /** {@code Bt.Check}（{@code Bt.When} は BT の guard と、この条件で組む）。 */
     public static final String CHECK = "$check";
-    /** {@code bt.run}。 */
+    /** {@code Bt.Run}。 */
     public static final String RUN = "$run";
 
     public AiTree {

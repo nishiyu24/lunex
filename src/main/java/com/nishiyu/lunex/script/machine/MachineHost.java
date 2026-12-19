@@ -305,7 +305,7 @@ public final class MachineHost implements ScriptHost {
     /** BE の tick（{@code tick} のイベント）。読み込んだ実行状態があれば、ここで戻す。 */
     public void tick() {
         if (pendingRestore != null && machine.getLevel() != null) restore();
-        if (state == State.RUNNING) fire("tick");
+        if (state == State.RUNNING) fire("Tick");
     }
 
     /** スクリプトの tick の後（{@link MachineScripts#tick}）。終わったプログラム・端末の行を外し、端末をクライアントへ送る。 */
@@ -486,7 +486,7 @@ public final class MachineHost implements ScriptHost {
     public com.nishiyu.lunex.network.mcnet.ScreenSessionManager screens() {
         if (screens == null) {
             screens = new com.nishiyu.lunex.network.mcnet.ScreenSessionManager(this, () -> machine,
-                    (player, requestId, endpoint, payload) -> fire("fetch_request", player, requestId, endpoint, payload));
+                    (player, requestId, endpoint, payload) -> fire("FetchRequest", player, requestId, endpoint, payload));
         }
         return screens;
     }

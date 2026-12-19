@@ -31,16 +31,16 @@ class ScriptTaskTest {
         ScriptRunner r = ScriptRunner.start("""
                 public class Program : MachineScript {
                     public override void Main() {
-                        on("ping", n => {
+                        Ping += n => {
                             Console.WriteLine($"ping {n}");
-                        });
+                        };
                         while (true) {
                         }
                     }
                 }
                 """, SMALL);
         r.ticks(3);
-        r.dispatch("ping", 1);
+        r.dispatch("Ping", 1);
         r.ticks(1);
         assertEquals(List.of("ping 1"), r.logs, "無限ループ中でもイベントのタスクは動く");
         assertEquals(List.of(), r.reported, "予算切れは誤りではない");
@@ -57,10 +57,10 @@ class ScriptTaskTest {
         r.program = ScriptRunner.compile("""
                 public class Program : MachineScript {
                     public override void Main() {
-                        on("ping", n => {
+                        Ping += n => {
                             echo("stop");
                             Console.WriteLine("after in handler");
-                        });
+                        };
                         for (int i = 0; i < 3; i++) {
                             Console.WriteLine($"loop {i}");
                         }
@@ -68,7 +68,7 @@ class ScriptTaskTest {
                 }
                 """);
         var natives = com.nishiyu.lunex.script.lang.run.Natives.standard(ScriptRunner.DECLS)
-                .global("on", c -> {
+                .subscription(null, c -> {
                     c.subscribe(c.stringArg(0), c.arg(1));
                     return null;
                 })
@@ -81,7 +81,7 @@ class ScriptTaskTest {
         r.inst.start();
         r.scheduler.add(r.inst);
         r.ticks(1);
-        r.dispatch("ping", 1);
+        r.dispatch("Ping", 1);
         assertDoesNotThrow(() -> r.ticks(2));
         assertEquals(List.of("loop 0", "loop 1", "loop 2"), r.logs, "止めた後の文は動かない");
         assertTrue(r.inst.isStopped());
@@ -99,7 +99,7 @@ class ScriptTaskTest {
                     public override async Task Main() {
                         for (int i = 0; i < 3; i++) {
                             Console.WriteLine($"tick {i}");
-                            await wait(1);
+                            await Wait(1);
                         }
                     }
                 }
@@ -148,7 +148,7 @@ class ScriptTaskTest {
                     public override async Task Main() {
                         async Task<int> Work() {
                             Console.WriteLine("work start");
-                            await wait(2);
+                            await Wait(2);
                             Console.WriteLine("work end");
                             return 7;
                         }
@@ -171,11 +171,11 @@ class ScriptTaskTest {
                 public class Program : MachineScript {
                     public override async Task Main() {
                         Console.WriteLine("a");
-                        await wait(1);
+                        await Wait(1);
                         Console.WriteLine("b");
-                        await wait(5);
+                        await Wait(5);
                         Console.WriteLine("c");
-                        await wait(0);
+                        await Wait(0);
                         Console.WriteLine("unreachable");
                     }
                 }
@@ -191,7 +191,7 @@ class ScriptTaskTest {
                 public class Program : MachineScript {
                     public override async Task Main() {
                         async Task<int> Bad() {
-                            await wait(1);
+                            await Wait(1);
                             int zero = 0;
                             return 1 / zero;
                         }
@@ -212,22 +212,22 @@ class ScriptTaskTest {
         ScriptRunner r = ScriptRunner.start("""
                 public class Program : MachineScript {
                     public override void Main() {
-                        on("message", s => {
+                        Message += s => {
                             Console.WriteLine(s);
                             if (s == "first") {
                                 echo("from handler");
                             }
-                        });
-                        on("ping", n => {
+                        };
+                        Ping += n => {
                             Console.WriteLine($"ping {n}");
-                        });
+                        };
                     }
                 }
                 """);
         r.ticks(1);
-        r.dispatch("message", "first");
-        r.dispatch("ping", 1);
-        r.dispatch("ping", 2);
+        r.dispatch("Message", "first");
+        r.dispatch("Ping", 1);
+        r.dispatch("Ping", 2);
         r.ticks(1);
         assertEquals(List.of("2:first", "2:ping 1", "2:ping 2"), r.timeline, "処理中に届いた通知は次の tick");
         r.ticks(1);
@@ -236,17 +236,17 @@ class ScriptTaskTest {
 
     @Test
     void eventQueueOverflowIsReportedNotDropped() {
-        ScriptRunner r = ScriptRunner.start("public class Program : MachineScript {\npublic override void Main() {\n    on(\"ping\", n => {\n    });\n}\n}\n",
+        ScriptRunner r = ScriptRunner.start("public class Program : MachineScript {\npublic override void Main() {\n    Ping += n => {\n    };\n}\n}\n",
                 Limits.DEFAULT.withMaxQueuedEvents(2));
         r.ticks(1);
-        assertTrue(r.inst.dispatch("ping", 1));
-        assertTrue(r.inst.dispatch("ping", 2));
-        assertFalse(r.inst.dispatch("ping", 3));
-        assertFalse(r.inst.dispatch("ping", 4));
+        assertTrue(r.inst.dispatch("Ping", 1));
+        assertTrue(r.inst.dispatch("Ping", 2));
+        assertFalse(r.inst.dispatch("Ping", 3));
+        assertFalse(r.inst.dispatch("Ping", 4));
         assertEquals(List.of(), r.reported, "通知は所有スレッドの次の tick で");
         r.ticks(1);
         assertEquals(List.of("EVENT_QUEUE_FULL"), r.reported.stream().map(e -> e.code().name()).toList());
-        assertEquals(List.of("ping", "2", "2"), r.reported.get(0).args());
+        assertEquals(List.of("Ping", "2", "2"), r.reported.get(0).args());
     }
 
     @Test
@@ -255,7 +255,7 @@ class ScriptTaskTest {
                 public class Program : MachineScript {
                     public override void Main() {
                         async Task Sleep() {
-                            await wait(100);
+                            await Wait(100);
                         }
                         for (int i = 0; i < 10; i++) {
                             Sleep();
@@ -282,7 +282,7 @@ class ScriptTaskTest {
                         }
                     }
                     async Task<int> Later() {
-                        await wait(1);
+                        await Wait(1);
                         return 1;
                     }
                     int Blocks() {
@@ -305,7 +305,7 @@ class ScriptTaskTest {
         assertFalse(res.ok());
         assertEquals(RuntimeCode.SYNC_BUDGET, res.error().code());
         ScriptRunner await = new ScriptRunner(Limits.DEFAULT);
-        await.program = ScriptRunner.compile("public class Program : MachineScript {\npublic override async Task Main() {\n    await wait(1);\n}\n}\n");
+        await.program = ScriptRunner.compile("public class Program : MachineScript {\npublic override async Task Main() {\n    await Wait(1);\n}\n}\n");
         await.inst = ScriptInstance.create(await.program, await.natives, await, await.limits);
         ScriptInstance.InvokeResult res2 = await.inst.invokeMain();
         assertFalse(res2.ok());
@@ -320,8 +320,8 @@ class ScriptTaskTest {
             public class Program : MachineScript {
                 public override async Task Main() {
                     Console.WriteLine("request");
-                    var res = await http.get("https://example.com/a");
-                    Console.WriteLine($"status {res.status}");
+                    var res = await Http.Get("https://example.com/a");
+                    Console.WriteLine($"status {res.Status}");
                 }
             }
             """;
@@ -403,7 +403,7 @@ class ScriptTaskTest {
                         Console.WriteLine("init");
                         for (int i = 0; i < STEPS; i++) {
                             Console.WriteLine($"step {i}");
-                            await wait(2);
+                            await Wait(2);
                         }
                         Console.WriteLine("done");
                     }
@@ -426,14 +426,19 @@ class ScriptTaskTest {
                         Action inc = () => { count++; };
                         Func<int> get = () => count;
                         int Loop(int n) => n == 0 ? get() : Loop(n - 1);
-                        var self = { name: "self", child: { value: 1 } };
-                        List<dynamic> list = [self.child, self.child];
+                        var child = new Dictionary<string, int>();
+                        child["value"] = 1;
+                        var self = new Dictionary<string, dynamic>();
+                        self["name"] = "self";
+                        self["child"] = child;
+                        self["self"] = self;
+                        List<dynamic> list = [self["child"], self["self"]["child"]];
                         while (true) {
                             inc();
-                            await wait(1);
-                            int v = list[0].value;
-                            list[0].value = v + 1;
-                            Console.WriteLine($"{Loop(3)} {list[1].value}");
+                            await Wait(1);
+                            int v = list[0]["value"];
+                            list[0]["value"] = v + 1;
+                            Console.WriteLine($"{Loop(3)} {list[1]["value"]}");
                         }
                     }
                 }
@@ -446,26 +451,152 @@ class ScriptTaskTest {
     }
 
     @Test
+    void namedArgumentsWaitingInTheMiddleSurviveARestore() {
+        // c: の値を読み終え、a: の await で止まった所で保存する（並べ替える前の値がスタックに残る）
+        ScriptRunner r = ScriptRunner.start("""
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        async Task<int> Later(int v) {
+                            await Wait(1);
+                            return v;
+                        }
+                        int F(int a, int b = 5, int c = 9) => a * 100 + b * 10 + c;
+                        Console.WriteLine(F(c: await Later(3), a: await Later(1)));
+                    }
+                }
+                """);
+        r.ticks(2);
+        assertEquals(List.of(), r.logs);
+        r.saveAndRestore();
+        r.ticks(3);
+        assertEquals(List.of("153"), r.logs);
+        assertEquals(List.of(), r.reported);
+    }
+
+    /** 保存と復元で、辞書の空いた置き場所の順（.NET の並び）と record の名前（値で比べる・文字の形）が残る。 */
+    @Test
+    void dictionarySlotsAndRecordsSurviveARestore() {
+        ScriptRunner r = ScriptRunner.start("""
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        Dictionary<string, int> d = new();
+                        d["a"] = 1;
+                        d["b"] = 2;
+                        d["c"] = 3;
+                        d.Remove("a");
+                        d.Remove("c");
+                        Pos p = new Pos(1, 2, 3);
+                        await Wait(1);
+                        d["x"] = 4;
+                        d["y"] = 5;
+                        d["z"] = 6;
+                        Console.WriteLine(string.Join(",", d.Keys));
+                        Console.WriteLine(p);
+                        Console.WriteLine(p == new Pos(1, 2, 3));
+                    }
+                }
+                """);
+        r.ticks(1);
+        assertEquals(List.of(), r.logs);
+        r.saveAndRestore();
+        r.ticks(2);
+        assertEquals(List.of("y,b,x,z", "Pos { X = 1, Y = 2, Z = 3 }", "True"), r.logs);
+        assertEquals(List.of(), r.reported);
+    }
+
+    @Test
+    void eventsTakeLambdasAndNamedFunctionsWithPlusEquals() {
+        ScriptRunner r = ScriptRunner.start("""
+                public class Program : MachineScript {
+                    int total = 0;
+
+                    void OnPing(int n) {
+                        total += n;
+                        Console.WriteLine($"named {total}");
+                    }
+
+                    public override void Main() {
+                        Ping += OnPing;
+                        Ping += n => Console.WriteLine($"lambda {n}");
+                        Message += text => Console.WriteLine($"message {text}");
+                    }
+                }
+                """);
+        r.ticks(1);
+        assertTrue(r.inst.isSubscribed("Ping") && r.inst.isSubscribed("Message"));
+        assertFalse(r.inst.isSubscribed("RedstoneChanged"));
+        r.dispatch("Ping", 2);
+        r.ticks(1);
+        r.dispatch("Message", "hi");
+        r.ticks(1);
+        assertEquals(List.of("named 2", "lambda 2", "message hi"), r.logs, "登録した順に、どれも呼ぶ");
+        assertEquals(List.of(), r.reported);
+    }
+
+    /**
+     * {@code -=} は C# のデリゲートと同じ: 同じハンドラーの最後の 1 つを外す。メソッドは同じメソッドなら同じ、ラムダは同じ所で作り
+     * 同じ変数をとらえたものが同じ（何もとらえないラムダは C# が使い回すので、同じ所で作れば同じ）。別の所に書いたラムダは外れない。
+     */
+    @Test
+    void eventsRemoveHandlersWithMinusEqualsLikeCSharp() {
+        ScriptRunner r = ScriptRunner.start("""
+                public class Program : MachineScript {
+                    void OnPing(int n) {
+                        Console.WriteLine($"named {n}");
+                    }
+
+                    Action<int> MakeQuiet() => n => Console.WriteLine($"quiet {n}");
+
+                    public override void Main() {
+                        Ping += OnPing;
+                        Ping += OnPing;
+                        Action<int> loud = n => Console.WriteLine($"loud {n}");
+                        Ping += loud;
+                        Ping += MakeQuiet();
+                        Ping -= OnPing;
+                        Ping -= n => Console.WriteLine($"loud {n}");
+                        Ping -= MakeQuiet();
+                        Message += text => {
+                            Ping -= loud;
+                            Ping -= loud;
+                            Console.WriteLine($"removed {text}");
+                        };
+                    }
+                }
+                """);
+        r.ticks(1);
+        r.dispatch("Ping", 1);
+        r.ticks(1);
+        r.dispatch("Message", "x");
+        r.ticks(1);
+        r.dispatch("Ping", 2);
+        r.ticks(1);
+        assertEquals(List.of("named 1", "loud 1", "removed x", "named 2"), r.logs);
+        assertEquals(List.of(), r.reported);
+        assertEquals(2, r.inst.subscriptionCount());
+    }
+
+    @Test
     void restoreKeepsSubscriptionsWithoutDuplicating() {
         ScriptRunner r = ScriptRunner.start("""
                 public class Program : MachineScript {
                     public override void Main() {
                         int seen = 0;
-                        on("ping", n => {
+                        Ping += n => {
                             seen += n;
                             Console.WriteLine($"seen {seen}");
-                        });
+                        };
                     }
                 }
                 """);
         r.ticks(1);
-        r.dispatch("ping", 1);
+        r.dispatch("Ping", 1);
         r.ticks(1);
-        r.dispatch("ping", 10); // 受け付け待ちのまま保存する
+        r.dispatch("Ping", 10); // 受け付け待ちのまま保存する
         r.saveAndRestore();
         assertEquals(1, r.inst.subscriptionCount());
         r.ticks(1);
-        r.dispatch("ping", 100);
+        r.dispatch("Ping", 100);
         r.ticks(1);
         assertEquals(List.of("seen 1", "seen 11", "seen 111"), r.logs);
     }
@@ -476,7 +607,7 @@ class ScriptTaskTest {
                 public class Program : MachineScript {
                     public override async Task Main() {
                         async Task<int> Slow(int x) {
-                            await wait(1);
+                            await Wait(1);
                             return x * 10;
                         }
                         int[] xs = [1, 2, 3];
@@ -516,7 +647,7 @@ class ScriptTaskTest {
                     public override async Task Main() {
                         while (true) {
                             Console.WriteLine("x");
-                            await wait(1);
+                            await Wait(1);
                         }
                     }
                 }
@@ -535,7 +666,7 @@ class ScriptTaskTest {
 
     @Test
     void pinsSurviveSaveAndOtherFormatVersionsAreRejected() throws java.io.IOException {
-        String src = "public class Program : MachineScript {\npublic override async Task Main() {\n    await wait(100);\n}\n}\n";
+        String src = "public class Program : MachineScript {\npublic override async Task Main() {\n    await Wait(100);\n}\n}\n";
         ScriptRunner r = ScriptRunner.start(src);
         r.ticks(1);
         r.inst.pin("tree", List.of("priority", 2.0));
@@ -572,7 +703,7 @@ class ScriptTaskTest {
 
     @Test
     void restoreRejectsCorruptOrForeignData() {
-        ScriptRunner r = ScriptRunner.start("public class Program : MachineScript {\npublic override async Task Main() {\n    await wait(5);\n}\n}\n");
+        ScriptRunner r = ScriptRunner.start("public class Program : MachineScript {\npublic override async Task Main() {\n    await Wait(5);\n}\n}\n");
         r.ticks(1);
         byte[] data = r.inst.save();
         byte[] flipped = data.clone();
@@ -599,18 +730,18 @@ class ScriptTaskTest {
         ScriptRunner r = ScriptRunner.start("""
                 public class Program : MachineScript {
                     public override void Main() {
-                        on("redstone", (side, power) => {
+                        RedstoneChanged += (side, power) => {
                             Console.WriteLine($"power {power}");
-                        });
+                        };
                     }
                 }
                 """);
         r.ticks(1);
-        r.dispatch("redstone", r.world.get("north"), 15);
+        r.dispatch("RedstoneChanged", r.world.get("north"), 15);
         r.saveAndRestore();
         r.ticks(1);
         assertEquals(List.of("power 15"), r.logs);
-        r.dispatch("redstone", r.world.get("north"), 3);
+        r.dispatch("RedstoneChanged", r.world.get("north"), 3);
         byte[] data = r.inst.save();
         r.world.clear();
         Snapshot.Rejected gone = assertInstanceOf(Snapshot.Rejected.class, ScriptInstance.restore(r.program, r.natives, r, r.limits, data));
@@ -625,7 +756,7 @@ class ScriptTaskTest {
                         var m = new Dictionary<string, int>();
                         m["a"] = 1;
                         m.Add("b", 2);
-                        await wait(3);
+                        await Wait(3);
                         Console.WriteLine(m.Count);
                     }
                 }

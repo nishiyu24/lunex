@@ -38,7 +38,7 @@ public final class Completion {
     public static final String PROBE = "__lunex_complete_probe__";
 
     public enum ItemKind {
-        LOCAL, PARAMETER, CONSTANT, FUNCTION, GLOBAL, NAMESPACE, PROPERTY, METHOD, TYPE, KEYWORD
+        LOCAL, PARAMETER, CONSTANT, FUNCTION, GLOBAL, NAMESPACE, PROPERTY, METHOD, EVENT, TYPE, KEYWORD
     }
 
     /**
@@ -65,7 +65,7 @@ public final class Completion {
             "return", "var", "const", "new", "async", "await", "true", "false", "null",
             // PC-1: 外枠とメンバー
             "using", "class", "public", "private", "protected", "internal", "static", "readonly", "override");
-    static final List<String> BUILTIN_TYPES = List.of("int", "double", "bool", "string", "void", "dynamic", "Task", "Func", "Action",
+    static final List<String> BUILTIN_TYPES = List.of("int", "double", "bool", "string", "void", "dynamic", "Task", "Func", "Action", "Predicate", "Converter",
             "List", "Dictionary", "IEnumerable");
 
     private Completion() {
@@ -110,8 +110,7 @@ public final class Completion {
                 for (String name : o.memberNames()) {
                     Type t = o.member(name);
                     Type.Opaque declaring = o.declaringType(name);
-                    out.add(new Item(name, isCallable(t) ? ItemKind.METHOD : ItemKind.PROPERTY, Types.display(t),
-                            declaring == null ? o.name() : declaring.name(), false));
+                    out.add(new Item(name, memberKind(t), Types.display(t), declaring == null ? o.name() : declaring.name(), false));
                 }
             }
             case Type.Obj obj -> obj.fields().forEach((name, f) -> out.add(new Item(name, ItemKind.PROPERTY,
@@ -138,7 +137,7 @@ public final class Completion {
         } else {
             for (Map.Entry<String, Type> e : decls.globals().entrySet()) {
                 Type t = e.getValue();
-                ItemKind k = t instanceof Type.Opaque o && o.isNamespace() ? ItemKind.NAMESPACE : ItemKind.GLOBAL;
+                ItemKind k = globalKind(t);
                 out.put(e.getKey(), new Item(e.getKey(), k, k == ItemKind.NAMESPACE ? "" : Types.display(t), null, false));
             }
         }
@@ -161,8 +160,19 @@ public final class Completion {
             case PARAM -> ItemKind.PARAMETER;
             case CONST -> ItemKind.CONSTANT;
             case FUNCTION -> ItemKind.FUNCTION;
-            case GLOBAL -> v.type() instanceof Type.Opaque o && o.isNamespace() ? ItemKind.NAMESPACE : ItemKind.GLOBAL;
+            case GLOBAL -> globalKind(v.type());
         };
+    }
+
+    /** 一番外側のホストの名前: 入れ物・イベント（{@code Tick += …}。PC-3）・それ以外。 */
+    private static ItemKind globalKind(Type t) {
+        if (t instanceof Type.Opaque o && o.isNamespace()) return ItemKind.NAMESPACE;
+        return t instanceof Type.Event ? ItemKind.EVENT : ItemKind.GLOBAL;
+    }
+
+    private static ItemKind memberKind(Type t) {
+        if (t instanceof Type.Event) return ItemKind.EVENT;
+        return isCallable(t) ? ItemKind.METHOD : ItemKind.PROPERTY;
     }
 
     /** 並べる順: 手元の名前 → 関数 → 定数 → ホストの名前 → 型 → 予約語。 */
@@ -171,7 +181,7 @@ public final class Completion {
             case LOCAL, PARAMETER -> 0;
             case FUNCTION -> 1;
             case CONSTANT -> 2;
-            case GLOBAL, NAMESPACE, PROPERTY, METHOD -> 3;
+            case GLOBAL, NAMESPACE, PROPERTY, METHOD, EVENT -> 3;
             case TYPE -> 4;
             case KEYWORD -> 5;
         };

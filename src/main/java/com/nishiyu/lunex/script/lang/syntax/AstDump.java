@@ -223,15 +223,10 @@ public final class AstDump {
                 children(a.elements);
                 close();
             }
-            case ObjectLit o -> {
-                open("object");
-                children(o.properties);
-                close();
-            }
-            case Property p -> {
-                open("prop");
-                child(p.key);
-                child(p.value);
+            case NamedArg na -> {
+                open("named");
+                child(na.name);
+                child(na.value);
                 close();
             }
             case Lambda f -> {

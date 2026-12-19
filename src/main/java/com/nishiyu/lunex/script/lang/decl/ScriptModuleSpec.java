@@ -16,13 +16,17 @@ import java.util.Set;
  * <pre>{@code
  * ScriptModuleSpec.builder(HostKind.MACHINE).permission(Permission.NETWORK)
  *     .describe("ゲームの外への HTTP", "HTTP outside the game")
- *     .alias("HttpResponse", "{ bool ok; int status; string body; string error; }")
- *     .namespace("http")
- *     .function("get", "Task<HttpResponse> (string url)").doc("GET を送る", "Sends a GET request")
+ *     .alias("HttpResponse", "{ bool Ok; int Status; string Body; string Error; }", "HTTP の応答", "An HTTP response")
+ *     .namespace("Http")
+ *     .function("Get", "Task<HttpResponse> (string url)").doc("GET を送る", "Sends a GET request")
  *     .build();
  * }</pre>
  *
  * <p>関数・項目・イベントには日英の説明（{@link Builder#doc}）を書く。台帳の検証で両方がそろっていることを確かめる。
+ *
+ * <p><b>名前</b>（PC-3。C# の命名規則）: 型・入れ物・関数・項目・イベント・値の型の項目は PascalCase（{@code Http.Get}・
+ * {@code Mob.MoveTo}・{@code Pos.X}・{@code Tick}）、引数とイベントの受け取る値の名前は camelCase（{@code targetIp}）。
+ * 台帳の検証がこの規則を確かめる。
  */
 public final class ScriptModuleSpec {
 
@@ -35,20 +39,21 @@ public final class ScriptModuleSpec {
      * （{@code Task<HttpResponse> (string url)}・{@code double}）。{@code doc} が null なら説明がない（台帳の検証で誤り）。
      */
     public record Member(String owner, String name, String signature, Doc doc) {
-        /** {@code http.get}・{@code Mob.forward}・{@code wait}。 */
+        /** {@code Http.Get}・{@code Mob.Forward}・{@code Wait}。 */
         public String qualified() {
             return owner == null ? name : owner + "." + name;
         }
     }
 
     /**
-     * イベント 1 つ。{@code owner} が null なら一番外側の {@code on}、型の名前なら {@code Mob.on}。{@code params} は受け取る値
-     * （{@code Direction side, int power}）。宣言では {@code void ("名前" event, Action<…> handler)} の呼び方になる。
+     * イベント 1 つ（PC-3。C# の {@code event}）。{@code owner} が null ならホストの基底クラスのイベント（{@code Tick += …}）、
+     * 型の名前ならその型の値のイベント（{@code mob.Hurt += …}）。{@code params} は受け取る値（{@code Direction side, int power}）。
+     * 宣言ではハンドラーの型 {@code Action<Direction, int>} になる。
      */
     public record EventDecl(String owner, String name, String params, Doc doc) {
-        /** {@code on("redstone")}・{@code Mob.on("hurt")}。 */
+        /** {@code RedstoneChanged}・{@code Mob.Hurt}。 */
         public String qualified() {
-            return (owner == null ? "" : owner + ".") + "on(\"" + name + "\")";
+            return owner == null ? name : owner + "." + name;
         }
 
         /** 受け取る値の型（{@code [Direction, int]}）。 */
@@ -65,11 +70,10 @@ public final class ScriptModuleSpec {
             return out;
         }
 
-        /** {@code on} の呼び方 1 つ。 */
+        /** 登録できるハンドラーの型（{@code Action<Direction, int>}。受け取る値がなければ {@code Action}）。 */
         public String signature() {
             List<String> types = paramTypes();
-            String handler = types.isEmpty() ? "Action" : "Action<" + String.join(", ", types) + ">";
-            return "void (\"" + name + "\" event, " + handler + " handler)";
+            return types.isEmpty() ? "Action" : "Action<" + String.join(", ", types) + ">";
         }
     }
 
@@ -240,7 +244,10 @@ public final class ScriptModuleSpec {
             return opaque(name, null, ja, en);
         }
 
-        /** 型の別名（{@code alias("Pos", "{ int x; int y; int z; }")}）。 */
+        /**
+         * 値の型（{@code alias("Pos", "{ int X; int Y; int Z; }")}。C# の位置指定のレコード）。スクリプトは {@code new Pos(1, 2, 3)}
+         * で作れる。項目は PascalCase で書く。
+         */
         public Builder alias(String name, String type, String ja, String en) {
             types.add(new TypeDecl(name, null, Objects.requireNonNull(type), Doc.of(ja, en)));
             last = null;
@@ -280,12 +287,15 @@ public final class ScriptModuleSpec {
             return this;
         }
 
-        /** 一番外側の {@code on("名前", …)} のイベント。{@code params} は受け取る値（{@code "Direction side, int power"}、なければ空）。 */
+        /**
+         * ホストの基底クラスのイベント（{@code Tick += () => { … };}）。{@code params} は受け取る値（{@code "Direction side, int power"}、
+         * なければ空）。
+         */
         public Builder event(String name, String params) {
             return event(null, name, params);
         }
 
-        /** 型の {@code on}（{@code mob.on("hurt", …)}）のイベント。 */
+        /** 型の値のイベント（{@code mob.Hurt += (amount, source, attacker) => { … };}）。 */
         public Builder event(String owner, String name, String params) {
             EventDraft e = new EventDraft(owner, name, params == null ? "" : params);
             splitParams(e.params);

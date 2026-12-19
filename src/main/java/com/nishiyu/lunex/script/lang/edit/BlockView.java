@@ -436,19 +436,10 @@ public final class BlockView {
                 list(r, a.elements, a.multiline, "item");
                 r.punct("]");
             }
-            case ObjectLit o -> {
+            case NamedArg n -> {
+                // speed: 1.2（呼び出しの引数の中だけ。名前と値の 2 つの欄）
                 cat = "value";
-                r.punct("{");
-                boolean rows = o.multiline || o.properties.size() > 2;
-                for (int i = 0; i < o.properties.size(); i++) {
-                    Property p = o.properties.get(i);
-                    if (rows) r.newRow();
-                    else if (i > 0) r.punct(",");
-                    String key = p.key instanceof Ident k ? k.name : Formatter.quote(p.keyName());
-                    r.add(new Name(key, tree.id(p.key), "key")).punct(":").add(slot("value", p.value));
-                }
-                if (rows) r.newRow();
-                r.punct("}");
+                r.add(new Name(n.name.name, tree.id(n.name), "key")).punct(":").add(slot("value", n.value));
             }
             case Lambda l -> {
                 cat = "function";
@@ -466,13 +457,14 @@ public final class BlockView {
             }
             case Binary b -> r.add(slot("left", b.left)).op(b.op).add(slot("right", b.right));
             case Assign a -> {
-                cat = "variable";
+                // mob.Hurt += (…) => { … }; はイベントのブロック（PC-3）
+                cat = check != null && check.typeOf(a.target) instanceof Type.Event ? "event" : "variable";
                 r.add(slot("target", a.target)).op(a.op).add(slot("value", a.value));
             }
             case Conditional c -> r.add(slot("test", c.test)).op("?").add(slot("then", c.then)).op(":").add(slot("else", c.otherwise));
             case Call c -> {
                 String name = dotted(c.callee);
-                cat = isEventCall(c, name) ? "event" : "call";
+                cat = "call";
                 if (name != null) r.add(new Name(name, tree.id(c.callee), "callee"));
                 else r.add(slot("callee", c.callee));
                 r.punct(c.optional ? "?.(" : "(");
@@ -527,7 +519,4 @@ public final class BlockView {
         if (multiline && !items.isEmpty()) r.newRow();
     }
 
-    private static boolean isEventCall(Call c, String name) {
-        return name != null && (name.equals("on") || name.endsWith(".on")) && !c.args.isEmpty() && c.args.get(0) instanceof StringLit;
-    }
 }

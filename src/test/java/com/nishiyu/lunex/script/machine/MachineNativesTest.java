@@ -66,24 +66,24 @@ class MachineNativesTest {
     @Test
     void bareContextOmitsFeatureAndPermissionNames() {
         Set<String> bare = requested(MachineScripts.context(Set.of(), Set.of()));
-        assertTrue(bare.contains("machine.getLabel"));
-        assertTrue(bare.contains(".on"));
-        assertFalse(bare.contains("fs.readFile"), "file の権限がなければ fs はない");
-        assertFalse(bare.contains("http.get"));
-        assertFalse(bare.contains("commands.execCommand"));
-        assertFalse(bare.contains("router.addDNSRecord"), "ルーターの部品がなければ router はない");
-        assertFalse(bare.contains("screen.load"));
+        assertTrue(bare.contains("Machine.GetLabel"));
+        assertTrue(bare.contains(".on"), "イベント（Tick += …）の登録");
+        assertFalse(bare.contains("Fs.ReadFile"), "file の権限がなければ Fs はない");
+        assertFalse(bare.contains("Http.Get"));
+        assertFalse(bare.contains("Commands.ExecCommand"));
+        assertFalse(bare.contains("Router.AddDNSRecord"), "ルーターの部品がなければ Router はない");
+        assertFalse(bare.contains("Screen.Load"));
     }
 
     @Test
     void screensListLunexScriptNamespaces() {
         // マシンの全体画面の「Script APIs」
         java.util.List<String> bare = MachineScripts.namespaces(Set.of(), Set.of());
-        assertTrue(bare.contains("machine") && bare.contains("net"), bare.toString());
-        assertFalse(bare.contains("fs") || bare.contains("http"), "権限がなければ出さない: " + bare);
-        assertTrue(MachineScripts.namespaces(Set.of(), Set.of(Permission.FILE)).contains("fs"));
+        assertTrue(bare.contains("Machine") && bare.contains("Net"), bare.toString());
+        assertFalse(bare.contains("Fs") || bare.contains("Http"), "権限がなければ出さない: " + bare);
+        assertTrue(MachineScripts.namespaces(Set.of(), Set.of(Permission.FILE)).contains("Fs"));
         String router = com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants.FEATURE_ROUTER;
-        assertEquals(java.util.List.of("router"), MachineScripts.namespacesUnlockedBy(Set.of(router)), "部品の機能で使えるようになる名前空間");
+        assertEquals(java.util.List.of("Router"), MachineScripts.namespacesUnlockedBy(Set.of(router)), "部品の機能で使えるようになる名前空間");
     }
 
     @Test
@@ -119,15 +119,15 @@ class MachineNativesTest {
     @Test
     void httpRejectsLocalAddressesAndOtherSchemes() {
         Map<String, Object> local = MachineNatives.send("http://127.0.0.1:1/", "GET", null, Map.of());
-        assertEquals(false, local.get("ok"));
-        assertEquals(0, local.get("status"));
-        assertTrue(((String) local.get("error")).contains("blocked"), String.valueOf(local.get("error")));
+        assertEquals(false, local.get("Ok"));
+        assertEquals(0, local.get("Status"));
+        assertTrue(((String) local.get("Error")).contains("blocked"), String.valueOf(local.get("Error")));
         Map<String, Object> lan = MachineNatives.send("http://192.168.0.1/", "GET", null, Map.of());
-        assertTrue(((String) lan.get("error")).contains("blocked"));
+        assertTrue(((String) lan.get("Error")).contains("blocked"));
         Map<String, Object> file = MachineNatives.send("file:///etc/passwd", "GET", null, Map.of());
-        assertEquals(false, file.get("ok"));
-        assertTrue(((String) file.get("error")).contains("unsupported"), String.valueOf(file.get("error")));
-        assertEquals(Set.of("ok", "status", "body", "error"), local.keySet(), "HttpResponse の形");
+        assertEquals(false, file.get("Ok"));
+        assertTrue(((String) file.get("Error")).contains("unsupported"), String.valueOf(file.get("Error")));
+        assertEquals(Set.of("Ok", "Status", "Body", "Error"), local.keySet(), "HttpResponse の形（項目は PascalCase）");
     }
 
     @Test
@@ -146,18 +146,18 @@ class MachineNativesTest {
 
     @Test
     void relativeDirectionsAreRejectedWhereAWorldFaceIsNeeded() {
-        assertEquals(Direction.NORTH, ScriptDirections.requireAbsolute(ScriptDirections.of("NORTH"), "probe.getRedstone"));
+        assertEquals(Direction.NORTH, ScriptDirections.requireAbsolute(ScriptDirections.of("North"), "Probe.GetRedstone"));
         var e = assertThrows(com.nishiyu.lunex.script.lang.run.ScriptError.class,
-                () -> ScriptDirections.requireAbsolute(ScriptDirections.of("FRONT"), "probe.getRedstone"));
+                () -> ScriptDirections.requireAbsolute(ScriptDirections.of("Front"), "Probe.GetRedstone"));
         assertEquals(RuntimeCode.HOST_ERROR, e.code());
-        assertTrue(e.message(Locale.JAPANESE).contains("FRONT"), e.message(Locale.JAPANESE));
+        assertTrue(e.message(Locale.JAPANESE).contains("Direction.Front"), e.message(Locale.JAPANESE));
     }
 
     @Test
     void consoleLinesAndBootProgramsCompileAgainstTheMachineDeclarations() {
         ScriptLedger.Context ctx = MachineScripts.context(Set.of(), MachineScripts.permissions(false));
-        assertTrue(MachineScripts.compile("public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(machine.getLabel());\n}\n}\n", ctx).ok());
-        MachineScripts.Compiled bad = MachineScripts.compile("public class Program : MachineScript {\npublic override void Main() {\n    commands.execCommand(\"say hi\");\n}\n}\n", ctx);
+        assertTrue(MachineScripts.compile("public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(Machine.GetLabel());\n}\n}\n", ctx).ok());
+        MachineScripts.Compiled bad = MachineScripts.compile("public class Program : MachineScript {\npublic override void Main() {\n    Commands.ExecCommand(\"say hi\");\n}\n}\n", ctx);
         assertFalse(bad.ok(), "command の権限がないマシンでは commands がない");
         assertFalse(bad.errors().isEmpty());
         assertTrue(bad.errors().get(0).startsWith("3:"), bad.errors().get(0));
@@ -172,7 +172,7 @@ class MachineNativesTest {
                 public class Program : MachineScript {
                     public override void Main() {
                         int ticks = 0;
-                        on("tick", () => { ticks = ticks + 1; });
+                        Tick += () => { ticks = ticks + 1; };
                     }
                 }
                 """;
@@ -181,7 +181,7 @@ class MachineNativesTest {
         ScriptInstance inst = ScriptInstance.create(c.program(), MachineScripts.natives(ctx), new ScriptHost() {
         }, Limits.DEFAULT);
         assertTrue(inst.invokeMain().ok());
-        assertTrue(inst.isSubscribed("tick"));
-        assertFalse(inst.isSubscribed("net_receive"));
+        assertTrue(inst.isSubscribed("Tick"));
+        assertFalse(inst.isSubscribed("NetReceive"));
     }
 }

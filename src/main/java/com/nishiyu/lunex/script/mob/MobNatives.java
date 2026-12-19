@@ -113,7 +113,7 @@ final class MobNatives implements ScriptLedger.Binder {
     // ==========================================
 
     private void system() {
-        fn("system.chat", c -> {
+        fn("Server.Chat", c -> {
             CustomBioMobEntity mob = mob(c);
             String message = c.stringArg(0);
             if (mob.level() instanceof ServerLevel sl) {
@@ -123,8 +123,8 @@ final class MobNatives implements ScriptLedger.Binder {
             }
             return null;
         });
-        fn("system.getTime", c -> (double) System.currentTimeMillis());
-        fn("system.isJson", c -> {
+        fn("Server.GetTime", c -> (double) System.currentTimeMillis());
+        fn("Server.IsJson", c -> {
             String s = c.stringArg(0);
             if (s == null || s.isEmpty()) return false;
             try {
@@ -145,11 +145,15 @@ final class MobNatives implements ScriptLedger.Binder {
             c.subscribe(c.stringArg(0), c.arg(1));
             return null;
         });
-        fn("Entity.type", c -> {
+        fn("Mob.off", c -> {
+            c.unsubscribe(c.stringArg(0), c.arg(1));
+            return null;
+        });
+        fn("Entity.Type", c -> {
             Entity e = host(c).live((EntityRef) c.receiver());
             return e == null || e.isRemoved() ? "" : BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
         });
-        fn("Entity.health", c -> {
+        fn("Entity.Health", c -> {
             Entity e = host(c).live((EntityRef) c.receiver());
             return e instanceof LivingEntity le && !e.isRemoved() ? (double) le.getHealth() : 0.0;
         });
@@ -160,22 +164,22 @@ final class MobNatives implements ScriptLedger.Binder {
     // ==========================================
 
     private void movement() {
-        fn("Mob.moveTo", c -> {
+        fn("Mob.MoveTo", c -> {
             CustomBioMobEntity mob = mob(c);
             mob.grid.release(); // 木で動くので、グリッドモードを抜ける
             mob.brain.blackboard().set(BehaviorTree.DESTINATION, new BlockPos(c.intArg(0), c.intArg(1), c.intArg(2)));
             mob.brain.command("moveTo");
             return null;
         });
-        fn("Mob.stop", c -> {
+        fn("Mob.Stop", c -> {
             CustomBioMobEntity mob = mob(c);
             mob.brain.blackboard().remove(BehaviorTree.DESTINATION);
             mob.getNavigation().stop();
             mob.brain.command("stop");
             return null;
         });
-        fn("Mob.isMechanical", c -> mob(c).isMechanical() && !mob(c).isRemoved());
-        fn("Mob.getRunningPath", c -> mob(c).brain.runningPath());
+        fn("Mob.IsMechanical", c -> mob(c).isMechanical() && !mob(c).isRemoved());
+        fn("Mob.GetRunningPath", c -> mob(c).brain.runningPath());
     }
 
     // ==========================================
@@ -205,13 +209,13 @@ final class MobNatives implements ScriptLedger.Binder {
     }
 
     private void grid() {
-        fn("Mob.forward", c -> await(c, m -> m.grid.requestMove(m.grid.getFacing())));
-        fn("Mob.back", c -> await(c, m -> m.grid.requestMove(m.grid.getFacing().getOpposite())));
-        fn("Mob.up", c -> await(c, m -> m.grid.requestMove(Direction.UP)));
-        fn("Mob.down", c -> await(c, m -> m.grid.requestMove(Direction.DOWN)));
-        fn("Mob.turnLeft", c -> await(c, m -> m.grid.requestTurn(true)));
-        fn("Mob.turnRight", c -> await(c, m -> m.grid.requestTurn(false)));
-        fn("Mob.dig", c -> {
+        fn("Mob.Forward", c -> await(c, m -> m.grid.requestMove(m.grid.getFacing())));
+        fn("Mob.Back", c -> await(c, m -> m.grid.requestMove(m.grid.getFacing().getOpposite())));
+        fn("Mob.Up", c -> await(c, m -> m.grid.requestMove(Direction.UP)));
+        fn("Mob.Down", c -> await(c, m -> m.grid.requestMove(Direction.DOWN)));
+        fn("Mob.TurnLeft", c -> await(c, m -> m.grid.requestTurn(true)));
+        fn("Mob.TurnRight", c -> await(c, m -> m.grid.requestTurn(false)));
+        fn("Mob.Dig", c -> {
             CustomBioMobEntity mob = mob(c);
             Direction dir = direction(c, 2, mob);
             int toolSlot = c.intArg(0);
@@ -220,22 +224,22 @@ final class MobNatives implements ScriptLedger.Binder {
             if ((toolSlot != 0 && tool < 0) || recovery < 0) return done(c, false);
             return await(c, m -> m.grid.requestDig(tool, recovery, dir));
         });
-        fn("Mob.place", c -> {
+        fn("Mob.Place", c -> {
             CustomBioMobEntity mob = mob(c);
             Direction dir = direction(c, 1, mob);
             int index = slot(c, 0);
             return done(c, index >= 0 && !mob.isRemoved() && mob.grid.place(index, dir));
         });
-        fn("Mob.getFacing", c -> ScriptDirections.of(mob(c).grid.getFacing()));
-        fn("Mob.isGridLocked", c -> mob(c).isGridLocked());
-        fn("Mob.releaseGrid", c -> {
+        fn("Mob.GetFacing", c -> ScriptDirections.of(mob(c).grid.getFacing()));
+        fn("Mob.IsGridLocked", c -> mob(c).isGridLocked());
+        fn("Mob.ReleaseGrid", c -> {
             mob(c).grid.release();
             return null;
         });
-        fn("Mob.getLastGridError", c -> mob(c).grid.getLastFailure());
-        fn("Mob.getEnergy", c -> mob(c).energy.getEnergyStored());
-        fn("Mob.getMaxEnergy", c -> mob(c).energy.getMaxEnergyStored());
-        fn("Mob.refuel", c -> {
+        fn("Mob.GetLastGridError", c -> mob(c).grid.getLastFailure());
+        fn("Mob.GetEnergy", c -> mob(c).energy.getEnergyStored());
+        fn("Mob.GetMaxEnergy", c -> mob(c).energy.getMaxEnergyStored());
+        fn("Mob.Refuel", c -> {
             int max = count(c, 1);
             int index = slot(c, 0);
             return index < 0 ? 0 : mob(c).grid.refuel(index, max);
@@ -247,22 +251,22 @@ final class MobNatives implements ScriptLedger.Binder {
     // ==========================================
 
     private void inventory() {
-        fn("Mob.getInventorySize", c -> mob(c).inventory.getContainerSize());
-        fn("Mob.getItemCount", c -> {
+        fn("Mob.GetInventorySize", c -> mob(c).inventory.getContainerSize());
+        fn("Mob.GetItemCount", c -> {
             int index = slot(c, 0);
             return index < 0 ? 0 : mob(c).inventory.getItem(index).getCount();
         });
-        fn("Mob.getItemDetail", c -> {
+        fn("Mob.GetItemDetail", c -> {
             int index = slot(c, 0);
             if (index < 0) return null;
             ItemStack stack = mob(c).inventory.getItem(index);
             if (stack.isEmpty()) return null;
             Map<String, Object> item = new LinkedHashMap<>();
-            item.put("name", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-            item.put("count", stack.getCount());
+            item.put("Name", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            item.put("Count", stack.getCount());
             return Values.fromJava(item);
         });
-        fn("Mob.transferTo", c -> {
+        fn("Mob.TransferTo", c -> {
             int max = count(c, 2);
             int size = mob(c).inventory.getContainerSize();
             return GridInventory.transfer(mob(c).inventory, GridMath.toSlotIndex(c.intArg(0), size), GridMath.toSlotIndex(c.intArg(1), size), max);
@@ -274,7 +278,7 @@ final class MobNatives implements ScriptLedger.Binder {
     // ==========================================
 
     private void ai() {
-        fn("Mob.setAi", c -> {
+        fn("Mob.SetAi", c -> {
             String id = c.stringArg(0).trim();
             if (ResourceLocation.tryParse(id) == null || AiDefinitions.get(id) == null) {
                 String problem = AiDefinitions.problem(id);
@@ -285,11 +289,11 @@ final class MobNatives implements ScriptLedger.Binder {
             mob.ai.assign(id);
             return null;
         });
-        fn("Mob.clearAi", c -> {
+        fn("Mob.ClearAi", c -> {
             mob(c).ai.clear();
             return null;
         });
-        fn("Mob.command", c -> {
+        fn("Mob.SendCommand", c -> {
             mob(c).ai.command(c.stringArg(0));
             return null;
         });

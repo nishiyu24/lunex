@@ -38,15 +38,19 @@ import java.util.TreeSet;
  * ホストごとの型の宣言（{@link Declarations}）・補完と説明（{@link #catalog}）・関数の結び付け（{@link #natives}）を作る。
  * どれも同じ宣言から作るので、候補・呼び出し・説明が食い違わない。
  *
- * <p><b>BT のノードからの導出</b>（アドオンの葉も同じ規則。宣言を二重に書かない）:
+ * <p><b>BT のノードからの導出</b>（アドオンの葉も同じ規則。宣言を二重に書かない。名前は C# の PascalCase。PC-3）:
  * <ul>
- *   <li>組み立て・修飾（{@code bt.sequence} など）は {@code Node bt.<名前>(引数…, 子)}。子は組み立てなら {@code params Node[] children}、
- *       修飾なら {@code Node child}。省ける引数は、後ろから省いた呼び方を足す（{@code bt.loop(child)}・{@code bt.loop(3, child)}）。</li>
- *   <li>条件の葉は {@code observe bool Mob.<camelCase>(…)}、行動の葉は {@code Act Mob.<camelCase>(…)}。記憶から読むキーの引数は値の引数
+ *   <li>組み立て・修飾（{@code bt.sequence} など）は {@code Node Bt.<PascalCase>(引数…, 子)}。子は組み立てなら {@code params Node[] children}、
+ *       修飾なら {@code Node child}。省ける引数は、後ろから省いた呼び方を足す（{@code Bt.Loop(child)}・{@code Bt.Loop(3, child)}）。</li>
+ *   <li>条件の葉は {@code observe bool Mob.<PascalCase>(…)}、行動の葉は {@code Act Mob.<PascalCase>(…)}。記憶から読むキーの引数は値の引数
  *       （{@code target}。エンティティは {@code Entity}、ブロックは {@code Pos}、どちらでもよいものは両方の呼び方）になる。省ける引数は
- *       最後の {@code options} のオブジェクトにまとめる（ノード {@code bt.action.move_to} → {@code mob.moveTo(enemy)}）。</li>
+ *       必須の引数の後ろに既定値付きで並べる（C# の省略可能な引数。名前付き引数で途中だけ渡せる）。ノード {@code bt.action.move_to} →
+ *       {@code mob.MoveTo(enemy, speed: 1.2)}。引数の名前は camelCase。</li>
  *   <li>記憶へ書く葉と、何でも読む葉（{@code ANY}）は導けない。宣言で書き表して {@code coversNodes} に載せる（本体のノードで載せていなければ検証の誤り）。</li>
  * </ul>
+ *
+ * <p><b>名前の規則</b>（PC-3。{@link #validate} が確かめる）: 型・入れ物・関数・項目・イベント・値の型の項目は PascalCase、引数は camelCase。
+ * 値の型の中に無名の形（{@code { … }}）を書かない（名前の付いた値の型にする。スクリプトが {@code new} で作れるように）。
  */
 public final class ScriptLedger {
 
@@ -77,14 +81,13 @@ public final class ScriptLedger {
     }
 
     /**
-     * 台帳の 1 項目（宣言したもの、または BT のノードから導いたもの）。{@code qualified} は {@code http.get}・{@code Mob.on("hurt")}・
-     * {@code Entity}。{@code signature} は宣言の型（型なら別名の中身か親の型）。
+     * 台帳の 1 項目（宣言したもの、または BT のノードから導いたもの）。{@code qualified} は {@code Http.Get}・{@code Mob.Hurt}・
+     * {@code Entity}。{@code signature} は宣言の型（型なら別名の中身か親の型、イベントならハンドラーの型）。
      */
     public record Entry(String source, Set<HostKind> hosts, String feature, Permission permission, Kind kind,
                         String owner, String name, String signature, Doc doc, boolean derived) {
         public String qualified() {
             return switch (kind) {
-                case EVENT -> (owner == null ? "" : owner + ".") + "on(\"" + name + "\")";
                 case TYPE, NAMESPACE -> name;
                 default -> owner == null ? name : owner + "." + name;
             };
@@ -102,13 +105,12 @@ public final class ScriptLedger {
     private final List<Entry> entries = new ArrayList<>();
     /** BT のノードのうち、導けず宣言でも書き表していないもの（ノードの名前 → 理由）。 */
     private final Map<String, String> underivable = new LinkedHashMap<>();
-    /** イベントの受け取る値の名前（{@code 宣言元|Mob.on("hurt")} → {@code [amount, source, attacker]}。ブロックのひな形に使う）。 */
+    /** イベントの受け取る値の名前（{@code 宣言元|Mob.Hurt} → {@code [amount, source, attacker]}。ブロックのひな形に使う）。 */
     private final Map<String, List<String>> eventParamNames = new java.util.HashMap<>();
     private final List<String> buildProblems = new ArrayList<>();
     /** モジュールが持つ実装（{@code ホスト|入れ物.名前}）。 */
     private final Map<String, Natives.Function> implementations = new java.util.HashMap<>();
     private final Map<HostKind, Declarations> fullDeclarations = new java.util.EnumMap<>(HostKind.class);
-
     private ScriptLedger(List<Module> modules, List<Node> nodes) {
         this.modules = List.copyOf(modules);
         this.nodes = nodes.stream().sorted(Comparator.comparing(n -> n.spec().qualifiedName())).toList();
@@ -218,23 +220,26 @@ public final class ScriptLedger {
             List<Param> params = spec.params().params();
             int firstOptionalSuffix = params.size();
             while (firstOptionalSuffix > 0 && !params.get(firstOptionalSuffix - 1).isRequired()) firstOptionalSuffix--;
+            // 子は既定値を持てない引数の後ろに来るので、省ける引数は後ろから省いた呼び方（多重定義）にする
             for (int keep = firstOptionalSuffix; keep <= params.size(); keep++) {
                 List<String> parts = new ArrayList<>();
                 for (int i = 0; i < keep; i++) parts.add(params.get(i).type() + " " + camel(params.get(i).name()));
                 if (children != null) parts.add(children);
-                out.add(new Entry(src, ai, "", null, Kind.FUNCTION, "bt", spec.name(), "Node (" + String.join(", ", parts) + ")",
+                out.add(new Entry(src, ai, "", null, Kind.FUNCTION, "Bt", pascal(spec.name()), "Node (" + String.join(", ", parts) + ")",
                         spec.doc(), true));
             }
             return out;
         }
-        // 葉
+        // 葉: 必須の引数（宣言の順）→ 省ける引数（既定値付き、宣言の順）
         List<String> required = new ArrayList<>();
         List<String> optional = new ArrayList<>();
         int targetIndex = -1;
+        boolean keyNamed = false;
         for (Param p : spec.params().params()) {
             BtNodeSpec.KeyUse k = keys.get(p.name());
-            String name = k != null ? "target" : camel(p.name());
+            String name = k != null && !keyNamed ? "target" : camel(p.name());
             if (k != null) {
+                keyNamed = true;
                 if (k.write()) throw new Underivable("記憶へ書くキー " + p.name() + " を持つ（台帳で移行先を宣言する）");
                 String type = switch (k.type()) {
                     case ENTITY -> "Entity";
@@ -247,37 +252,63 @@ public final class ScriptLedger {
                 };
                 if (type == null) throw new Underivable("何でも読むキー " + p.name() + " を持つ（台帳で移行先を宣言する）");
                 if (type.equals("@target")) targetIndex = required.size();
+                // 記憶から読む値は、省けば記憶のキーの既定値から読む（null で表す）
                 if (p.isRequired()) required.add(type + " " + name);
-                else optional.add(type + "? " + name + ";");
+                else optional.add(type + "? " + name + " = null");
             } else if (p.isRequired()) {
                 required.add(p.type() + " " + name);
             } else {
-                optional.add(p.type() + "? " + name + ";");
+                optional.add(p.type() + " " + name + " = " + literal(p));
             }
         }
-        if (!optional.isEmpty()) required.add("{ " + String.join(" ", optional) + " }? options = null");
+        List<String> all = new ArrayList<>(required);
+        all.addAll(optional);
         boolean condition = spec.kind() == BtNodeSpec.Kind.CONDITION;
         String result = condition ? "observe bool" : "Act";
         List<String> variants = new ArrayList<>();
         if (targetIndex >= 0) {
             for (String t : List.of("Entity", "Pos")) {
-                List<String> parts = new ArrayList<>(required);
+                List<String> parts = new ArrayList<>(all);
                 parts.set(targetIndex, parts.get(targetIndex).replace("@target", t));
                 variants.add(result + " (" + String.join(", ", parts) + ")");
             }
         } else {
-            variants.add(result + " (" + String.join(", ", required) + ")");
+            variants.add(result + " (" + String.join(", ", all) + ")");
         }
-        for (int i = 0; i < variants.size(); i++) {
-            out.add(new Entry(src, ai, "", null, Kind.FUNCTION, "Mob", camel(spec.name()), variants.get(i), spec.doc(), true));
+        for (String variant : variants) {
+            out.add(new Entry(src, ai, "", null, Kind.FUNCTION, "Mob", pascal(spec.name()), variant, spec.doc(), true));
         }
         return out;
     }
 
-    /** {@code move_to} → {@code moveTo}。 */
+    /** 省ける引数の既定値の書き方（{@code 1.0}・{@code 16}・{@code true}・{@code "minecraft:stone"}）。 */
+    private static String literal(Param p) throws Underivable {
+        Object v = p.defaultValue();
+        return switch (v) {
+            case Boolean b -> b.toString();
+            case Integer i when p.type().equals(Param.DOUBLE) -> i + ".0";
+            case Integer i -> i.toString();
+            case Double d -> {
+                if (d.isNaN() || d.isInfinite()) throw new Underivable("既定値 " + d + " を書き表せない");
+                String t = Double.toString(d);
+                yield t.contains("E") ? new java.math.BigDecimal(d).toPlainString() : t;
+            }
+            case Number num -> num.toString();
+            case String str -> com.nishiyu.lunex.script.lang.syntax.Formatter.quote(str);
+            default -> throw new Underivable("既定値 " + v + " を書き表せない");
+        };
+    }
+
+    /** {@code move_to} → {@code moveTo}（引数の名前）。 */
     static String camel(String snake) {
+        String p = pascal(snake);
+        return p.isEmpty() ? p : Character.toLowerCase(p.charAt(0)) + p.substring(1);
+    }
+
+    /** {@code move_to} → {@code MoveTo}（関数の名前）。 */
+    static String pascal(String snake) {
         StringBuilder sb = new StringBuilder();
-        boolean up = false;
+        boolean up = true;
         for (char c : snake.toCharArray()) {
             if (c == '_') {
                 up = true;
@@ -306,12 +337,12 @@ public final class ScriptLedger {
     }
 
     /**
-     * ホストの型の宣言（標準の名前・台帳の名前・入口の形）。AI のホストは {@code await} を使わないので {@code wait} を外す
+     * ホストの型の宣言（標準の名前・台帳の名前・入口の形）。AI のホストは {@code await} を使わないので {@code Wait} を外す
      * （AI の入口・条件・購読は同期の呼び出しで動く。§5.3）。
      */
     public Declarations declarations(Context ctx) {
         Declarations.Builder b = Declarations.standard();
-        if (ctx.host() == HostKind.AI) b.removeGlobal("wait");
+        if (ctx.host() == HostKind.AI) b.removeGlobal("Wait");
         List<Entry> applicable = entries.stream().filter(e -> e.appliesTo(ctx)).toList();
         // 型: 名前で区別する型（親が先）→ 別名 → 入れ物 → 項目・イベント
         List<Entry> pending = new ArrayList<>(applicable.stream().filter(e -> e.kind() == Kind.TYPE && !isAlias(e)).toList());
@@ -356,10 +387,7 @@ public final class ScriptLedger {
                         if (e.owner() == null) b.global(e.name(), e.signature());
                         else b.member(e.owner(), e.name(), e.signature());
                     }
-                    case EVENT -> {
-                        if (e.owner() == null) b.global("on", e.signature());
-                        else b.member(e.owner(), "on", e.signature());
-                    }
+                    case EVENT -> b.event(e.owner(), e.name(), e.signature());
                     default -> {
                     }
                 }
@@ -401,7 +429,8 @@ public final class ScriptLedger {
         for (Entry e : entries) {
             if (!e.appliesTo(ctx)) continue;
             String sig = switch (e.kind()) {
-                case TYPE -> isAlias(e) ? Types.display(decls.namedTypes().get(e.name())) : e.signature();
+                case TYPE -> isAlias(e) && decls.namedTypes().get(e.name()) instanceof Type.Obj o ? Types.displayFields(o)
+                        : isAlias(e) ? Types.display(decls.namedTypes().get(e.name())) : e.signature();
                 case NAMESPACE -> "";
                 default -> {
                     resolve(decls, e.signature()); // ホストの型の名前で読めることを確かめる
@@ -463,14 +492,21 @@ public final class ScriptLedger {
             Natives.Function fn = binder == null ? null : binder.bind(key);
             if (fn == null) fn = implementations.get(ctx.host() + "|" + key);
             if (fn == null) fn = unconnected(key);
-            if (owner == null) b.global(member, fn);
+            if (e.kind() == Kind.EVENT) {
+                b.subscription(owner, fn);
+                // -= の処理（なければ NativeCall.subscribe で購読するホスト向けの既定の処理）
+                String offKey = (owner == null ? "" : owner) + ".off";
+                Natives.Function off = binder == null ? null : binder.bind(offKey);
+                if (off == null) off = implementations.get(ctx.host() + "|" + offKey);
+                if (off != null) b.unsubscription(owner, off);
+            } else if (owner == null) b.global(member, fn);
             else if (e.kind() == Kind.PROPERTY) b.property(owner, member, fn);
             else b.function(owner, member, fn);
         }
         return b.build();
     }
 
-    /** 宣言に名前があるか（{@code http.get}・{@code Mob.moveTo}・{@code wait}。試験が使う）。 */
+    /** 宣言に名前があるか（{@code Http.Get}・{@code Mob.MoveTo}・{@code Wait}。試験が使う）。 */
     static boolean exists(Declarations d, String name) {
         int dot = name.indexOf('.');
         if (dot < 0) return d.globals().containsKey(name) || d.namedTypes().containsKey(name);
@@ -502,6 +538,7 @@ public final class ScriptLedger {
         }
         for (Entry e : entries) {
             if (!e.doc().isComplete()) problems.add("script: " + e.source() + " " + e.qualified() + " の説明（日英）がそろっていない");
+            problems.addAll(naming(e));
         }
         Set<String> nodeNames = new java.util.HashSet<>();
         for (Node n : nodes) nodeNames.add(n.spec().qualifiedName());
@@ -517,6 +554,90 @@ public final class ScriptLedger {
             }
         }
         return problems;
+    }
+
+    /**
+     * 名前の規則（PC-3）: 型・入れ物・関数・項目・イベント・値の型の項目は PascalCase、引数とイベントの受け取る値は camelCase。
+     * 値の型の中・関数の形の中に無名の形 {@code { … }} を書かない（名前の付いた値の型にする）。
+     */
+    static List<String> naming(Entry e) {
+        List<String> out = new ArrayList<>();
+        String where = "script: " + e.source() + " " + e.qualified();
+        if (!isPascal(e.name())) {
+            out.add(where + " の名前は PascalCase で書く（C# の命名規則。例: " + suggestPascal(e.name()) + "）");
+        }
+        if (e.owner() != null && !isPascal(e.owner())) out.add(where + " の入れ物・型の名前は PascalCase で書く");
+        String sig = e.signature();
+        switch (e.kind()) {
+            case TYPE -> {
+                if (isAlias(e)) {
+                    String body = sig.trim();
+                    if (!body.startsWith("{")) break;
+                    for (String field : recordFields(body)) {
+                        if (!isPascal(field)) out.add(where + " の項目 " + field + " は PascalCase で書く（例: " + suggestPascal(field) + "）");
+                    }
+                    if (body.substring(1).contains("{")) out.add(where + " の中に無名の形 { … } がある（名前の付いた値の型にする）");
+                }
+            }
+            case FUNCTION, PROPERTY -> {
+                if (sig.contains("{")) out.add(where + " の形に無名の形 { … } がある（名前の付いた値の型にする）");
+                for (String param : paramNames(sig)) {
+                    if (!isCamel(param)) out.add(where + " の引数 " + param + " は camelCase で書く");
+                }
+            }
+            default -> {
+            }
+        }
+        return out;
+    }
+
+    /** {@code MoveTo}・{@code Ok}・{@code X}（英大文字で始まり、_ を含まない）。 */
+    static boolean isPascal(String name) {
+        return !name.isEmpty() && Character.isUpperCase(name.charAt(0)) && name.chars().allMatch(Character::isLetterOrDigit);
+    }
+
+    /** {@code targetIp}（英小文字で始まり、_ を含まない）。 */
+    static boolean isCamel(String name) {
+        return !name.isEmpty() && Character.isLowerCase(name.charAt(0)) && name.chars().allMatch(Character::isLetterOrDigit);
+    }
+
+    private static String suggestPascal(String name) {
+        if (name.equals(name.toUpperCase(Locale.ROOT)) && name.length() > 1) {
+            return pascal(name.toLowerCase(Locale.ROOT));
+        }
+        return pascal(name.replace('.', '_'));
+    }
+
+    /** {@code { int X; int Y; }} の項目の名前。 */
+    private static List<String> recordFields(String body) {
+        List<String> out = new ArrayList<>();
+        String inner = body.substring(1, body.lastIndexOf('}'));
+        int depth = 0;
+        int start = 0;
+        for (int i = 0; i <= inner.length(); i++) {
+            char c = i < inner.length() ? inner.charAt(i) : ';';
+            if (c == '<' || c == '{' || c == '(' || c == '[') depth++;
+            else if (c == '>' || c == '}' || c == ')' || c == ']') depth--;
+            else if (c == ';' && depth == 0) {
+                String part = inner.substring(start, i).trim();
+                start = i + 1;
+                if (part.isEmpty()) continue;
+                out.add(part.substring(part.lastIndexOf(' ') + 1));
+            }
+        }
+        return out;
+    }
+
+    /** 関数の形 {@code R (T a, U b = 1)} の引数の名前（項目なら空）。 */
+    private static List<String> paramNames(String sig) {
+        List<String> out = new ArrayList<>();
+        List<Diagnostic> diags = new ArrayList<>();
+        Ast.TypeNode node = Parser.parseType(sig, true, diags);
+        if (node instanceof Ast.ObservedType o) node = o.inner;
+        if (node instanceof Ast.FunctionSig f) {
+            for (Ast.TypeMember p : f.params) out.add(p.name);
+        }
+        return out;
     }
 
     /** アドオンの BT のノードで、導けず宣言でも書き表していないもの（起動時に警告する。Lunex Script からは使えない）。 */

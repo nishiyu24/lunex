@@ -45,12 +45,12 @@
 <ol>
   <li>Place a machine frame next to a simple machine and type <code>/assemble</code> in the machine’s terminal. The buttons that start a file program are on the assembled mainframe. Afterwards, using the machine opens the <strong>Mainframe Overview</strong> instead of the terminal.</li>
   <li>Type <code>/edit</code> in the terminal. On an assembled mainframe, the <strong>Edit</strong> button in the overview opens the same editor. Start with the <a href="language.html#starter">hello program</a>.</li>
-  <li>Save the file in <code>&lt;game&gt;/&lt;workspaceDir&gt;/&lt;workspace ID&gt;/</code>. The machine creates a workspace from its ID if necessary. Program disks and <code>fs.saveFile</code> can also populate it.</li>
-  <li>Select <code>BootProgram</code> or call <code>machine.setBootProgram</code>. A blank setting selects <code>startup.cs</code>. Names without an extension receive <code>.cs</code>, including files imported from a program disk.</li>
+  <li>Save the file in <code>&lt;game&gt;/&lt;workspaceDir&gt;/&lt;workspace ID&gt;/</code>. The machine creates a workspace from its ID if necessary. Program disks and <code>Fs.SaveFile</code> can also populate it.</li>
+  <li>Select <code>BootProgram</code> or call <code>Machine.SetBootProgram</code>. A blank setting selects <code>startup.cs</code>. Names without an extension receive <code>.cs</code>, including files imported from a program disk.</li>
   <li>In the overview, select <strong>Mainframe Core</strong> in the parts list and press <strong>Start VM</strong> or <strong>Stop VM</strong>, or send <code>boot</code>, <code>stop</code> or <code>reboot</code> remotely. The status returns to STOPPED when the program finishes. Press <strong>Terminal</strong> in the overview to read its output. Boot compiles the selected program each time. The terminal shows up to five errors with their line and column if compilation fails.</li>
 </ol>
 
-<p>The machine calls <code>public override void Main()</code> once. Fields retain values between events. When <code>Main</code> returns, outstanding waits and <code>on</code> subscriptions keep the program running. With neither, it finishes.</p>
+<p>The machine calls <code>public override void Main()</code> once. Fields retain values between events. When <code>Main</code> returns, outstanding waits and event subscriptions such as <code>Tick += …</code> keep the program running. With neither, it finishes.</p>
 
 <h2 id="terminal">Terminal and editor</h2>
 
@@ -58,7 +58,7 @@
 <thead><tr><th>Input</th><th>Result</th></tr></thead>
 <tbody>
 <tr><td><code>1 + 2</code></td><td>Prints <code>3</code> like <code>Console.WriteLine(1 + 2)</code>. Arrays, lists, dictionaries and objects print as JSON through <code>Json.Stringify</code>.</td></tr>
-<tr><td><code>machine.setLabel("miner")</code></td><td>Runs a statement. The terminal accepts an omitted final semicolon.</td></tr>
+<tr><td><code>Machine.SetLabel("miner")</code></td><td>Runs a statement. The terminal accepts an omitted final semicolon.</td></tr>
 <tr><td><code>int a = 1;</code> then <code>a</code> on another line</td><td>The second line fails. Each line runs as a separate program.</td></tr>
 <tr><td><code>/edit</code> or <code>/edit miner</code></td><td>Opens the boot program or a named file and binds the editor to this machine.</td></tr>
 <tr><td><code>/help</code>, <code>/clear</code>, <code>/assemble</code>, <code>/exit</code></td><td>Runs a terminal command.</td></tr>
@@ -86,7 +86,7 @@
 <tr><td>Probe tag</td><td>The block beyond its first enabled face</td></tr>
 </tbody></table></div>
 
-<p>For a probe face, pass a <code>Direction</code> value such as <code>Direction.NORTH</code>. A string like <code>"north"</code> has the wrong type. Relative directions <code>FRONT</code>, <code>BACK</code>, <code>LEFT</code> and <code>RIGHT</code> cause a location-specific error on a probe.</p>
+<p>For a probe face, pass a <code>Direction</code> value such as <code>Direction.North</code>. A string like <code>"north"</code> has the wrong type. Relative directions <code>Front</code>, <code>Back</code>, <code>Left</code> and <code>Right</code> cause a location-specific error on a probe.</p>
 
 <h2 id="storage">Watch storage</h2>
 
@@ -100,13 +100,13 @@
 
     async Task watch() {
         while (true) {
-            var found = inventory.searchItem("self:east", "minecraft:cobblestone");
+            var found = Inventory.SearchItem("self:east", "minecraft:cobblestone");
             foreach (var slot in found) {
-                if (slot.count &gt; 64) {
-                    inventory.pullItem("self:east", slot.slot, slot.count - 64);
+                if (slot.Count &gt; 64) {
+                    Inventory.PullItem("self:east", slot.Slot, slot.Count - 64);
                 }
             }
-            await wait(20);
+            await Wait(20);
         }
     }
 }
@@ -114,16 +114,16 @@
 
 <h2 id="redstone">React to redstone</h2>
 
-<p>Install a probe in the mainframe. The first reading after loading establishes a baseline. Each subsequent input change sends a <code>redstone</code> event. This handler sets the west output to 15 when the east input becomes positive.</p>
+<p>Install a probe in the mainframe. The first reading after loading establishes a baseline. Each subsequent input change raises the <code>RedstoneChanged</code> event. This handler sets the west output to 15 when the east input becomes positive.</p>
 
 <pre><code class="language-csharp">public class Program : MachineScript {
     public override void Main() {
-        on("redstone", (side, power) =&gt; {
-            if (side == Direction.EAST &amp;&amp; power &gt; 0) {
+        RedstoneChanged += (side, power) =&gt; {
+            if (side == Direction.East &amp;&amp; power &gt; 0) {
                 Console.WriteLine($"East input = {power}");
-                rs.setRedstoneOutput("self:west", 15);
+                Redstone.SetRedstoneOutput("self:west", 15);
             }
-        });
+        };
     }
 }
 </code></pre>
@@ -134,38 +134,38 @@
 
 <pre><code class="language-csharp">public class Program : MachineScript {
     public override void Main() {
-        net.setConfig("10.0.0.2", "255.255.255.0", "10.0.0.1");
-        on("net_receive", (senderIp, port, data) =&gt; {
+        Net.SetConfig("10.0.0.2", "255.255.255.0", "10.0.0.1");
+        NetReceive += (senderIp, port, data) =&gt; {
             if (port == 80) {
                 Console.WriteLine($"{senderIp} sent {data}");
-                net.send(senderIp, 81, "ok");
+                Net.Send(senderIp, 81, "ok");
             }
-        });
+        };
     }
 }
 </code></pre>
 
 <h2 id="http">Read HTTP and JSON</h2>
 
-<p>Enable <code>enableHttpApi</code> and supply a real endpoint that returns a numeric <code>price</code>. Check <code>res.ok</code> before parsing the response. A failed request provides <code>res.error</code>.</p>
+<p>Enable <code>enableHttpApi</code> and supply a real endpoint that returns a numeric <code>price</code>. Check <code>res.Ok</code> before parsing the response. A failed request provides <code>res.Error</code>.</p>
 
 <p class="note"><strong>Request frequency</strong> · This example can send a request every tick while the machine has enough energy. For a live service, use an async loop with a delay between requests, as in <a href="#storage">Watch storage</a>.</p>
 
 <pre><code class="language-csharp">public class Program : MachineScript {
     public override void Main() {
-        on("tick", async () =&gt; {
-            if (machine.getEnergy("self") &lt; 1000) {
+        Tick += async () =&gt; {
+            if (Machine.GetEnergy("self") &lt; 1000) {
                 return;
             }
-            var res = await http.get("https://api.example.com/price");
-            if (!res.ok) {
-                Console.WriteLine(res.error);
+            var res = await Http.Get("https://api.example.com/price");
+            if (!res.Ok) {
+                Console.WriteLine(res.Error);
                 return;
             }
-            var data = Json.Parse(res.body);
+            var data = Json.Parse(res.Body);
             int price = data.price;
             Console.WriteLine($"Price = {price}");
-        });
+        };
     }
 }
 </code></pre>
@@ -174,23 +174,23 @@
 
 <p class="note"><strong>Build limitation</strong> · The Enderframe integration is parked in <code>src/enderframe-parked</code>. This build has no in-game path to load a screen script. The example documents the client host for when <code>ClientScreenScripts.loadClientScript</code> is connected.</p>
 
-<p>The last argument of <code>screen.load(target, html, css, script)</code> supplies a <code>ScreenScript</code> program for the player’s client. It can use <code>fetch</code>, <code>on</code>, <code>Direction</code>, <code>wait</code> and the <a href="language.html#library">standard library</a>.</p>
+<p>The last argument of <code>Screen.Load(target, html, css, script)</code> supplies a <code>ScreenScript</code> program for the player’s client. It can use <code>Fetch</code>, the <code>ScreenAction</code> and <code>ServerEvent</code> events, <code>Direction</code>, <code>Wait</code> and the <a href="language.html#library">standard library</a>.</p>
 
 <pre><code class="language-csharp">public class Program : ScreenScript {
     public override void Main() {
-        on("action", (name, value) =&gt; {
+        ScreenAction += (name, value) =&gt; {
             if (name == "refresh") {
                 refresh();
             }
-        });
-        on("server_event", (name, json) =&gt; {
+        };
+        ServerEvent += (name, json) =&gt; {
             Console.WriteLine($"{name}: {json}");
-        });
+        };
         refresh();
     }
 
     async Task refresh() {
-        string status = await fetch("status");
+        string status = await Fetch("status");
         Console.WriteLine($"status: {status}");
     }
 }
@@ -199,9 +199,9 @@
 <div class="scroll"><table>
 <thead><tr><th>Operation</th><th>Behavior</th></tr></thead>
 <tbody>
-<tr><td><code>await fetch(endpoint)</code></td><td>The machine handles <code>fetch_request</code> and calls <code>screen.sendFetchResponse(requestId, json)</code>. The client waits for a string until a response arrives or the screen closes.</td></tr>
-<tr><td><code>on("action", …)</code></td><td>Runs on a user action such as pressing a button.</td></tr>
-<tr><td><code>on("server_event", …)</code></td><td>Receives events sent with <code>screen.broadcastEvent</code>.</td></tr>
+<tr><td><code>await Fetch(endpoint)</code></td><td>The machine handles <code>FetchRequest</code> and calls <code>Screen.SendFetchResponse(requestId, json)</code>. The client waits for a string until a response arrives or the screen closes.</td></tr>
+<tr><td><code>ScreenAction += (name, value) =&gt; { … };</code></td><td>Runs on a user action such as pressing a button.</td></tr>
+<tr><td><code>ServerEvent += (name, json) =&gt; { … };</code></td><td>Receives events sent with <code>Screen.BroadcastEvent</code>.</td></tr>
 </tbody></table></div>
 
 <p>The host checks the script first. Output and errors go to the client log. Scripts run at the end of the client tick on the main thread. Reopening a screen starts fresh.</p>
@@ -213,14 +213,14 @@
 <div class="scroll"><table>
 <thead><tr><th>Names</th><th>Requirement</th></tr></thead>
 <tbody>
-<tr><td><code>system</code>, <code>machine</code>, <code>inventory</code>, <code>database</code>, <code>net</code>, <code>printer</code>, <code>wait</code>, <code>on</code> and the <a href="language.html#library">standard library</a> (<code>Console</code>, <code>Json</code>, <code>Math</code>, <code>Random</code>, <code>Array</code>, <code>string</code>)</td><td>Always available</td></tr>
-<tr><td><code>probe</code>, <code>rs</code>, <code>redstone</code></td><td>Probe (<code>lunex:probe</code>)</td></tr>
-<tr><td><code>router</code></td><td>Router (<code>lunex:router</code>)</td></tr>
-<tr><td><code>screen</code>, <code>fetch_request</code></td><td>Screen (<code>lunex:screen</code>)</td></tr>
-<tr><td><code>speaker</code></td><td>Speaker (<code>lunex:speaker</code>)</td></tr>
-<tr><td><code>fs</code></td><td>Machines receive <code>file</code> access to their own workspace. Paths containing <code>..</code>, <code>:</code> or <code>.lifespan</code> are rejected.</td></tr>
-<tr><td><code>http</code></td><td>The <code>network</code> permission requires <code>enableHttpApi</code>. Only HTTP and HTTPS are supported, with a five-second timeout. Setting <code>httpAllowLocalIp</code> to false blocks local and LAN addresses.</td></tr>
-<tr><td><code>commands</code></td><td>The <code>command</code> permission requires the <code>HasCommandUpgrade</code> NBT flag. Commands run at level 4. There is currently no upgrade item.</td></tr>
+<tr><td><code>Server</code>, <code>Machine</code>, <code>Inventory</code>, <code>Database</code>, <code>Net</code>, <code>Printer</code>, <code>Wait</code>, the events <code>Tick</code>, <code>NetReceive</code>, <code>NetworkUpdated</code> and <code>FetchRequest</code>, and the <a href="language.html#library">standard library</a> (<code>Console</code>, <code>Json</code>, <code>Math</code>, <code>Random</code>, <code>Array</code>, <code>string</code>)</td><td>Always available</td></tr>
+<tr><td><code>Probe</code>, <code>Redstone</code>, <code>RedstoneChanged</code></td><td>Probe (<code>lunex:probe</code>)</td></tr>
+<tr><td><code>Router</code></td><td>Router (<code>lunex:router</code>)</td></tr>
+<tr><td><code>Screen</code></td><td>Screen (<code>lunex:screen</code>)</td></tr>
+<tr><td><code>Speaker</code></td><td>Speaker (<code>lunex:speaker</code>)</td></tr>
+<tr><td><code>Fs</code></td><td>Machines receive <code>file</code> access to their own workspace. Paths containing <code>..</code>, <code>:</code> or <code>.lifespan</code> are rejected.</td></tr>
+<tr><td><code>Http</code></td><td>The <code>network</code> permission requires <code>enableHttpApi</code>. Only HTTP and HTTPS are supported, with a five-second timeout. Setting <code>httpAllowLocalIp</code> to false blocks local and LAN addresses.</td></tr>
+<tr><td><code>Commands</code></td><td>The <code>command</code> permission requires the <code>HasCommandUpgrade</code> NBT flag. Commands run at level 4. There is currently no upgrade item.</td></tr>
 </tbody></table></div>
 
 <p>Add-ons can attach an implementation to <code>ScriptModuleSpec</code> with <code>.implement(c -&gt; …)</code>. For this host, <code>c.instance().host()</code> is a <code>MachineHost</code>.</p>
@@ -234,8 +234,8 @@
 <ul>
   <li>Each tick allows 200,000 instructions across machines, 20,000 per machine and 5,000 per task. A task that exhausts its share continues next tick. Heavy work can delay other tasks on the same machine.</li>
   <li>A runtime error stops the affected task. The terminal reports the location and the last player to interact receives a notification. Other subscriptions remain active.</li>
-  <li>Use <code>await wait(n)</code> in an async method for a delay. Time is measured in game ticks, which can take longer under server load.</li>
-  <li><code>machine.shutdown</code>, <code>machine.reboot</code> and <code>machine.runRemoteProgram</code> take effect after the tick’s scripts finish. Pass a workspace filename to <code>machine.runRemoteProgram(target, "name")</code>. A program cannot import another file or execute a string of source code.</li>
+  <li>Use <code>await Wait(n)</code> in an async method for a delay. Time is measured in game ticks, which can take longer under server load.</li>
+  <li><code>Machine.Shutdown</code>, <code>Machine.Reboot</code> and <code>Machine.RunRemoteProgram</code> take effect after the tick’s scripts finish. Pass a workspace filename to <code>Machine.RunRemoteProgram(target, "name")</code>. A program cannot import another file or execute a string of source code.</li>
 </ul>
 </article>
 </main>

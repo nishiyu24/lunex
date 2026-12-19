@@ -9,36 +9,33 @@ public class Boss : AiScript {
         Act ToEnemy(Func<Entity, Act> make) {
             var target = enemy;
             if (target == null) {
-                return mob.lookAround();
+                return mob.LookAround();
             }
             return make(target);
         }
 
-        mob.sense("@player", { radius: 16, filter: "attackable" }, {
-            found: e => { enemy = e; },
-            lost: e => {
-                if (enemy == e) {
-                    enemy = null;
-                }
+        mob.Sense("@player", radius: 16, filter: "attackable", found: e => { enemy = e; }, lost: e => {
+            if (enemy == e) {
+                enemy = null;
             }
         });
-        mob.on("hurt", (amount, cause, attacker) => {
+        mob.Hurt += (amount, cause, attacker) => {
             if (attacker != null) {
                 enemy = attacker;
             }
-            if (phase == 1 && mob.healthBelow(50)) {
+            if (phase == 1 && mob.HealthBelow(50)) {
                 phase = 2;
             }
-        });
+        };
 
-        return bt.priority(
-            bt.named("enraged", bt.when(() => phase == 2 && enemy != null, bt.sequence(
-                bt.run(() => ToEnemy(t => mob.moveTo(t, { distance: 2.5, speed: 1.4 }))),
-                bt.run(() => ToEnemy(t => mob.skill("lunex:slam", { target: t }))),
-                bt.run(() => ToEnemy(t => mob.skill("lunex:dash", { target: t })))
+        return Bt.Priority(
+            Bt.Named("enraged", Bt.When(() => phase == 2 && enemy != null, Bt.Sequence(
+                Bt.Run(() => ToEnemy(t => mob.MoveTo(t, distance: 2.5, speed: 1.4))),
+                Bt.Run(() => ToEnemy(t => mob.Skill("lunex:slam", target: t))),
+                Bt.Run(() => ToEnemy(t => mob.Skill("lunex:dash", target: t)))
             ))),
-            bt.named("fight", bt.when(() => enemy != null, bt.run(() => ToEnemy(t => mob.attackMelee(t, { speed: 1.1 }))))),
-            bt.named("guard", bt.run(() => mob.lookAround()))
+            Bt.Named("fight", Bt.When(() => enemy != null, Bt.Run(() => ToEnemy(t => mob.AttackMelee(t, speed: 1.1))))),
+            Bt.Named("guard", Bt.Run(() => mob.LookAround()))
         );
     }
 }

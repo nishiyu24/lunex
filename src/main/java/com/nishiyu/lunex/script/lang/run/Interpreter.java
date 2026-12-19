@@ -458,9 +458,21 @@ final class Interpreter {
                 Object[] values = new Object[n];
                 for (int i = n - 1; i >= 0; i--) values[i] = fr.pop();
                 ScriptMap m = new ScriptMap();
-                for (int i = 0; i < n; i++) m.entries.put(program.name(code[pc + 2 + i]), values[i]);
+                String record = program.name(code[pc + 2]);
+                m.record = record.isEmpty() ? null : record;
+                for (int i = 0; i < n; i++) m.entries.put(program.name(code[pc + 3 + i]), values[i]);
                 fr.push(m);
-                fr.pc = pc + 2 + n;
+                fr.pc = pc + 3 + n;
+            }
+            case Op.ARRANGE -> {
+                int k = code[pc + 1];
+                int n = code[pc + 2];
+                Object[] written = popArgs(fr, k);
+                Object[] arranged = new Object[n];
+                java.util.Arrays.fill(arranged, Values.UNSET);
+                for (int i = 0; i < k; i++) arranged[code[pc + 3 + i]] = written[i];
+                for (Object v : arranged) fr.push(v);
+                fr.pc = pc + 3 + k;
             }
             case Op.NEW_MAP -> {
                 fr.push(new ScriptMap());
@@ -665,7 +677,8 @@ final class Interpreter {
             throw new ScriptError(RuntimeCode.HOST_ERROR, e.key(), ex.getMessage());
         }
         try {
-            return Values.fromJava(r);
+            // 宣言の型で record の名前を付ける（ホストは record を Map で返す）
+            return natives.tagResult(e.key(), Values.fromJava(r));
         } catch (IllegalArgumentException ex) {
             throw new ScriptError(RuntimeCode.HOST_ERROR, e.key(), ex.getMessage());
         }
@@ -794,8 +807,8 @@ final class Interpreter {
                 }
                 yield s.substring(start, start + len);
             }
-            case "ToUpper" -> s.toUpperCase(Locale.ROOT);
-            case "ToLower" -> s.toLowerCase(Locale.ROOT);
+            case "ToUpper" -> Casing.upper(s);
+            case "ToLower" -> Casing.lower(s);
             case "Trim" -> trim(s);
             case "Split" -> split(s, (String) args[0]);
             case "Replace" -> {
@@ -860,7 +873,8 @@ final class Interpreter {
 
     /**
      * 数の書式（C# の標準の書式のうち {@code F}・{@code F0}〜{@code F99} だけ。ほかは実行時の誤り）。
-     * {@code F} は小数点以下 2 桁（InvariantCulture）。正確な 10 進の値を、ちょうど半分なら 0 から遠い方へ丸める。
+     * {@code F} は小数点以下 2 桁（InvariantCulture）。double の正確な値を、ちょうど半分なら偶数の方へ丸める（.NET 10 と同じ。
+     * {@code 0.5.ToString("F0")} は {@code "0"}、{@code 2.5} は {@code "2"}。試験 {@code CSharpRunTest} で .NET と比べる）。
      */
     private static String format(Number n, String fmt) {
         if (fmt.isEmpty() || fmt.equals("G")) return Values.text(n);
@@ -876,7 +890,7 @@ final class Interpreter {
         if (n instanceof Integer i) return new BigDecimal(i).setScale(digits, RoundingMode.UNNECESSARY).toPlainString();
         double d = n.doubleValue();
         if (Double.isNaN(d) || Double.isInfinite(d)) return Values.formatDouble(d);
-        String out = new BigDecimal(d).setScale(digits, RoundingMode.HALF_UP).toPlainString();
+        String out = new BigDecimal(d).setScale(digits, RoundingMode.HALF_EVEN).toPlainString();
         // -0.001 を F2 にすると C# は "-0.00"（符号を残す）。BigDecimal は符号を落とすので足す
         if (d < 0 || (d == 0 && 1 / d < 0)) {
             if (!out.startsWith("-")) out = "-" + out;
@@ -1078,9 +1092,11 @@ final class Interpreter {
     private void setItem(Object obj, Object key, Object v) {
         if (!(obj instanceof ScriptMap m)) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "[" + Values.display(key) + "]");
         Object k = dictKey(key, "Dictionary");
-        if (!m.entries.containsKey(k)) checkSize(m.entries.size() + 1);
-        // 既存の鍵の書き換えも版を進める（.NET Core 3.0 以降の文書: 列挙子を無効にしないのは Remove と Clear だけ）
-        m.version++;
+        // 新しい鍵だけ版を進める。既存の鍵の書き換えは列挙を止めない（.NET 10 で確かめた。試験 CSharpRunTest）
+        if (!m.entries.containsKey(k)) {
+            checkSize(m.entries.size() + 1);
+            m.version++;
+        }
         m.entries.put(k, v);
     }
 
@@ -1191,22 +1207,32 @@ final class Interpreter {
             case Type.MapOf m -> {
                 if (!(v instanceof ScriptMap map)) throw mismatch(path, t, v);
                 charge(map.entries.size());
+                // record を含むなら写しを作る（dynamic の値と分ける。下の Type.Obj を見る）
+                ScriptMap copy = RecordTags.needs(m.value()) ? new ScriptMap() : null;
                 for (Map.Entry<Object, Object> e : map.entries.entrySet()) {
-                    checkJson(e.getValue(), m.value(), path + "[" + Values.toJsonText(Values.display(e.getKey())) + "]");
+                    Object x = checkJson(e.getValue(), m.value(), path + "[" + Values.toJsonText(Values.display(e.getKey())) + "]");
+                    if (copy != null) copy.entries.put(e.getKey(), x);
                 }
-                return v;
+                return copy != null ? copy : v;
             }
             case Type.Obj o -> {
                 if (!(v instanceof ScriptMap map)) throw mismatch(path, t, v);
+                // record は dynamic の値の写しにする（C# の JsonSerializer.Deserialize<T> と同じく、新しい値。元の dynamic を
+                // 書き換えても record は変わらない）。項目は宣言の順で、ない項目（null になりうるもの）は null
+                ScriptMap record = new ScriptMap();
+                record.record = o.name();
                 for (Map.Entry<String, Type.Field> e : o.fields().entrySet()) {
                     String p = path + "." + e.getKey();
                     if (!map.entries.containsKey(e.getKey())) {
-                        if (e.getValue().optional() || Types.isNullable(e.getValue().type())) continue;
+                        if (e.getValue().optional() || Types.isNullable(e.getValue().type())) {
+                            record.entries.put(e.getKey(), null);
+                            continue;
+                        }
                         throw new ScriptError(RuntimeCode.JSON_TYPE, p, Types.display(e.getValue().type()), "missing");
                     }
-                    checkJson(map.entries.get(e.getKey()), e.getValue().type(), p);
+                    record.entries.put(e.getKey(), checkJson(map.entries.get(e.getKey()), e.getValue().type(), p));
                 }
-                return v;
+                return record;
             }
             default -> {
                 return v;
@@ -1217,8 +1243,14 @@ final class Interpreter {
     private Object checkJsonItems(Object v, Type t, Type element, String path) {
         if (!(v instanceof ScriptArray arr)) throw mismatch(path, t, v);
         charge(arr.items.size());
-        for (int i = 0; i < arr.items.size(); i++) checkJson(arr.items.get(i), element, path + "[" + i + "]");
-        return v;
+        if (!RecordTags.needs(element)) {
+            for (int i = 0; i < arr.items.size(); i++) checkJson(arr.items.get(i), element, path + "[" + i + "]");
+            return v;
+        }
+        // record を含む配列は写しにする（要素の record が dynamic の値の写しになるため）
+        List<Object> items = new ArrayList<>(arr.items.size());
+        for (int i = 0; i < arr.items.size(); i++) items.add(checkJson(arr.items.get(i), element, path + "[" + i + "]"));
+        return new ScriptArray(items);
     }
 
     private static ScriptError mismatch(String path, Type t, Object v) {

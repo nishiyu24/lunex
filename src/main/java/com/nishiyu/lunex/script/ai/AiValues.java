@@ -101,22 +101,22 @@ public final class AiValues {
     }
 
     // ==========================================
-    // 位置（Pos = { int x; int y; int z; }）
+    // 位置（Pos = { int X; int Y; int Z; }）
     // ==========================================
 
     /** スクリプトの {@code Pos} を作る。 */
     public static ScriptMap pos(int x, int y, int z) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("x", x);
-        m.put("y", y);
-        m.put("z", z);
-        return (ScriptMap) Values.fromJava(m);
+        m.put("X", x);
+        m.put("Y", y);
+        m.put("Z", z);
+        return Values.record("Pos", m);
     }
 
     /** {@code Pos} を {@code [x, y, z]} に読む（形が違えば null）。 */
     public static int[] posOf(Object v) {
         if (!(v instanceof ScriptMap m)) return null;
-        if (!(m.get("x") instanceof Number x) || !(m.get("y") instanceof Number y) || !(m.get("z") instanceof Number z)) return null;
+        if (!(m.get("X") instanceof Number x) || !(m.get("Y") instanceof Number y) || !(m.get("Z") instanceof Number z)) return null;
         return new int[]{x.intValue(), y.intValue(), z.intValue()};
     }
 

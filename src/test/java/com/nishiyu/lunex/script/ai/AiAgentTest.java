@@ -31,26 +31,23 @@ class AiAgentTest {
                     Entity? enemy = null;
                     var task = "idle";
 
-                    mob.sense("@monster", { radius: 12, filter: "attackable" }, {
-                        found: e => { enemy = e; },
-                        lost: e => {
+                    mob.Sense("@monster", radius: 12, filter: "attackable", found: e => { enemy = e; }, lost: e => {
                             if (enemy == e) {
                                 enemy = null;
                             }
-                        }
-                    });
-                    mob.on("command", name => { task = name; });
+                        });
+                    mob.Command += name => { task = name; };
 
-                    return bt.priority(
-                        bt.when(() => enemy != null, bt.timeout(300, bt.run(() => {
+                    return Bt.Priority(
+                        Bt.When(() => enemy != null, Bt.Timeout(300, Bt.Run(() => {
                             var target = enemy;
                             if (target == null) {
-                                return mob.lookAround();
+                                return mob.LookAround();
                             }
-                            return mob.attackMelee(target, { speed: 1.2 });
+                            return mob.AttackMelee(target, speed: 1.2);
                         }))),
-                        bt.when(() => task == "harvest", bt.behavior("lunex:farming")),
-                        bt.run(() => mob.lookAround())
+                        Bt.When(() => task == "harvest", Bt.Behavior("lunex:farming")),
+                        Bt.Run(() => mob.LookAround())
                     );
                 }
             }
@@ -107,7 +104,7 @@ class AiAgentTest {
             assertEquals("lunex:farming", t.children().get(1).children().get(1).params().get("id"));
             assertEquals(1, t.children().get(2).slot());
             assertEquals(List.of(new AiAgent.Sense(0, "@monster", 12, "attackable")), a.takeNewSenses());
-            assertTrue(a.subscribed().contains("command"));
+            assertTrue(a.subscribed().contains("Command"));
         }
         assertNotSame(agents.get(0).instance(), agents.get(1).instance(), "実行状態は個体ごと");
     }
@@ -123,7 +120,7 @@ class AiAgentTest {
         assertEquals(bits(0, 1), a.takeChangedConditions(), "初めて計算した条件は変わったものとして渡す");
         EntityRef zombie = a.handle("11111111-0000-0000-0000-000000000000", "Entity");
         a.sensed(0, true, zombie);
-        b.post("command", "harvest");
+        b.post("Command", "harvest");
         pass(a, b);
         assertTrue(a.condition(0), "敵を見つけた個体だけ");
         assertFalse(b.condition(0));
@@ -147,7 +144,7 @@ class AiAgentTest {
         assertEquals(passes, a.conditionPasses());
         a.post("not_subscribed", 1);
         assertFalse(a.needsWork(), "購読していないイベントは積まない");
-        a.post("command", "harvest");
+        a.post("Command", "harvest");
         assertTrue(a.needsWork());
         pass(a);
         assertEquals(passes + 1, a.conditionPasses());
@@ -191,9 +188,9 @@ class AiAgentTest {
                 public class Program : AiScript {
                     public override Node Main(Mob mob) {
                         Pos? log = null;
-                        return bt.sequence(
-                            bt.run(() => mob.findBlock("minecraft:oak_log", p => { log = p; }, { radius: 8 })),
-                            bt.check(() => log != null)
+                        return Bt.Sequence(
+                            Bt.Run(() => mob.FindBlock("minecraft:oak_log", p => { log = p; }, radius: 8)),
+                            Bt.Check(() => log != null)
                         );
                     }
                 }
@@ -226,7 +223,7 @@ class AiAgentTest {
         AiDefinition def = define("test:observe", """
                 public class Program : AiScript {
                     public override Node Main(Mob mob) {
-                        return bt.when(() => !mob.healthBelow(50), bt.run(() => mob.lookAround()));
+                        return Bt.When(() => !mob.HealthBelow(50), Bt.Run(() => mob.LookAround()));
                     }
                 }
                 """);
@@ -252,15 +249,60 @@ class AiAgentTest {
         assertTrue(a.takeObservationRequests().isEmpty(), "同じ観測は 1 度だけ求める");
     }
 
-    /** 外からの入力の回数（{@code bt.run} が失敗の後の待ちをやめる目安。PE-6）。行動の関数の呼び出しは数えない。 */
+    /** 共有 AI のイベントも C# と同じく、登録したハンドラーをすべて呼び、-= で最後の 1 つを外す。全部外すと購読しない。 */
+    @Test
+    void aiEventsAreMulticastAndRemovedWithMinusEquals() {
+        AiDefinition def = define("test:multicast", """
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        var total = 0;
+                        void One(string name) { total += 1; }
+                        void Ten(string name) { total += 10; }
+                        mob.Command += One;
+                        mob.Command += Ten;
+                        mob.Command += One;
+                        mob.Command -= One;
+                        mob.Click += p => { };
+                        mob.Click -= p => { };
+                        return Bt.When(() => total == 11, Bt.Run(() => mob.LookAround()));
+                    }
+                }
+                """);
+        AiAgent a = agent(def, 1);
+        pass(a);
+        pass(a);
+        assertTrue(a.subscribed().contains("Command"));
+        assertTrue(a.subscribed().contains("Click"), "別の所に書いたラムダは外れない");
+        assertFalse(a.condition(0));
+        a.post("Command", "go");
+        pass(a);
+        assertTrue(a.condition(0), "One と Ten が 1 回ずつ（外した One は呼ばない）");
+
+        AiDefinition none = define("test:unsubscribed", """
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        void Handle(string name) { }
+                        mob.Command += Handle;
+                        mob.Command -= Handle;
+                        return Bt.Run(() => mob.LookAround());
+                    }
+                }
+                """);
+        AiAgent b = agent(none, 2);
+        pass(b);
+        pass(b);
+        assertFalse(b.subscribed().contains("Command"), "全部外すと購読しない");
+    }
+
+    /** 外からの入力の回数（{@code Bt.Run} が失敗の後の待ちをやめる目安。PE-6）。行動の関数の呼び出しは数えない。 */
     @Test
     void inputsCountOutsideChangesButNotActFunctions() {
         AiDefinition def = define("test:inputs", """
                 public class Program : AiScript {
                     public override Node Main(Mob mob) {
                         var task = "a";
-                        mob.on("command", name => { task = name; });
-                        return bt.when(() => task == "a" && !mob.healthBelow(50), bt.run(() => mob.lookAround()));
+                        mob.Command += name => { task = name; };
+                        return Bt.When(() => task == "a" && !mob.HealthBelow(50), Bt.Run(() => mob.LookAround()));
                     }
                 }
                 """);
@@ -274,9 +316,9 @@ class AiAgentTest {
         pass(a);
         assertEquals(1, a.takeActs().size());
         assertEquals(before, a.inputs(), "行動の関数の呼び出しは数えない");
-        a.post("click", "x");
+        a.post("Click", "x");
         assertEquals(before, a.inputs(), "購読していないイベントは積まず、数えない");
-        a.post("command", "b");
+        a.post("Command", "b");
         assertEquals(before + 1, a.inputs(), "イベント");
         a.setObservation(req.get(0).key(), false);
         assertEquals(before + 2, a.inputs(), "観測の値の変化");
@@ -294,7 +336,7 @@ class AiAgentTest {
             public class Program : AiScript {
                 public override Node Main(Mob mob) {
                     var mode = "idle";
-                    mob.on("command", name => {
+                    mob.Command += name => {
                         if (name == "loop") {
                             var i = 0;
                             while (true) {
@@ -306,8 +348,8 @@ class AiAgentTest {
                             mode = $"{xs[3]}";
                         }
                         mode = name;
-                    });
-                    return bt.when(() => mode == "go", bt.run(() => mob.lookAround()));
+                    };
+                    return Bt.When(() => mode == "go", Bt.Run(() => mob.LookAround()));
                 }
             }
             """;
@@ -319,9 +361,9 @@ class AiAgentTest {
         AiAgent crashing = agent(def, 2);
         AiAgent healthy = agent(def, 3);
         pass(looping, crashing, healthy);
-        looping.post("command", "loop");
-        crashing.post("command", "crash");
-        healthy.post("command", "go");
+        looping.post("Command", "loop");
+        crashing.post("Command", "crash");
+        healthy.post("Command", "go");
         pass(looping, crashing, healthy);
         assertEquals(AiAgent.State.FAILED, looping.state());
         assertTrue(looping.failure().contains("sync_budget") || looping.failure().contains(RuntimeCode.SYNC_BUDGET.id()), looping.failure());
@@ -332,7 +374,7 @@ class AiAgentTest {
         assertTrue(healthy.condition(0));
         assertTrue(looping.instance().isStopped(), "止めた個体の実行状態は解放する");
         assertFalse(looping.needsWork());
-        looping.post("command", "go");
+        looping.post("Command", "go");
         assertFalse(looping.needsWork(), "止めた個体はイベントを受けない");
     }
 
@@ -345,7 +387,7 @@ class AiAgentTest {
                         for (int i = 0; i < 100; i++) {
                             total += i;
                         }
-                        return bt.check(() => total > 0);
+                        return Bt.Check(() => total > 0);
                     }
                 }
                 """);
@@ -379,7 +421,7 @@ class AiAgentTest {
         AiDefinition def = define("test:maid", MAID);
         AiAgent a = agent(def, 1);
         pass(a);
-        a.post("command", "harvest");
+        a.post("Command", "harvest");
         pass(a);
         assertTrue(a.condition(1));
         byte[] saved = a.save();
@@ -394,11 +436,11 @@ class AiAgentTest {
         assertNotNull(t);
         assertEquals(3, t.children().size());
         assertEquals(1, b.takeNewSenses().size(), "mob.sense の登録も戻る（main はやり直さない）");
-        assertTrue(b.subscribed().contains("command"));
+        assertTrue(b.subscribed().contains("Command"));
         assertFalse(b.condition(1), "復元の直後は条件を計算していない");
         pass(b);
         assertTrue(b.condition(1), "変数 task が戻る");
-        b.post("command", "idle");
+        b.post("Command", "idle");
         pass(b);
         assertFalse(b.condition(1), "購読も戻る");
     }
@@ -408,7 +450,7 @@ class AiAgentTest {
         AiDefinition v1 = define("test:maid", MAID);
         AiAgent a = agent(v1, 1);
         pass(a);
-        a.post("command", "harvest");
+        a.post("Command", "harvest");
         pass(a);
         byte[] saved = a.save();
 
@@ -454,7 +496,7 @@ class AiAgentTest {
             for (int step = 0; step < 30; step++) {
                 for (AiAgent a : agents) {
                     int r = rnd.nextInt(10);
-                    if (r == 0) a.post("command", commands[rnd.nextInt(commands.length)]);
+                    if (r == 0) a.post("Command", commands[rnd.nextInt(commands.length)]);
                     else if (r == 1) a.sensed(0, true, a.handle("33333333-0000-0000-0000-00000000000" + rnd.nextInt(5), "Entity"));
                     else if (r == 2) a.requestRun(rnd.nextInt(2));
                 }

@@ -91,7 +91,7 @@ public final class Types {
             case Type.Obj o -> {
                 java.util.LinkedHashMap<String, Type.Field> fields = new java.util.LinkedHashMap<>();
                 o.fields().forEach((k, f) -> fields.put(k, new Type.Field(widen(f.type()), f.optional())));
-                yield new Type.Obj(fields);
+                yield new Type.Obj(o.name(), fields);
             }
             default -> t;
         };
@@ -116,6 +116,16 @@ public final class Types {
     // ==================================================================
 
     /** C# の書き方で表示する（{@code int?}・{@code Entity[]}・{@code Func<Entity, bool>}・{@code Task<int>}）。 */
+    /** record の項目（{@code { int X; int Y; int Z; }}。台帳の目録と文書に使う）。 */
+    public static String displayFields(Type.Obj o) {
+        if (o.fields().isEmpty()) return "{ }";
+        StringBuilder sb = new StringBuilder("{ ");
+        for (Map.Entry<String, Type.Field> e : o.fields().entrySet()) {
+            sb.append(display(e.getValue().type())).append(' ').append(e.getKey()).append("; ");
+        }
+        return sb.append('}').toString();
+    }
+
     public static String display(Type t) {
         return switch (t) {
             case Type.Prim p -> p.display();
@@ -126,15 +136,10 @@ public final class Types {
             case Type.Seq q -> "IEnumerable<" + display(q.element()) + ">";
             case Type.MapOf m -> "Dictionary<" + display(m.key()) + ", " + display(m.value()) + ">";
             case Type.Task task -> task.result() == VOID ? "Task" : "Task<" + display(task.result()) + ">";
-            case Type.Obj o -> {
-                if (o.fields().isEmpty()) yield "{ }";
-                StringBuilder sb = new StringBuilder("{ ");
-                for (Map.Entry<String, Type.Field> e : o.fields().entrySet()) {
-                    sb.append(display(e.getValue().type())).append(' ').append(e.getKey()).append("; ");
-                }
-                yield sb.append('}').toString();
-            }
+            case Type.Obj o when o.name() != null -> o.name();
+            case Type.Obj o -> displayFields(o);
             case Type.Function f -> displayFunction(f);
+            case Type.Event e -> "event " + displayFunction(e.handler());
             case Type.Overloads o -> display(o.signatures().get(0)) + (o.signatures().size() > 1 ? " (+" + (o.signatures().size() - 1) + ")" : "");
             case Type.Union u -> {
                 List<Type> rest = new ArrayList<>(u.members());
@@ -159,7 +164,7 @@ public final class Types {
         if (f.observer()) sb.append("observe ");
         if (simple) {
             boolean action = f.result() == VOID;
-            sb.append(action ? "Action" : "Func");
+            sb.append(f.delegate() != null ? f.delegate() : action ? "Action" : "Func");
             List<String> parts = new ArrayList<>();
             for (Type.Param p : f.params()) parts.add(display(p.type()));
             if (!action) parts.add(display(f.result()));
@@ -219,6 +224,8 @@ public final class Types {
             };
             case Type.MapOf m -> from instanceof Type.MapOf fm && invariant(fm.key(), m.key()) && invariant(fm.value(), m.value());
             case Type.Task t -> from instanceof Type.Task ft && isAssignable(ft.result(), t.result());
+            // record は名前で区別する（C# と同じ）。無名の形だけ構造で比べる
+            case Type.Obj o when o.name() != null -> from instanceof Type.Obj fo && o.name().equals(fo.name());
             case Type.Obj o -> from instanceof Type.Obj fo && objectAssignable(fo, o);
             case Type.Opaque o -> from instanceof Type.Opaque fo && !o.isNamespace() && fo.isSubtypeOf(o);
             case Type.Function f -> switch (from) {
@@ -250,6 +257,8 @@ public final class Types {
 
     private static boolean functionAssignable(Type.Function from, Type.Function to) {
         if (to.observer() && !from.observer()) return false;
+        // デリゲートの型は名前で区別する（C# と同じ。ラムダとメソッドは名前を持たず、どれにもなれる）
+        if (from.delegate() != null && to.delegate() != null && !from.delegate().equals(to.delegate())) return false;
         // 引数の数は合わせる（C# と同じ。省ける引数は足りなくてよい）
         if (!to.hasRest() && !from.hasRest()) {
             if (from.requiredCount() > to.params().size() || from.params().size() < to.params().size()) return false;
@@ -277,6 +286,9 @@ public final class Types {
             case Type.StringLiteral s -> true;
             case Type.Special s -> s == NULL || s == JSON || s == ERROR || s == NEVER || s == PRINTABLE;
             case Type.Union u -> u.members().stream().allMatch(Types::isPrintable);
+            // record は C# と同じく Pos { X = 1, Y = 2, Z = 3 } の形の文字になる（項目がすべて文字にできるときだけ。
+            // 配列の項目は C# では System.String[] のような型の名前になり、Lunex の実行時にはその名前がないため）
+            case Type.Obj o -> o.name() != null && o.fields().values().stream().allMatch(f -> isPrintable(f.type()));
             default -> false;
         };
     }
@@ -363,14 +375,14 @@ public final class Types {
             case Type.Obj o -> {
                 java.util.LinkedHashMap<String, Type.Field> fields = new java.util.LinkedHashMap<>();
                 o.fields().forEach((k, f) -> fields.put(k, new Type.Field(substitute(f.type(), bindings), f.optional())));
-                yield new Type.Obj(fields);
+                yield new Type.Obj(o.name(), fields);
             }
             case Type.Function f -> {
                 List<Type.Param> params = new ArrayList<>();
                 for (Type.Param p : f.params()) params.add(new Type.Param(p.name(), substitute(p.type(), bindings), p.optional(), p.rest()));
                 List<Type.TypeVar> remaining = new ArrayList<>(f.typeParams());
                 remaining.removeIf(bindings::containsKey);
-                yield new Type.Function(remaining, params, substitute(f.result(), bindings), f.observer());
+                yield new Type.Function(remaining, params, substitute(f.result(), bindings), f.observer(), f.delegate());
             }
             default -> t;
         };

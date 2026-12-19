@@ -7,11 +7,9 @@ import java.util.Set;
 
 /**
  * 言語の標準（PC-2 から C# の名前と型）。どのホストでも使える名前（{@code Console}・{@code Json}・{@code Math}・{@code Random}・
- * {@code Array}・{@code string}・{@code wait}）と、文字列・数・bool・配列・{@code List<T>}・{@code IEnumerable<T>}・{@code Dictionary<K, V>} の項目。
+ * {@code Array}・{@code string}・{@code Wait}）と、文字列・数・bool・配列・{@code List<T>}・{@code IEnumerable<T>}・{@code Dictionary<K, V>} の項目。
  * {@code observe} の付いた関数は値を読むだけで、条件の中で呼べる。
- *
- * <p>旧名（PC-1 までの JS 風の名前）は {@link #renamed}・{@link #renamedMember}・{@link #renamedGlobal} が新しい書き方を返し、
- * 検査器が {@code renamed} の診断にする。対応表は文書（DESIGN_PLAN の B4.6）と試験で同じものを使う。
+
  */
 public final class StandardLibrary {
 
@@ -29,15 +27,8 @@ public final class StandardLibrary {
     private static final Map<String, Type> MAP_MEMBERS = new LinkedHashMap<>();
 
     /** 旧名 → 新しい書き方（受け手の種類ごと）。 */
-    private static final Map<String, String> RENAMED_STRING = new LinkedHashMap<>();
-    private static final Map<String, String> RENAMED_NUMBER = new LinkedHashMap<>();
-    private static final Map<String, String> RENAMED_ARRAY = new LinkedHashMap<>();
-    private static final Map<String, String> RENAMED_LIST = new LinkedHashMap<>();
-    private static final Map<String, String> RENAMED_MAP = new LinkedHashMap<>();
     /** {@code 入れ物.旧名} → 新しい書き方。 */
-    private static final Map<String, String> RENAMED_MEMBERS = new LinkedHashMap<>();
     /** 一番外側の旧名 → 新しい名前。 */
-    private static final Map<String, String> RENAMED_GLOBALS = new LinkedHashMap<>();
 
     static {
         Declarations.Builder b = Declarations.builder();
@@ -83,12 +74,12 @@ public final class StandardLibrary {
                 "Clear", "void ()",
                 "Contains", "observe bool (T item)",
                 "IndexOf", "observe int (T item)",
-                "Find", "observe T? (Func<T, bool> match)",
-                "FindIndex", "observe int (Func<T, bool> match)",
-                "FindAll", "observe List<T> (Func<T, bool> match)",
-                "Exists", "observe bool (Func<T, bool> match)",
-                "TrueForAll", "observe bool (Func<T, bool> match)",
-                "ConvertAll", "observe <U> List<U> (Func<T, U> converter)",
+                "Find", "observe T? (Predicate<T> match)",
+                "FindIndex", "observe int (Predicate<T> match)",
+                "FindAll", "observe List<T> (Predicate<T> match)",
+                "Exists", "observe bool (Predicate<T> match)",
+                "TrueForAll", "observe bool (Predicate<T> match)",
+                "ConvertAll", "observe <U> List<U> (Converter<T, U> converter)",
                 "ForEach", "void (Action<T> action)",
                 "GetRange", "observe List<T> (int index, int count)",
                 "Reverse", "void ()",
@@ -112,31 +103,6 @@ public final class StandardLibrary {
                 "Clear", "void ()",
                 "GetValueOrDefault", "observe V? (K key)");
 
-        renamed(RENAMED_STRING,
-                "length", "Length", "includes", "Contains(…)", "startsWith", "StartsWith(…)", "endsWith", "EndsWith(…)",
-                "indexOf", "IndexOf(…)", "slice", "Substring(start, length)", "toUpperCase", "ToUpper()", "toLowerCase", "ToLower()",
-                "trim", "Trim()", "split", "Split(…)", "replaceAll", "Replace(…)", "padStart", "PadLeft(width)", "toString", "ToString()");
-        renamed(RENAMED_NUMBER, "toString", "ToString()", "toFixed", "ToString(\"F2\")");
-        renamed(RENAMED_ARRAY,
-                "length", "Length", "push", "List<T>.Add(…)", "pop", "List<T>.RemoveAt(…)", "map", "Array.ConvertAll(xs, f)",
-                "filter", "Array.FindAll(xs, f)", "find", "Array.FindIndex(xs, f)", "some", "Array.Exists(xs, f)",
-                "every", "Array.TrueForAll(xs, f)", "forEach", "foreach (var x in xs)", "indexOf", "Array.IndexOf(xs, x)",
-                "includes", "Contains(…)", "join", "string.Join(\", \", xs)", "slice", "List<T>.GetRange(index, count)");
-        renamed(RENAMED_LIST,
-                "length", "Count", "push", "Add(…)", "pop", "RemoveAt(Count - 1)", "map", "ConvertAll(f)", "filter", "FindAll(f)",
-                "find", "Find(f)", "some", "Exists(f)", "every", "TrueForAll(f)", "forEach", "ForEach(f)", "indexOf", "IndexOf(…)",
-                "includes", "Contains(…)", "join", "string.Join(\", \", xs)", "slice", "GetRange(index, count)");
-        renamed(RENAMED_MAP,
-                "size", "Count", "get", "d[key]", "has", "ContainsKey(…)", "set", "d[key] = value", "delete", "Remove(…)",
-                "clear", "Clear()", "keys", "Keys", "values", "Values");
-        renamed(RENAMED_MEMBERS,
-                "console.log", "Console.WriteLine(…)", "JSON.parse", "Json.Parse(…)", "JSON.stringify", "Json.Stringify(…)",
-                "Math.abs", "Math.Abs(…)", "Math.sign", "Math.Sign(…)", "Math.min", "Math.Min(…)", "Math.max", "Math.Max(…)",
-                "Math.floor", "(int)Math.Floor(x)", "Math.ceil", "(int)Math.Ceiling(x)", "Math.round", "(int)Math.Round(x)",
-                "Math.trunc", "(int)Math.Truncate(x)", "Math.sqrt", "Math.Sqrt(…)", "Math.sin", "Math.Sin(…)", "Math.cos", "Math.Cos(…)",
-                "Math.tan", "Math.Tan(…)", "Math.atan2", "Math.Atan2(…)", "Math.pow", "Math.Pow(…)",
-                "Math.random", "Random.Shared.NextDouble()", "Math.randomInt", "Random.Shared.Next(min, max)");
-        renamed(RENAMED_GLOBALS, "console", "Console", "JSON", "Json");
     }
 
     private StandardLibrary() {
@@ -157,10 +123,6 @@ public final class StandardLibrary {
             else sigs.add((Type.Function) t);
         }
         return new Type.Overloads(sigs);
-    }
-
-    private static void renamed(Map<String, String> table, String... pairs) {
-        for (int i = 0; i < pairs.length; i += 2) table.put(pairs[i], pairs[i + 1]);
     }
 
     /** 標準の名前を宣言に入れる。 */
@@ -207,11 +169,11 @@ public final class StandardLibrary {
         // C# の Array の静的なメソッド（配列は大きさを変えられないので、探す・変換する処理はここにある）
         b.namespace("Array");
         b.member("Array", "IndexOf", "observe <T> int (T[] array, T value)");
-        b.member("Array", "Exists", "observe <T> bool (T[] array, Func<T, bool> match)");
-        b.member("Array", "TrueForAll", "observe <T> bool (T[] array, Func<T, bool> match)");
-        b.member("Array", "FindIndex", "observe <T> int (T[] array, Func<T, bool> match)");
-        b.member("Array", "FindAll", "observe <T> T[] (T[] array, Func<T, bool> match)");
-        b.member("Array", "ConvertAll", "observe <T, U> U[] (T[] array, Func<T, U> converter)");
+        b.member("Array", "Exists", "observe <T> bool (T[] array, Predicate<T> match)");
+        b.member("Array", "TrueForAll", "observe <T> bool (T[] array, Predicate<T> match)");
+        b.member("Array", "FindIndex", "observe <T> int (T[] array, Predicate<T> match)");
+        b.member("Array", "FindAll", "observe <T> T[] (T[] array, Predicate<T> match)");
+        b.member("Array", "ConvertAll", "observe <T, U> U[] (T[] array, Converter<T, U> converter)");
         b.member("Array", "ForEach", "<T> void (T[] array, Action<T> action)");
 
         // string.Join・string.IsNullOrEmpty（C# の string は System.String の別名）
@@ -221,7 +183,7 @@ public final class StandardLibrary {
         }
         b.member("string", "IsNullOrEmpty", "observe bool (string? value)");
 
-        b.global("wait", "Task (int ticks)");
+        b.global("Wait", "Task (int ticks)");
     }
 
     /** {@code Console.WriteLine(object? value)}。文字にできる値（数・bool・文字列・dynamic・null）を受ける。 */
@@ -280,41 +242,4 @@ public final class StandardLibrary {
         return null;
     }
 
-    /** 組み込みの型の旧名の新しい書き方。旧名でなければ null。 */
-    public static String renamed(Type receiver, String name) {
-        return switch (receiver) {
-            case Type.Prim p when p == Types.STRING -> RENAMED_STRING.get(name);
-            case Type.StringLiteral s -> RENAMED_STRING.get(name);
-            case Type.Prim p when p == Types.INT || p == Types.DOUBLE -> RENAMED_NUMBER.get(name);
-            case Type.Array a -> RENAMED_ARRAY.get(name);
-            case Type.ListOf l -> RENAMED_LIST.get(name);
-            case Type.MapOf m -> RENAMED_MAP.get(name);
-            default -> null;
-        };
-    }
-
-    /** API の入れ物の旧名（{@code Math.floor}）の新しい書き方。旧名でなければ null。 */
-    public static String renamedMember(String owner, String name) {
-        return RENAMED_MEMBERS.get(owner + "." + name);
-    }
-
-    /** 一番外側の旧名（{@code console}・{@code JSON}）の新しい名前。旧名でなければ null。 */
-    public static String renamedGlobal(String name) {
-        return RENAMED_GLOBALS.get(name);
-    }
-
-    /** 旧名と新しい書き方の全体（{@code 受け手.旧名} → 新しい書き方。受け手は string・int・T[]・List・Map・入れ物の名前）。文書と試験で使う。 */
-    public static Map<String, String> renamedTable() {
-        Map<String, String> out = new LinkedHashMap<>();
-        RENAMED_GLOBALS.forEach((k, v) -> out.put(k, v));
-        RENAMED_MEMBERS.forEach(out::put);
-        RENAMED_STRING.forEach((k, v) -> out.put("string." + k, v));
-        RENAMED_NUMBER.forEach((k, v) -> out.put("int." + k, v));
-        RENAMED_ARRAY.forEach((k, v) -> out.put("T[]." + k, v));
-        RENAMED_LIST.forEach((k, v) -> out.put("List." + k, v));
-        RENAMED_MAP.forEach((k, v) -> out.put("Map." + k, v));
-        out.put("json", "dynamic");
-        out.put("Map<K, V>", "Dictionary<K, V>");
-        return out;
-    }
 }

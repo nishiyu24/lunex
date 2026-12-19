@@ -166,7 +166,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
             int before = lastInputs[dir.ordinal()];
             lastInputs[dir.ordinal()] = power;
             if (before >= 0 && before != power && host != null && host.isRunning()) {
-                host.fire("redstone", com.nishiyu.lunex.script.ScriptDirections.of(dir), power);
+                host.fire("RedstoneChanged", com.nishiyu.lunex.script.ScriptDirections.of(dir), power);
             }
         }
     }

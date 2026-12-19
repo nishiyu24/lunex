@@ -153,7 +153,7 @@ public final class BlockEdit {
                 code = statements(rep.code(), tree.listOf(s) != null ? tree.listOf(s).kind() : BlockTree.ListKind.BLOCK, true);
             }
             case Expr e -> {
-                if (tree.isNamePosition(e)) code = name(rep.code(), tree.parent(e) instanceof Property);
+                if (tree.isNamePosition(e)) code = name(rep.code());
                 else code = expression(rep.code(), tree.parent(e) instanceof Expr);
             }
             case TypeNode t -> code = type(rep.code());
@@ -290,17 +290,9 @@ public final class BlockEdit {
     }
 
     /** 識別子 1 つ（オブジェクトの鍵なら文字列も可）。 */
-    private static String name(String code, boolean key) {
+    private static String name(String code) {
         String s = code == null ? "" : code.strip();
         if (IDENT.matcher(s).matches() && !Lexer.KEYWORDS.contains(s)) return s;
-        if (key) {
-            Parser.Result r = Parser.parse("void " + CHECK_FN + "() {\n" + CHECK_FN + "(" + s + ");\n}");
-            if (!r.hasErrors() && r.program().body.get(0) instanceof FunctionDecl f && f.body instanceof Block b
-                    && b.body.size() == 1 && b.body.get(0) instanceof ExprStmt es && es.expr instanceof Call c
-                    && c.args.size() == 1 && c.args.get(0) instanceof StringLit) {
-                return s;
-            }
-        }
         throw new Failed(BAD_CODE, "name expected");
     }
 

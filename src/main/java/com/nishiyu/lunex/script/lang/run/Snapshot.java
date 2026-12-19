@@ -40,9 +40,10 @@ public final class Snapshot {
     /**
      * 保存形式の版（形を変えたら上げる）。版 2（PE-5）でホストが持ち続ける値（{@link ScriptInstance#pin}）を末尾に足した。
      * 版 3（PC-2）で配列・辞書の変更の版、辞書の Keys・Values（{@link ScriptView}）、{@code ForEach} の枠の版を足した。
-     * この版だけを読む（版 2 以前は {@link Reason#FORMAT_VERSION} で拒む）。
+     * 版 4（PC-3）で辞書の置き場所と空きの順（{@link SlotMap}。.NET の Dictionary と同じ並び）、record の名前、ホストの処理を始めた関数の名前を足した。
+     * この版だけを読む（版 3 以前は {@link Reason#FORMAT_VERSION} で拒む）。
      */
-    public static final int FORMAT_VERSION = 3;
+    public static final int FORMAT_VERSION = 4;
     private static final int MAGIC = 0x4C58534E; // "LXSN"
 
     public enum Reason {
@@ -270,11 +271,20 @@ public final class Snapshot {
                 }
                 case ScriptMap m -> {
                     out.writeInt(m.version);
-                    out.writeInt(m.entries.size());
-                    for (Map.Entry<Object, Object> e : m.entries.entrySet()) {
-                        value(e.getKey());
-                        value(e.getValue());
+                    nullableString(m.record);
+                    SlotMap slots = m.entries;
+                    out.writeInt(slots.slotCount());
+                    for (int k = 0; k < slots.slotCount(); k++) {
+                        boolean used = !slots.isFree(k);
+                        out.writeBoolean(used);
+                        if (used) {
+                            value(slots.slotKey(k));
+                            value(slots.slotValue(k));
+                        }
                     }
+                    List<Integer> free = slots.freeSlots();
+                    out.writeInt(free.size());
+                    for (int f : free) out.writeInt(f);
                 }
                 case Cell c -> value(c.value);
                 case Closure c -> {
@@ -290,6 +300,7 @@ public final class Snapshot {
                     error(t.error);
                     out.writeLong(t.deadline);
                     nullableString(t.hostKind);
+                    nullableString(t.nativeKey);
                     out.writeLong(t.opId);
                     nullableString(t.payload);
                     out.writeInt(t.waiters.size());
@@ -471,7 +482,7 @@ public final class Snapshot {
                 }
                 case ScriptHost.Complete done -> {
                     inst.hostOps.remove(t.opId);
-                    t.result = Values.fromJava(done.value());
+                    t.result = inst.natives().tagTaskResult(t.nativeKey, Values.fromJava(done.value()));
                     t.state = ScriptTask.State.DONE;
                     inst.wakeTask(t);
                 }
@@ -549,8 +560,33 @@ public final class Snapshot {
                     case H_MAP -> {
                         ScriptMap m = (ScriptMap) heap[i];
                         m.version = in.readInt();
+                        m.record = nullableString();
                         int n = size();
-                        for (int k = 0; k < n; k++) m.entries.put(rawValue(), rawValue());
+                        int freeCount = 0;
+                        for (int k = 0; k < n; k++) {
+                            if (in.readBoolean()) {
+                                Object key = rawValue();
+                                // 鍵は数・文字列・bool だけ（参照の解決をしないので、参照や重なりは壊れた保存）
+                                if (!(key instanceof Integer || key instanceof Double || key instanceof Boolean || key instanceof String)
+                                        || m.entries.containsKey(key)) {
+                                    throw corrupt("dictionary key");
+                                }
+                                m.entries.restoreSlot(key, rawValue());
+                            } else {
+                                m.entries.restoreSlot(null, null);
+                                freeCount++;
+                            }
+                        }
+                        int f = size();
+                        if (f != freeCount) throw corrupt("free slots");
+                        List<Integer> order = new java.util.ArrayList<>(f);
+                        java.util.Set<Integer> seen = new java.util.HashSet<>();
+                        for (int k = 0; k < f; k++) {
+                            int slot = in.readInt();
+                            if (slot < 0 || slot >= n || !m.entries.isFree(slot) || !seen.add(slot)) throw corrupt("free slot " + slot);
+                            order.add(slot);
+                        }
+                        m.entries.restoreFree(order);
                     }
                     case H_CELL -> ((Cell) heap[i]).value = rawValue();
                     case H_CLOSURE -> {
@@ -574,6 +610,7 @@ public final class Snapshot {
                         t.error = error();
                         t.deadline = in.readLong();
                         t.hostKind = nullableString();
+                        t.nativeKey = nullableString();
                         t.opId = in.readLong();
                         t.payload = nullableString();
                         int n = size();
@@ -594,11 +631,8 @@ public final class Snapshot {
             for (int i = 0; i < count; i++) {
                 switch (heap[i]) {
                     case ScriptArray a -> a.items.replaceAll(this::resolve);
-                    case ScriptMap m -> {
-                        List<Map.Entry<Object, Object>> entries = new ArrayList<>(m.entries.entrySet());
-                        m.entries.clear();
-                        for (Map.Entry<Object, Object> e : entries) m.entries.put(resolve(e.getKey()), resolve(e.getValue()));
-                    }
+                    // 置き場所と空きの順を保つため、値だけをその場で解決する（鍵は数・文字列・bool だけで参照を持たない）
+                    case ScriptMap m -> m.entries.replaceValues(this::resolve);
                     case Cell c -> c.value = resolve(c.value);
                     case ScriptTask t -> t.result = resolve(t.result);
                     default -> {

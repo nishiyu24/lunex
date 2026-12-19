@@ -90,7 +90,7 @@ public final class GridMath {
     /**
      * BioMob のグリッド動作（旧タートル API 互換）で使う方向指定の解決ロジック。
      * <p>
-     * Lunex Script の {@code Direction.FRONT} など（ホストが小文字の名前にする）で方向を受け取り、
+     * Lunex Script の {@code Direction.Front} など（ホストが小文字の名前にする）で方向を受け取り、
      * モブの現在のグリッド向き（水平 4 方向）を基準にワールド上の {@link Direction} へ変換する。
      */
     public static final class GridDirection {

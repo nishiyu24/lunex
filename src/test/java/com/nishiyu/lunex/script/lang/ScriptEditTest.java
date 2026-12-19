@@ -73,7 +73,7 @@ class ScriptEditTest {
         assertTrue(names.contains("helper"), "一番外側の関数は持ち上げる");
         assertTrue(names.contains("helper2"), "ローカル関数も持ち上げる");
         assertTrue(names.contains("LIMIT"));
-        assertTrue(names.contains("http") && names.contains("Console") && names.contains("Math"), "ホストと標準の名前");
+        assertTrue(names.contains("Http") && names.contains("Console") && names.contains("Math"), "ホストと標準の名前");
         assertTrue(names.contains("foreach") && names.contains("return"), "予約語");
         assertTrue(names.contains("HttpResponse") && names.contains("int"), "型の名前");
         assertFalse(names.contains(Completion.PROBE));
@@ -81,9 +81,11 @@ class ScriptEditTest {
         assertEquals("int", item(r, "a").detail());
         assertEquals(ItemKind.FUNCTION, item(r, "helper").kind());
         assertEquals(ItemKind.CONSTANT, item(r, "LIMIT").kind());
-        assertEquals(ItemKind.NAMESPACE, item(r, "http").kind());
+        assertEquals(ItemKind.NAMESPACE, item(r, "Http").kind());
+        assertEquals(ItemKind.EVENT, item(r, "RedstoneChanged").kind(), "イベント（+= で登録する）");
+        assertEquals("event Action<Direction, int>", item(r, "RedstoneChanged").detail());
         // 手元の名前が先、予約語が後
-        assertTrue(names.indexOf("a") < names.indexOf("http") && names.indexOf("http") < names.indexOf("return"), names.toString());
+        assertTrue(names.indexOf("a") < names.indexOf("Http") && names.indexOf("Http") < names.indexOf("return"), names.toString());
     }
 
     @Test
@@ -92,8 +94,8 @@ class ScriptEditTest {
                 public class Program : AiScript {
                     public override Node Main(Mob mob) {
                         var task = "idle";
-                        mob.on("command", name => { | });
-                        return bt.check(() => true);
+                        mob.Command += name => { | };
+                        return Bt.Check(() => true);
                     }
                 }
                 """, TestDeclarations.AI);
@@ -128,7 +130,7 @@ class ScriptEditTest {
                         int n = 3;
                         string s = "a";
                         use(|);
-                        return bt.check(() => true);
+                        return Bt.Check(() => true);
                     }
                 }
                 """, TestDeclarations.AI);
@@ -173,7 +175,7 @@ class ScriptEditTest {
                         if (e != null) {
                             use(|);
                         }
-                        return bt.check(() => true);
+                        return Bt.Check(() => true);
                     }
                 }
                 """, TestDeclarations.AI);
@@ -191,28 +193,31 @@ class ScriptEditTest {
                 public class Program : AiScript {
                     public override Node Main(Mob mob) {
                         mob.|
-                        return bt.check(() => true);
+                        return Bt.Check(() => true);
                     }
                 }
                 """, TestDeclarations.AI);
         assertTrue(mob.member());
         List<String> names = labels(mob);
-        assertTrue(names.containsAll(List.of("attack", "health", "idle", "on", "sense")), names.toString());
+        assertTrue(names.containsAll(List.of("Attack", "Health", "Idle", "Command", "Hurt", "Sense")), names.toString());
+        assertFalse(names.contains("on"), "イベントは名前で出る（on の関数はない）");
         assertFalse(names.contains("Main") || names.contains("if"), "項目だけ");
-        assertEquals("Entity", item(mob, "health").owner(), "親の型の項目は宣言した型の名前で引く");
-        assertEquals("Mob.attack", item(mob, "attack").qualified());
-        assertEquals(ItemKind.METHOD, item(mob, "attack").kind());
-        assertEquals(ItemKind.PROPERTY, item(mob, "health").kind());
+        assertEquals("Entity", item(mob, "Health").owner(), "親の型の項目は宣言した型の名前で引く");
+        assertEquals("Mob.Attack", item(mob, "Attack").qualified());
+        assertEquals(ItemKind.METHOD, item(mob, "Attack").kind());
+        assertEquals(ItemKind.PROPERTY, item(mob, "Health").kind());
+        assertEquals(ItemKind.EVENT, item(mob, "Command").kind());
+        assertEquals("Mob.Command", item(mob, "Command").qualified());
 
         Completion.Result ns = complete("""
                 public class Program : MachineScript {
                     public override void Main() {
-                        http.g|
+                        Http.G|
                     }
                 }
                 """, TestDeclarations.MACHINE);
-        assertEquals(List.of("get"), labels(ns));
-        assertEquals("http.get", ns.items().get(0).qualified());
+        assertEquals(List.of("Get"), labels(ns));
+        assertEquals("Http.Get", ns.items().get(0).qualified());
         assertEquals(new Span(86, 87), ns.replace(), "置き換えるのは入力中の語");
 
         Completion.Result str = complete("""
@@ -259,26 +264,26 @@ class ScriptEditTest {
         Completion.Result obj = complete("""
                 public class Program : MachineScript {
                     public override void Main() {
-                        on("redstone", async (side, power) => {
-                            var res = await http.get("u");
+                        RedstoneChanged += async (side, power) => {
+                            var res = await Http.Get("u");
                             Console.WriteLine(res.|);
-                        });
+                        };
                     }
                 }
                 """, TestDeclarations.MACHINE);
-        assertEquals(List.of("body", "error", "ok", "status"), labels(obj));
-        assertEquals("int", item(obj, "status").detail());
+        assertEquals(List.of("Body", "Error", "Ok", "Status"), labels(obj));
+        assertEquals("int", item(obj, "Status").detail());
 
         Completion.Result optional = complete("""
                 public class Program : AiScript {
                     public override Node Main(Mob mob) {
                         Entity? e = pick();
                         var h = e?.|;
-                        return bt.check(() => true);
+                        return Bt.Check(() => true);
                     }
                 }
                 """, TestDeclarations.AI);
-        assertEquals(List.of("health"), labels(optional), "?. の後は null を外した型の項目");
+        assertEquals(List.of("Health"), labels(optional), "?. の後は null を外した型の項目");
     }
 
     // ==========================================
@@ -312,7 +317,7 @@ class ScriptEditTest {
                 }
                 """, TestDeclarations.MACHINE);
         assertTrue(labels(r).contains("HttpResponse"), labels(r).toString());
-        assertTrue(labels(r).contains("http"));
+        assertTrue(labels(r).contains("Http"));
     }
 
     // ==========================================
@@ -325,18 +330,18 @@ class ScriptEditTest {
                 public class Program : AiScript {
                     public override Node Main(Mob mob) {
                         Entity? e = pick();
-                        var h = mob.health;
+                        var h = mob.Health;
                         Console.WriteLine("x");
-                        return bt.run(() => mob.attack(mob));
+                        return Bt.Run(() => mob.Attack(mob));
                     }
                 }
                 """;
         Source s = Source.of(src);
-        Hover.Info health = Hover.at(s, src.indexOf("health") + 2, TestDeclarations.AI);
-        assertEquals("Entity.health", health.qualified());
+        Hover.Info health = Hover.at(s, src.indexOf("Health") + 2, TestDeclarations.AI);
+        assertEquals("Entity.Health", health.qualified());
         assertEquals("double", health.type());
-        Hover.Info attack = Hover.at(s, src.indexOf("attack"), TestDeclarations.AI);
-        assertEquals("Mob.attack", attack.qualified());
+        Hover.Info attack = Hover.at(s, src.indexOf("Attack"), TestDeclarations.AI);
+        assertEquals("Mob.Attack", attack.qualified());
         assertTrue(attack.type().startsWith("Act ("), attack.type());
         Hover.Info local = Hover.at(s, src.indexOf("e = ") , TestDeclarations.AI);
         assertEquals("LOCAL", local.kind());

@@ -23,7 +23,8 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * <p>
  * {@code lunex_gametest:} 名前空間で、5 種類の拡張点（特性・ビヘイビア・ビヘイビアツリーの葉・外観・Lunex Script の宣言）を
  * それぞれ「宣言＋登録 1 行」で追加する（翻訳は拡張 MOD 自身の言語ファイル、描画は {@code GameTestAddonClient} の 1 行）。
- * ビヘイビアツリーの葉は Lunex Script の AI では {@code mob.spin()} になる（ScriptLedger がノードから導く。宣言は要らない）。
+ * ビヘイビアツリーの葉は Lunex Script の AI では {@code mob.Spin()} になる（ScriptLedger がノードから導く。宣言は要らない）。
+ * Lunex Script の名前は C# の命名規則で書く（PascalCase。PC-3 で台帳の検証が確かめる）。
  * Lunex 本体のコードには手を入れない。検証は {@code LedgerAddonGameTests}。
  */
 public final class GameTestAddon {
@@ -79,12 +80,12 @@ public final class GameTestAddon {
     public static final DeferredHolder<AppearanceSpec, AppearanceSpec> ROBOT = APPEARANCES.register("robot",
             () -> AppearanceSpec.of(AppearanceSpec.Access.MECHANICAL));
 
-    /** 5. Lunex Script の宣言: 関数 gtaddon.ping とその実装（implement。PL-6）。 */
+    /** 5. Lunex Script の宣言: 関数 GtAddon.Ping とその実装（implement。PL-6）。 */
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> SCRIPT = SCRIPT_MODULES.register("gtaddon",
             () -> ScriptModuleSpec.builder(HostKind.MACHINE, HostKind.MOB)
                     .describe("GameTest の拡張 MOD", "GameTest addon")
-                    .namespace("gtaddon")
-                    .function("ping", "string (string text)").doc("受け取った文字列に pong: を付けて返します。", "Returns the given text prefixed with pong:.")
+                    .namespace("GtAddon")
+                    .function("Ping", "string (string text)").doc("受け取った文字列に pong: を付けて返します。", "Returns the given text prefixed with pong:.")
                     .implement(c -> "pong:" + c.stringArg(0))
                     .build());
 
@@ -92,7 +93,7 @@ public final class GameTestAddon {
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> SCRIPT_EVENTS = SCRIPT_MODULES.register("gtaddon_events",
             () -> ScriptModuleSpec.builder(HostKind.MOB, HostKind.AI)
                     .describe("GameTest の拡張 MOD のイベント", "GameTest addon events")
-                    .event("Mob", "gt_ping", "double value").doc("GameTest の通知", "GameTest ping")
+                    .event("Mob", "GtPing", "double value").doc("GameTest の通知", "GameTest ping")
                     .build());
 
     public static void register(IEventBus modBus) {

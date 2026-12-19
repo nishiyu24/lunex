@@ -1,0 +1,306 @@
+package com.nishiyu.lunex.script.lang;
+
+import com.nishiyu.lunex.script.lang.run.Casing;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * 同じプログラムを Lunex と .NET（C#）で動かし、出力が同じことを確かめる（PC-3）。C# と結果が違う所を残さないための試験で、
+ * Dictionary の並び・record・文字列と数の書式・大文字と小文字などを、本物の .NET 10（InvariantGlobalization）と比べる。
+ */
+class CSharpRunTest {
+
+    /** {@code Main} の本体。Lunex では {@code MachineScript} の {@code void Main()}、C# でも同じ形で動かす。 */
+    static final List<String> CASES = List.of(
+            // Dictionary: Remove で空いた所に次の項目が入る（後から空いた所から）
+            """
+            Dictionary<string, int> d = new();
+            d["a"] = 1;
+            d["b"] = 2;
+            d["c"] = 3;
+            d.Remove("b");
+            d["d"] = 4;
+            Console.WriteLine(string.Join(",", d.Keys));
+            d.Remove("a");
+            d.Remove("c");
+            d.Add("e", 5);
+            d["f"] = 6;
+            d["g"] = 7;
+            d["d"] = 40;
+            Console.WriteLine(string.Join(",", d.Keys));
+            Console.WriteLine(string.Join(",", d.Values));
+            Console.WriteLine(d.Count);
+            foreach (var k in d.Keys) {
+                if (k == "f") d.Remove("e");
+                Console.WriteLine(k);
+            }
+            d.Clear();
+            d["x"] = 1;
+            Console.WriteLine(string.Join(",", d.Keys));
+            Dictionary<int, string> n = new();
+            for (int i = 0; i < 6; i++) n[i] = $"v{i}";
+            n.Remove(1);
+            n.Remove(4);
+            n.Remove(2);
+            n[10] = "a";
+            n[11] = "b";
+            n[12] = "c";
+            n[13] = "d";
+            Console.WriteLine(string.Join(",", n.Keys));
+            """,
+            // record: 値で比べ、名前 { 項目 = 値 } の文字になる
+            """
+            var a = new Pos(1, 2, 3);
+            var b = new Pos(X: 1, Y: 2, Z: 3);
+            Console.WriteLine(a == b);
+            Console.WriteLine(a != new Pos(1, 2, 4));
+            Console.WriteLine(a);
+            Console.WriteLine($"at {a}!");
+            Console.WriteLine("p=" + b);
+            var r = new HttpResponse(false, 404, "nf", "");
+            Console.WriteLine(r);
+            Console.WriteLine(r == new HttpResponse(false, 404, "nf", ""));
+            List<Pos> ps = [new Pos(0, 0, 0), new Pos(1, 2, 3)];
+            Console.WriteLine(ps.Contains(b));
+            Console.WriteLine(ps.IndexOf(b));
+            Console.WriteLine(ps.Remove(new Pos(0, 0, 0)));
+            Console.WriteLine(ps.Count);
+            """,
+            // 文字列
+            """
+            string s = "Straße İstanbul ǅ ﬁ ΣΑΣ ı ß";
+            Console.WriteLine(s.ToUpper());
+            Console.WriteLine(s.ToLower());
+            Console.WriteLine("abc".Substring(1));
+            Console.WriteLine("abcdef".Substring(1, 3));
+            Console.WriteLine("a,b,,c".Split(",").Length);
+            Console.WriteLine(string.Join("|", "a,b,,c".Split(",")));
+            Console.WriteLine("  x  ".Trim() + "]");
+            Console.WriteLine("7".PadLeft(3) + "|" + "7".PadRight(3) + "|");
+            Console.WriteLine("hello".IndexOf("l"));
+            Console.WriteLine("hello".Replace("l", "L"));
+            Console.WriteLine("hello".Contains("ell"));
+            Console.WriteLine("hello".StartsWith("he") && "hello".EndsWith("lo"));
+            string? none = null;
+            Console.WriteLine($"[{none}] [{true}] [{false}] [{1.5}]");
+            Console.WriteLine("x" + 1 + 2.5 + true);
+            List<bool> bs = [true, false];
+            Console.WriteLine(string.Join(", ", bs));
+            """,
+            // 数
+            """
+            double big = 1e20;
+            double nan = 0.0 / 0;
+            double neg = -1.9;
+            int max = 2147483647;
+            Console.WriteLine(0.1 + 0.2);
+            Console.WriteLine(1e21);
+            Console.WriteLine(1e15);
+            Console.WriteLine(1e16);
+            Console.WriteLine(1e17);
+            Console.WriteLine(12345678901234567.0);
+            Console.WriteLine(0.00001);
+            Console.WriteLine(1.5e-323);
+            Console.WriteLine(2e-308);
+            Console.WriteLine(2.5.ToString("F0"));
+            Console.WriteLine((-0.5).ToString("F0"));
+            Console.WriteLine((-0.001).ToString("F2"));
+            Console.WriteLine(0.125.ToString("F2"));
+            Console.WriteLine(0.375.ToString("F2"));
+            Console.WriteLine(2.345.ToString("F2"));
+            Console.WriteLine(1.005.ToString("F20"));
+            Console.WriteLine(1e22.ToString("F1"));
+            Console.WriteLine(7.ToString("F3"));
+            Console.WriteLine(123456789012345.0);
+            Console.WriteLine(0.00000015);
+            Console.WriteLine(0.0001);
+            Console.WriteLine(1 / 3.0);
+            Console.WriteLine(-0.0);
+            Console.WriteLine(1.0 / 0);
+            Console.WriteLine(-1.0 / 0);
+            Console.WriteLine(0.0 / 0);
+            Console.WriteLine((int)big);
+            Console.WriteLine((int)-big);
+            Console.WriteLine((int)nan);
+            Console.WriteLine((int)neg);
+            Console.WriteLine(max + 1);
+            Console.WriteLine(-7 / 2);
+            Console.WriteLine(-7 % 2);
+            Console.WriteLine(-7.5 % 2);
+            Console.WriteLine(-1 << 3);
+            Console.WriteLine(-8 >> 1);
+            Console.WriteLine(Math.Round(2.5));
+            Console.WriteLine(Math.Round(-2.5));
+            Console.WriteLine(Math.Round(3.5));
+            Console.WriteLine(Math.Floor(-1.5));
+            Console.WriteLine(Math.Ceiling(-1.5));
+            Console.WriteLine(Math.Truncate(-1.5));
+            Console.WriteLine(2.675.ToString("F2"));
+            Console.WriteLine(1234567.891.ToString("F1"));
+            Console.WriteLine(0.5.ToString("F0"));
+            Console.WriteLine(1.5.ToString("F0"));
+            Console.WriteLine(42.ToString("F1"));
+            Console.WriteLine(Math.Sqrt(2));
+            Console.WriteLine(Math.Pow(2, 0.5));
+            Console.WriteLine(Math.Max(1, 2.5));
+            Console.WriteLine(Math.Abs(-3));
+            Console.WriteLine(Math.Sign(-0.5));
+            Console.WriteLine(1e300 * 1e10);
+            Console.WriteLine(5e-324);
+            """,
+            // 列挙の途中の変更: 書き換えと Remove・Clear は止めない（止まるものは ScriptStandardLibraryTest で確かめる）
+            """
+            Dictionary<string, int> d = new();
+            d["a"] = 1;
+            d["b"] = 2;
+            d["c"] = 3;
+            foreach (var k in d.Keys) d[k] = d[k] * 10;
+            Console.WriteLine(string.Join(",", d.Values));
+            foreach (var v in d.Values) d["a"] = 7;
+            Console.WriteLine(d["a"]);
+            foreach (var k in d.Keys) {
+                if (k == "b") d.Remove("c");
+                Console.WriteLine(k);
+            }
+            foreach (var k in d.Keys) d.Clear();
+            Console.WriteLine(d.Count);
+            """,
+            // List と配列
+            """
+            List<int> xs = [5, 3, 8, 3];
+            Console.WriteLine(string.Join(",", xs.FindAll(x => x > 3)));
+            Console.WriteLine(string.Join(",", xs.ConvertAll(x => x * 2)));
+            Console.WriteLine(xs.IndexOf(3));
+            Console.WriteLine(xs.FindIndex(x => x > 5));
+            Console.WriteLine(xs.Remove(3));
+            Console.WriteLine(string.Join(",", xs));
+            xs.Insert(1, 9);
+            xs.Reverse();
+            Console.WriteLine(string.Join(",", xs));
+            Console.WriteLine(string.Join(",", xs.GetRange(1, 2)));
+            Console.WriteLine(xs.Exists(x => x == 9) && xs.TrueForAll(x => x > 0));
+            int[] arr = [4, 2, 7];
+            Console.WriteLine(Array.IndexOf(arr, 7));
+            Console.WriteLine(Array.FindIndex(arr, x => x < 3));
+            Console.WriteLine(string.Join(",", Array.ConvertAll(arr, x => x + 1)));
+            Console.WriteLine(arr.Count());
+            Console.WriteLine(arr.ToList().Count);
+            """);
+
+    @Test
+    void programsPrintTheSameAsDotNet() throws IOException {
+        Assumptions.assumeTrue(DotNet.available(), "dotnet (.NET 10 SDK) がない");
+        // Lunex
+        List<List<String>> lunex = new ArrayList<>();
+        for (String body : CASES) {
+            ScriptRunner r = ScriptRunner.start("public class Program : MachineScript {\npublic override void Main() {\n" + body + "\n}\n}\n");
+            r.ticks(2);
+            assertEquals(List.of(), r.reported.stream().map(e -> e.describe(r.program.source())).toList(), body);
+            lunex.add(r.logs);
+        }
+        // .NET
+        StringBuilder cs = new StringBuilder("#nullable enable\n");
+        cs.append("""
+                public abstract class MachineScript { public abstract void Main(); }
+                public sealed record Pos(int X, int Y, int Z);
+                public sealed record HttpResponse(bool Ok, int Status, string Body, string Error);
+                public static class Runner {
+                    public static void Main() {
+                        Console.OutputEncoding = System.Text.Encoding.UTF8;
+                """);
+        for (int i = 0; i < CASES.size(); i++) cs.append("        Console.WriteLine(\"=== ").append(i).append("\");\n        new Case").append(i).append(".Program().Main();\n");
+        cs.append("        Console.WriteLine(\"=== end\");\n    }\n}\n");
+        for (int i = 0; i < CASES.size(); i++) {
+            cs.append("namespace Case").append(i).append(" {\npublic class Program : MachineScript {\npublic override void Main() {\n")
+                    .append(CASES.get(i)).append("\n}\n}\n}\n");
+        }
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("GlobalUsings.cs", "global using System;\nglobal using System.Collections.Generic;\nglobal using System.Linq;\n");
+        files.put("Program.cs", cs.toString());
+        var dir = DotNet.workDir("run");
+        DotNet.Result built = DotNet.build(dir, "Exe", files);
+        assertTrue(built.ok(), () -> "C# のコンパイラの誤り:\n" + String.join("\n", built.errors()));
+        DotNet.Result ran = DotNet.run(dir);
+        assertTrue(ran.ok(), ran.output());
+        List<List<String>> dotnet = new ArrayList<>();
+        List<String> current = null;
+        for (String line : ran.output().replace("\r\n", "\n").split("\n", -1)) {
+            if (line.startsWith("=== ")) {
+                if (line.equals("=== end")) break;
+                current = new ArrayList<>();
+                dotnet.add(current);
+            } else if (current != null) {
+                current.add(line);
+            }
+        }
+        assertEquals(CASES.size(), dotnet.size(), ran.output());
+        for (int i = 0; i < CASES.size(); i++) {
+            assertEquals(dotnet.get(i), lunex.get(i), "例 " + i + " の出力が .NET と違う:\n" + CASES.get(i));
+        }
+    }
+
+    /** ToUpper・ToLower は .NET と同じ（すべての文字で、1 文字ずつの対応。InvariantGlobalization）。 */
+    @Test
+    void casingMatchesDotNetForEveryCharacter() throws IOException {
+        Assumptions.assumeTrue(DotNet.available(), "dotnet (.NET 10 SDK) がない");
+        String cs = """
+                using System.Text;
+                public static class Runner {
+                    public static void Main() {
+                        var sb = new StringBuilder();
+                        for (int cp = 0; cp <= 0x10FFFF; cp++) {
+                            if (cp >= 0xD800 && cp <= 0xDFFF) continue;
+                            string s = char.ConvertFromUtf32(cp);
+                            string u = s.ToUpper();
+                            string l = s.ToLower();
+                            if (u != s) sb.Append("U ").Append(cp.ToString("X")).Append(' ').Append(Hex(u)).Append('\\n');
+                            if (l != s) sb.Append("L ").Append(cp.ToString("X")).Append(' ').Append(Hex(l)).Append('\\n');
+                        }
+                        System.Console.Out.Write(sb.ToString());
+                    }
+                    static string Hex(string s) {
+                        var parts = new System.Collections.Generic.List<string>();
+                        for (int i = 0; i < s.Length; i += char.IsSurrogatePair(s, i) ? 2 : 1) parts.Add(char.ConvertToUtf32(s, i).ToString("X"));
+                        return string.Join("+", parts);
+                    }
+                }
+                """;
+        var dir = DotNet.workDir("casing");
+        DotNet.Result built = DotNet.build(dir, "Exe", Map.of("Program.cs", cs));
+        assertTrue(built.ok(), () -> String.join("\n", built.errors()));
+        DotNet.Result ran = DotNet.run(dir);
+        assertTrue(ran.ok(), ran.output());
+        List<String> expected = new ArrayList<>();
+        for (String line : ran.output().replace("\r\n", "\n").split("\n")) if (!line.isBlank()) expected.add(line);
+        List<String> actual = new ArrayList<>();
+        for (int cp = 0; cp <= 0x10FFFF; cp++) {
+            if (cp >= 0xD800 && cp <= 0xDFFF) continue;
+            String s = new String(Character.toChars(cp));
+            String u = Casing.upper(s);
+            String l = Casing.lower(s);
+            if (!u.equals(s)) actual.add("U " + Integer.toHexString(cp).toUpperCase() + " " + hex(u));
+            if (!l.equals(s)) actual.add("L " + Integer.toHexString(cp).toUpperCase() + " " + hex(l));
+        }
+        List<String> onlyDotNet = new ArrayList<>(expected);
+        onlyDotNet.removeAll(actual);
+        List<String> onlyLunex = new ArrayList<>(actual);
+        onlyLunex.removeAll(expected);
+        java.nio.file.Files.writeString(dir.resolve("diff.txt"), "only .NET:\n" + String.join("\n", onlyDotNet) + "\nonly Lunex:\n" + String.join("\n", onlyLunex) + "\n");
+        assertEquals(List.of(), onlyDotNet.stream().limit(40).toList(), ".NET だけが変える文字（全 " + onlyDotNet.size() + "。" + dir.resolve("diff.txt") + "）");
+        assertEquals(List.of(), onlyLunex.stream().limit(40).toList(), "Lunex だけが変える文字（全 " + onlyLunex.size() + "）");
+    }
+
+    private static String hex(String s) {
+        List<String> parts = new ArrayList<>();
+        s.codePoints().forEach(cp -> parts.add(Integer.toHexString(cp).toUpperCase()));
+        return String.join("+", parts);
+    }
+}

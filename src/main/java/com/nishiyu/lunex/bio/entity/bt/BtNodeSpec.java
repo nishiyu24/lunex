@@ -18,10 +18,10 @@ import java.util.*;
 /**
  * ビヘイビアツリーのノードの宣言（レジストリ {@code lunex:bt_node}。COMPILATION_SPEC §10.5 PT・決定 LJ / LM）。
  * <p>
- * 組み立てノード（{@code bt.sequence} など）・修飾ノード（{@code bt.invert} など）・葉（条件 {@code bt.cond.*}・行動 {@code bt.action.*}）を
+ * 組み立てノード（{@code Bt.Sequence} など）・修飾ノード（{@code bt.invert} など）・葉（条件 {@code bt.cond.*}・行動 {@code bt.action.*}）を
  * 同じ台帳に宣言する。引数は {@link ParamList}（型は Lunex Script の {@code int}・{@code double}・{@code string}・{@code bool}）、
  * 記憶のキーを指す引数は {@link KeyUse}（読む／書く・型）で宣言し、構築時（Java から木を載せるとき・起動時）に {@link BehaviorTree#validate} が検証する（決定 LH）。
- * Lunex Script の呼び方（{@code mob.moveTo(target)} など）は
+ * Lunex Script の呼び方（{@code mob.MoveTo(target)} など）は
  * {@code ScriptLedger} がこの宣言から導く（PL-3。アドオンの葉も同じ規則で型検査できる）。
  * {@link #create} が実行時のノード（{@link BtNode}）をモブの木 1 つにつき 1 つ作る。
  * <p>
@@ -71,7 +71,7 @@ public final class BtNodeSpec {
         BtNode create(Params params, List<BtNode> children);
     }
 
-    /** 別の木へ展開するノード（{@code bt.behavior(id)}）。展開先が無ければ null。 */
+    /** 別の木へ展開するノード（{@code Bt.Behavior(id)}）。展開先が無ければ null。 */
     @FunctionalInterface
     public interface Expander {
         @Nullable

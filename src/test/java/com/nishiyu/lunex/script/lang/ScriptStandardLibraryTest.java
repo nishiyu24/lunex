@@ -67,51 +67,27 @@ class ScriptStandardLibraryTest {
     }
 
     // ------------------------------------------------------------------
-    // 旧名
+    // C# にない名前
     // ------------------------------------------------------------------
 
-    /** 旧名ごとに、使えば新しい書き方を示す。表（{@link StandardLibrary#renamedTable()}）の全部を試す。 */
+    /**
+     * C# にない名前（JS の名前・小文字の旧名）は、C# のコンパイラと同じく、ふつうの「ない」の誤りになる。旧い書き方の案内はしない
+     * （PC-3。名前の表を持たない）。
+     */
     @Test
-    void everyOldNameReportsItsCSharpForm() {
-        Map<String, String> cases = new LinkedHashMap<>();
-        Map<String, String> table = StandardLibrary.renamedTable();
-        for (Map.Entry<String, String> e : table.entrySet()) {
-            String key = e.getKey();
-            String code;
-            if (key.equals("json")) code = "json x = null;";
-            else if (key.equals("Map<K, V>")) code = "Map<string, int> m = new();";
-            else if (!key.contains(".")) code = "var x = " + key + ";";
-            else {
-                String owner = key.substring(0, key.indexOf('.'));
-                String name = key.substring(key.indexOf('.') + 1);
-                code = switch (owner) {
-                    case "string" -> "var x = \"a\"." + name + ";";
-                    case "int" -> "var x = 1." + name + ";";
-                    case "T[]" -> "int[] xs = [1];\nvar x = xs." + name + ";";
-                    case "List" -> "List<int> xs = [1];\nvar x = xs." + name + ";";
-                    case "Map" -> "Dictionary<string, int> d = new();\nvar x = d." + name + ";";
-                    default -> "var x = " + key + ";";
-                };
-            }
-            cases.put(code, e.getValue());
-        }
-        assertTrue(cases.size() >= 70, "表の大きさ " + cases.size());
-        for (Map.Entry<String, String> c : cases.entrySet()) {
-            List<Diagnostic> ds = diagnostics(c.getKey());
-            Diagnostic renamed = ds.stream().filter(d -> d.code() == DiagCode.RENAMED).findFirst().orElse(null);
-            assertNotNull(renamed, () -> c.getKey() + " → " + ds);
-            assertEquals(c.getValue(), renamed.args().get(1), c.getKey());
-        }
-        // 文言は旧名と新しい書き方の両方を含む
+    void namesThatAreNotCSharpAreOrdinaryErrors() {
+        assertEquals(List.of("1:undeclared"), codes("console.log(1);"));
+        assertEquals(List.of("1:undeclared"), codes("var x = JSON.parse(\"1\");"));
+        assertEquals(List.of("1:unknown_property"), codes("int x = Math.floor(1.5);"));
+        assertEquals(List.of("1:unknown_property"), codes("var s = \"abc\".slice(1);"));
+        assertEquals(List.of("2:unknown_property"), codes("List<int> xs = [1];\nxs.push(2);"));
+        assertEquals(List.of("2:unknown_property"), codes("Dictionary<string, int> d = new();\nvar n = d.size;"));
+        assertEquals(List.of("1:unknown_type"), codes("Map<string, int> m = new();"));
+        assertEquals(List.of("1:unknown_type"), codes("json y = null;"));
+        assertEquals(List.of("1:undeclared"), codes("var u = undefined;"));
         Diagnostic d = diagnostics("console.log(1);").get(0);
-        assertEquals("console.log はありません。C# の書き方 Console.WriteLine(…) を使います", d.message(java.util.Locale.JAPANESE));
-        assertEquals("console does not exist; use the C# form Console", diagnostics("var c = console;").get(0).message(java.util.Locale.ENGLISH));
-        Diagnostic floor = diagnostics("int x = Math.floor(1.5);").get(0);
-        assertEquals(List.of("Math.floor", "(int)Math.Floor(x)"), floor.args());
-        Diagnostic slice = diagnostics("var s = \"abc\".slice(1);").get(0);
-        assertEquals(List.of("string.slice", "Substring(start, length)"), slice.args());
-        assertEquals(List.of("1:renamed"), codes("var m = new Map<string, int>();"));
-        assertEquals(List.of("1:renamed"), codes("console.log(1);"));
+        assertEquals("console は宣言されていません", d.message(java.util.Locale.JAPANESE));
+        assertEquals("console is not declared", d.message(java.util.Locale.ENGLISH));
     }
 
     // ------------------------------------------------------------------
@@ -150,7 +126,7 @@ class ScriptStandardLibraryTest {
 
     @Test
     void textFollowsCSharp() {
-        assertEquals(List.of("True", "x: False", "[]", "a  b", "", "flag=True", "1E+15", "100000000000000", "0.0001", "1E-05",
+        assertEquals(List.of("True", "x: False", "[]", "a  b", "", "flag=True", "1E+17", "10000000000000000", "0.0001", "1E-05",
                 "Infinity", "-Infinity", "NaN", "-0"), run("""
                 Console.WriteLine(true);
                 bool b = false;
@@ -160,8 +136,8 @@ class ScriptStandardLibraryTest {
                 Console.WriteLine($"a {none} b");
                 Console.WriteLine();
                 Console.WriteLine($"flag={true}");
-                Console.WriteLine(1e15);
-                Console.WriteLine(1e14);
+                Console.WriteLine(1e17);
+                Console.WriteLine(1e16);
                 Console.WriteLine(0.0001);
                 Console.WriteLine(0.00001);
                 Console.WriteLine(1.0 / 0);
@@ -169,8 +145,8 @@ class ScriptStandardLibraryTest {
                 Console.WriteLine(0.0 / 0);
                 Console.WriteLine(-0.0);
                 """));
-        // ToString と書式（F だけ）
-        assertEquals(List.of("True", "12", "2.50", "3", "2.35", "-0.00", "7.000", "1.5"), run("""
+        // ToString と書式（F だけ。ちょうど半分は偶数の方へ: .NET 10 と同じ。CSharpRunTest で .NET と比べる）
+        assertEquals(List.of("True", "12", "2.50", "2", "2.35", "-0.00", "7.000", "1.5"), run("""
                 Console.WriteLine(true.ToString());
                 Console.WriteLine(12.ToString());
                 Console.WriteLine(2.5.ToString("F2"));
@@ -317,7 +293,7 @@ class ScriptStandardLibraryTest {
                 Console.WriteLine(l.Count);
                 """));
         assertEquals(List.of("2:unknown_property"), codes("int[] xs = [1];\nxs.Add(2);"));
-        assertEquals(List.of("2:renamed"), codes("int[] xs = [1];\nxs.push(2);"));
+        assertEquals(List.of("2:unknown_property"), codes("int[] xs = [1];\nxs.push(2);"));
     }
 
     @Test
@@ -408,11 +384,11 @@ class ScriptStandardLibraryTest {
                     d.Clear();
                 }
                 """));
-        // 足す・書き換えると誤り（書き換えも列挙子を無効にする）
+        // 新しい鍵を足すと誤り。既存の鍵の書き換えは列挙を止めない（.NET 10 と同じ。CSharpRunTest で .NET と比べる）
         assertEquals(RuntimeCode.COLLECTION_MODIFIED,
                 failing("var d = new Dictionary<string, int>();\nd[\"a\"] = 1;\nforeach (var k in d.Keys) {\n    d[k + \"x\"] = 1;\n}").code());
-        assertEquals(RuntimeCode.COLLECTION_MODIFIED,
-                failing("var d = new Dictionary<string, int>();\nd[\"a\"] = 1;\nd[\"b\"] = 2;\nforeach (var k in d.Keys) {\n    d[k] = 5;\n}").code());
+        assertEquals(List.of("5,5"),
+                run("var d = new Dictionary<string, int>();\nd[\"a\"] = 1;\nd[\"b\"] = 2;\nforeach (var k in d.Keys) {\n    d[k] = 5;\n}\nConsole.WriteLine(string.Join(\",\", d.Values));"));
         // 辞書そのものは回せない（KeyValuePair は PC-2 では入れない）
         assertEquals(List.of("2:not_iterable"), codes("var d = new Dictionary<string, int>();\nforeach (var e in d) {}"));
     }
@@ -453,7 +429,7 @@ class ScriptStandardLibraryTest {
         assertEquals(List.of("1:dictionary_key"), codes("var d = new Dictionary<int[], int>();"));
         assertEquals(List.of("1:dictionary_key"), codes("Dictionary<dynamic, int>? d = null;"));
         assertEquals(List.of(), codes("Dictionary<bool, double> a = new();\nDictionary<int, List<string>> b = new();"));
-        assertEquals(List.of("1:renamed"), codes("json y = null;"));
+        assertEquals(List.of("1:unknown_type"), codes("json y = null;"));
     }
 
     // ------------------------------------------------------------------
@@ -478,7 +454,7 @@ class ScriptStandardLibraryTest {
         assertEquals(List.of("True", "5", "0"), out);
         assertEquals(RuntimeCode.HOST_ERROR, failing("Console.WriteLine(Random.Shared.Next(2, 1));").code());
         assertEquals(RuntimeCode.HOST_ERROR, failing("Console.WriteLine(Random.Shared.Next(-1));").code());
-        assertEquals(List.of("2:renamed"), codes("double x = 0;\nx = Math.random();"));
+        assertEquals(List.of("2:unknown_property"), codes("double x = 0;\nx = Math.random();"));
     }
 
     // ------------------------------------------------------------------
@@ -498,13 +474,13 @@ class ScriptStandardLibraryTest {
                         var r = Random.Shared;
                         int sum = 0;
                         foreach (var x in xs) {
-                            await wait(1);
+                            await Wait(1);
                             sum += x;
                         }
                         d["b"] = 2;
                         Console.WriteLine($"{sum} {keys.Count()} {r.Next(1, 2)}");
                         foreach (var x in xs) {
-                            await wait(1);
+                            await Wait(1);
                             Console.WriteLine(x);
                         }
                     }
@@ -522,9 +498,9 @@ class ScriptStandardLibraryTest {
                 public class Program : MachineScript {
                     public override async Task Main() {
                         List<int> xs = [1, 2, 3];
-                        on("ping", n => { xs.Add(n); });
+                        Ping += n => { xs.Add(n); };
                         foreach (var x in xs) {
-                            await wait(1);
+                            await Wait(1);
                             Console.WriteLine(x);
                         }
                     }
@@ -533,16 +509,16 @@ class ScriptStandardLibraryTest {
         ScriptRunner b = ScriptRunner.start(modify);
         b.ticks(1);
         b.saveAndRestore();
-        b.dispatch("ping", 9);
+        b.dispatch("Ping", 9);
         for (int i = 0; i < 4; i++) b.ticks(1);
         assertEquals(List.of("collection_modified"), b.errorIds());
     }
 
     @Test
     void olderSnapshotFormatsAreRejected() {
-        assertEquals(3, Snapshot.FORMAT_VERSION);
-        assertEquals(2, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION);
-        assertEquals(2, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION);
+        assertEquals(4, Snapshot.FORMAT_VERSION);
+        assertEquals(3, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION);
+        assertEquals(3, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION);
     }
 
     // ------------------------------------------------------------------

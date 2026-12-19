@@ -12,7 +12,6 @@ import com.nishiyu.lunex.script.lang.run.Natives;
 import com.nishiyu.lunex.script.lang.run.RuntimeCode;
 import com.nishiyu.lunex.script.lang.run.ScriptArray;
 import com.nishiyu.lunex.script.lang.run.ScriptError;
-import com.nishiyu.lunex.script.lang.run.ScriptMap;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
@@ -26,19 +25,17 @@ import java.util.Map;
  * 呼び出しの個体（{@link AiAgent}）に持つ。どの関数もワールドを読まない（ワーカーで動くため）。
  *
  * <ul>
- *   <li>{@code bt.*}（組み立て・修飾・{@code when}・{@code check}・{@code run}・{@code chance}・{@code named}）は木の形（{@link AiValues} の Node）を作るだけ</li>
- *   <li>行動の葉（{@code mob.attackMelee(target, …)} など）は {@code Act} を作るだけ。始めるのは主スレッド</li>
- *   <li>条件の葉（{@code mob.healthBelow(0.5)} など）は主スレッドが用意した観測の値を返す（{@link AiAgent#observe}）</li>
- *   <li>{@code Entity.health}・{@code Entity.type} は取っ手の写しを返す</li>
+ *   <li>{@code Bt.*}（組み立て・修飾・{@code When}・{@code Check}・{@code Run}・{@code Chance}・{@code Named}）は木の形（{@link AiValues} の Node）を作るだけ</li>
+ *   <li>行動の葉（{@code mob.AttackMelee(target, speed: 1.2)} など）は {@code Act} を作るだけ。始めるのは主スレッド</li>
+ *   <li>条件の葉（{@code mob.HealthBelow(0.5)} など）は主スレッドが用意した観測の値を返す（{@link AiAgent#observe}）</li>
+ *   <li>{@code Entity.Health}・{@code Entity.Type} は取っ手の写しを返す</li>
+ *   <li>葉の引数は、必須の引数（宣言の順）→ 省ける引数（宣言の順）の位置で受け取る。省いた引数は既定値（ノードの宣言）にする（PC-3）</li>
  * </ul>
  */
 final class AiNatives implements ScriptLedger.Binder {
 
     /** 葉の引数の並び（台帳が導いた呼び方と同じ規則。{@code ScriptLedger#derive}）。 */
     private record Shape(String id, BtNodeSpec spec, List<Param> required, List<Param> optional, Map<String, BtNodeSpec.KeyUse> keys) {
-        String argName(Param p) {
-            return keys.containsKey(p.name()) ? "target" : camel(p.name());
-        }
     }
 
     private final Map<String, Shape> structural = new HashMap<>();
@@ -57,8 +54,8 @@ final class AiNatives implements ScriptLedger.Binder {
             Map<String, BtNodeSpec.KeyUse> keys = new LinkedHashMap<>();
             for (BtNodeSpec.KeyUse k : spec.keys()) keys.put(k.param(), k);
             Shape shape = new Shape(e.getKey().toString(), spec, required, optional, keys);
-            if (spec.kind().isLeaf()) leaves.putIfAbsent(camel(spec.name()), shape);
-            else structural.putIfAbsent(spec.name(), shape);
+            if (spec.kind().isLeaf()) leaves.putIfAbsent(pascal(spec.name()), shape);
+            else structural.putIfAbsent(pascal(spec.name()), shape);
         }
         guardId = BtNodes.GUARD.id().toString();
         chanceId = BtConditions.CHANCE.id().toString();
@@ -69,48 +66,55 @@ final class AiNatives implements ScriptLedger.Binder {
     @Override
     public Natives.Function bind(String key) {
         switch (key) {
-            case "bt.when":
+            case "Bt.When":
                 return c -> AiValues.node(guardId, Map.of(), List.of(AiValues.node(AiTree.CHECK, Map.of(), List.of(), c.arg(0), null), node(c, 1)), null, null);
-            case "bt.check":
+            case "Bt.Check":
                 return c -> AiValues.node(AiTree.CHECK, Map.of(), List.of(), c.arg(0), null);
-            case "bt.run":
+            case "Bt.Run":
                 return c -> AiValues.node(AiTree.RUN, Map.of(), List.of(), c.arg(0), null);
-            case "bt.chance":
+            case "Bt.Chance":
                 return c -> {
                     double p = c.doubleArg(0);
-                    if (!(p >= 0 && p <= 1)) throw hostError("bt.chance", "p は 0 以上 1 以下（" + p + "）");
+                    if (!(p >= 0 && p <= 1)) throw hostError("Bt.Chance", "p は 0 以上 1 以下（" + p + "）");
                     return AiValues.node(chanceId, Map.of("p", p), List.of(), null, null);
                 };
-            case "bt.named":
+            case "Bt.Named":
                 return c -> AiValues.withLabel((ScriptArray) node(c, 1), c.stringArg(0));
-            case "Mob.sense":
+            case "Mob.Sense":
                 return this::sense;
             case "Mob.on":
+                // mob.Hurt += h・mob.Command += h（PC-3。イベントの名前は PascalCase）
                 return c -> {
                     agent(c).subscribe(c.stringArg(0), c.arg(1));
                     return null;
                 };
-            case "Mob.findBlock":
+            case "Mob.off":
+                // mob.Hurt -= h（ハンドラーは記憶ではなく結び付けで持つので、外すのもこちらで行う）
+                return c -> {
+                    agent(c).unsubscribe(c.stringArg(0), c.arg(1));
+                    return null;
+                };
+            case "Mob.FindBlock":
                 return c -> {
                     String block = c.stringArg(0);
                     Map<String, Object> params = new LinkedHashMap<>();
                     params.put("block", block);
-                    options(c, 2, params, "radius", "interval");
+                    optional(c, 2, params, "radius", "interval");
                     return AiValues.act(findBlockId, params, null, c.arg(1), "store");
                 };
-            case "Mob.findWater":
+            case "Mob.FindWater":
                 return c -> {
                     Map<String, Object> params = new LinkedHashMap<>();
-                    options(c, 1, params, "radius", "interval");
+                    optional(c, 1, params, "radius", "interval");
                     return AiValues.act(findWaterId, params, null, c.arg(0), "store");
                 };
-            case "Entity.health":
+            case "Entity.Health":
                 return c -> {
                     EntityRef r = (EntityRef) c.receiver();
                     agent(c).touch(r);
                     return r.health();
                 };
-            case "Entity.type":
+            case "Entity.Type":
                 return c -> {
                     EntityRef r = (EntityRef) c.receiver();
                     agent(c).touch(r);
@@ -119,7 +123,7 @@ final class AiNatives implements ScriptLedger.Binder {
             default:
                 break;
         }
-        if (key.startsWith("bt.")) {
+        if (key.startsWith("Bt.")) {
             Shape s = structural.get(key.substring(3));
             return s == null ? null : c -> structuralNode(s, c);
         }
@@ -149,14 +153,14 @@ final class AiNatives implements ScriptLedger.Binder {
         for (; i < c.argCount(); i++) {
             Object v = c.arg(i);
             if (AiValues.isNode(v)) children.add(v);
-            else if (v instanceof ScriptArray a) for (Object o : a.toList()) children.add(requireNode("bt." + s.spec().name(), o));
-            else if (v != null) throw hostError("bt." + s.spec().name(), "子に Node 以外の値（" + v + "）");
+            else if (v instanceof ScriptArray a) for (Object o : a.toList()) children.add(requireNode("Bt." + pascal(s.spec().name()), o));
+            else if (v != null) throw hostError("Bt." + pascal(s.spec().name()), "子に Node 以外の値（" + v + "）");
         }
         List<String> problems = new ArrayList<>(s.spec().validate(values));
         problems.addAll(s.spec().validateChildren(children.size()));
-        if (!problems.isEmpty()) throw hostError("bt." + s.spec().name(), String.join("; ", problems));
+        if (!problems.isEmpty()) throw hostError("Bt." + pascal(s.spec().name()), String.join("; ", problems));
         if (s.spec().isExpander() && s.spec().expand(values) == null) {
-            throw hostError("bt." + s.spec().name(), "展開先がない（未登録の ID " + values + "）");
+            throw hostError("Bt." + pascal(s.spec().name()), "展開先がない（未登録の ID " + values + "）");
         }
         return AiValues.node(s.id(), values, children, null, null);
     }
@@ -174,7 +178,10 @@ final class AiNatives implements ScriptLedger.Binder {
     // 葉
     // ==========================================
 
-    /** 引数を宣言の名前で集める。対象（記憶のキーの引数）は {@code target[0]} に入れる。 */
+    /**
+     * 引数を宣言の名前で集める。対象（記憶のキーの引数）は {@code target[0]} に入れる。引数は必須の引数 → 省ける引数の位置で並ぶ
+     * （名前付き引数で途中を省いた所は渡らない。{@link NativeCall#has}）。
+     */
     private Map<String, Object> leafParams(Shape s, NativeCall c, Object[] target) {
         Map<String, Object> values = new LinkedHashMap<>();
         int i = 0;
@@ -183,19 +190,17 @@ final class AiNatives implements ScriptLedger.Binder {
             if (s.keys().containsKey(p.name())) target[0] = v;
             else values.put(p.name(), v);
         }
-        if (!s.optional().isEmpty() && c.arg(i) instanceof ScriptMap opts) {
-            for (Param p : s.optional()) {
-                Object v = opts.get(s.argName(p));
-                if (v == null) continue;
-                if (s.keys().containsKey(p.name())) target[0] = v;
-                else values.put(p.name(), v);
-            }
+        for (Param p : s.optional()) {
+            Object v = c.arg(i++);
+            if (v == null) continue;
+            if (s.keys().containsKey(p.name())) target[0] = v;
+            else values.put(p.name(), v);
         }
         // 記憶のキーの引数は主スレッドが決める（ここでは仮の名前で数と型だけを確かめる）
         Map<String, Object> check = new LinkedHashMap<>(values);
         for (String k : s.keys().keySet()) check.putIfAbsent(k, "_");
         List<String> problems = s.spec().validate(check);
-        if (!problems.isEmpty()) throw hostError("mob." + camel(s.spec().name()), String.join("; ", problems));
+        if (!problems.isEmpty()) throw hostError("mob." + pascal(s.spec().name()), String.join("; ", problems));
         return values;
     }
 
@@ -209,34 +214,25 @@ final class AiNatives implements ScriptLedger.Binder {
         Object[] target = new Object[1];
         Map<String, Object> values = leafParams(s, c, target);
         if (target[0] instanceof EntityRef r) agent(c).touch(r);
-        return agent(c).observe(s.id(), values, target[0], "mob." + camel(s.spec().name()));
+        return agent(c).observe(s.id(), values, target[0], "mob." + pascal(s.spec().name()));
     }
 
     // ==========================================
     // 感知
     // ==========================================
 
+    /** {@code mob.Sense(group, radius: 16, filter: "…", found: e => …, lost: e => …)}。 */
     private Object sense(NativeCall c) {
         String group = c.stringArg(0);
         try {
-            BtSensing.entityType("mob.sense", "group", group);
+            BtSensing.entityType("mob.Sense", "group", group);
         } catch (IllegalArgumentException e) {
-            throw hostError("mob.sense", e.getMessage());
+            throw hostError("mob.Sense", e.getMessage());
         }
-        int radius = 0;
-        String filter = "";
-        if (c.arg(1) instanceof ScriptMap opts) {
-            if (opts.get("radius") instanceof Number n) radius = n.intValue();
-            if (opts.get("filter") instanceof String f) filter = f;
-        }
-        if (!BtSensing.FILTERS.contains(filter)) throw hostError("mob.sense", "filter は " + BtSensing.FILTERS + " のどれか（" + filter + "）");
-        Object found = null;
-        Object lost = null;
-        if (c.arg(2) instanceof ScriptMap h) {
-            found = h.get("found");
-            lost = h.get("lost");
-        }
-        agent(c).sense(group, radius, filter, found, lost);
+        int radius = c.arg(1) instanceof Number n ? n.intValue() : 0;
+        String filter = c.arg(2) instanceof String f ? f : "";
+        if (!BtSensing.FILTERS.contains(filter)) throw hostError("mob.Sense", "filter は " + BtSensing.FILTERS + " のどれか（" + filter + "）");
+        agent(c).sense(group, radius, filter, c.arg(3), c.arg(4));
         return null;
     }
 
@@ -244,11 +240,11 @@ final class AiNatives implements ScriptLedger.Binder {
     // 補助
     // ==========================================
 
-    private static void options(NativeCall c, int index, Map<String, Object> into, String... names) {
-        if (!(c.arg(index) instanceof ScriptMap opts)) return;
-        for (String n : names) {
-            Object v = opts.get(n);
-            if (v != null) into.put(n, v);
+    /** 位置 {@code index} から並ぶ省ける引数を、渡されたものだけ {@code into} に入れる。 */
+    private static void optional(NativeCall c, int index, Map<String, Object> into, String... names) {
+        for (int i = 0; i < names.length; i++) {
+            Object v = c.arg(index + i);
+            if (v != null) into.put(names[i], v);
         }
     }
 
@@ -261,10 +257,10 @@ final class AiNatives implements ScriptLedger.Binder {
         return new ScriptError(RuntimeCode.HOST_ERROR, where, message);
     }
 
-    /** {@code move_to} → {@code moveTo}（{@code ScriptLedger} と同じ規則）。 */
-    static String camel(String snake) {
+    /** {@code move_to} → {@code MoveTo}（{@code ScriptLedger} と同じ規則）。 */
+    static String pascal(String snake) {
         StringBuilder sb = new StringBuilder();
-        boolean up = false;
+        boolean up = true;
         for (char ch : snake.toCharArray()) {
             if (ch == '_') {
                 up = true;

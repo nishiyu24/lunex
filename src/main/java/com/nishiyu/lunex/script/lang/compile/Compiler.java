@@ -2,6 +2,7 @@ package com.nishiyu.lunex.script.lang.compile;
 
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.Span;
+import com.nishiyu.lunex.script.lang.check.Arguments;
 import com.nishiyu.lunex.script.lang.check.CheckResult;
 import com.nishiyu.lunex.script.lang.check.Symbol;
 import com.nishiyu.lunex.script.lang.syntax.Ast;
@@ -209,8 +210,8 @@ public final class Compiler {
                 walk(m.object, fn, refs); // 項目名は名前の参照ではない
                 return;
             }
-            case Property p -> {
-                walk(p.value, fn, refs);
+            case NamedArg na -> {
+                walk(na.value, fn, refs); // 引数の名前は名前の参照ではない
                 return;
             }
             case Ident id -> {
@@ -833,19 +834,7 @@ public final class Compiler {
                 for (Expr el : a.elements) exprTo(el, element);
                 out().emit(Op.NEW_ARRAY, a.elements.size());
             }
-            case ObjectLit o -> {
-                Type t = typeOf(o);
-                int[] args = new int[1 + o.properties.size()];
-                args[0] = o.properties.size();
-                for (int i = 0; i < o.properties.size(); i++) {
-                    Property p = o.properties.get(i);
-                    Type ft = t instanceof Type.Obj obj && obj.fields().get(p.keyName()) != null
-                            ? obj.fields().get(p.keyName()).type() : null;
-                    exprTo(p.value, ft);
-                    args[1 + i] = name(p.keyName());
-                }
-                out().emit(Op.NEW_OBJECT, args);
-            }
+            case NamedArg n -> throw new IllegalStateException("named argument outside a call");
             case Lambda l -> {
                 int idx = compileFunction(l, (Type.Function) typeOf(l));
                 emitClosure(idx);
@@ -871,7 +860,18 @@ public final class Compiler {
             case Index i -> chainTop(i);
             case New n -> {
                 Type t = Types.nonNull(typeOf(n));
-                if (t instanceof Type.ListOf) {
+                if (t instanceof Type.Obj record) {
+                    // new Pos(1, 2, 3)（項目を宣言の順に並べてから作る。PC-3）
+                    Type.Function ctor = com.nishiyu.lunex.script.lang.check.Checker.recordConstructor(record);
+                    arguments(n.args, ctor);
+                    int[] args = new int[2 + record.fields().size()];
+                    args[0] = record.fields().size();
+                    args[1] = name(record.name() == null ? "" : record.name());
+                    int i = 2;
+                    for (String field : record.fields().keySet()) args[i++] = name(field);
+                    out().span = n.span();
+                    out().emit(Op.NEW_OBJECT, args);
+                } else if (t instanceof Type.ListOf) {
                     // new List<T>() は空、new List<T>(xs) は xs の写し
                     if (n.args.isEmpty()) {
                         out().emit(Op.NEW_ARRAY, 0);
@@ -1001,6 +1001,10 @@ public final class Compiler {
     }
 
     private void compileAssign(Assign a) {
+        if (typeOf(a.target) instanceof Type.Event ev) {
+            compileSubscription(a, ev);
+            return;
+        }
         Type declared = targetType(a.target);
         String op = a.op;
         switch (a.target) {
@@ -1093,7 +1097,41 @@ public final class Compiler {
         }
     }
 
-    /** {@code +=} などの演算と、結果を代入先の型へ変換する。 */
+    /**
+     * {@code Tick += h}・{@code mob.Hurt += h}（PC-3）。ホストの購読の関数 {@code on}（一番外側は {@code .on}、型なら {@code Mob.on}）を
+     * イベントの名前とハンドラーで呼ぶ。{@code -=} は外す関数 {@code off}。式の値は null（void）。
+     */
+    private void compileSubscription(Assign a, Type.Event ev) {
+        String event;
+        String fn = a.op.equals("-=") ? "off" : "on";
+        switch (a.target) {
+            case Ident id -> {
+                event = id.name;
+                requiredNatives.add("." + fn);
+                contract.put(".on." + event, Types.display(ev));
+                out().emit(Op.LOAD_GLOBAL, name(fn));
+                out().emit(Op.CONST, constant(event));
+                exprTo(a.value, ev.handler());
+                out().span = a.span();
+                out().emit(Op.CALL, 2);
+            }
+            case Member m -> {
+                event = m.property.name;
+                chainTop(m.object);
+                if (Types.nonNull(typeOf(m.object)) instanceof Type.Opaque o && o.declaringType(event) != null) {
+                    String owner = o.declaringType(event).name();
+                    requiredNatives.add(owner + "." + fn);
+                    contract.put(owner + ".on." + event, Types.display(ev));
+                }
+                out().emit(Op.CONST, constant(event));
+                exprTo(a.value, ev.handler());
+                out().span = a.span();
+                out().emit(Op.CALL_METHOD, name(fn), 2);
+            }
+            default -> throw new IllegalStateException("event target");
+        }
+    }
+
     private void compound(String op, Type target, Type value) {
         String binop = op.substring(0, op.length() - 1);
         Type t = Types.nonNull(target);
@@ -1250,24 +1288,41 @@ public final class Compiler {
             chainObject(m.object, end);
             if (m.optional) out().jump(Op.JUMP_IF_NULL, end);
             requireMember(typeOf(m.object), m.property.name);
-            arguments(c.args, sig);
+            int argc = arguments(c.args, sig);
             out().span = c.span();
-            out().emit(Op.CALL_METHOD, name(m.property.name), c.args.size());
+            out().emit(Op.CALL_METHOD, name(m.property.name), argc);
             return;
         }
         if (isChainLink(c.callee)) chainLink(c.callee, end);
         else expr(c.callee);
         if (c.optional) out().jump(Op.JUMP_IF_NULL, end);
-        arguments(c.args, sig);
+        int argc = arguments(c.args, sig);
         out().span = c.span();
-        out().emit(Op.CALL, c.args.size());
+        out().emit(Op.CALL, argc);
     }
 
-    private void arguments(List<Expr> args, Type.Function sig) {
-        for (int i = 0; i < args.size(); i++) {
-            Type p = sig == null ? null : sig.paramTypeAt(i);
-            exprTo(args.get(i), p);
+    /**
+     * 引数を書いた順に評価し、実行時の並び（置き場所の順）にして置く。名前付き引数で順番が変わるか間を省いたときは
+     * {@link Op#ARRANGE} で並べ替え、省いた所に「省いた」印を入れる（PC-3）。積んだ引数の数を返す。
+     */
+    private int arguments(List<Expr> args, Type.Function sig) {
+        if (sig == null || !Arguments.hasNamed(args)) {
+            for (int i = 0; i < args.size(); i++) {
+                Type p = sig == null ? null : sig.paramTypeAt(i);
+                exprTo(Arguments.value(args.get(i)), p);
+            }
+            return args.size();
         }
+        Arguments.Result bound = Arguments.bind(sig, args);
+        if (!bound.ok()) throw new IllegalStateException("arguments do not bind");
+        for (int i = 0; i < args.size(); i++) exprTo(Arguments.value(args.get(i)), Arguments.paramType(sig, bound.slots()[i]));
+        if (bound.inOrder()) return args.size();
+        int[] operands = new int[2 + args.size()];
+        operands[0] = args.size();
+        operands[1] = bound.length();
+        for (int i = 0; i < args.size(); i++) operands[2 + i] = bound.slots()[i];
+        out().emit(Op.ARRANGE, operands);
+        return bound.length();
     }
 
     /** 呼び出す関数の形（呼び方が複数あれば、検査器と同じ規則で選ぶ）。 */
@@ -1277,21 +1332,13 @@ public final class Compiler {
         t = Types.nonNull(t);
         if (t instanceof Type.Function f) return f;
         if (!(t instanceof Type.Overloads o)) return null;
-        List<Type.Function> sigs = o.signatures();
-        if (!c.args.isEmpty() && c.args.get(0) instanceof StringLit lit
-                && sigs.stream().allMatch(s -> !s.params().isEmpty() && s.params().get(0).type() instanceof Type.StringLiteral)) {
-            for (Type.Function s : sigs) {
-                if (((Type.StringLiteral) s.params().get(0).type()).value().equals(lit.value)) return s;
-            }
-            return null;
-        }
-        for (Type.Function s : sigs) {
-            int max = s.hasRest() ? Integer.MAX_VALUE : s.params().size();
-            if (c.args.size() < s.requiredCount() || c.args.size() > max) continue;
+        for (Type.Function s : o.signatures()) {
+            Arguments.Result bound = Arguments.bind(s, c.args);
+            if (!bound.ok()) continue;
             boolean ok = true;
             for (int i = 0; ok && i < c.args.size(); i++) {
-                Type p = s.paramTypeAt(i);
-                Type a = typeOf(c.args.get(i));
+                Type p = Arguments.paramType(s, bound.slots()[i]);
+                Type a = typeOf(Arguments.value(c.args.get(i)));
                 if (p != null && a != null && !Types.containsTypeVar(p)) ok = Types.isAssignable(a, p);
             }
             if (ok) return s;

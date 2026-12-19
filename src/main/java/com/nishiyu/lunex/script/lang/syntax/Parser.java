@@ -307,6 +307,13 @@ public final class Parser {
         return new Program(new Span(0, source.text().length()), body);
     }
 
+    /** if・ループの本体（C# と同じく、ブロックで囲まない宣言は書けない）。 */
+    private Stmt parseEmbedded() {
+        Stmt s = parseStatement();
+        if (s instanceof VarDecl || s instanceof FunctionDecl) report(DiagCode.EMBEDDED_DECLARATION, s.span());
+        return s;
+    }
+
     private Stmt parseStatement() {
         int start = cur().start();
         int startPos = pos;
@@ -408,12 +415,12 @@ public final class Parser {
                     expect("(");
                     Expr test = parseExpression();
                     expect(")");
-                    Stmt body = withContext(ctx.loop(), this::parseStatement);
+                    Stmt body = withContext(ctx.loop(), this::parseEmbedded);
                     return fin(new While(from(t.start()), test, body));
                 }
                 case "do" -> {
                     next();
-                    Stmt body = withContext(ctx.loop(), this::parseStatement);
+                    Stmt body = withContext(ctx.loop(), this::parseEmbedded);
                     expect("while");
                     expect("(");
                     Expr test = parseExpression();
@@ -442,11 +449,9 @@ public final class Parser {
                 case "struct", "interface", "enum", "record" -> throw fail(DiagCode.UNSUPPORTED_CLASS, t.text());
                 case "try", "catch", "finally" -> throw fail(DiagCode.UNSUPPORTED_TRY);
                 case "throw" -> throw fail(DiagCode.UNSUPPORTED_THROW);
-                case "namespace", "import", "export" -> throw fail(DiagCode.UNSUPPORTED_MODULE, t.text());
+                case "namespace" -> throw fail(DiagCode.UNSUPPORTED_MODULE, t.text());
                 case "goto" -> throw fail(DiagCode.UNSUPPORTED_LABEL);
                 case "yield" -> throw fail(DiagCode.UNSUPPORTED_GENERATOR);
-                case "let" -> throw fail(DiagCode.USE_INSTEAD, "let", "var x = …; / int x = …;");
-                case "function" -> throw fail(DiagCode.USE_INSTEAD, "function", "int add(int a, int b) { … }");
                 case "abstract", "virtual", "sealed", "partial" -> throw fail(DiagCode.UNSUPPORTED_KEYWORD, t.text());
                 case "case", "default" -> throw fail(DiagCode.UNEXPECTED_TOKEN, t.display());
                 default -> {
@@ -653,7 +658,7 @@ public final class Parser {
         boolean sawOptional = false;
         while (!at(")")) {
             int ps = cur().start();
-            if (at("...") || cur().isIdent("params")) fail(DiagCode.UNSUPPORTED_SPREAD);
+            if (at("params")) fail(DiagCode.UNSUPPORTED_KEYWORD, "params");
             if (at("var")) fail(DiagCode.EXPECTED, "type", cur().display());
             TypeNode type = parseType();
             Ident name = parseBindingName();
@@ -680,8 +685,8 @@ public final class Parser {
         expect("(");
         Expr test = parseExpression();
         expect(")");
-        Stmt then = parseStatement();
-        Stmt otherwise = eat("else") ? parseStatement() : null;
+        Stmt then = parseEmbedded();
+        Stmt otherwise = eat("else") ? parseEmbedded() : null;
         return fin(new If(from(kw.start()), test, then, otherwise));
     }
 
@@ -689,26 +694,24 @@ public final class Parser {
         Token kw = next();
         expect("(");
         Stmt init = null;
-        if (at("let") || at("const")) fail(DiagCode.USE_INSTEAD, cur().text(), "var");
         if (at("var") || isTypeKeyword(cur()) || (isIdent(cur()) && isDeclarationStart())) {
             int start = cur().start();
             TypeNode type = eat("var") ? null : parseType();
-            if (isIdent(cur()) && (peek(1).isIdent("of") || peek(1).is("in"))) {
-                fail(DiagCode.USE_INSTEAD, "for (… " + peek(1).text() + " …)", "foreach (var x in xs)");
-            }
             init = parseDeclarators(start, List.of(), type == null ? VarKind.VAR : VarKind.TYPED, type);
         } else if (!at(";")) {
             int start = cur().start();
             Expr e = parseExpression();
-            if (cur().isIdent("of") || at("in")) fail(DiagCode.USE_INSTEAD, "for (… " + cur().text() + " …)", "foreach (var x in xs)");
+            // C# の for は初期化と更新にカンマで式を並べられるが、Lunex では 1 つだけ
+            if (at(",")) fail(DiagCode.UNSUPPORTED_COMMA);
             init = fin(new ExprStmt(from(start), e));
         }
         expect(";");
         Expr test = at(";") ? null : parseExpression();
         expect(";");
         Expr update = at(")") ? null : parseExpression();
+        if (at(",")) fail(DiagCode.UNSUPPORTED_COMMA);
         expect(")");
-        Stmt body = withContext(ctx.loop(), this::parseStatement);
+        Stmt body = withContext(ctx.loop(), this::parseEmbedded);
         return fin(new For(from(kw.start()), init, test, update, body));
     }
 
@@ -717,11 +720,10 @@ public final class Parser {
         expect("(");
         TypeNode type = eat("var") ? null : parseType();
         Ident name = parseBindingName();
-        if (cur().isIdent("of")) fail(DiagCode.USE_INSTEAD, "of", "in");
         expect("in");
         Expr iterable = parseExpression();
         expect(")");
-        Stmt body = withContext(ctx.loop(), this::parseStatement);
+        Stmt body = withContext(ctx.loop(), this::parseEmbedded);
         return fin(new ForEach(from(kw.start()), type, name, iterable, body));
     }
 
@@ -767,9 +769,7 @@ public final class Parser {
     // ==================================================================
 
     private Expr parseExpression() {
-        Expr e = parseAssignment();
-        if (at(",")) fail(DiagCode.UNSUPPORTED_COMMA);
-        return e;
+        return parseAssignment();
     }
 
     private Expr parseAssignment() {
@@ -783,16 +783,14 @@ public final class Parser {
             if (op.kind() == Token.Kind.PUNCT) {
                 switch (op.text()) {
                     case "=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "|=", "^=", "??=" -> {
-                        if (left instanceof ObjectLit || left instanceof ArrayLit) {
-                            report(DiagCode.UNSUPPORTED_DESTRUCTURING, left.span());
-                        } else if (!isSimpleTarget(left)) {
+                        if (!isSimpleTarget(left)) {
                             report(DiagCode.INVALID_ASSIGNMENT_TARGET, left.span());
                         }
                         next();
                         Expr right = parseAssignment();
                         return fin(new Assign(from(start), op.text(), left, right));
                     }
-                    case "**=", ">>>=", "&&=", "||=" -> throw fail(DiagCode.UNSUPPORTED_OPERATOR, op.text());
+                    case ">>>=" -> throw fail(DiagCode.UNSUPPORTED_OPERATOR, op.text());
                     default -> {
                     }
                 }
@@ -857,13 +855,12 @@ public final class Parser {
         if (!at("??")) return left;
         Token op = next();
         Expr right = parseNullish();
-        checkNullishMix(op, left, right);
         return fin(new Binary(from(start), "??", left, right));
     }
 
     /** 二項演算子の優先順位（大きいほど強い）。{@code ??} は {@link #parseNullish} で扱う。 */
     private static int binaryPrecedence(Token t) {
-        if (t.kind() == Token.Kind.KEYWORD) return t.is("in") || t.is("is") || t.is("as") || t.is("instanceof") ? 8 : 0;
+        if (t.kind() == Token.Kind.KEYWORD) return t.is("is") || t.is("as") ? 8 : 0;
         if (t.kind() != Token.Kind.PUNCT) return 0;
         return switch (t.text()) {
             case "||" -> 2;
@@ -871,11 +868,11 @@ public final class Parser {
             case "|" -> 4;
             case "^" -> 5;
             case "&" -> 6;
-            case "==", "!=", "===", "!==" -> 7;
+            case "==", "!=" -> 7;
             case "<", ">", "<=", ">=" -> 8;
             case "<<", ">>", ">>>" -> 9;
             case "+", "-" -> 10;
-            case "*", "/", "%", "**" -> 11;
+            case "*", "/", "%" -> 11;
             default -> 0;
         };
     }
@@ -889,31 +886,13 @@ public final class Parser {
             if (prec == 0 || prec < minPrec) return left;
             String text = op.text();
             switch (text) {
-                case "in", "is", "as", "instanceof", ">>>" -> throw fail(DiagCode.UNSUPPORTED_OPERATOR, text);
-                case "**" -> throw fail(DiagCode.USE_INSTEAD, "a ** b", "Math.pow(a, b)");
-                case "===", "!==" -> {
-                    text = text.substring(0, 2);
-                    report(DiagCode.USE_INSTEAD, op, op.text(), text);
-                }
+                case "is", "as", ">>>" -> throw fail(DiagCode.UNSUPPORTED_OPERATOR, text);
                 default -> {
                 }
             }
             next();
             Expr right = parseBinary(prec + 1);
-            checkNullishMix(op, left, right);
             left = fin(new Binary(from(start), text, left, right));
-        }
-    }
-
-    private void checkNullishMix(Token op, Expr left, Expr right) {
-        boolean nullish = op.is("??");
-        boolean logical = op.is("||") || op.is("&&");
-        if (!nullish && !logical) return;
-        for (Expr side : new Expr[]{left, right}) {
-            if (side.parenthesized || !(side instanceof Binary b)) continue;
-            boolean sideNullish = b.op.equals("??");
-            boolean sideLogical = b.op.equals("||") || b.op.equals("&&");
-            if ((nullish && sideLogical) || (logical && sideNullish)) report(DiagCode.NULLISH_MIXED, op);
         }
     }
 
@@ -956,7 +935,7 @@ public final class Parser {
                         Expr operand = parseUnary();
                         return fin(new Await(from(start), operand));
                     }
-                    case "typeof", "delete" -> throw fail(DiagCode.UNSUPPORTED_OPERATOR, t.text());
+                    case "typeof", "sizeof", "checked", "unchecked" -> throw fail(DiagCode.UNSUPPORTED_OPERATOR, t.text());
                     default -> {
                     }
                 }
@@ -1028,13 +1007,20 @@ public final class Parser {
         return fin(new Ident(t.span(), t.text()));
     }
 
+    /** 引数の並び。{@code 名前: 値} は名前付き引数（PC-3。位置と組み合わせの規則は検査器が確かめる）。 */
     private List<Expr> parseArguments() {
         expect("(");
         List<Expr> args = new ArrayList<>();
         while (!at(")")) {
-            if (at("...")) fail(DiagCode.UNSUPPORTED_SPREAD);
-            if (isIdent(cur()) && peek(1).is(":")) fail(DiagCode.UNSUPPORTED_KEYWORD, "named argument " + cur().text() + ":");
-            args.add(parseAssignment());
+            if (isIdent(cur()) && peek(1).is(":")) {
+                Token nameTok = next();
+                next();
+                Ident name = fin(new Ident(nameTok.span(), nameTok.text()));
+                Expr value = parseAssignment();
+                args.add(fin(new NamedArg(from(nameTok.start()), name, value)));
+            } else {
+                args.add(parseAssignment());
+            }
             if (!eat(",")) break;
         }
         expect(")");
@@ -1048,7 +1034,7 @@ public final class Parser {
             List<Expr> args = parseArguments();
             return fin(new New(from(kw.start()), null, List.of(), args));
         }
-        if (isTypeKeyword(cur()) || at("[")) fail(DiagCode.USE_INSTEAD, "new T[] { … }", "[…]");
+        if (isTypeKeyword(cur()) || at("[")) fail(DiagCode.UNSUPPORTED_ARRAY_CREATION);
         if (!isIdent(cur())) fail(DiagCode.EXPECTED, "type name", cur().display());
         Token nameTok = next();
         Ident callee = fin(new Ident(nameTok.span(), nameTok.text()));
@@ -1059,7 +1045,7 @@ public final class Parser {
             } while (eat(","));
             expectCloseAngle();
         }
-        if (at("[")) fail(DiagCode.USE_INSTEAD, "new T[] { … }", "[…]");
+        if (at("[")) fail(DiagCode.UNSUPPORTED_ARRAY_CREATION);
         if (at("{")) fail(DiagCode.UNSUPPORTED_KEYWORD, "object initializer { … }");
         List<Expr> args = parseArguments();
         return fin(new New(from(kw.start()), callee, typeArgs, args));
@@ -1102,10 +1088,8 @@ public final class Parser {
                         return fin(new Ident(t.span(), "string"));
                     }
                     case "this", "base" -> throw fail(DiagCode.UNSUPPORTED_THIS, t.text());
-                    case "function" -> throw fail(DiagCode.USE_INSTEAD, "function", "(x) => …");
                     case "class", "struct", "interface", "enum", "record" -> throw fail(DiagCode.UNSUPPORTED_CLASS, t.text());
-                    case "typeof", "delete" -> throw fail(DiagCode.UNSUPPORTED_OPERATOR, t.text());
-                    case "import" -> throw fail(DiagCode.UNSUPPORTED_MODULE, "import");
+                    case "typeof", "sizeof", "checked", "unchecked" -> throw fail(DiagCode.UNSUPPORTED_OPERATOR, t.text());
                     default -> throw fail(DiagCode.EXPECTED, "expression", t.display());
                 }
             }
@@ -1123,9 +1107,16 @@ public final class Parser {
                         return parseArray();
                     }
                     case "{" -> {
-                        return parseObject();
+                        // 式の位置の { … } は C# と同じく式の誤り。括弧の終わりまで読み飛ばし、続きの名前を誤りにしない
+                        report(DiagCode.EXPECTED, t, "expression", t.display());
+                        int depth = 0;
+                        do {
+                            if (at("{")) depth++;
+                            else if (at("}")) depth--;
+                            next();
+                        } while (depth > 0 && cur().kind() != Token.Kind.EOF);
+                        return fin(new ErrorExpr(from(t.span().start())));
                     }
-                    case "..." -> throw fail(DiagCode.UNSUPPORTED_SPREAD);
                     default -> throw fail(DiagCode.EXPECTED, "expression", t.display());
                 }
             }
@@ -1174,52 +1165,12 @@ public final class Parser {
         Token open = next();
         List<Expr> elements = new ArrayList<>();
         while (!at("]")) {
-            if (at(",")) {
-                report(DiagCode.UNSUPPORTED_ARRAY_HOLE, cur());
-                next();
-                continue;
-            }
-            if (at("...")) fail(DiagCode.UNSUPPORTED_SPREAD);
+            if (at(".") && peek(1).is(".")) fail(DiagCode.UNSUPPORTED_SPREAD); // C# 12 の展開 [..xs]
             elements.add(parseAssignment());
             if (!eat(",")) break;
         }
         expect("]");
         return fin(new ArrayLit(from(open.start()), elements, multilineAfter(openIdx)));
-    }
-
-    private Expr parseObject() {
-        int openIdx = pos;
-        Token open = next();
-        List<Property> props = new ArrayList<>();
-        while (!at("}")) {
-            props.add(parseProperty());
-            if (!eat(",")) break;
-        }
-        expect("}");
-        return fin(new ObjectLit(from(open.start()), props, multilineAfter(openIdx)));
-    }
-
-    private Property parseProperty() {
-        Token t = cur();
-        int start = t.start();
-        if (t.is("...")) fail(DiagCode.UNSUPPORTED_SPREAD);
-        if (t.is("[")) fail(DiagCode.UNSUPPORTED_OBJECT_MEMBER, "computed key [ ]");
-        if (t.kind() == Token.Kind.NUMBER) fail(DiagCode.UNSUPPORTED_OBJECT_MEMBER, "numeric key");
-        Expr key;
-        if (t.kind() == Token.Kind.STRING) {
-            next();
-            key = fin(new StringLit(t.span(), (String) t.value()));
-        } else if (t.isIdentifierName()) {
-            next();
-            key = fin(new Ident(t.span(), t.text()));
-        } else {
-            throw fail(DiagCode.EXPECTED, "property name", t.display());
-        }
-        if (at("(")) fail(DiagCode.UNSUPPORTED_OBJECT_MEMBER, "method");
-        if (at("=")) fail(DiagCode.USE_INSTEAD, "{ name = value }", "{ name: value }");
-        if (!eat(":")) fail(DiagCode.EXPECTED, "':'", cur().display());
-        Expr value = parseAssignment();
-        return fin(new Property(from(start), key, value));
     }
 
     // ------------------------------------------------------------------
@@ -1405,7 +1356,7 @@ public final class Parser {
     private TypeMember parseDeclarationParam() {
         int start = cur().start();
         boolean rest = false;
-        if (cur().isIdent("params")) {
+        if (at("params")) {
             next();
             rest = true;
         }

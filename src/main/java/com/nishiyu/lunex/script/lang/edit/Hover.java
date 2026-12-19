@@ -20,7 +20,7 @@ public final class Hover {
 
     /**
      * 説明 1 件。{@code kind} は {@link Symbol.Kind} の名前か {@code MEMBER}。{@code qualified} は台帳の項目名
-     * （{@code Mob.moveTo}・{@code http.get}・{@code console}。ローカルの名前なら null）。
+     * （{@code Mob.moveTo}・{@code Http.Get}・{@code console}。ローカルの名前なら null）。
      */
     public record Info(Span span, String name, String kind, String type, String qualified) {
     }

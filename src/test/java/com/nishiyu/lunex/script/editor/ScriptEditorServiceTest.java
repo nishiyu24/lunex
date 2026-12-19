@@ -318,12 +318,12 @@ class ScriptEditorServiceTest {
     void completionsAndHoverUseTheLedger() {
         EditorSession s = machine();
         open(s, "ws1/a.cs");
-        String text = "public class Program : MachineScript {\npublic override void Main() {\n    var n = 1;\n    http.\n}\n}\n";
+        String text = "public class Program : MachineScript {\npublic override void Main() {\n    var n = 1;\n    Http.\n}\n}\n";
         JsonObject c = service.handle(s, req("script_complete", "docId", "ws1/a.cs", "version", 1, "text", text,
                 "line", 4, "column", 10, "lang", "ja_jp"));
         assertEquals("script_completions", c.get("type").getAsString(), c.toString());
         assertTrue(c.get("member").getAsBoolean());
-        JsonObject get = find(c.getAsJsonArray("items"), "get");
+        JsonObject get = find(c.getAsJsonArray("items"), "Get");
         assertEquals("method", get.get("kind").getAsString());
         assertTrue(get.get("detail").getAsString().contains("Task<"), get.toString());
         assertTrue(get.has("documentation"), "台帳の説明");
@@ -334,17 +334,19 @@ class ScriptEditorServiceTest {
                 "text", "public class Program : MachineScript {\npublic override void Main() {\n    var n = 1;\n    \n}\n}\n", "line", 4, "column", 5));
         JsonArray items = names.getAsJsonArray("items");
         assertNotNull(find(items, "n"));
-        assertNotNull(find(items, "inventory"), "マシンの API");
+        assertNotNull(find(items, "Inventory"), "マシンの API");
+        JsonObject tick = find(items, "Tick");
+        assertEquals("event", tick.get("kind").getAsString(), "イベントは Monaco の Event の候補");
         // 並びは Java が決めた順（sortText）
         List<String> sort = new ArrayList<>();
         for (JsonElement e : items) sort.add(e.getAsJsonObject().get("sortText").getAsString());
         assertEquals(sort.stream().sorted().toList(), sort);
 
         JsonObject h = service.handle(s, req("script_hover", "docId", "ws1/a.cs", "version", 3,
-                "text", "public class Program : MachineScript {\npublic override void Main() {\n    http.get(\"u\");\n}\n}\n", "line", 3, "column", 10, "lang", "en_us"));
+                "text", "public class Program : MachineScript {\npublic override void Main() {\n    Http.Get(\"u\");\n}\n}\n", "line", 3, "column", 10, "lang", "en_us"));
         assertTrue(h.get("found").getAsBoolean(), h.toString());
-        assertEquals("get", h.get("name").getAsString());
-        assertEquals("http.get", h.get("qualified").getAsString());
+        assertEquals("Get", h.get("name").getAsString());
+        assertEquals("Http.Get", h.get("qualified").getAsString());
         assertTrue(h.get("documentation").getAsString().contains("GET"), h.toString());
         // 標準の名前（Console など）は台帳の外なので型だけ
         JsonObject std = service.handle(s, req("script_hover", "docId", "ws1/a.cs", "version", 3,
@@ -365,7 +367,7 @@ class ScriptEditorServiceTest {
         assertTrue(cat.get("provisional").getAsBoolean(), "PL-6 まではすべての機能・権限を仮に持つ");
         ScriptLedger.Context full = LEDGER.full(HostKind.MACHINE);
         assertEquals(LEDGER.catalog(full).size(), cat.getAsJsonArray("entries").size());
-        assertTrue(names(cat).contains("http.get"));
+        assertTrue(names(cat).contains("Http.Get"));
         assertFalse(cat.get("version").getAsString().isEmpty());
         assertEquals(cat.get("version"), service.handle(s, req("script_catalog")).get("version"), "同じ台帳なら同じ版");
 
@@ -374,10 +376,10 @@ class ScriptEditorServiceTest {
         limited.setCapabilities(Set.of(), EnumSet.noneOf(Permission.class));
         JsonObject lc = service.handle(limited, req("script_catalog"));
         assertFalse(lc.get("provisional").getAsBoolean());
-        assertFalse(names(lc).contains("http.get"));
+        assertFalse(names(lc).contains("Http.Get"));
         assertNotEquals(cat.get("version"), lc.get("version"));
         open(limited, "ws1/a.cs");
-        JsonObject diag = analyze(limited, "ws1/a.cs", 1, "public class Program : MachineScript {\npublic override void Main() {\n    http.get(\"u\");\n}\n}\n");
+        JsonObject diag = analyze(limited, "ws1/a.cs", 1, "public class Program : MachineScript {\npublic override void Main() {\n    Http.Get(\"u\");\n}\n}\n");
         assertEquals("undeclared", diag.getAsJsonArray("diagnostics").get(0).getAsJsonObject().get("code").getAsString());
     }
 

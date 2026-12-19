@@ -28,24 +28,27 @@ public final class Lexer {
             // PC-1: プログラムの外枠とメンバーの修飾子
             "using", "class", "public", "private", "protected", "internal", "static", "readonly", "override");
 
-    /** 名前に使えない語。v1 で使わない語は、使ったときに理由を診断する。 */
+    /** 名前に使えない語。C# の予約語（使わない語も含む。C# で名前にできない語は Lunex でも名前にできない）と、Lunex が文脈によらず予約する語。 */
     public static final Set<String> KEYWORDS;
 
     static {
         Set<String> all = new java.util.HashSet<>(GRAMMAR_KEYWORDS);
         all.addAll(Set.of(
                 "struct", "interface", "enum", "record", "this", "base", "try", "catch", "finally", "throw",
-                "namespace", "import", "export", "goto", "yield", "let", "function", "typeof", "is", "as",
-                "abstract", "virtual", "sealed", "partial", "delegate", "instanceof", "delete",
-                "float", "long", "char", "byte", "short", "decimal", "uint", "ulong", "object"));
+                "namespace", "goto", "yield", "typeof", "is", "as",
+                "abstract", "virtual", "sealed", "partial", "delegate",
+                "float", "long", "char", "byte", "short", "decimal", "uint", "ulong", "object",
+                // そのほかの C# の予約語（PC-3。C# で名前にできないので、Lunex でも名前にしない）
+                "checked", "unchecked", "event", "explicit", "implicit", "extern", "fixed", "lock", "operator",
+                "out", "ref", "params", "sbyte", "ushort", "sizeof", "stackalloc", "unsafe", "volatile"));
         KEYWORDS = Set.copyOf(all);
     }
 
-    /** 長いものから順に照合する記号（JS だけの記号も、診断のために読む）。 */
+    /** 長いものから順に照合する記号（C# の記号だけ。{@code >>>}・{@code >>>=} は C# 11 の記号で、使えない演算子として読む）。 */
     private static final String[] PUNCTUATORS = {
-            ">>>=", "...", "===", "!==", "**=", "<<=", ">>=", ">>>", "&&=", "||=", "??=",
+            ">>>=", "<<=", ">>=", ">>>", "??=",
             "=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=",
-            "&=", "|=", "^=", "**", "<<", ">>",
+            "&=", "|=", "^=", "<<", ">>",
             "{", "}", "(", ")", "[", "]", ";", ",", "<", ">", "+", "-", "*", "/", "%", "&", "|", "^",
             "!", "~", "?", ":", "=", "."};
 
@@ -91,10 +94,9 @@ public final class Lexer {
             } else if (c == '"') {
                 lexString('"');
             } else if (c == '\'') {
+                // C# の char のリテラル。Lunex に char はない
                 lexString('\'');
-                error(DiagCode.USE_INSTEAD, start, pos, "'…'", "\"…\"");
-            } else if (c == '`') {
-                lexBacktick();
+                error(DiagCode.UNSUPPORTED_KEYWORD, start, pos, "char");
             } else if (isDigit(c) || (c == '.' && pos + 1 < s.length() && isDigit(s.charAt(pos + 1)))) {
                 lexNumber();
             } else if (isIdentStart(s.codePointAt(pos)) || c == '\\') {
@@ -324,15 +326,6 @@ public final class Lexer {
         add(Token.Kind.STRING, start, pos, sb.toString());
     }
 
-    /** JS のテンプレート文字列。補間文字列の書き方を示して、中身をそのまま文字列として読む。 */
-    private void lexBacktick() {
-        int start = pos++;
-        int close = s.indexOf('`', pos);
-        pos = close < 0 ? s.length() : close + 1;
-        error(DiagCode.USE_INSTEAD, start, pos, "`…${x}…`", "$\"…{x}…\"");
-        add(Token.Kind.STRING, start, pos, s.substring(start + 1, close < 0 ? s.length() : close));
-    }
-
     /** {@code $"} または {@code }} の直後から、次の {@code {} か閉じの {@code "} まで。 */
     private void lexInterpolated(int start, boolean head) {
         StringBuilder sb = new StringBuilder();
@@ -361,7 +354,7 @@ public final class Lexer {
                 return;
             } else if (c == '}') {
                 pos++;
-                error(DiagCode.USE_INSTEAD, pos - 1, pos, "}", "}}");
+                error(DiagCode.INTERPOLATION_BRACE, pos - 1, pos);
                 sb.append('}');
             } else if (c == '\\') {
                 readEscape(sb);

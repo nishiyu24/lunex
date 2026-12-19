@@ -70,20 +70,20 @@ public class LedgerAddonGameTests {
         helper.assertTrue(ledger.validate().isEmpty(), "台帳の検証: " + ledger.validate());
         helper.assertTrue(ledger.warnings().isEmpty(), "拡張 MOD のノードもすべて Lunex Script に出る: " + ledger.warnings());
         for (HostKind host : List.of(HostKind.MACHINE, HostKind.MOB)) {
-            boolean listed = ledger.catalog(ledger.full(host)).stream().anyMatch(c -> c.qualified().equals("gtaddon.ping"));
-            helper.assertTrue(listed, host.id() + " の補完に gtaddon.ping");
+            boolean listed = ledger.catalog(ledger.full(host)).stream().anyMatch(c -> c.qualified().equals("GtAddon.Ping"));
+            helper.assertTrue(listed, host.id() + " の補完に GtAddon.Ping");
         }
-        helper.assertTrue(!ledger.fullDeclarations(HostKind.AI).globals().containsKey("gtaddon"), "AI には宣言していない");
-        // BT の葉 bt.action.spin は宣言なしで mob.spin() になり、AI のプログラムが型検査を通る
-        String src = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    mob.on(\"gt_ping\", v => { });\n    return bt.run(() => mob.spin({ degrees: 30.0 }));\n}\n}\n";
+        helper.assertTrue(!ledger.fullDeclarations(HostKind.AI).globals().containsKey("GtAddon"), "AI には宣言していない");
+        // BT の葉 bt.action.spin は宣言なしで mob.Spin() になり、AI のプログラムが型検査を通る
+        String src = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    mob.GtPing += v => { };\n    return Bt.Run(() => mob.Spin(degrees: 30.0));\n}\n}\n";
         var analysis = LunexScript.analyze(src, ledger.fullDeclarations(HostKind.AI));
         helper.assertTrue(analysis.diagnostics().isEmpty(), "AI の例の診断: " + analysis.diagnostics());
         Natives natives = ledger.natives(ledger.full(HostKind.AI), null);
-        helper.assertTrue(natives.keys().contains("Mob.spin") && natives.keys().contains("Mob.on"), "関数の結び付けに Mob.spin・Mob.on");
-        boolean event = ledger.catalog(ledger.full(HostKind.MOB)).stream().anyMatch(c -> c.qualified().equals("Mob.on(\"gt_ping\")"));
-        helper.assertTrue(event, "個別プログラムの補完にイベント gt_ping");
-        boolean spin = ledger.catalog(ledger.full(HostKind.AI)).stream().anyMatch(c -> c.qualified().equals("Mob.spin") && c.source().equals("lunex_gametest:action/spin"));
-        helper.assertTrue(spin, "AI の補完に Mob.spin（ノード lunex_gametest:action/spin から導く）");
+        helper.assertTrue(natives.keys().contains("Mob.Spin") && natives.keys().contains("Mob.on"), "関数の結び付けに Mob.Spin・イベントの登録 Mob.on");
+        boolean event = ledger.catalog(ledger.full(HostKind.MOB)).stream().anyMatch(c -> c.qualified().equals("Mob.GtPing"));
+        helper.assertTrue(event, "個別プログラムの補完にイベント Mob.GtPing");
+        boolean spin = ledger.catalog(ledger.full(HostKind.AI)).stream().anyMatch(c -> c.qualified().equals("Mob.Spin") && c.source().equals("lunex_gametest:action/spin"));
+        helper.assertTrue(spin, "AI の補完に Mob.Spin（ノード lunex_gametest:action/spin から導く）");
         helper.assertTrue(BtNodeSpec.byName(BtNodeSpec.Kind.ACTION, "spin") != null, "ノードの名前で引ける");
         helper.succeed();
     }

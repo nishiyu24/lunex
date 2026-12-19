@@ -74,20 +74,24 @@ class ScriptLedgerTest {
     @Test
     void btNodesAreDerived() {
         Map<String, List<String>> ai = signatures(HostKind.AI);
-        assertEquals(List.of("Node (params Node[] children)"), ai.get("bt.sequence"));
-        assertEquals(List.of("Node (Node child)", "Node (int times, Node child)"), ai.get("bt.loop"));
-        assertEquals(List.of("Node (params Node[] children)", "Node (string policy, params Node[] children)"), ai.get("bt.parallel"));
-        assertEquals(List.of("Node (int ticks, Node child)"), ai.get("bt.timeout"));
-        assertEquals(List.of("Node (string id)"), ai.get("bt.behavior"));
-        assertNull(ai.get("bt.guard"), "2 つの子を取る guard は bt.when に変わる");
-        assertEquals(List.of("Act (Entity target, { double? distance; double? speed; }? options = null)",
-                "Act (Pos target, { double? distance; double? speed; }? options = null)"), ai.get("Mob.moveTo"));
-        assertEquals(List.of("observe bool ()"), ai.get("Mob.burning"));
-        assertEquals(List.of("observe bool (double percent)"), ai.get("Mob.healthBelow"));
-        assertEquals(List.of("Act (string id, { Entity? target; }? options = null)"), ai.get("Mob.skill"));
-        assertEquals(List.of("Act (string result, string ingredients, { int? count; }? options = null)"), ai.get("Mob.craft"));
-        // 個別プログラムの Mob.moveTo は別の形（ホストごとに宣言が分かれる）
-        assertEquals(List.of("void (int x, int y, int z)"), signatures(HostKind.MOB).get("Mob.moveTo"));
+        // 組み立て・修飾は Bt.<PascalCase>。子は既定値を持てないので、省ける引数は後ろから省いた多重定義になる
+        assertEquals(List.of("Node (params Node[] children)"), ai.get("Bt.Sequence"));
+        assertEquals(List.of("Node (Node child)", "Node (int times, Node child)"), ai.get("Bt.Loop"));
+        assertEquals(List.of("Node (params Node[] children)", "Node (string policy, params Node[] children)"), ai.get("Bt.Parallel"));
+        assertEquals(List.of("Node (int ticks, Node child)"), ai.get("Bt.Timeout"));
+        assertEquals(List.of("Node (string id)"), ai.get("Bt.Behavior"));
+        assertNull(ai.get("Bt.Guard"), "2 つの子を取る guard は Bt.When に変わる");
+        // 葉は Mob.<PascalCase>。省ける引数はノードの既定値を持つ C# の省略可能な引数（名前付き引数で渡す。PC-3）
+        assertEquals(List.of("Act (Entity target, double distance = 0.0, double speed = 1.0)",
+                "Act (Pos target, double distance = 0.0, double speed = 1.0)"), ai.get("Mob.MoveTo"));
+        assertEquals(List.of("observe bool ()"), ai.get("Mob.Burning"));
+        assertEquals(List.of("observe bool (double percent)"), ai.get("Mob.HealthBelow"));
+        // 省ける記憶のキーの引数は null を既定値にする（省けば記憶から読む）
+        assertEquals(List.of("Act (string id, Entity? target = null)"), ai.get("Mob.Skill"));
+        assertEquals(List.of("Act (string result, string ingredients, int count = 1)"), ai.get("Mob.Craft"));
+        assertEquals(List.of("Act (Pos target, string item, int count = 1, string slot = \"input\")"), ai.get("Mob.FurnacePut"));
+        // 個別プログラムの Mob.MoveTo は別の形（ホストごとに宣言が分かれる）
+        assertEquals(List.of("void (int x, int y, int z)"), signatures(HostKind.MOB).get("Mob.MoveTo"));
 
         // Lunex の BT のノードはすべて、導いた呼び方があるか、宣言で書き表している（coversNodes）
         Set<String> covered = new java.util.HashSet<>();
@@ -99,8 +103,8 @@ class ScriptLedgerTest {
             boolean derived = derivedFrom.contains(e.getKey().location().toString());
             assertTrue(derived ^ covered.contains(spec.qualifiedName()), spec.qualifiedName() + " は導くか書き表すかのどちらか一方");
         }
-        assertTrue(covered.contains("bt.cond.entity_near"), "記憶へ書く葉は宣言で書き表す（mob.sense）");
-        assertTrue(ai.containsKey("Mob.sense"));
+        assertTrue(covered.contains("bt.cond.entity_near"), "記憶へ書く葉は宣言で書き表す（mob.Sense）");
+        assertTrue(ai.containsKey("Mob.Sense"));
     }
 
     @Test
@@ -109,26 +113,26 @@ class ScriptLedgerTest {
                 public class Program : AiScript {
                     public override Node Main(Mob mob) {
                         Pos? water = null;
-                        return bt.priority(
-                            bt.when(() => mob.burning() || mob.healthBelow(30.0), bt.run(() => mob.panic())),
-                            bt.sequence(
-                                bt.run(() => mob.findWater(p => { water = p; })),
-                                bt.run(() => {
+                        return Bt.Priority(
+                            Bt.When(() => mob.Burning() || mob.HealthBelow(30.0), Bt.Run(() => mob.Panic())),
+                            Bt.Sequence(
+                                Bt.Run(() => mob.FindWater(p => { water = p; })),
+                                Bt.Run(() => {
                                     var w = water;
                                     if (w == null) {
-                                        return mob.lookAround();
+                                        return mob.LookAround();
                                     }
-                                    return mob.moveTo(w, { speed: 1.2 });
+                                    return mob.MoveTo(w, speed: 1.2);
                                 })
                             ),
-                            bt.loop(3, bt.chance(0.5))
+                            Bt.Loop(3, Bt.Chance(0.5))
                         );
                     }
                 }
                 """;
         assertEquals(List.of(), diagnose(ok, HostKind.AI));
         // 行動（Act を返す関数）は値を読むだけの関数ではないので、条件に書けない
-        String bad = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    return bt.when(() => mob.panic() != null, bt.behavior(\"x\"));\n}\n}\n";
+        String bad = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    return Bt.When(() => mob.Panic() != null, Bt.Behavior(\"x\"));\n}\n}\n";
         assertTrue(diagnose(bad, HostKind.AI).contains("observer_call"), diagnose(bad, HostKind.AI).toString());
     }
 
@@ -151,10 +155,11 @@ class ScriptLedgerTest {
                     case TYPE -> assertTrue(decls.namedTypes().containsKey(c.qualified()), c.qualified());
                     case NAMESPACE -> assertTrue(decls.globals().get(c.qualified()) instanceof Type.Opaque o && o.isNamespace(), c.qualified());
                     default -> {
-                        String key = nativeKey(c);
-                        catalogKeys.add(key);
-                        String name = key.startsWith(".") ? key.substring(1) : key;
-                        assertTrue(ScriptLedger.exists(decls, name), host + " の宣言に " + name);
+                        catalogKeys.add(nativeKey(c));
+                        // イベントは += の on と -= の off
+                        if (c.kind() == Kind.EVENT) catalogKeys.add(nativeKey(c).replace(".on", ".off"));
+                        assertTrue(ScriptLedger.exists(decls, c.qualified()), host + " の宣言に " + c.qualified());
+                        if (c.kind() == Kind.EVENT) assertTrue(eventOf(decls, c.qualified()) != null, host + " のイベント " + c.qualified());
                     }
                 }
             }
@@ -170,12 +175,27 @@ class ScriptLedgerTest {
                 if (g.getValue() instanceof Type.Opaque o && o.isNamespace()) {
                     for (String m : o.memberNames()) declared.add(g.getKey() + "." + m);
                 } else {
-                    declared.add("." + g.getKey());
+                    if (g.getValue() instanceof Type.Event) {
+                        declared.add(".on");
+                        declared.add(".off");
+                    } else {
+                        declared.add("." + g.getKey());
+                    }
                 }
             }
             for (var t : decls.namedTypes().entrySet()) {
                 if (std.namedTypes().containsKey(t.getKey())) continue; // 標準の型（Random）
-                if (t.getValue() instanceof Type.Opaque o) for (String m : o.memberNames()) if (o.declaringType(m) == o) declared.add(t.getKey() + "." + m);
+                if (t.getValue() instanceof Type.Opaque o) {
+                    for (String m : o.memberNames()) {
+                        if (o.declaringType(m) != o) continue;
+                        if (o.member(m) instanceof Type.Event) {
+                            declared.add(t.getKey() + ".on");
+                            declared.add(t.getKey() + ".off");
+                        } else {
+                            declared.add(t.getKey() + "." + m);
+                        }
+                    }
+                }
             }
             assertEquals(declared, catalogKeys, host + " の宣言と補完");
         }
@@ -183,7 +203,7 @@ class ScriptLedgerTest {
 
     @Test
     void unconnectedFunctionsFailWithAMissingNativeErrorAndBindersReplaceThem() {
-        String src = "public class Program : MachineScript {\npublic override void Main() {\n    system.chat(\"hi\");\n}\n}\n";
+        String src = "public class Program : MachineScript {\npublic override void Main() {\n    Server.Chat(\"hi\");\n}\n}\n";
         Context ctx = LEDGER.full(HostKind.MACHINE);
         CompiledProgram program = LunexScript.compile(src, LEDGER.declarations(ctx));
         ScriptInstance stub = ScriptInstance.create(program, LEDGER.natives(ctx, null), new ScriptHost() {
@@ -191,10 +211,10 @@ class ScriptLedgerTest {
         ScriptInstance.InvokeResult r = stub.invokeMain();
         assertFalse(r.ok());
         assertEquals(RuntimeCode.MISSING_NATIVE, r.error().code());
-        assertEquals("system.chat はこのホストで使えません", r.error().message(Locale.JAPANESE));
+        assertEquals("Server.Chat はこのホストで使えません", r.error().message(Locale.JAPANESE));
 
         List<String> said = new ArrayList<>();
-        Natives bound = LEDGER.natives(ctx, key -> key.equals("system.chat") ? c -> {
+        Natives bound = LEDGER.natives(ctx, key -> key.equals("Server.Chat") ? c -> {
             said.add(c.stringArg(0));
             return null;
         } : null);
@@ -211,10 +231,10 @@ class ScriptLedgerTest {
     private static final String HTTP_EXAMPLE = """
             public class Program : MachineScript {
                 public override void Main() {
-                    on("redstone", async (side, power) => {
-                        var res = await http.get("https://example.com");
-                        Console.WriteLine(res.body);
-                    });
+                    RedstoneChanged += async (side, power) => {
+                        var res = await Http.Get("https://example.com");
+                        Console.WriteLine(res.Body);
+                    };
                 }
             }
             """;
@@ -223,20 +243,21 @@ class ScriptLedgerTest {
     void permissionsAndFeaturesHideNamesFromTheChecker() {
         String probe = "lunex:probe";
         assertEquals(List.of(), diagnose(HTTP_EXAMPLE, new Context(HostKind.MACHINE, Set.of(probe), Set.of(Permission.NETWORK))));
-        // 権限 network がなければ http がない
+        // 権限 network がなければ Http がない
         assertTrue(diagnose(HTTP_EXAMPLE, new Context(HostKind.MACHINE, Set.of(probe), Set.of())).contains("undeclared"));
-        // 機能 probe がなければ redstone のイベントがない
-        assertTrue(diagnose(HTTP_EXAMPLE, new Context(HostKind.MACHINE, Set.of(), Set.of(Permission.NETWORK))).contains("unknown_event"));
+        // 機能 probe がなければ RedstoneChanged のイベントがない（宣言していない名前への代入）
+        assertTrue(diagnose(HTTP_EXAMPLE, new Context(HostKind.MACHINE, Set.of(), Set.of(Permission.NETWORK))).contains("assign_to_undeclared"));
         Declarations bare = LEDGER.declarations(Context.bare(HostKind.MACHINE));
-        for (String g : List.of("http", "fs", "commands", "probe", "rs", "router", "screen", "speaker")) {
+        for (String g : List.of("Http", "Fs", "Commands", "Probe", "Redstone", "Router", "Screen", "Speaker", "RedstoneChanged")) {
             assertFalse(bare.globals().containsKey(g), g + " は権限か機能が要る");
         }
-        for (String g : List.of("inventory", "net", "machine", "database", "printer", "system", "on", "Direction", "Console", "Math", "Random", "Array", "wait")) {
+        for (String g : List.of("Inventory", "Net", "Machine", "Database", "Printer", "Server", "Tick", "NetReceive", "Direction", "Console", "Math",
+                "Random", "Array", "Wait")) {
             assertTrue(bare.globals().containsKey(g), g);
         }
         // ホストが違えば名前も違う
-        assertFalse(LEDGER.fullDeclarations(HostKind.SCREEN).globals().containsKey("inventory"));
-        assertTrue(LEDGER.fullDeclarations(HostKind.SCREEN).globals().containsKey("fetch"));
+        assertFalse(LEDGER.fullDeclarations(HostKind.SCREEN).globals().containsKey("Inventory"));
+        assertTrue(LEDGER.fullDeclarations(HostKind.SCREEN).globals().containsKey("Fetch"));
         assertFalse(LEDGER.fullDeclarations(HostKind.MACHINE).namedTypes().containsKey("Mob"));
     }
 
@@ -249,7 +270,7 @@ class ScriptLedgerTest {
         ScriptInstance.LinkException e = assertThrows(ScriptInstance.LinkException.class,
                 () -> ScriptInstance.create(program, LEDGER.natives(noNetwork, null), new ScriptHost() {
                 }, Limits.DEFAULT));
-        assertEquals(Set.of("http.get"), e.missing());
+        assertEquals(Set.of("Http.Get"), e.missing());
         assertDoesNotThrow(() -> ScriptInstance.create(program, LEDGER.natives(full, null), new ScriptHost() {
         }, Limits.DEFAULT));
     }
@@ -257,16 +278,16 @@ class ScriptLedgerTest {
     @Test
     void aiHostCannotAwait() {
         Declarations ai = LEDGER.fullDeclarations(HostKind.AI);
-        assertFalse(ai.globals().containsKey("wait"), "AI の宣言に wait はない");
+        assertFalse(ai.globals().containsKey("Wait"), "AI の宣言に Wait はない");
         List<String> tasks = new ArrayList<>();
         for (var g : ai.globals().entrySet()) collectTasks(g.getKey(), g.getValue(), tasks);
         for (var t : ai.namedTypes().entrySet()) collectTasks(t.getKey(), t.getValue(), tasks);
         assertEquals(List.of(), tasks, "AI の API は Task を返さない");
-        String src = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    wait(1);\n    return bt.behavior(\"x\");\n}\n}\n";
+        String src = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    Wait(1);\n    return Bt.Behavior(\"x\");\n}\n}\n";
         assertTrue(diagnose(src, HostKind.AI).contains("undeclared"));
-        assertTrue(LEDGER.fullDeclarations(HostKind.MOB).globals().containsKey("wait"));
-        // AI のホストの関数の結び付けにも wait はない
-        assertFalse(LEDGER.natives(LEDGER.full(HostKind.AI), null).keys().contains(".wait"));
+        assertTrue(LEDGER.fullDeclarations(HostKind.MOB).globals().containsKey("Wait"));
+        // AI のホストの関数の結び付けにも Wait はない
+        assertFalse(LEDGER.natives(LEDGER.full(HostKind.AI), null).keys().contains(".Wait"));
     }
 
     private static void collectTasks(String owner, Type t, List<String> out) {
@@ -295,7 +316,7 @@ class ScriptLedgerTest {
         List<ScriptLedger.Node> nodes = registryNodes();
         modules.add(new ScriptLedger.Module(id("petmod:pets"), ScriptModuleSpec.builder(HostKind.AI)
                 .describe("ペット", "Pets")
-                .member("Mob", "pet", "Act (Entity target)").doc("なでる", "Pets the target")
+                .member("Mob", "Pet", "Act (Entity target)").doc("なでる", "Pets the target")
                 .build()));
         nodes.add(new ScriptLedger.Node(id("petmod:groom"), BtNodeSpec.action("groom")
                 .reads("key", Blackboard.Type.ENTITY).param("ticks", Param.INT, 20)
@@ -311,18 +332,83 @@ class ScriptLedgerTest {
         assertTrue(has(warnings, "petmod の BT のノード bt.action.remember を導けない（記憶へ書くキー store を持つ"), warnings.toString());
         // アドオンの宣言と、ノードから導いた呼び方
         Map<String, List<String>> ai = signatures(ledger, HostKind.AI);
-        assertEquals(List.of("Act (Entity target)"), ai.get("Mob.pet"));
-        assertEquals(List.of("Act (Entity target, { int? ticks; }? options = null)"), ai.get("Mob.groom"));
+        assertEquals(List.of("Act (Entity target)"), ai.get("Mob.Pet"));
+        assertEquals(List.of("Act (Entity target, int ticks = 20)"), ai.get("Mob.Groom"));
 
         // 宣言で書き表して coversNodes に載せれば警告は消える
         modules.add(new ScriptLedger.Module(id("petmod:memory"), ScriptModuleSpec.builder(HostKind.AI)
                 .describe("覚える", "Remembering")
                 .coversNodes("bt.action.remember")
-                .member("Mob", "remember", "Act (Action<Entity> found)").doc("覚える", "Remembers")
+                .member("Mob", "Remember", "Act (Action<Entity> found)").doc("覚える", "Remembers")
                 .build()));
         ScriptLedger covered = ScriptLedger.of(modules, nodes);
         assertEquals(List.of(), covered.validate());
         assertEquals(List.of(), covered.warnings());
+    }
+
+    // ==========================================
+    // C# の名前（PC-3）
+    // ==========================================
+
+    @Test
+    void ledgerNamesFollowCSharpConventions() {
+        // 本体の台帳は規則どおり（ledgerIsValid）。旧い名前の宣言は検証の誤りになる（アドオンも同じ）
+        List<ScriptLedger.Module> modules = registryModules();
+        modules.add(new ScriptLedger.Module(id("oldmod:api"), ScriptModuleSpec.builder(HostKind.MACHINE)
+                .describe("旧い名前の API", "An API with old names")
+                .alias("Spot", "{ int x; int Y; }", "場所", "A spot")
+                .alias("Found", "{ string Name; { int A; } Inner; }", "見つけたもの", "A found thing")
+                .namespace("oldApi")
+                .function("doThing", "void (int Count)").doc("する", "Does it")
+                .function("Find", "{ int A; } (string query)").doc("探す", "Finds")
+                .event("old_event", "int value").doc("旧いイベント", "An old event")
+                .build()));
+        List<String> problems = ScriptLedger.of(modules, registryNodes()).validate();
+        assertTrue(has(problems, "oldmod:api oldApi の名前は PascalCase で書く"), problems.toString());
+        assertTrue(has(problems, "oldmod:api oldApi.doThing の名前は PascalCase で書く（C# の命名規則。例: DoThing）"), problems.toString());
+        assertTrue(has(problems, "oldmod:api oldApi.doThing の入れ物・型の名前は PascalCase で書く"), problems.toString());
+        assertTrue(has(problems, "oldmod:api oldApi.doThing の引数 Count は camelCase で書く"), problems.toString());
+        assertTrue(has(problems, "oldmod:api oldApi.Find の形に無名の形 { … } がある"), problems.toString());
+        assertTrue(has(problems, "oldmod:api Spot の項目 x は PascalCase で書く（例: X）"), problems.toString());
+        assertTrue(has(problems, "oldmod:api Found の中に無名の形 { … } がある"), problems.toString());
+        assertTrue(has(problems, "oldmod:api old_event の名前は PascalCase で書く（C# の命名規則。例: OldEvent）"), problems.toString());
+    }
+
+    /**
+     * PC-2 までの名前（小文字の入れ物・camelCase の関数・on("tick", …)）は、C# のコンパイラと同じく、ふつうの「ない」の誤りに
+     * なる。旧名の表は持たず、新しい書き方の案内もしない（誤り 1 つだけで、続きの誤りを出さない）。
+     */
+    @Test
+    void oldNamesAreOrdinaryCSharpErrors() {
+        Map<String, String> cases = new java.util.LinkedHashMap<>();
+        cases.put("system.chat(\"hi\");", "undeclared");
+        cases.put("rs.getRedstoneInput(\"self\");", "undeclared");
+        cases.put("http.get(\"u\");", "undeclared");
+        cases.put("wait(1);", "undeclared");
+        cases.put("on(\"tick\", () => { });", "undeclared");
+        cases.put("on(\"net_receive\", (ip, port, data) => { });", "undeclared");
+        cases.put("var d = Direction.EAST;", "unknown_property");
+        cases.put("Machine.getLabel();", "unknown_property");
+        Context ctx = LEDGER.full(HostKind.MACHINE);
+        for (var c : cases.entrySet()) {
+            String src = "public class Program : MachineScript {\npublic override void Main() {\n    " + c.getKey() + "\n}\n}\n";
+            List<Diagnostic> diags = LunexScript.analyze(src, LEDGER.declarations(ctx)).diagnostics();
+            assertEquals(List.of(c.getValue()), diags.stream().map(d -> d.code().id()).toList(), c.getKey());
+        }
+        Map<String, String> mob = new java.util.LinkedHashMap<>();
+        mob.put("mob.command(\"stay\");", "unknown_property");
+        mob.put("mob.on(\"click\", p => { });", "unknown_property");
+        mob.put("mob.on(\"hurt\", (a, s, e) => { });", "unknown_property");
+        mob.put("await mob.turnLeft();", "unknown_property");
+        for (var c : mob.entrySet()) {
+            String src = "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    " + c.getKey() + "\n}\n}\n";
+            List<Diagnostic> diags = LunexScript.analyze(src, LEDGER.fullDeclarations(HostKind.MOB)).diagnostics();
+            assertEquals(List.of(c.getValue()), diags.stream().map(d -> d.code().id()).toList(), c.getKey());
+        }
+        String ai = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    return bt.run(() => mob.lookAround());\n}\n}\n";
+        List<Diagnostic> diags = LunexScript.analyze(ai, LEDGER.fullDeclarations(HostKind.AI)).diagnostics();
+        // bt はない。ラムダの中の mob は型が決まっているので、mob.lookAround も C# と同じく誤りになる
+        assertEquals(List.of("undeclared", "unknown_property"), diags.stream().map(d -> d.code().id()).toList());
     }
 
     @Test
@@ -337,13 +423,13 @@ class ScriptLedgerTest {
         // 説明のない関数・ないノードを書き表す宣言も誤り
         ScriptModuleSpec broken = ScriptModuleSpec.builder(HostKind.MACHINE).describe("壊れた宣言", "Broken")
                 .coversNodes("bt.action.no_such_node")
-                .namespace("broken")
-                .function("nodoc", "void ()")
+                .namespace("Broken")
+                .function("NoDoc", "void ()")
                 .build();
         List<ScriptLedger.Module> withBroken = registryModules();
         withBroken.add(new ScriptLedger.Module(id("lunex:broken"), broken));
         List<String> p2 = ScriptLedger.of(withBroken, registryNodes()).validate();
-        assertTrue(has(p2, "broken.nodoc の説明（日英）がそろっていない"), p2.toString());
+        assertTrue(has(p2, "Broken.NoDoc の説明（日英）がそろっていない"), p2.toString());
         assertTrue(has(p2, "が書き表すノード bt.action.no_such_node がない"), p2.toString());
     }
 
@@ -407,13 +493,21 @@ class ScriptLedgerTest {
         return ResourceLocation.parse(text);
     }
 
+    /** 関数の結び付けのキー。イベントは登録の関数 {@code on}（一番外側は {@code .on}、型なら {@code Mob.on}）。 */
     private static String nativeKey(CatalogEntry c) {
         String q = c.qualified();
         if (c.kind() == Kind.EVENT) {
-            int dot = q.indexOf(".on(\"");
+            int dot = q.lastIndexOf('.');
             return dot < 0 ? ".on" : q.substring(0, dot) + ".on";
         }
         return q.contains(".") ? q : "." + q;
+    }
+
+    private static Type.Event eventOf(Declarations d, String qualified) {
+        int dot = qualified.indexOf('.');
+        if (dot < 0) return d.globals().get(qualified) instanceof Type.Event e ? e : null;
+        Type t = d.namedTypes().get(qualified.substring(0, dot));
+        return t instanceof Type.Opaque o && o.member(qualified.substring(dot + 1)) instanceof Type.Event e ? e : null;
     }
 
     private static Map<String, List<String>> signatures(HostKind host) {

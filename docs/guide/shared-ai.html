@@ -48,7 +48,7 @@
 <tr><td>BioPrinter</td><td>Open the AI tab and cycle <strong>Shared AI</strong> with left and right clicks. Only loaded definitions are available. The printed mob receives your selection.</td></tr>
 <tr><td>Commands (level 2)</td><td><code>/lunex ai set &lt;mob&gt; &lt;id&gt;</code> or <code>/lunex ai clear &lt;mob&gt;</code></td></tr>
 <tr><td>Summon NBT</td><td><code>/summon lunex:custom_bio_mob ~ ~ ~ {LunexAi:{Id:"lunex:maid"}}</code></td></tr>
-<tr><td>Individual program</td><td><a href="mob-programs.html#commands">Use <code>mob.setAi("lunex:maid")</code> or <code>mob.clearAi()</code></a></td></tr>
+<tr><td>Individual program</td><td><a href="mob-programs.html#commands">Use <code>mob.SetAi("lunex:maid")</code> or <code>mob.ClearAi()</code></a></td></tr>
 <tr><td>Java add-on</td><td><code>mob.ai.assign("lunex:maid")</code> through <code>CustomBioMobEntity#ai</code> (<code>MobAi</code>)</td></tr>
 </tbody></table></div>
 
@@ -73,17 +73,17 @@
 <div class="scroll"><table>
 <thead><tr><th>Operation</th><th>Example</th><th>Effect</th></tr></thead>
 <tbody>
-<tr><td>Compose</td><td><code>bt.priority(…)</code>, <code>bt.sequence(…)</code>, <code>bt.selector(…)</code>, <code>bt.parallel(…)</code></td><td>Combine <a href="behavior-tree.html#nodes">nodes</a>. A decorator such as <code>bt.timeout(ticks, child)</code> limits a branch.</td></tr>
-<tr><td>Observe</td><td><code>mob.healthBelow(50)</code>, <code>mob.timeBetween(1000, 9000)</code>, <code>mob.near(target)</code></td><td>Read values supplied by the main thread.</td></tr>
-<tr><td>Test</td><td><code>bt.when(() =&gt; ready, child)</code>, <code>bt.check(() =&gt; ready)</code></td><td>Conditions can read values only. A false guard interrupts its child.</td></tr>
-<tr><td>Act</td><td><code>bt.run(() =&gt; mob.moveTo(target))</code></td><td>Call the function on each start to get an <code>Act</code>.</td></tr>
-<tr><td>Handle events</td><td><code>mob.on("hurt", (amount, cause, attacker) =&gt; { … })</code></td><td>Update state on damage, <code>click</code>, <code>command</code> or <code>threat</code>.</td></tr>
-<tr><td>Sense</td><td><code>mob.sense("@monster", { radius: 10 }, { found: …, lost: … })</code></td><td>Receive changes to the nearest matching entity.</td></tr>
-<tr><td>Search</td><td><code>mob.findBlock("minecraft:pumpkin", p =&gt; { crop = p; })</code></td><td>Receive the block position through a callback inside a <code>bt.run</code> action.</td></tr>
-<tr><td>Label</td><td><code>bt.named("work", child)</code></td><td>Show the active branch in <code>/lunex ai status</code>.</td></tr>
+<tr><td>Compose</td><td><code>Bt.Priority(…)</code>, <code>Bt.Sequence(…)</code>, <code>Bt.Selector(…)</code>, <code>Bt.Parallel(…)</code></td><td>Combine <a href="behavior-tree.html#nodes">nodes</a>. A decorator such as <code>Bt.Timeout(ticks, child)</code> limits a branch.</td></tr>
+<tr><td>Observe</td><td><code>mob.HealthBelow(50)</code>, <code>mob.TimeBetween(1000, 9000)</code>, <code>mob.Near(target)</code></td><td>Read values supplied by the main thread.</td></tr>
+<tr><td>Test</td><td><code>Bt.When(() =&gt; ready, child)</code>, <code>Bt.Check(() =&gt; ready)</code></td><td>Conditions can read values only. A false guard interrupts its child.</td></tr>
+<tr><td>Act</td><td><code>Bt.Run(() =&gt; mob.MoveTo(target, speed: 1.2))</code></td><td>Call the function on each start to get an <code>Act</code>. Pass optional settings as named arguments.</td></tr>
+<tr><td>Handle events</td><td><code>mob.Hurt += (amount, source, attacker) =&gt; { … };</code></td><td>Update state on damage, <code>Click</code>, <code>Command</code> or <code>Threat</code>.</td></tr>
+<tr><td>Sense</td><td><code>mob.Sense("@monster", radius: 10, found: …, lost: …)</code></td><td>Receive changes to the nearest matching entity.</td></tr>
+<tr><td>Search</td><td><code>mob.FindBlock("minecraft:pumpkin", p =&gt; { crop = p; })</code></td><td>Receive the block position through a callback inside a <code>Bt.Run</code> action.</td></tr>
+<tr><td>Label</td><td><code>Bt.Named("work", child)</code></td><td>Show the active branch in <code>/lunex ai status</code>.</td></tr>
 </tbody></table></div>
 
-<p>The main thread observes and changes the world. Workers evaluate script callbacks at the end of a tick using those observations. Decisions lag by about one tick. An action requested through <code>bt.run</code> starts on the following tick. Idle mobs skip script work until an event, action or observed value changes.</p>
+<p>The main thread observes and changes the world. Workers evaluate script callbacks at the end of a tick using those observations. Decisions lag by about one tick. An action requested through <code>Bt.Run</code> starts on the following tick. Idle mobs skip script work until an event, action or observed value changes.</p>
 
 <h2 id="boss">Boss · switch attacks at half health</h2>
 
@@ -100,36 +100,33 @@ public class Boss : AiScript {
         Act ToEnemy(Func&lt;Entity, Act&gt; make) {
             var target = enemy;
             if (target == null) {
-                return mob.lookAround();
+                return mob.LookAround();
             }
             return make(target);
         }
 
-        mob.sense("@player", { radius: 16, filter: "attackable" }, {
-            found: e =&gt; { enemy = e; },
-            lost: e =&gt; {
-                if (enemy == e) {
-                    enemy = null;
-                }
+        mob.Sense("@player", radius: 16, filter: "attackable", found: e =&gt; { enemy = e; }, lost: e =&gt; {
+            if (enemy == e) {
+                enemy = null;
             }
         });
-        mob.on("hurt", (amount, cause, attacker) =&gt; {
+        mob.Hurt += (amount, cause, attacker) =&gt; {
             if (attacker != null) {
                 enemy = attacker;
             }
-            if (phase == 1 &amp;&amp; mob.healthBelow(50)) {
+            if (phase == 1 &amp;&amp; mob.HealthBelow(50)) {
                 phase = 2;
             }
-        });
+        };
 
-        return bt.priority(
-            bt.named("enraged", bt.when(() =&gt; phase == 2 &amp;&amp; enemy != null, bt.sequence(
-                bt.run(() =&gt; ToEnemy(t =&gt; mob.moveTo(t, { distance: 2.5, speed: 1.4 }))),
-                bt.run(() =&gt; ToEnemy(t =&gt; mob.skill("lunex:slam", { target: t }))),
-                bt.run(() =&gt; ToEnemy(t =&gt; mob.skill("lunex:dash", { target: t })))
+        return Bt.Priority(
+            Bt.Named("enraged", Bt.When(() =&gt; phase == 2 &amp;&amp; enemy != null, Bt.Sequence(
+                Bt.Run(() =&gt; ToEnemy(t =&gt; mob.MoveTo(t, distance: 2.5, speed: 1.4))),
+                Bt.Run(() =&gt; ToEnemy(t =&gt; mob.Skill("lunex:slam", target: t))),
+                Bt.Run(() =&gt; ToEnemy(t =&gt; mob.Skill("lunex:dash", target: t)))
             ))),
-            bt.named("fight", bt.when(() =&gt; enemy != null, bt.run(() =&gt; ToEnemy(t =&gt; mob.attackMelee(t, { speed: 1.1 }))))),
-            bt.named("guard", bt.run(() =&gt; mob.lookAround()))
+            Bt.Named("fight", Bt.When(() =&gt; enemy != null, Bt.Run(() =&gt; ToEnemy(t =&gt; mob.AttackMelee(t, speed: 1.1))))),
+            Bt.Named("guard", Bt.Run(() =&gt; mob.LookAround()))
         );
     }
 }
@@ -148,42 +145,42 @@ public class Npc : AiScript {
     Pos? bed;
 
     public override Node Main(Mob mob) {
-        return bt.priority(
-            bt.named("sleep", bt.when(() =&gt; mob.timeBetween(12000, 1000), bt.sequence(
-                bt.run(() =&gt; mob.findBlock("minecraft:red_bed", p =&gt; { bed = p; })),
-                bt.run(() =&gt; {
+        return Bt.Priority(
+            Bt.Named("sleep", Bt.When(() =&gt; mob.TimeBetween(12000, 1000), Bt.Sequence(
+                Bt.Run(() =&gt; mob.FindBlock("minecraft:red_bed", p =&gt; { bed = p; })),
+                Bt.Run(() =&gt; {
                     var b = bed;
                     if (b == null) {
-                        return mob.lookAround();
+                        return mob.LookAround();
                     }
-                    return mob.moveTo(b, { distance: 1.5 });
+                    return mob.MoveTo(b, distance: 1.5);
                 }),
-                bt.run(() =&gt; mob.wait({ ticks: 0 }))
+                Bt.Run(() =&gt; mob.Wait(ticks: 0))
             ))),
-            bt.named("work", bt.when(() =&gt; mob.timeBetween(1000, 9000), bt.sequence(
-                bt.run(() =&gt; mob.findBlock("minecraft:composter", p =&gt; { workplace = p; })),
-                bt.run(() =&gt; {
+            Bt.Named("work", Bt.When(() =&gt; mob.TimeBetween(1000, 9000), Bt.Sequence(
+                Bt.Run(() =&gt; mob.FindBlock("minecraft:composter", p =&gt; { workplace = p; })),
+                Bt.Run(() =&gt; {
                     var w = workplace;
                     if (w == null) {
-                        return mob.lookAround();
+                        return mob.LookAround();
                     }
-                    return mob.moveTo(w, { distance: 2.0 });
+                    return mob.MoveTo(w, distance: 2.0);
                 }),
-                bt.run(() =&gt; {
+                Bt.Run(() =&gt; {
                     var w = workplace;
                     if (w == null) {
-                        return mob.lookAround();
+                        return mob.LookAround();
                     }
-                    return mob.lookAt(w, { ticks: 100 });
+                    return mob.LookAt(w, ticks: 100);
                 })
             ))),
-            bt.named("free", bt.run(() =&gt; mob.wander({ radius: 6 })))
+            Bt.Named("free", Bt.Run(() =&gt; mob.Wander(radius: 6)))
         );
     }
 }
 </code></pre>
 
-<p><code>mob.timeBetween(from, to)</code> includes the start and excludes the end. A larger start value crosses midnight. A day starts at 0 (6 am), reaches noon at 6000 and midnight at 18000. After <code>/time set</code>, allow up to 20 ticks for the sensor plus one tick for the decision.</p>
+<p><code>mob.TimeBetween(from, to)</code> includes the start and excludes the end. A larger start value crosses midnight. A day starts at 0 (6 am), reaches noon at 6000 and midnight at 18000. After <code>/time set</code>, allow up to 20 ticks for the sensor plus one tick for the decision.</p>
 
 <h2 id="maid">Maid · resume work after combat</h2>
 
@@ -199,51 +196,48 @@ public class Maid : AiScript {
     string task = "work";
 
     public override Node Main(Mob mob) {
-        mob.sense("@monster", { radius: 10, filter: "attackable" }, {
-            found: e =&gt; { enemy = e; },
-            lost: e =&gt; {
-                if (enemy == e) {
-                    enemy = null;
-                }
+        mob.Sense("@monster", radius: 10, filter: "attackable", found: e =&gt; { enemy = e; }, lost: e =&gt; {
+            if (enemy == e) {
+                enemy = null;
             }
         });
-        mob.on("click", player =&gt; { master = player; });
-        mob.on("command", name =&gt; { task = name; });
+        mob.Click += player =&gt; { master = player; };
+        mob.Command += name =&gt; { task = name; };
 
-        return bt.priority(
-            bt.named("defend", bt.when(() =&gt; enemy != null, bt.run(() =&gt; {
+        return Bt.Priority(
+            Bt.Named("defend", Bt.When(() =&gt; enemy != null, Bt.Run(() =&gt; {
                 var target = enemy;
                 if (target == null) {
-                    return mob.lookAround();
+                    return mob.LookAround();
                 }
-                return mob.attackMelee(target, { speed: 1.3 });
+                return mob.AttackMelee(target, speed: 1.3);
             }))),
-            bt.named("stay", bt.when(() =&gt; task == "stay", bt.run(() =&gt; mob.wait({ ticks: 0 })))),
-            bt.named("follow", bt.when(() =&gt; task == "follow" &amp;&amp; master != null, bt.run(() =&gt; {
+            Bt.Named("stay", Bt.When(() =&gt; task == "stay", Bt.Run(() =&gt; mob.Wait(ticks: 0)))),
+            Bt.Named("follow", Bt.When(() =&gt; task == "follow" &amp;&amp; master != null, Bt.Run(() =&gt; {
                 var m = master;
                 if (m == null) {
-                    return mob.lookAround();
+                    return mob.LookAround();
                 }
-                return mob.moveTo(m, { distance: 3.0, speed: 1.2 });
+                return mob.MoveTo(m, distance: 3.0, speed: 1.2);
             }))),
-            bt.named("work", bt.when(() =&gt; task == "work", bt.sequence(
-                bt.run(() =&gt; mob.findBlock("minecraft:pumpkin", p =&gt; { crop = p; }, { radius: 12 })),
-                bt.run(() =&gt; {
+            Bt.Named("work", Bt.When(() =&gt; task == "work", Bt.Sequence(
+                Bt.Run(() =&gt; mob.FindBlock("minecraft:pumpkin", p =&gt; { crop = p; }, radius: 12)),
+                Bt.Run(() =&gt; {
                     var c = crop;
                     if (c == null) {
-                        return mob.lookAround();
+                        return mob.LookAround();
                     }
-                    return mob.moveTo(c);
+                    return mob.MoveTo(c);
                 }),
-                bt.run(() =&gt; {
+                Bt.Run(() =&gt; {
                     var c = crop;
                     if (c == null) {
-                        return mob.lookAround();
+                        return mob.LookAround();
                     }
-                    return mob.mine(c);
+                    return mob.Mine(c);
                 })
             ))),
-            bt.named("rest", bt.run(() =&gt; mob.lookAround()))
+            Bt.Named("rest", Bt.Run(() =&gt; mob.LookAround()))
         );
     }
 }
@@ -262,50 +256,44 @@ public class Maid : AiScript {
         Entity? leader = null;
         var staying = false;
 
-        mob.sense("@player", { radius: 24 }, {
-            found: p =&gt; { leader = p; },
-            lost: p =&gt; {
-                if (leader == p) {
-                    leader = null;
-                }
+        mob.Sense("@player", radius: 24, found: p =&gt; { leader = p; }, lost: p =&gt; {
+            if (leader == p) {
+                leader = null;
             }
         });
-        mob.sense("@monster", { radius: 10, filter: "attackable" }, {
-            found: e =&gt; { enemy = e; },
-            lost: e =&gt; {
-                if (enemy == e) {
-                    enemy = null;
-                }
+        mob.Sense("@monster", radius: 10, filter: "attackable", found: e =&gt; { enemy = e; }, lost: e =&gt; {
+            if (enemy == e) {
+                enemy = null;
             }
         });
-        mob.on("click", player =&gt; { staying = !staying; });
+        mob.Click += player =&gt; { staying = !staying; };
 
-        return bt.priority(
-            bt.named("fight", bt.when(() =&gt; enemy != null, bt.timeout(300, bt.run(() =&gt; {
+        return Bt.Priority(
+            Bt.Named("fight", Bt.When(() =&gt; enemy != null, Bt.Timeout(300, Bt.Run(() =&gt; {
                 var target = enemy;
                 if (target == null) {
-                    return mob.lookAround();
+                    return mob.LookAround();
                 }
-                return mob.attackMelee(target);
+                return mob.AttackMelee(target);
             })))),
-            bt.named("stay", bt.when(() =&gt; staying, bt.run(() =&gt; mob.wait({ ticks: 0 })))),
-            bt.named("follow", bt.when(() =&gt; {
+            Bt.Named("stay", Bt.When(() =&gt; staying, Bt.Run(() =&gt; mob.Wait(ticks: 0)))),
+            Bt.Named("follow", Bt.When(() =&gt; {
                 var l = leader;
-                return l != null &amp;&amp; !mob.near(l, { distance: 4.0 });
-            }, bt.run(() =&gt; {
+                return l != null &amp;&amp; !mob.Near(l, distance: 4.0);
+            }, Bt.Run(() =&gt; {
                 var l = leader;
                 if (l == null) {
-                    return mob.lookAround();
+                    return mob.LookAround();
                 }
-                return mob.moveTo(l, { distance: 2.0 });
+                return mob.MoveTo(l, distance: 2.0);
             }))),
-            bt.named("idle", bt.run(() =&gt; mob.lookAround()))
+            Bt.Named("idle", Bt.Run(() =&gt; mob.LookAround()))
         );
     }
 }
 </code></pre>
 
-<p>The three local variables replace string keys, so a typo is a compile error. The main thread checks proximity each tick and only wakes the script when the result changes. Stay holds the current position. To return to a specific place after combat, mark it with a block and use <code>mob.findBlock</code> as in the <a href="#npc">NPC example</a>.</p>
+<p>The three local variables replace string keys, so a typo is a compile error. The main thread checks proximity each tick and only wakes the script when the result changes. Stay holds the current position. To return to a specific place after combat, mark it with a block and use <code>mob.FindBlock</code> as in the <a href="#npc">NPC example</a>.</p>
 
 <h2 id="limits">Troubleshooting and limits</h2>
 
@@ -313,12 +301,12 @@ public class Maid : AiScript {
 <thead><tr><th>Symptom</th><th>What to check</th></tr></thead>
 <tbody>
 <tr><td>An update runs twice</td><td>The first call to an observation can suspend and retry the entire callback. Read observations before updating state, or use an assignment that is safe to repeat.</td></tr>
-<tr><td>An action keeps failing immediately</td><td>An immediate failure suppresses repeat calls until the action’s retry time, such as 20 ticks for <code>findBlock</code>. Events, sensing and changed observations can wake it earlier. Use <code>bt.when</code> for urgent changes to state.</td></tr>
+<tr><td>An action keeps failing immediately</td><td>An immediate failure suppresses repeat calls until the action’s retry time, such as 20 ticks for <code>FindBlock</code>. Events, sensing and changed observations can wake it earlier. Use <code>Bt.When</code> for urgent changes to state.</td></tr>
 <tr><td>The AI stops</td><td><code>/lunex ai status &lt;mob&gt;</code> reports version, status, reason and branch. Fix and save the definition or run <code>/lunex ai reset &lt;mob&gt;</code>. Runtime and synchronous budget errors affect that mob alone.</td></tr>
 <tr><td>Many mobs respond late</td><td>The limits are 10,000 instructions per call, 20,000 per mob per tick and 200,000 in total per tick. Mobs deferred by the global limit run on the next tick.</td></tr>
 <tr><td>Loading reruns <code>Main</code></td><td>The tree and variables normally resume. State saved by an older Lunex version restarts from <code>Main</code>. Keep nodes and actions out of fields because these values prevent restoration. Return the tree from <code>Main</code>.</td></tr>
-<tr><td>A script needs coordinates</td><td>Entity handles expose health and type. Use <code>mob.near</code> for distance and <code>mob.findBlock</code> for landmarks.</td></tr>
-<tr><td>Mobs need to coordinate</td><td>Variables are private to each mob and cannot be inspected externally. Use <code>/lunex ai command</code>, an individual program’s <code>mob.command</code> or an add-on’s <code>MobAi.fire</code>.</td></tr>
+<tr><td>A script needs coordinates</td><td>Entity handles expose health and type. Use <code>mob.Near</code> for distance and <code>mob.FindBlock</code> for landmarks.</td></tr>
+<tr><td>Mobs need to coordinate</td><td>Variables are private to each mob and cannot be inspected externally. Use <code>/lunex ai command</code>, an individual program’s <code>mob.SendCommand</code> or an add-on’s <code>MobAi.fire</code>.</td></tr>
 </tbody></table></div>
 </article>
 </main>

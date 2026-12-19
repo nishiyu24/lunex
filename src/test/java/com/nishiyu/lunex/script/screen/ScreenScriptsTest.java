@@ -85,7 +85,7 @@ class ScreenScriptsTest {
                     }
 
                     async Task load() {
-                        string a = await fetch("status");
+                        string a = await Fetch("status");
                         Console.WriteLine($"got {a}");
                     }
                 }
@@ -112,12 +112,12 @@ class ScreenScriptsTest {
         String text = """
                 public class Program : ScreenScript {
                     public override void Main() {
-                        on("action", (name, value) => {
+                        ScreenAction += (name, value) => {
                             Console.WriteLine($"action {name}={value}");
-                        });
-                        on("server_event", (name, json) => {
+                        };
+                        ServerEvent += (name, json) => {
                             Console.WriteLine($"server {name} {json}");
-                        });
+                        };
                     }
                 }
                 """;
@@ -158,7 +158,7 @@ class ScreenScriptsTest {
                     }
 
                     async Task load() {
-                        string a = await fetch("x");
+                        string a = await Fetch("x");
                         Console.WriteLine($"late {a}");
                     }
                 }
@@ -166,7 +166,7 @@ class ScreenScriptsTest {
         assertTrue(scripts.load("s", text));
         ticks(1);
         String first = sent.get(0).requestId();
-        assertTrue(scripts.load("s", "public class Program : ScreenScript {\npublic override void Main() { on(\"action\", (n, v) => { Console.WriteLine(\"new\"); }); }\n}\n"));
+        assertTrue(scripts.load("s", "public class Program : ScreenScript {\npublic override void Main() { ScreenAction += (n, v) => { Console.WriteLine(\"new\"); }; }\n}\n"));
         assertFalse(scripts.fetchResponse(first, "1"), "入れ替えた前のプログラムの応答は捨てる");
         ticks(2);
         assertFalse(logged("late"));
@@ -181,7 +181,7 @@ class ScreenScriptsTest {
     @Test
     void anEndlessLoopDoesNotStopOtherScreens() {
         assertTrue(scripts.load("busy", "public class Program : ScreenScript {\npublic override void Main() {\n    while (true) {\n    }\n}\n}\n"));
-        assertTrue(scripts.load("ok", "public class Program : ScreenScript {\npublic override void Main() {\n    later();\n}\n\nasync Task later() {\n    await wait(2);\n    Console.WriteLine(\"done\");\n}\n}\n"));
+        assertTrue(scripts.load("ok", "public class Program : ScreenScript {\npublic override void Main() {\n    later();\n}\n\nasync Task later() {\n    await Wait(2);\n    Console.WriteLine(\"done\");\n}\n}\n"));
         long start = System.nanoTime();
         ticks(5);
         assertTrue((System.nanoTime() - start) / 1_000_000 < 5_000, "tick が戻る");

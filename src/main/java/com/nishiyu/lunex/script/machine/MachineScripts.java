@@ -118,7 +118,7 @@ public final class MachineScripts {
         });
     }
 
-    /** 名前空間（{@code machine}・{@code inventory}・{@code http} など。画面の表示用）。 */
+    /** 名前空間（{@code Machine}・{@code Inventory}・{@code Http} など。画面の表示用）。 */
     public static List<String> namespaces(Set<String> features) {
         return namespaces(features, EnumSet.allOf(Permission.class));
     }
@@ -127,9 +127,7 @@ public final class MachineScripts {
     public static List<String> namespaces(Set<String> features, Set<Permission> permissions) {
         java.util.TreeSet<String> out = new java.util.TreeSet<>();
         for (ScriptLedger.CatalogEntry e : ledger().catalog(context(features, permissions))) {
-            String q = e.qualified();
-            int dot = q.indexOf('.');
-            if (e.kind() == ScriptLedger.Kind.FUNCTION && dot > 0 && Character.isLowerCase(q.charAt(0))) out.add(q.substring(0, dot));
+            if (e.kind() == ScriptLedger.Kind.NAMESPACE) out.add(e.qualified());
         }
         return List.copyOf(out);
     }
