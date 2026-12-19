@@ -25,6 +25,8 @@ public class MobInteractHandler {
                         mob.workspaceId = "biomob_" + mob.getUUID().toString().substring(0, 8);
                         WorkspaceManager.initializeWorkspace(mob.level().getServer(), mob.workspaceId);
                     }
+                    // 設定画面を開いた人は、このモブのワークスペースをエディタとファイル管理から読み書きできる（PL-6c）
+                    com.nishiyu.lunex.network.WorkspaceAccess.grant(serverPlayer, mob.workspaceId);
                     serverPlayer.openMenu(new SimpleMenuProvider(
                             (id, inventory, p) -> new BioEntitySettingsMenu(id, inventory, mob.getId()),
                             Component.literal("Bio Mob Settings")

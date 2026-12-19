@@ -1,33 +1,40 @@
-// Import the long code from the separate file created earlier
-import {modalUiCode} from './templates/template_modal.js';
-
-// Template data definition
+// マシンのページのひな形（PL-6c から Lunex Script）。中身は Java の試験 EditorTemplatesTest がマシンの宣言で検査する。
+// code は ` で囲み、${ と \ は書かない（試験が文字のまま読む）。
 export const Templates = {
-    // Default code for when creating a new file, etc.
-    defaultCode: `-- Lunex Custom Editor\nfunction on_init()\n    system.chat("Hello World!")\nend\n`,
-
-    // List of templates available from the dropdown
     list: [
         {
             id: "basic",
             name: "Basic Structure (Hello World)",
-            code: `-- Basic program\nfunction on_init()\n    -- Write the initialization logic here\n    system.chat("Hello!")\nend\n`
+            code: `void main() {
+    console.log("Hello!");
+    system.chat("Hello!");
+}
+`
         },
         {
             id: "loop",
-            name: "Loop Processing",
-            code: `-- Repeat every second\nfunction on_init()\n    for i = 1, 5 do\n        system.chat("Iteration: " .. i)\n        system.sleep(20) -- 20 ticks = 1 second\n    end\nend\n`
+            name: "Loop Processing (wait between steps)",
+            code: `void main() {
+    count();
+}
+
+async Task count() {
+    for (int i = 1; i <= 5; i++) {
+        system.chat($"Iteration: {i}");
+        await wait(20);
+    }
+}
+`
         },
         {
             id: "event",
-            name: "Event Handling",
-            code: `-- React when clicked\nfunction on_click()\n    system.chat("Clicked!")\nend\n`
-        },
-        {
-            id: "modal_ui",
-            name: "Modal UI Control (HTML/CSS Supported)",
-            // Assign the imported variable (containing the long code) here
-            code: modalUiCode
+            name: "Event Handling (network)",
+            code: `void main() {
+    on("net_receive", (senderIp, port, data) => {
+        console.log($"{senderIp}:{port} {data}");
+    });
+}
+`
         }
     ]
 };

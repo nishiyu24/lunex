@@ -55,7 +55,8 @@ import java.util.function.Supplier;
  * </table>
  *
  * 拒むときは {@code script_error} と理由（{@code session_closed}・{@code unknown_document}・{@code bad_name}・{@code not_lunex_script}・
- * {@code outside_workspace}・{@code locked}・{@code host_not_allowed}・{@code too_large}・{@code bad_request}・{@code load_failed}）。
+ * {@code outside_workspace}・{@code locked}・{@code host_not_allowed}・{@code too_large}・{@code bad_request}・{@code load_failed}・
+ * {@code permission}（PL-6c。そのワークスペースを読み書きできない））。
  * {@code script_analyze} に {@code blocks: true} を付けると、構文が正しいときにブロック表示の表示用データ（{@code blocks}）と、その文字の
  * 鍵（{@code viewKey}）を返し、診断に付け先のノード（{@code node}）を足す。ブロックの操作はその文字と鍵を送り返す（PL-5。§8.4）。
  */
@@ -161,7 +162,19 @@ public final class ScriptEditorService {
         String docId = str(req, "docId");
         String[] target = target(session, docId);
         HostKind host = hostOf(session, req, docId);
-        Loaded loaded = await(store.load(target[0], target[1]));
+        Loaded loaded;
+        try {
+            loaded = store.load(target[0], target[1]).get(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            loaded = null;
+        } catch (java.util.concurrent.ExecutionException e) {
+            // サーバーが読ませなかった（PL-6c: ゲームの中でそのマシン・モブを開いていない）
+            if (e.getCause() != null && "permission".equals(e.getCause().getMessage())) throw new Rejected(docId, "permission", target[0]);
+            loaded = null;
+        } catch (Exception e) {
+            loaded = null;
+        }
         if (loaded == null) throw new Rejected(docId, "load_failed", "no content");
         EditorSession.Doc doc = new EditorSession.Doc(docId, target[0], target[1], host);
         synchronized (session) {

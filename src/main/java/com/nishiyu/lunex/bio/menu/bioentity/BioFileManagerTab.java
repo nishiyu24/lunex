@@ -266,7 +266,8 @@ public class BioFileManagerTab implements IMachineTab {
             workspaceId = "biomob_" + bioMob.getUUID().toString().substring(0, 8);
         }
 
-        LocalWebSocketServer.setActiveVm(com.nishiyu.lunex.lua.VmKind.ENTITY, vmId, workspaceId, "", targetFile);
+        // モブ（個別プログラム）と共有 AI には機能・権限がない（PL-6c で補完と検査をそれに合わせた）
+        LocalWebSocketServer.setActiveVm(com.nishiyu.lunex.lua.VmKind.ENTITY, vmId, workspaceId, "", targetFile, LocalWebSocketServer.Capabilities.NONE);
         ClientUtil.launchEditor("entity.html");
     }
 

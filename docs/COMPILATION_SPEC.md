@@ -145,7 +145,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 ### 10.0 現在地
 
-**PL-6b まで実装済み（2026-12-19）。次は PL-6c。** PL-0 の言語の判断は、はじめ「なるべく JS に近づける」方針で決め、同日に C# に近い書き方（型を前に書く宣言、必須の `;`、`main` から実行、`int` と `double`）へ改めた（[SCRIPT_LANGUAGE.md §2.1](SCRIPT_LANGUAGE.md#pl0-decisions)。LO-4・LO-6 を変更）。PL-0〜1 で Lunex Script の構文解析・書式化・型検査を、PL-2 で命令列・実行器・タスク・保存と復元を作った（[実行の規則](SCRIPT_LANGUAGE.md#pl2-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl2-results)）。PL-3 でゲームの API の型付き台帳（`lunex:script_module`）と、Lua の公開項目 438 件の[対応表](SCRIPT_API_MIGRATION.md)を作った（[台帳の規則](SCRIPT_LANGUAGE.md#pl3-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。宣言の部品を移したので、アドオンには破壊的変更になる（[付録](#pl3-history)）。PL-4 でマシンのページの文字の編集器が `.lx` を扱えるようにした。診断・補完・説明は Java が返し、保存では内容の版を比べる（[やり取りの規則](SCRIPT_LANGUAGE.md#pl4-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl4-results)）。あわせてエディタの接続を検証するようにしたので、旧来の Lua の編集にも破壊的変更になる（[付録](#pl4-history)）。PL-5 で `.lx` を文字とブロックの 2 つの表示で編集できるようにした。ブロックは Java が AST から作り、操作（追加・移動・削除・書き換え）と関数への切り出し・名前の変更は Java が文字に当てて正規形を返す。エンティティのページでも `.lx` を編集できる（[ブロックの規則](SCRIPT_LANGUAGE.md#pl5-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl5-results)、[破壊的変更](#pl5-history)）。PE-5 で、Lunex Script の共有 AI（`lunex_ai` の定義）をゲームにつないだ。定義 1 件の命令列を N 体が共有し、変数・購読・失敗は個体ごとに持つ。スクリプトの判断はサーバーの tick の終わりに固定数のスレッドで並列に動かし、ワールドの観測と行動は主スレッドで行う（判断は約 1 tick 遅れる）。定義はデータパックとワールドのフォルダに置き、AI 段はビヘイビアの段より優先する（[実装結果](#pe5-results)、[破壊的変更](#pe5-history)）。PE-6 で、共有 AI の見本 3 つ（ボス・NPC・メイド）を本体に同梱し、Lua の木からの[移行ガイド](AI_GUIDE.md)を書いた。体力 50% での段階変更、時刻による予定変更、命令と割り込みの後の作業復帰を GameTest で確かめ、BioPrinter から AI を選べるようにした。見本を動かして見つけた `bt.run` の不具合 2 つ（探す行動が永久に失敗する、失敗する枝が下の枝を止める）を直し、ゲームの中で性能を測った（[実装結果](#pe6-results)、[破壊的変更](#pe6-history)）。PL-6 は 3 つに分けた（6a マシン、6b モブの個別プログラム、6c 画面・テンプレート・残り）。PL-6a で、マシンの実行を Lua から Lunex Script に切り替えた。ホストの関数は台帳のマシンの項目すべてを主スレッドで直接実装し、実行状態をワールドに保存して読み込み後に続きから動かす。`.lua` の起動プログラムは動かさず、案内を出して原文を残す（[実装結果](#pl6-results)、[破壊的変更](#pl6-history)、[ガイド](MACHINE_GUIDE.md)）。PL-6b で、`mechanical` の BioMob の個別プログラムを Lunex Script に切り替えた（`async Task main(Mob mob)`）。グリッドの動作は `Task<bool>` を返して `await` で待ち、実行状態はモブに保存して続きから動く。Lua の `setTree`・記憶の読み書きは廃止し、`setAi`・`command` で共有 AI を載せて命令を送る。`.lua` は動かさず、`LastError` に案内を出して原文を残す（[実装結果](#pl6b-results)、[破壊的変更](#pl6b-history)、[ガイド](MOB_PROGRAM_GUIDE.md)）。画面のホストはまだつないでいないので、画面の `.lx` はゲームの中では動かない（PL-6c）。PE はイベント駆動 AI、PL は言語移行、P2〜P5 はコンパイルブロックを扱う。実装済みの段にも目視・計測の残件がある。次の段の成果と混ぜずに記録する。
+**PL-6 まで実装済み（2026-12-19。6a・6b・6c）。次は PL-7（LuaJ の撤去）。** PL-0 の言語の判断は、はじめ「なるべく JS に近づける」方針で決め、同日に C# に近い書き方（型を前に書く宣言、必須の `;`、`main` から実行、`int` と `double`）へ改めた（[SCRIPT_LANGUAGE.md §2.1](SCRIPT_LANGUAGE.md#pl0-decisions)。LO-4・LO-6 を変更）。PL-0〜1 で Lunex Script の構文解析・書式化・型検査を、PL-2 で命令列・実行器・タスク・保存と復元を作った（[実行の規則](SCRIPT_LANGUAGE.md#pl2-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl2-results)）。PL-3 でゲームの API の型付き台帳（`lunex:script_module`）と、Lua の公開項目 438 件の[対応表](SCRIPT_API_MIGRATION.md)を作った（[台帳の規則](SCRIPT_LANGUAGE.md#pl3-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。宣言の部品を移したので、アドオンには破壊的変更になる（[付録](#pl3-history)）。PL-4 でマシンのページの文字の編集器が `.lx` を扱えるようにした。診断・補完・説明は Java が返し、保存では内容の版を比べる（[やり取りの規則](SCRIPT_LANGUAGE.md#pl4-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl4-results)）。あわせてエディタの接続を検証するようにしたので、旧来の Lua の編集にも破壊的変更になる（[付録](#pl4-history)）。PL-5 で `.lx` を文字とブロックの 2 つの表示で編集できるようにした。ブロックは Java が AST から作り、操作（追加・移動・削除・書き換え）と関数への切り出し・名前の変更は Java が文字に当てて正規形を返す。エンティティのページでも `.lx` を編集できる（[ブロックの規則](SCRIPT_LANGUAGE.md#pl5-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl5-results)、[破壊的変更](#pl5-history)）。PE-5 で、Lunex Script の共有 AI（`lunex_ai` の定義）をゲームにつないだ。定義 1 件の命令列を N 体が共有し、変数・購読・失敗は個体ごとに持つ。スクリプトの判断はサーバーの tick の終わりに固定数のスレッドで並列に動かし、ワールドの観測と行動は主スレッドで行う（判断は約 1 tick 遅れる）。定義はデータパックとワールドのフォルダに置き、AI 段はビヘイビアの段より優先する（[実装結果](#pe5-results)、[破壊的変更](#pe5-history)）。PE-6 で、共有 AI の見本 3 つ（ボス・NPC・メイド）を本体に同梱し、Lua の木からの[移行ガイド](AI_GUIDE.md)を書いた。体力 50% での段階変更、時刻による予定変更、命令と割り込みの後の作業復帰を GameTest で確かめ、BioPrinter から AI を選べるようにした。見本を動かして見つけた `bt.run` の不具合 2 つ（探す行動が永久に失敗する、失敗する枝が下の枝を止める）を直し、ゲームの中で性能を測った（[実装結果](#pe6-results)、[破壊的変更](#pe6-history)）。PL-6 は 3 つに分けた（6a マシン、6b モブの個別プログラム、6c 画面・テンプレート・残り）。PL-6a で、マシンの実行を Lua から Lunex Script に切り替えた。ホストの関数は台帳のマシンの項目すべてを主スレッドで直接実装し、実行状態をワールドに保存して読み込み後に続きから動かす。`.lua` の起動プログラムは動かさず、案内を出して原文を残す（[実装結果](#pl6-results)、[破壊的変更](#pl6-history)、[ガイド](MACHINE_GUIDE.md)）。PL-6b で、`mechanical` の BioMob の個別プログラムを Lunex Script に切り替えた（`async Task main(Mob mob)`）。グリッドの動作は `Task<bool>` を返して `await` で待ち、実行状態はモブに保存して続きから動く。Lua の `setTree`・記憶の読み書きは廃止し、`setAi`・`command` で共有 AI を載せて命令を送る。`.lua` は動かさず、`LastError` に案内を出して原文を残す（[実装結果](#pl6b-results)、[破壊的変更](#pl6b-history)、[ガイド](MOB_PROGRAM_GUIDE.md)）。PL-6c で、画面（スクリーン）のクライアント側のスクリプトを Lunex Script（ホスト `screen`）に切り替え、拡張子のない名前に足すのを `.lx` に、ブラウザのエディタのひな形を Lunex Script にした。ワークスペースを読み書きできるのは OP・1 人用のワールドの持ち主・ゲームの中でそのマシンかモブを開いた人だけにし、端末の `/edit` でエディタをマシンに結び付けて機能・権限で補完を絞る。届いたことのない WAN の 2 項目は宣言から外した（[実装結果](#pl6c-results)、[破壊的変更](#pl6c-history)）。画面のスクリプトを読み込む Enderframe の連携は退避中なので、画面のスクリプトは今のビルドではゲームの中で動かない。PE はイベント駆動 AI、PL は言語移行、P2〜P5 はコンパイルブロックを扱う。実装済みの段にも目視・計測の残件がある。次の段の成果と混ぜずに記録する。
 
 - P0・P1 のタートル外観、ダッシュボード、WebIDE 連携と、PT の「防衛＋伐採＋追従」「追従中の収集」、ツリーエディタのブラウザ操作は、PE-0 でも目視していない（PE-0 は GameTest サーバーでの計測と自動試験だけ）。「防衛＋伐採＋追従」「追従中の収集」は GameTest のシナリオとしては PE-4 後も成功している。実機・ブラウザでの確認は未実施のまま残す。
 - PB の spark 前後比較は未実施。PE-0 の基準は GameTest サーバーでの計測（[PE の実装結果](#pe-results)）で、spark の値ではない。
@@ -156,6 +156,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 - PE-6 の記録時、`runGameTestServer` を繰り返し動かして 1 回だけ `LedgerAddonGameTests#entityVmSeesAddonAndReportsTreeErrors`（Lua の VM の拡張イベントが時間内に届かない）が失敗した。Lua の VM は実時間の別スレッドで動き、共有 AI とは経路が別。原因は調べていない。PL-6b でモブの Lua の VM をゲームから外し、この試験は `MobScriptGameTests#eventsAndAddonsReachTheProgram`（主スレッド）に置き換えた。
 - PL-2 の記録時、`runGameTestServer` を 3 回動かして 1 回だけ `BehaviorScenarioGameTests` の歩き回り（移動距離 0.0）が失敗した。PL-2 はゲームから呼ばれないので別の不安定さとして残す（原因は未調査）。PL-6a の記録時も、最後のコードで 3 回動かして 1 回、同じ試験が同じ形（移動距離 0.0）で失敗した。マシンのスクリプトは BioMob の木に触らないので、同じ不安定さとして残す。
 - PL-6b のモブの個別プログラムは GameTest と単体試験だけで確かめた。設定画面（Boot / Stop・ファイルの作成・Grid Sample・LastError の表示）、右クリックの見た目、ブラウザのエンティティのページで `.lx` を書いて動かす流れは、実機で確かめていない。PL-6b の記録時の `runGameTestServer` は、最初に新しい試験の誤り（燃料が満タンで石炭を使わない）で 1 件落ちた。直した後は 4 回（最後のコードで 3 回）動かし、すべて 126 件合格した（既知の不安定な歩き回りも落ちなかった）。
+- PL-6c は単体試験と GameTest だけで確かめた。画面のスクリプトは読み込む所（Enderframe の連携）がないので、ゲームの中では一度も動かしていない（`ScreenScriptsTest` は送信と出力を差し替えた純粋な部分）。端末の `/edit` と全体画面の「Edit」でブラウザが開く流れ、マシンのページの補完が機能・権限で絞られること、メインフレームの画面の名前空間と権限の表示、ブラウザのひな形と新しいファイル、マルチプレイでの読み書きの拒否は、実機とブラウザで確かめていない。GameTest の偽のプレイヤーには MOD のパケットを送れないので、画面を開く・応答を送る部分は試験で通していない。`runGameTestServer` は最初に 4 件落ちた（偽のプレイヤーへの送信 3 件、`.lua` を期待する既存の試験 1 件）。直した後は 5 回動かし、すべて 130 件合格した（最後の 1 回は、全体画面の「Edit」ボタンを足した後の最終のコード。既知の不安定な歩き回りも落ちなかった）。
 - PL-6a のマシンは GameTest と単体試験だけで確かめた。メインフレームの画面（端末の表示・補完・Start / Stop）、プリンターへの書き出し、ブラウザのマシンのページ、スクリーン・スピーカー・ルーターを組み込んだメインフレームでの動作、HTTP の実際の通信は、実機で確かめていない。
 
 <a id="plan-audit"></a>
@@ -210,6 +211,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | [PE-6](#pe6-results) | 見本 3 つ（`lunex:boss`・`lunex:npc`・`lunex:maid`）と[移行ガイド](AI_GUIDE.md)。条件 `time_between`（`mob.timeBetween`）、BioPrinter の AI の選択、`bt.run` の行動の葉の使い回しと失敗の後の待ち、共有 AI の計測（[破壊的変更](#pe6-history)）。実機・ブラウザでの確認は未実施 | 357 ／ 111 |
 | [PL-6a](#pl6-results) | マシンを Lunex Script で動かす（`script/machine/`）。ホストの関数をすべて実装、実行状態の保存と復元、端末の 1 行の実行、`redstone` のイベント、権限の規則、`.lua` の案内、拡張 MOD の実装（`implement`）、[ガイド](MACHINE_GUIDE.md)（[破壊的変更](#pl6-history)）。実機・ブラウザでの確認は未実施 | 368 ／ 125 |
 | [PL-6b](#pl6b-results) | `mechanical` の個別プログラムを Lunex Script で動かす（`script/mob/`）。ホストの関数をすべて実装、グリッドの動作を `await` で待つ、実行状態の保存と復元、`setAi`・`command`、`.lua` と旧ワールドの案内、見本 `grid_miner.lx`、[ガイド](MOB_PROGRAM_GUIDE.md)（[破壊的変更](#pl6b-history)）。Lua の VM を使う GameTest 12 件を置き換えた。実機・ブラウザでの確認は未実施 | 374 ／ 126 |
+| [PL-6c](#pl6c-results) | 画面のクライアント側のスクリプトを Lunex Script で動かす（`script/screen/`）。既定の拡張子 `.lx`、ブラウザのひな形、ワークスペースの読み書きの権限（`WorkspaceAccess`）、端末の `/edit` でエディタとマシンを結び付けて機能・権限で補完を絞る、WAN の 2 項目を外す、メインフレームの画面の表示（[破壊的変更](#pl6c-history)）。実機・ブラウザでの確認は未実施 | 386 ／ 130 |
 
 <a id="plan-roadmap"></a>
 
@@ -225,7 +227,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | 4 | [PL-3〜5](SCRIPT_LANGUAGE.md#phases) | PL-2 完了、PE-4 の行動・イベント契約を確定 | 台帳、文字編集、ブロック編集。実行先未接続の機能は試験用に限定 | PL-3 完了（2026-12-18。[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。PL-4 完了（2026-12-19。[実装結果](SCRIPT_LANGUAGE.md#pl4-results)。ブラウザでの実機確認は残件）。PL-5 完了（2026-12-19。[実装結果](SCRIPT_LANGUAGE.md#pl5-results)。ゲームにつないだブラウザでの実機確認は残件） |
 | 5 | [PE-5](#pe) | PE-4、PL-5、LN の変更判断 | Lunex Script による共有 AI と個体の隔離 | 完了（2026-12-19。[実装結果](#pe5-results)。実機・ブラウザでの確認は残件） |
 | 6 | [PE-6](#pe) | PE-5 | 見本、実機、性能、移行ガイド | 完了（2026-12-19。[実装結果](#pe6-results)。実機・ブラウザでの確認と spark の計測は残件） |
-| 7 | [PL-6〜7](SCRIPT_LANGUAGE.md#phases) | PE-6、撤去は全ホスト移行後 | 現行マシン、個別プログラム、クライアント、対話を移し、LuaJ を撤去。PL-6 は 6a マシン（端末・タイマー・マシンのイベントを含む）→ 6b `mechanical` の個別プログラム → 6c 画面（クライアント）・テンプレート・エディタの権限と機能・残り → PL-7 の順 | PL-6a 完了（2026-12-19。[実装結果](#pl6-results)。実機・ブラウザでの確認は残件）。PL-6b 完了（2026-12-19。[実装結果](#pl6b-results)。実機・ブラウザでの確認は残件）。次は PL-6c |
+| 7 | [PL-6〜7](SCRIPT_LANGUAGE.md#phases) | PE-6、撤去は全ホスト移行後 | 現行マシン、個別プログラム、クライアント、対話を移し、LuaJ を撤去。PL-6 は 6a マシン（端末・タイマー・マシンのイベントを含む）→ 6b `mechanical` の個別プログラム → 6c 画面（クライアント）・テンプレート・エディタの権限と機能・残り → PL-7 の順 | PL-6a 完了（2026-12-19。[実装結果](#pl6-results)。実機・ブラウザでの確認は残件）。PL-6b 完了（2026-12-19。[実装結果](#pl6b-results)。実機・ブラウザでの確認は残件）。PL-6c 完了（2026-12-19。[実装結果](#pl6c-results)。実機・ブラウザでの確認は残件）。次は PL-7 |
 | 8 | [P2](#p2) | PL-7、保存・復旧方式の決定 | Basic と A/B の往復 | 未着手 |
 | 9 | [P3](#p3) | P2 | 2 モード、6 面 I/O、旧マシンの移行 | 未着手 |
 | 10 | [P4](#p4) | P3 | Advanced と資材精算 | 未着手 |
@@ -245,17 +247,17 @@ P2 の前提に PL-7 を置くのは、既存マシンと新マシンで Lua 対
 | `EntityServerLuaVM` など | 割り込みだけで止まらない純 Lua ループ、`getEnergy` の直接参照を追跡。停止処理の存在だけで安全と判定しない | PL-6b で、ゲームから Lua の VM を作らなくなった（`CustomBioMobEntity.vm` を消した。マシンの `CoreMachineServerLuaVM` は PL-6a で同じ）。代わりの `MobHost` はスレッドを持たないので、止まらないスレッド・主スレッドへの頼みの待ちは起きない。停止・解放・遅延通知は新しいホストで実証した（除去で実行状態と待っていた動作を放す、終わらないループでも他のモブが進み止められる、誤りは `LastError` へ。`MobScriptGameTests`）。Lua のクラスは `LuaGlobalsSnapshotGameTests` だけが直接作る。PL-7 で撤去 |
 | PT の Lua の `store`、`key`、記憶 API、`setTree` の `inputs` | 新 AI には公開しない。旧個別プログラムは PL-6 まで維持。Java 内部の記憶は継続可 | 旧プログラムの実行は PL-6b で終えた（ゲームから呼ばれない）。PL-7 で旧 API を削除 |
 | `lua/`、旧エディタ、LuaJ と Lua 用テスト | [言語移行表](SCRIPT_LANGUAGE.md#migration)で移行先を確認。現行の使い方は切替まで残す | PL-7。退避コードは現役依存と区別し、再統合条件を明記 |
-| Lua の公開項目 438 件（[API 対応表](SCRIPT_API_MIGRATION.md)） | 変更 151 件・廃止 157 件は書き直しが要る。`LuaSurface`（対応表の左側）は Lua の台帳から数える。マシンの項目は PL-6a、モブの個別プログラムの項目は PL-6b ですべて実装した（`MachineNativesTest`・`MobNativesTest` が過不足 0 を確かめる。GameTest は主な経路だけ）。画面は未接続で、呼ぶと「このホストで使えません」 | PL-6c で画面のホストをつなぐ。PL-7 で `LuaSurface` と移行の列を撤去 |
-| エディタの保存の権限 | PL-4 でワークスペースの外への読み書きは拒むようにした。プレイヤーがそのワークスペースを編集してよいかは、従来どおり確かめていない（マルチプレイでは他人のワークスペースへ書ける） | PL-6c で権限と合わせて決め、`ProgramSync` で検査する |
-| エディタの機能・権限（`EditorSession.setCapabilities`） | PL-4 ではマシンのページが仮にすべての機能・権限を持つ（`provisional`）。補完に使えない名前が出る（PL-5 のパレットも同じ）。PL-6a で、マシンの機能・権限・動いているかを BE の更新の NBT（`ScriptFeatures`・`ScriptPermissions`・`ScriptRunning`）でクライアントへ送るようにした。ブラウザのマシンのページとマシンの結び付けはまだない（どのマシンを編集しているかをエディタが知らない） | PL-6c でマシンのページとマシンを結び付け、送った機能・権限で絞る。それまでは起動の検査が最終の判定 |
+| Lua の公開項目 439 件（[API 対応表](SCRIPT_API_MIGRATION.md)） | 変更 152 件・廃止 159 件は書き直しが要る。`LuaSurface`（対応表の左側）は Lua の台帳から数える。マシンの項目は PL-6a、モブの個別プログラムの項目は PL-6b、画面の項目は PL-6c ですべて実装した（`MachineNativesTest`・`MobNativesTest`・`ScreenScriptsTest` が過不足 0 を確かめる。GameTest は主な経路だけ）。PL-6c で WAN の 2 項目を同等から廃止へ移した | 実装は解消（PL-6c）。PL-7 で `LuaSurface` と移行の列を撤去 |
+| エディタの保存の権限 | PL-4 でワークスペースの外への読み書きは拒むようにした。PL-6c で、読み込み・保存・消去とモブのファイル操作を、OP・1 人用のワールドの持ち主・ゲームの中でそのマシンかモブを開いた人だけにした（`WorkspaceAccess`。検査はパケットの処理で行う。`ProgramSync` は名前と版だけを扱う） | 解消（PL-6c。[SCRIPT_LANGUAGE.md §5.8](SCRIPT_LANGUAGE.md#pl6c-rules)）。開いた記録はサーバーの再起動で消える。持ち主を記録する仕組みは作っていない。旧来の Lua の保存（要求 ID なし）は拒んでも応答がなく、ブラウザは保存できたと表示する（PL-7 で旧来の経路と一緒に撤去） |
+| エディタの機能・権限（`EditorSession.setCapabilities`） | PL-4 ではマシンのページが仮にすべての機能・権限を持つ（`provisional`）。補完に使えない名前が出る（PL-5 のパレットも同じ）。PL-6a で、マシンの機能・権限・動いているかを BE の更新の NBT（`ScriptFeatures`・`ScriptPermissions`・`ScriptRunning`）でクライアントへ送るようにした。ブラウザのマシンのページとマシンの結び付けはまだない（どのマシンを編集しているかをエディタが知らない） | 解消（PL-6c）。端末の `/edit` で結び付け、機能・権限を送って `setCapabilities` で絞る。エンティティのページは機能・権限なし。結び付ける前のマシンのページは従来どおり仮にすべて持つ（起動の検査が最終の判定） |
 | エンティティのページの BT のノードの画面 | PL-5 で `.lx` は文字とブロックの編集器で開くようにした。`.lx` 以外（Lua）は従来どおりノードの画面で編集する。ノードの内容を `.lx` に変換する道具は作らない | AI（PE-5）と個体のプログラム（PL-6b）は Lunex Script に移った。ノードの画面で作った Lua はもう動かない。PL-7 でノードの画面と Lua の生成を撤去する |
-| 共有 AI の定義の編集（ワールドのフォルダ `lunex_ai`） | PE-5 で、エディタのワークスペース `lunex_ai` をワールドのフォルダに向けた。保存・削除は OP（権限 2）だけ。読むのは誰でもできる。データパックの定義はエディタから編集できない（読み取りもできない） | PL-6 でエディタの権限と合わせて見直す。エンティティのページのファイル一覧には `lunex_ai` の中身が出ない（名前を入れて開く）。一覧はゲーム内の画面を通る作りなので、PE-6 では作らず PL-6 に回した。割り当ては BioPrinter で選べるようにした（下の行） |
+| 共有 AI の定義の編集（ワールドのフォルダ `lunex_ai`） | PE-5 で、エディタのワークスペース `lunex_ai` をワールドのフォルダに向けた。保存・削除は OP（権限 2）だけ。読むのは誰でもできる。データパックの定義はエディタから編集できない（読み取りもできない） | PL-6c で見直し、規則は変えなかった（読むのは誰でも、書くのは OP。ほかのワークスペースの規則とは別）。エンティティのページのファイル一覧に `lunex_ai` の中身を出すのは作っていない（一覧はクライアントの JVM の `ServerProgramData` から作り、ワールドのフォルダの定義を知らない）。PL-7 でエディタの旧来の一覧を作り直すときに合わせる。割り当ては BioPrinter で選べるようにした（下の行） |
 | 共有 AI の割り当て | `/lunex ai set`・`MobAi.assign`（Java）・召喚の NBT `{LunexAi:{Id:…}}`（PE-5）と、BioPrinter の AI タブ（PE-6） | 解消（PE-6）。種類ごとの既定の AI は作らない。BioMob は自然発生せず、種類もない（特性の組み合わせで作る）ため |
 | Lua の `mob.setTree`（SCRIPT 段）と AI 段の併用 | 両方あれば SCRIPT 段 → AI 段 → ビヘイビアの段の順。`setTree(tree, true)`（置き換え）なら AI 段も外れる | PL-6b で決めた: 個別プログラムは `setAi`（AI 段）を使い、SCRIPT 段に載せる道はなくなった（`setTree` は Lua の版だけ。ゲームから呼ばれない）。SCRIPT 段のコードと Java から載せる試験は PL-7 まで残し、Lua と合わせて撤去するか判断する |
-| 権限（network・file・command） | 権限がなければ名前が宣言・関数の結び付けに出ない。PL-6a で付与の規則を決めた: `file` は常に（自分のワークスペースの中だけ）、`network` は設定 `enableHttpApi`、`command` はコマンドのアップグレード（NBT `HasCommandUpgrade`。付ける道具はまだなく、NBT を直接書く） | 規則は解消（PL-6a。[SCRIPT_LANGUAGE.md §5.6](SCRIPT_LANGUAGE.md#pl6-rules)）。権限を表示・付与する UI は PL-6c で決める |
-| マシンの画面のスクリプト（スクリーンの HTML・JS とクライアントの Lua） | PL-6a でサーバー側（`screen.*`・`fetch_request`）は Lunex Script のマシンから動く。`ScreenSessionManager` は持ち主を Lua の VM に限らない形にした。クライアントの画面のスクリプトは Lua のまま | PL-6c でクライアントの画面のホストを移す |
-| マシンの WAN の宛先 | `net.send` の WAN の宛先へは届かない。Lua の版でも届け先を登録する処理（`MCNetUtil.registerWanNode`）を呼ぶ所がなく、同じ結果だった | 仕様として決める（PL-6c で、作るか、宣言と対応表から外すか） |
-| 新しいファイルの既定の拡張子（`ProgramFiles.withKnownExtension`） | 拡張子のない名前に `.lua` を足す（`ProgramSync.normalize`・ファイル作成）。マシン・モブのホストは自分で `.lx` を足してから読むので影響しない。モブの設定画面の新しいファイルは PL-6b で `New_File.lx` にした | PL-6c で画面のスクリプトとテンプレートを移すときに `.lx` へ変える |
+| 権限（network・file・command） | 権限がなければ名前が宣言・関数の結び付けに出ない。PL-6a で付与の規則を決めた: `file` は常に（自分のワークスペースの中だけ）、`network` は設定 `enableHttpApi`、`command` はコマンドのアップグレード（NBT `HasCommandUpgrade`。付ける道具はまだなく、NBT を直接書く） | 規則は解消（PL-6a。[SCRIPT_LANGUAGE.md §5.6](SCRIPT_LANGUAGE.md#pl6-rules)）。PL-6c で、メインフレームの全体画面に権限を出すようにした。`command` を与える道具は作らない（NBT を直接書く）と決めた。作るならアップグレードの部品として、P 系の部品の設計と合わせる |
+| マシンの画面のスクリプト（スクリーンの HTML・JS とクライアントの Lua） | PL-6a でサーバー側（`screen.*`・`fetch_request`）は Lunex Script のマシンから動く。`ScreenSessionManager` は持ち主を Lua の VM に限らない形にした。PL-6c でクライアントの画面のスクリプトを Lunex Script（`script/screen/`）にした | 解消（PL-6c）。ただし画面のスクリプトを読み込むのは退避中の Enderframe の連携（`src/enderframe-parked`。呼び先は `ClientScreenScripts` に書き換えた）なので、ゲームの中では動かない。Lua の `ClientScriptManager`・`ClientLuaVM`・`ClientFetchAPI` は呼ぶ所がなくなった（PL-7 で撤去） |
+| マシンの WAN の宛先 | `net.send` の WAN の宛先へは届かない。Lua の版でも届け先を登録する処理（`MCNetUtil.registerWanNode`）を呼ぶ所がなく、同じ結果だった | 解消（PL-6c）。宣言から外した（`net_wan_receive`・`router.getWanIp` は廃止）。Lua の版の `MCNetUtil` の WAN の表は PL-7 で撤去。作るなら WAN の IP の配り方から設計する |
+| 新しいファイルの既定の拡張子（`ProgramFiles.withKnownExtension`） | 拡張子のない名前に `.lua` を足す（`ProgramSync.normalize`・ファイル作成）。マシン・モブのホストは自分で `.lx` を足してから読むので影響しない。モブの設定画面の新しいファイルは PL-6b で `New_File.lx` にした | 解消（PL-6c）。`.lx` を足す（`ProgramFiles.DEFAULT_EXTENSION`。ブラウザの名前の欄も同じ規則）。旧来の `boot` は `boot.lx` を指す |
 | モブの右クリックの購読 | `mob.on("click", …)` を購読していると、サーバーは素手の右クリックを使う。クライアントは購読を知らないので使ったと予測しない（Lua の版は動いていればクライアントも使った） | 見た目のずれが問題になれば、購読の有無をモブの同期値で送る |
 | `MainframeScanner`、常時展開と描画、`MainframeAdapterBlock` 系 | P2 では既存ワールドを維持。P3 で変換、回収、読込専用のいずれかを状態別に決定 | P3 で旧稼働経路を停止。未対応の外部機器は内容を回収できるまで読込経路を残し、P5 で再判定 |
 
@@ -518,6 +520,42 @@ PE-0 で JVM、ハードウェア、シード、配置、距離、ウォーム�
 - 新しいファイルの既定の拡張子（`ProgramFiles`）は `.lua` のまま（[移行台帳](#plan-retire)。PL-6c）。
 - 戻せなかった実行状態は NBT に残すだけで、取り出す道具はない（マシンと同じ）。
 
+<a id="pl6c-results"></a>
+
+##### PL-6c の実装結果（2026-12-19）
+
+**作ったもの**（規則は [SCRIPT_LANGUAGE.md §5.8](SCRIPT_LANGUAGE.md#pl6c-rules)、使い方は [MACHINE_GUIDE.md](MACHINE_GUIDE.md) の §1.4・§3.5）
+
+- `script/screen/ScreenScripts`: 画面のクライアント側のスクリプト（ホスト `screen`）。セッションごとに 1 本、`void main()`。`fetch` は外部の処理（種類 `fetch`）で要求 ID の応答を待つ。イベント `action`・`server_event`。送信と出力は `Bridge` に任せ、ゲームにつながない（試験で差し替える）。
+- `script/screen/ClientScreenScripts`: クライアントへのつなぎ（tick・ログアウト・`fetch_request` の送信）。旧来の `ClientScriptManager` と同じ入口（`loadClientScript`・`triggerClientEvent`）で、退避中の `EnderFrameIntegration` の呼び先をこちらに書き換えた。`S2CPackets` の `fetch_response`・`server_event` はこちらへ渡す。
+- 台帳: `screen_client` にイベント `action`・`server_event` を足した。WAN の `net_wan_receive`・`router.getWanIp` を廃止にした（実装も消した）。
+- `ProgramFiles.DEFAULT_EXTENSION`（`.lx`）。ブラウザ: 名前の欄に同じ規則で `.lx` を足す、新しいファイルは `untitled.lx` を開く、ひな形（`templates.js`）は Lunex Script、Lua と HTML の見本（`template_modal.js`）を消した、既定の名前は `startup.lx`・`main.lx`、権限がないときの案内。
+- `network/WorkspaceAccess`: ワークスペースを読み書きしてよいか。`AppMessageC2SPacket` のエディタの読み込み・保存・消去とモブのファイル操作で検査する。記録はモブの設定画面（タブレット）・マシンの画面・`/edit` を開いたとき。`AppMessageC2SPacket.handleFor` を分けた（GameTest から呼ぶ）。エディタの `script_open` は、サーバーが拒んだとき理由 `permission` を返す。
+- `MachineConsole`: 端末の `/edit [file]` とメインフレームの全体画面の「Edit」ボタン（ワークスペースを決めて記録し、機能・権限付きの `open_editor` をクライアントへ送る）、`mayUse`・`ensureWorkspace`・`grantOnOpen`。`LocalWebSocketServer.setActiveVm` に機能・権限（`Capabilities`）を足し、接続と結び付けのたびに `EditorSession.setCapabilities` を呼ぶ。エンティティのページは機能・権限なし。
+- 画面の表示: メインフレームの全体画面の「Lua APIs」を「Script APIs」（`MachineScripts.namespaces`。機能と権限で絞る）と「Permissions」に、部品の説明を `namespacesUnlockedBy` に、端末の補完の Lua の候補を Lunex Script の標準と端末の命令に、エラーのトーストの見出しを `[Lunex]` にした。
+
+| 試験（件数） | 確認したこと |
+| --- | --- |
+| `ScreenScriptsTest`（7） | 画面の名前と実装の過不足、ひな形、`fetch` の応答待ち、イベント、誤りと Lua の案内、入れ替えと閉じる、終わらないループ |
+| `EditorTemplatesTest`（2） | ブラウザのひな形とホストのひな形が診断 0 件・正規形 |
+| `WorkspaceAccessTest`（2） | 読み書きの規則 |
+| `MachineNativesTest`（+1） | 画面の名前空間の一覧（権限で絞る・部品で増える） |
+| `WorkspaceAccessGameTests`（4） | 保存・消去の拒否と許可、モブのタブレット、マシンの画面と個人用のマシン、`/edit` と `/help` |
+| `EditorConnectionTest`・`ProgramSyncGameTests`（変更） | 拡張子のない名前は `.lx` |
+
+`./gradlew build` は合格した。`./gradlew test` は 386 件（計測用の 2 件は既定で飛ばす）、`./gradlew runGameTestServer` は 130 件すべて合格した（PL-6b の 126 件に 4 件を足した）。`./gradlew runData` の生成差分はない。ブラウザの `main.js`・`templates.js` は Node で構文だけ確かめた。
+
+**残件と制約**
+
+- 実機（クライアント）とブラウザでは確かめていない（§10.0）。画面のスクリプトはゲームの中で一度も動かしていない。
+- 画面の `fetch` は打ち切らない。マシンが応答しなければ、画面を閉じるまで待ちが残る。
+- 開いた記録はサーバーの再起動で消える（マルチプレイの OP でない人は開き直す）。持ち主を記録する仕組みはなく、マシンの個人用（Private）の印だけを見る。モブには個人用の印の持ち主がないので、タブレットで開ければ誰でも読み書きできる。
+- 旧来の Lua の保存（`.lua` などの文字の編集。要求 ID なし）は、拒まれても応答がないので、ブラウザは保存できたと表示する（PL-7 で撤去）。
+- ブラウザのファイル一覧はクライアントの JVM の `ServerProgramData` から作るので、専用サーバーにつないだクライアントでは出ない（以前から）。`lunex_ai` も出ない。
+- 組み立てたメインフレームには端末がないので、全体画面の「Edit」ボタンで結び付ける（`/edit` と同じ処理。ボタンは GameTest で通していない）。
+- `command` の権限を与える道具はない（NBT を直接書く）。
+- Lua のクラス（`ClientScriptManager`・`ClientLuaVM`・`ClientFetchAPI`・`MCNetUtil` の WAN の表・`LuaBinder.apiGlobals`）は呼ぶ所がなくなったが、PL-7 まで残す。
+
 <a id="p2"></a>
 
 #### P2　Basic と Layer A/B
@@ -560,6 +598,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 | Lunex Script | `ScriptSyntaxTest`、`ScriptTypeTest`、`ScriptExecTest`、`ScriptTaskTest`、`ScriptConcurrencyTest`。`docs/` の `lunex` 例はすべて、正規形のまま書き、台帳の宣言（PL-3 から。`LedgerDeclarations`）で診断 0 件にし、コンパイルできることを確かめる。実行は偽の時刻とホストで試す。単価は `LUNEX_BENCH=true` の `ScriptBenchTest`。`PackageLayoutTest` で `script/lang/` が JDK 以外に依存しないことを確認 |
 | マシン | `MachineNativesTest`（台帳のマシンの名前と実装の過不足、権限、隔離、HTTP の宛先）、`MachineScriptGameTests`（起動・イベント・インベントリ・赤石・誤り・`.lua`・権限・保存と復元・停止と再起動・公平さ・端末・除去）。文書の例は [MACHINE_GUIDE.md](MACHINE_GUIDE.md) も対象 |
 | モブの個別プログラム | `MobNativesTest`（台帳のモブの名前と実装の過不足、見本とひな形、個数の引数、待っていた動作の復元）、`MobScriptGameTests`（グリッドの動作・個数・目的地・除去・公平さ・誤り・`.lua`・保存と復元・旧ワールド・イベント・共有 AI・SCRIPT 段）。文書の例は [MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md) も対象 |
+| 画面・エディタ・ワークスペース | `ScreenScriptsTest`（画面のホストの名前・`fetch`・イベント・誤り）、`EditorTemplatesTest`（ブラウザとホストのひな形）、`WorkspaceAccessTest`・`WorkspaceAccessGameTests`（読み書きの権限・`/edit`）、`EditorConnectionTest`・`ProgramSyncGameTests`（既定の拡張子 `.lx`）。文書の例は [MACHINE_GUIDE.md](MACHINE_GUIDE.md) §3.5 の画面の例も対象 |
 | 資源と寿命 | アンロード後の VM、予約、通信、購読、描画資源の解放と、再起動後の一度だけの再開。失敗時の診断・復旧・資源総量を確認 |
 
 単体試験は `src/test/`、開発用 MOD は `src/gametest/`。スナップショットは各 `resources/snapshots/` に置く。意図した変更に限り `LUNEX_UPDATE_SNAPSHOTS=true` で再生成し、通常設定で再試験する。
@@ -986,3 +1025,22 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 | 設定画面のファイル作成の既定は `New_File.lua`（中身は `-- New File`）。見本は `grid_miner.lua` | `New_File.lx`（モブのひな形）。見本は `grid_miner.lx` |
 | ブラウザのエンティティのページに Lua の実行時の誤りを送った | Lunex Script の誤り（位置付き）を同じ `vm_error` で送る |
 | — | `MobScripts.isScheduled`、`MobHost.fire`（拡張 MOD のイベント） |
+
+<a id="pl6c-history"></a>
+
+### PL-6c　画面・テンプレート・エディタの権限と機能
+
+結果は [PL-6c の実装結果](#pl6c-results)、規則は [SCRIPT_LANGUAGE.md §5.8](SCRIPT_LANGUAGE.md#pl6c-rules)。
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| 画面のクライアント側のスクリプトは Lua（`ClientScriptManager`・`ClientLuaVM`）。操作の名前と同じ名前の関数を呼んだ。`fetch(endpoint, callback)` | Lunex Script（ホスト `screen`、`void main()`）。`on("action", (name, value) => …)`・`on("server_event", (name, json) => …)`、`await fetch(endpoint)`（`Task<string>`）。Lua の画面のスクリプトは動かさず、ログに案内を出す |
+| 拡張子のない名前には `.lua` を足した（`ProgramFiles.withKnownExtension`・ブラウザの保存） | `.lx` を足す（`ProgramFiles.DEFAULT_EXTENSION`）。ブラウザの名前の欄も同じ規則で足す。`.lua` の名前はそのまま |
+| ブラウザのマシンのページのひな形は Lua（Hello・ループ・クリック・HTML のモーダル）。新しいファイルは Lua の `untitled`。エンティティのページの新しいファイルはノードの画面。既定の名前は `boot` | ひな形は Lunex Script（基本・待ちと繰り返し・ネットワークのイベント）。新しいファイルは `untitled.lx`（ホストのひな形）。既定の名前は `startup.lx`（マシン）・`main.lx`（エンティティ）。`template_modal.js` は消した |
+| ワークスペースは、名前が分かれば誰でもエディタから読み書き・消去できた。モブの設定画面のファイル操作も検査しなかった | OP・1 人用のワールドの持ち主・ゲームの中でそのマシンかモブを開いた人だけ（`WorkspaceAccess`）。拒んだ読み込みは理由 `permission`、保存は `rejected`（`permission`） |
+| マシンのページはどのマシンにも結び付かず、全部の機能・権限で補完した | 端末の `/edit [file]` で結び付け、そのマシンの機能・権限で補完と検査を絞る（`LocalWebSocketServer.Capabilities`・`EditorSession.setCapabilities`）。エンティティのページは機能・権限なし |
+| マシンの画面を開いても何も記録しなかった。ワークスペースは `fs`・ディスクを使うまで決まらなかった | 画面を開くとワークスペースを決めて（なければマシンの ID）、開いた人を記録する（他人の個人用のマシンは記録しない） |
+| `net_wan_receive`・`router.getWanIp` を宣言していた（届いたことはない） | 宣言から外した（対応表は廃止。同等 130 → 128、廃止 157 → 159） |
+| メインフレームの全体画面は Lua の API のグローバル名（`LuaBinder.apiGlobals`）を出した。端末の補完に Lua の関数（`print`・`system.sleep` など）を出した。エラーのトーストの見出しは `[Lua]` | Lunex Script の名前空間（機能と権限で絞る）と権限を出す。補完は Lunex Script の標準と端末の命令、サーバーが送るこのマシンの関数。見出しは `[Lunex]` |
+| `AppMessageC2SPacket.handle` の中に処理があった | `handleFor(ServerPlayer)` に分けた（GameTest から呼ぶ） |
+| 文書の例のホストは入口の形だけで決めた | `fetch(` を使う例は画面のホストで検査する（`LedgerDeclarations.hostOf`） |

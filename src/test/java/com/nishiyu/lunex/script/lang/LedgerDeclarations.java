@@ -25,10 +25,14 @@ final class LedgerDeclarations {
         });
     }
 
-    /** 例の入口の形からホストを選ぶ（{@code Node main(Mob mob)} は AI、{@code Task main(Mob mob)} は個別プログラム、ほかはマシン）。 */
+    /**
+     * 例の入口の形からホストを選ぶ（{@code Node main(Mob mob)} は AI、{@code Task main(Mob mob)} は個別プログラム、{@code fetch(} を使う例は画面
+     * （PL-6c。{@code fetch} は画面にだけある）、ほかはマシン）。
+     */
     static HostKind hostOf(String code) {
         if (code.contains("Node main(Mob mob)")) return HostKind.AI;
         if (code.contains("main(Mob mob)")) return HostKind.MOB;
+        if (code.contains(" fetch(")) return HostKind.SCREEN;
         return HostKind.MACHINE;
     }
 

@@ -38,25 +38,37 @@ function clearSessionData() {
     sessionStorage.removeItem("draft_code");
 }
 
-function createNewFile() {
+/** 新しいファイル（PL-6c から Lunex Script）。ないファイルを開くと、ホストのひな形が入る（script_open の template）。 */
+async function createNewFile() {
     if (activeLockedFile) return;
 
-    if (isEntityMode) {
-        showLunexWorkspace(false);
-        NodeEditor.loadLua("");
-    } else {
-        TextEditor.setCode(Templates.defaultCode);
-    }
-
     const nameInput = document.getElementById('program-name-input');
+    const name = "untitled.lx";
     if (nameInput) {
-        nameInput.value = "untitled";
+        nameInput.value = name;
         nameInput.focus();
         nameInput.select();
-        if (!isEntityMode) TextEditor.updateLanguage(nameInput.value);
     }
-
     clearSessionData();
+    await openLunex(`${currentWorkspace}/${name}`);
+}
+
+/** 拡張子を足さない名前に .lx を足す（サーバーの ProgramFiles.withKnownExtension と同じ規則。PL-6c）。 */
+const KNOWN_EXTENSIONS = [".lx", ".lua", ".html", ".css", ".json", ".txt"];
+
+function withKnownExtension(name) {
+    if (!name || name.endsWith("/")) return name;
+    const lower = name.toLowerCase();
+    return KNOWN_EXTENSIONS.some(ext => lower.endsWith(ext)) ? name : `${name}.lx`;
+}
+
+/** 名前の欄の値を、拡張子をそろえて返す（欄も書き換える）。 */
+function normalizedNameInput() {
+    const nameInput = document.getElementById('program-name-input');
+    if (!nameInput) return "";
+    const name = withKnownExtension(nameInput.value.trim());
+    if (name !== nameInput.value) nameInput.value = name;
+    return name;
 }
 
 // ==========================================
@@ -85,6 +97,9 @@ function lunexHost() {
     return isEntityMode && select ? select.value : "";
 }
 
+/** ワークスペースを読み書きできない（PL-6c: OP・1 人用のワールドの持ち主・ゲームの中でそのマシンかモブを開いた人だけ）。 */
+const NO_ACCESS_MESSAGE = "You cannot edit this workspace.\nOpen the machine (terminal: /edit) or the mob (tablet) in the game first.";
+
 /** 共有 AI の定義の置き場所（PE-5。ワールドのフォルダ lunex_ai。保存はサーバーの OP だけ）。 */
 const AI_WORKSPACE = "lunex_ai";
 
@@ -110,7 +125,7 @@ async function openLunex(fullName, {keepText = null} = {}) {
         opened = await LunexEditor.bind(fullName, {keepText, host: lunexHost()});
     } catch (e) {
         const reason = e.reason || e.message;
-        showToast(`Could not open "${fullName}" (${reason}).`, "error");
+        showToast(reason === "permission" ? NO_ACCESS_MESSAGE : `Could not open "${fullName}" (${reason}).`, "error");
         return false;
     }
     if (!opened) return true; // 同じ文書のまま、または別の文書へ切り替わった
@@ -149,7 +164,9 @@ async function saveLunex(programName) {
         result = await LunexEditor.doc.save(TextEditor.getCode());
     }
     if (!result.ok && result.reason === "permission") {
-        showToast(`Only server operators can save AI definitions ("${programName}").`, "error");
+        showToast(programName.startsWith(`${AI_WORKSPACE}/`)
+            ? `Only server operators can save AI definitions ("${programName}").`
+            : NO_ACCESS_MESSAGE, "error");
         return;
     }
     if (result.ok) {
@@ -228,8 +245,8 @@ function bindEditorEvents() {
     const nameInput = document.getElementById('program-name-input');
     if (nameInput && isEntityMode) {
         // .lx の名前に決まったら、その文書を開く（BT のノードの内容は Lunex Script ではないので持ち込まない）
-        nameInput.addEventListener('change', (e) => {
-            const name = e.target.value.trim();
+        nameInput.addEventListener('change', () => {
+            const name = normalizedNameInput();
             if (isLunexName(name)) openLunex(`${currentWorkspace}/${name}`);
             else showLunexWorkspace(false);
         });
@@ -248,9 +265,10 @@ function bindEditorEvents() {
         nameInput.addEventListener('input', (e) => {
             TextEditor.updateLanguage(e.target.value);
         });
-        // .lx の名前に決まったら文書を開く（入力中の文字は保つ）。保存の基準の版と Java の診断はこの文書のもの
-        nameInput.addEventListener('change', (e) => {
-            const name = e.target.value.trim();
+        // .lx の名前に決まったら文書を開く（入力中の文字は保つ）。保存の基準の版と Java の診断はこの文書のもの。拡張子がなければ .lx（PL-6c）
+        nameInput.addEventListener('change', () => {
+            const name = normalizedNameInput();
+            TextEditor.updateLanguage(name);
             if (isLunexName(name)) openLunex(`${currentWorkspace}/${name}`, {keepText: TextEditor.getCode()});
         });
     }
@@ -271,13 +289,11 @@ function bindEditorEvents() {
                     return;
                 }
 
-                TextEditor.setCode(template.code);
-                if (nameInput) {
-                    nameInput.value = `untitled_${val}`;
-                    TextEditor.updateLanguage(nameInput.value);
-                }
-
+                const name = `untitled_${val}.lx`;
+                if (nameInput) nameInput.value = name;
                 clearSessionData();
+                TextEditor.setCode(template.code);
+                openLunex(`${currentWorkspace}/${name}`, {keepText: template.code});
                 showToast("Template loaded.", "success");
             }
             e.target.value = "";
@@ -287,9 +303,8 @@ function bindEditorEvents() {
     const sendBtn = document.getElementById('send-btn');
     if (sendBtn) {
         sendBtn.onclick = async () => {
-            const inputEl = document.getElementById('program-name-input');
-            const inputVal = inputEl ? inputEl.value.trim() : "";
-            const programName = inputVal ? `${currentWorkspace}/${inputVal}` : `${currentWorkspace}/boot`;
+            const inputVal = normalizedNameInput();
+            const programName = `${currentWorkspace}/${inputVal}`;
 
             if (!inputVal) {
                 showToast("File name is not entered.\nPlease enter a name or select from Load.", "warning");

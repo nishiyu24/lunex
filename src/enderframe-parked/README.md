@@ -25,3 +25,4 @@ PX（COMPILATION_SPEC §10.5）で、Lua API の登録経路（`IMainframeAPI`�
 - `ClientDOMAPI` などの API は、`LuaModuleSpec.builder(VmKind.CLIENT).api("名前", Api.class, ctx -> …)` として `api/LuaModules` に宣言します（VM への注入・予約名・エディタ補完は自動）。
 - 手書きの補完一覧（`ClientAPIRegistry`）は戻さず、`@LuaFunction` の説明から `EditorCatalog` に生成させます。
 - 手順は COMPILATION_SPEC §10.5 PX の「追加手順（確定）」を参照してください。
+- PL-6c で、クライアントの画面のスクリプトは Lua から Lunex Script（ホスト `screen`）に替わりました。`EnderFrameIntegration` は `script/screen/ClientScreenScripts`（`loadClientScript`・`triggerClientEvent`）を呼ぶように書き換えてあります。画面の操作は、操作の名前の関数を呼ぶのではなく `on("action", (name, value) => …)` に届きます。`ClientDOMAPI`（Lua の DOM 操作）は Lunex Script の宣言がまだないので、戻すときは台帳（`script/ScriptModules` の `screen_client`）に宣言と実装を足してください。

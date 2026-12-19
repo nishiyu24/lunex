@@ -13,8 +13,9 @@ import java.util.Locale;
  * <ul>
  *   <li>名前: {@code /} で区切った相対パス。空の区切り・{@code .}・{@code ..}・{@code .} で始まる区切り（隠しファイル）、
  *       {@code \}・{@code :}・制御文字などを含む名前、絶対パスは拒む（ワークスペースの外へ書けないようにする）</li>
- *   <li>拡張子: {@code .lx}・{@code .lua}・{@code .html}・{@code .css}・{@code .json}・{@code .txt}。ほかは {@code .lua} を足す（従来どおり）。
- *       PL-4 で {@code .lx} を足した（以前は {@code a.lx} が {@code a.lx.lua} になった）</li>
+ *   <li>拡張子: {@code .lx}・{@code .lua}・{@code .html}・{@code .css}・{@code .json}・{@code .txt}。ほかは {@code .lx} を足す。
+ *       PL-4 で {@code .lx} を知っている拡張子に足し（以前は {@code a.lx} が {@code a.lx.lua} になった）、PL-6c で足す拡張子を {@code .lua} から
+ *       {@code .lx} にした（Lua のプログラムはもう動かない。{@code .lua} の名前はそのまま読み書きできる）</li>
  *   <li>版: 保存されている内容の SHA-256（16 進）。保存時に基準の版と比べて、他の編集を上書きしない</li>
  * </ul>
  */
@@ -57,12 +58,15 @@ public final class ProgramFiles {
         return true;
     }
 
-    /** 知っている拡張子がなければ {@code .lua} を足す（フォルダーはそのまま）。 */
+    /** 拡張子を足さない名前に足す拡張子（PL-6c から Lunex Script）。 */
+    public static final String DEFAULT_EXTENSION = ".lx";
+
+    /** 知っている拡張子がなければ {@link #DEFAULT_EXTENSION} を足す（フォルダーはそのまま）。 */
     public static String withKnownExtension(String name) {
         if (name == null || name.isEmpty() || name.endsWith("/")) return name;
         String lower = name.toLowerCase(Locale.ROOT);
         for (String ext : KNOWN_EXTENSIONS) if (lower.endsWith(ext)) return name;
-        return name + ".lua";
+        return name + DEFAULT_EXTENSION;
     }
 
     public static boolean isLunexScript(String name) {

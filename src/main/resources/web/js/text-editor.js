@@ -31,7 +31,8 @@ export const TextEditor = {
                 this.setupMonacoLanguage();
 
                 const savedCode = sessionStorage.getItem('draft_code');
-                const initialCode = savedCode !== null ? savedCode : Templates.defaultCode;
+                // 下書きがなければ最初のひな形（PL-6c から Lunex Script。名前の欄の .lx を開くと Java の文書に置き換わる）
+                const initialCode = savedCode !== null ? savedCode : Templates.list[0].code;
 
                 this.editorInstance = monaco.editor.create(document.getElementById('editor-container'), {
                     value: initialCode,

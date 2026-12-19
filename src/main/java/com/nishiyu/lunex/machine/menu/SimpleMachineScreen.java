@@ -134,11 +134,10 @@ public class SimpleMachineScreen extends AbstractContainerScreen<SimpleMachineMe
 
     private List<String> getSuggestions() {
 
+        // 端末の 1 行は Lunex Script（PL-6）。言語の標準の名前と、サーバーが送るこのマシンで使える関数（台帳から作る）
         List<String> list = new ArrayList<>(List.of(
-                "print(\"\")", "system.chat(\"\")", "system.sleep(0)", "system.getTime()",
-                "system.startTimer(0, \"\")", "system.startTimeout(0, \"\")", "system.stopTimer(0)",
-                "system.loadProgram(\"\")", "system.compile(\"\")", "system.isJson(\"\")",
-                "system.parseJson(\"\")", "system.toJson(nil)"
+                "console.log(\"\")", "JSON.parse(\"\")", "JSON.stringify()", "Math.floor()", "Math.random()",
+                "/help", "/clear", "/wipe", "/edit", "/assemble", "/exit"
         ));
 
         if (this.minecraft != null && this.minecraft.level != null) {
@@ -399,6 +398,10 @@ public class SimpleMachineScreen extends AbstractContainerScreen<SimpleMachineMe
                 break;
             case "/help":
                 PacketDistributor.sendToServer(new SimpleMachineActionC2SPacket(this.menu.blockPos, "help", "", ""));
+                break;
+            case "/edit":
+                // ブラウザのエディタをこのマシンに結び付けて開く（サーバーが open_editor で応える。PL-6c）
+                PacketDistributor.sendToServer(new SimpleMachineActionC2SPacket(this.menu.blockPos, "edit", "", parts.length > 1 ? parts[1] : ""));
                 break;
             case "/assemble":
                 PacketDistributor.sendToServer(new SimpleMachineActionC2SPacket(this.menu.blockPos, "assemble", "", ""));

@@ -141,6 +141,9 @@ public class SimpleMachineBlock extends Block implements EntityBlock, IMCNetBloc
         if (!level.isClientSide()) {
             if (state.getValue(ASSEMBLED)) {
                 if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+                    // 画面を開いた人は、このマシンのワークスペースをエディタから読み書きできる（PL-6c）
+                    if (level.getBlockEntity(pos) instanceof SimpleMachineBlockEntity m)
+                        com.nishiyu.lunex.script.machine.MachineConsole.grantOnOpen(m, serverPlayer);
                     serverPlayer.openMenu(new SimpleMenuProvider(
                             (id, inventory, p) -> new MainframeOverviewMenu(id, inventory, pos),
                             Component.literal("Mainframe Overview")
@@ -150,8 +153,9 @@ public class SimpleMachineBlock extends Block implements EntityBlock, IMCNetBloc
             }
 
             BlockEntity blockEntity = level.getBlockEntity(pos);
-            if (blockEntity instanceof SimpleMachineBlockEntity) {
+            if (blockEntity instanceof SimpleMachineBlockEntity m) {
                 if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+                    com.nishiyu.lunex.script.machine.MachineConsole.grantOnOpen(m, serverPlayer);
                     serverPlayer.openMenu(new SimpleMenuProvider(
                             (id, inventory, p) -> new SimpleMachineMenu(id, inventory, pos),
                             Component.literal("Core Terminal")

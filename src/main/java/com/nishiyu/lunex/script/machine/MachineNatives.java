@@ -804,7 +804,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             CompoundTag d = beData(m);
             String subnet = d.contains("SubnetMask") ? d.getString("SubnetMask") : "0.0.0.0";
             if (!MCNetUtil.isSameSubnet(myIp, targetIp, subnet)) {
-                // WAN へは届け先がない（Lua の版でも WAN の届け先を登録する処理はなかった）
+                // WAN（別のサブネット）はない（PL-6c で宣言から外した。Lua の版でも届いたことがない）
                 return false;
             }
             Level level = router.getLevel();
@@ -963,10 +963,6 @@ final class MachineNatives implements ScriptLedger.Binder {
     }
 
     private void router() {
-        fn("router.getWanIp", c -> {
-            SimpleMachineBlockEntity r = targetRouter(c, c.stringArg(0));
-            return r != null && r.getCore().persistentData.contains("AssignedWanIP") ? r.getCore().persistentData.getString("AssignedWanIP") : "0.0.0.0";
-        });
         fn("router.startDHCPServer", c -> {
             SimpleMachineBlockEntity r = targetRouter(c, c.stringArg(0));
             if (r == null) return false;

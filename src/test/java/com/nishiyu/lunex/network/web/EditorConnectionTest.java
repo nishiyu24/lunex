@@ -135,7 +135,8 @@ class EditorConnectionTest {
         for (String bad : List.of("", "..", ".x", "a/b", "a\\b", "a b", "C:")) assertFalse(ProgramFiles.isValidWorkspace(bad), bad);
         assertEquals("a.lx", ProgramFiles.withKnownExtension("a.lx"), "PL-4 から .lx を保つ（以前は a.lx.lua）");
         assertEquals("a.LX", ProgramFiles.withKnownExtension("a.LX"));
-        assertEquals("boot.lua", ProgramFiles.withKnownExtension("boot"));
+        assertEquals("boot.lx", ProgramFiles.withKnownExtension("boot"), "PL-6c から足すのは .lx（以前は .lua）");
+        assertEquals("old.lua", ProgramFiles.withKnownExtension("old.lua"), ".lua の名前はそのまま");
         assertEquals("dir/", ProgramFiles.withKnownExtension("dir/"));
         assertArrayEquals(new String[]{"ws", "a/b.lx"}, ProgramFiles.split("ws/a/b.lx"));
         assertNull(ProgramFiles.split("ws/../b.lx"));

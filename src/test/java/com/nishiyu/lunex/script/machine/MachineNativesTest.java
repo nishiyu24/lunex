@@ -71,8 +71,19 @@ class MachineNativesTest {
         assertFalse(bare.contains("fs.readFile"), "file の権限がなければ fs はない");
         assertFalse(bare.contains("http.get"));
         assertFalse(bare.contains("commands.execCommand"));
-        assertFalse(bare.contains("router.getWanIp"), "ルーターの部品がなければ router はない");
+        assertFalse(bare.contains("router.addDNSRecord"), "ルーターの部品がなければ router はない");
         assertFalse(bare.contains("screen.load"));
+    }
+
+    @Test
+    void screensListLunexScriptNamespacesNotLuaGlobals() {
+        // マシンの全体画面の「Script APIs」（PL-6c で Lua の API の一覧から替えた）
+        java.util.List<String> bare = MachineScripts.namespaces(Set.of(), Set.of());
+        assertTrue(bare.contains("machine") && bare.contains("net"), bare.toString());
+        assertFalse(bare.contains("fs") || bare.contains("http"), "権限がなければ出さない: " + bare);
+        assertTrue(MachineScripts.namespaces(Set.of(), Set.of(Permission.FILE)).contains("fs"));
+        String router = com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants.FEATURE_ROUTER;
+        assertEquals(java.util.List.of("router"), MachineScripts.namespacesUnlockedBy(Set.of(router)), "部品の機能で使えるようになる名前空間");
     }
 
     @Test

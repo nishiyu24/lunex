@@ -17,7 +17,7 @@ import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConst
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.block.SpeakerBlockEntity;
-import com.nishiyu.lunex.lua.client.ClientScriptManager;
+import com.nishiyu.lunex.script.screen.ClientScreenScripts;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -38,7 +38,7 @@ public class EnderFrameIntegration {
 
         // 1. スクリプトやオーバーライドのコールバック
         ClientWebManager.scriptLoaderCallback = (sessionId, script) -> {
-            ClientScriptManager.loadClientScript(sessionId, script);
+            ClientScreenScripts.loadClientScript(sessionId, script);
         };
         ClientWebManager.sessionClearedCallback = (sessionId) -> {
             WebHudRenderer.clearSession(sessionId);
@@ -47,9 +47,9 @@ public class EnderFrameIntegration {
             ClientScreenInteractionManager.applyLocalOverrides(sessionId);
         };
 
-        // クライアントLuaイベントの発火連携
+        // 画面の操作を画面のスクリプト（Lunex Script の on("action", …)。PL-6c）へ渡す
         ClientScreenInteractionManager.clientEventCallback = (sessionId, elementId, eventName, actionName, value) -> {
-            ClientScriptManager.triggerClientEvent(sessionId, actionName, value);
+            ClientScreenScripts.triggerClientEvent(sessionId, actionName, value);
         };
 
         // ルーターの有効状態＋距離判定を接続

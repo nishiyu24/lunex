@@ -56,9 +56,10 @@ public class ProgramSyncGameTests {
             helper.assertTrue(next.status() == ProgramSync.Status.SAVED, "今の版を基準にすれば保存できる: " + next);
 
             // 版を渡さない保存（旧来の Lua）は上書きする
-            ProgramSync.SaveResult legacy = ProgramSync.save(server, ws, "boot", "print(1)", null);
+            ProgramSync.SaveResult legacy = ProgramSync.save(server, ws, "boot", "void main() {\n}\n", null);
             helper.assertTrue(legacy.status() == ProgramSync.Status.SAVED, "旧来の保存");
-            helper.assertTrue(ProgramSync.read(server, ws, "boot.lua").equals("print(1)"), "拡張子のない名前は .lua（従来どおり）");
+            helper.assertTrue(ProgramSync.read(server, ws, "boot.lx").equals("void main() {\n}\n"), "拡張子のない名前は .lx（PL-6c。以前は .lua）");
+            helper.assertTrue(ProgramSync.read(server, ws, "boot.lua").isEmpty(), ".lua にはしない");
             helper.succeed();
         } finally {
             cleanup(server, ws);

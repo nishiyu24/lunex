@@ -126,6 +126,13 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
                 .bounds(closeBtnX, closeBtnY, 18, 16).build();
         this.addRenderableWidget(closeBtn);
 
+        // ブラウザのエディタをこのメインフレームに結び付けて開く（端末の /edit と同じ。PL-6c）
+        Button editBtn = Button.builder(Component.literal("Edit"), btn -> net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                        new com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.SimpleMachineActionC2SPacket(this.menu.getMasterPos(), "edit", "", "")))
+                .bounds(closeBtnX - 40, closeBtnY, 36, 16).build();
+        editBtn.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open this mainframe's programs in the browser editor")));
+        this.addRenderableWidget(editBtn);
+
         // パーツリスト構築
         refreshPartsList();
 
@@ -462,19 +469,26 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
         }
 
         // 有効API
-        guiGraphics.drawString(this.font, "§lLua APIs (" + master.getCore().activeLuaApis().size() + ")", contentX, contentY, 0xFF98C379);
+        java.util.List<String> scriptApis = master.getCore().activeScriptApis();
+        guiGraphics.drawString(this.font, "§lScript APIs (" + scriptApis.size() + ")", contentX, contentY, 0xFF98C379);
         contentY += 11;
-        if (master.getCore().activeLuaApis().isEmpty()) {
+        if (scriptApis.isEmpty()) {
             guiGraphics.drawString(this.font, "§7None", contentX + 6, contentY, 0xFFA6ADC8);
             contentY += 12;
         } else {
-            String apis = String.join(", ", master.getCore().activeLuaApis());
+            String apis = String.join(", ", scriptApis);
             if (this.font.width(apis) > contentW) {
                 apis = this.font.plainSubstrByWidth(apis, contentW - 10) + "...";
             }
             guiGraphics.drawString(this.font, "§f" + apis, contentX + 6, contentY, 0xFFCDD6F4);
             contentY += 13;
         }
+
+        // 権限（PL-6a の規則。file は常に、network は設定、command はアップグレード。PL-6c で表示を足した）
+        java.util.List<String> perms = new java.util.ArrayList<>();
+        for (com.nishiyu.lunex.script.lang.decl.Permission p : master.getCore().clientPermissions()) perms.add(p.name().toLowerCase(java.util.Locale.ROOT));
+        guiGraphics.drawString(this.font, "§lPermissions: §f" + (perms.isEmpty() ? "§7none" : String.join(", ", perms)), contentX, contentY, 0xFF98C379);
+        contentY += 13;
 
         // コンポーネント内訳
         if (!master.componentCounts.isEmpty()) {
@@ -538,9 +552,8 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
                 guiGraphics.drawString(this.font, "Features: §a" + String.join(", ", data.getFeatures()), contentX + 6, contentY, 0xFFCDD6F4);
                 contentY += 11;
             }
-            // この部品の機能で有効になる Lua API（Lua モジュール台帳から派生）
-            java.util.List<String> unlockedApis = com.nishiyu.lunex.lua.LuaBinder.apiGlobals(com.nishiyu.lunex.lua.VmKind.MACHINE,
-                    spec -> !spec.requiredFeature().isEmpty() && data.getFeatures().contains(spec.requiredFeature()));
+            // この部品の機能で使えるようになる Lunex Script の名前空間（台帳から派生。PL-6c）
+            java.util.List<String> unlockedApis = com.nishiyu.lunex.script.machine.MachineScripts.namespacesUnlockedBy(java.util.Set.copyOf(data.getFeatures()));
             if (!unlockedApis.isEmpty()) {
                 guiGraphics.drawString(this.font, "APIs: §b" + String.join(", ", unlockedApis), contentX + 6, contentY, 0xFFCDD6F4);
                 contentY += 11;

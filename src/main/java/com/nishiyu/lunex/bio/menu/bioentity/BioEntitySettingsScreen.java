@@ -71,7 +71,7 @@ public class BioEntitySettingsScreen extends AbstractContainerScreen<BioEntitySe
         this.availableTabs.add("Status");
         this.availableTabInstances.add(this.statusTab);
 
-        // 外観タブ: shapeshifter は全プリセット、Lua 制御は機械系プリセット（turtle）を選べる
+        // 外観タブ: shapeshifter は全プリセット、mechanical（個別プログラムで動かす）は機械系プリセット（turtle）を選べる
         if (com.nishiyu.lunex.bio.AppearanceSpec.hasModelTab(isShapeshifter, isMechanical)) {
             this.availableTabs.add("Model");
             this.availableTabInstances.add(this.modelTab);

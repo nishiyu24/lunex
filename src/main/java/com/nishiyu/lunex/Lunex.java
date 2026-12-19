@@ -43,6 +43,7 @@ public class Lunex {
         com.nishiyu.lunex.script.ai.AiCommands.register();
         com.nishiyu.lunex.script.machine.MachineScripts.register();
         com.nishiyu.lunex.script.mob.MobScripts.register();
+        com.nishiyu.lunex.network.WorkspaceAccess.register();
     }
 
     private void setup(final FMLCommonSetupEvent event) {

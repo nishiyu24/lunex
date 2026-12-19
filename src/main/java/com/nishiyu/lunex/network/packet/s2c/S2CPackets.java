@@ -3,7 +3,6 @@ package com.nishiyu.lunex.network.packet.s2c;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.menu.bioentity.BioEntitySettingsScreen;
 import com.nishiyu.lunex.common.client.ClientUtil;
-import com.nishiyu.lunex.lua.client.ClientScriptManager;
 import com.nishiyu.lunex.network.web.LocalWebSocketServer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
@@ -41,9 +40,26 @@ public final class S2CPackets {
         public void handle(IPayloadContext context) {
             context.enqueueWork(() -> {
                 if ("fetch_response".equals(action)) {
-                    ClientScriptManager.handleFetchResponse(payload.getString("requestId"), payload.getString("json"));
+                    com.nishiyu.lunex.script.screen.ClientScreenScripts.handleFetchResponse(payload.getString("requestId"), payload.getString("json"));
                 } else if ("server_event".equals(action)) {
-                    ClientScriptManager.handleServerEvent(sessionId, payload.getString("eventName"), payload.getString("json"));
+                    com.nishiyu.lunex.script.screen.ClientScreenScripts.handleServerEvent(sessionId, payload.getString("eventName"), payload.getString("json"));
+                } else if ("open_editor".equals(action)) {
+                    // マシンの端末の /edit（PL-6c）: エディタをこのマシンに結び付け（機能・権限で補完と検査を絞る）、ブラウザで開く
+                    java.util.Set<String> features = new java.util.TreeSet<>();
+                    net.minecraft.nbt.ListTag fl = payload.getList("features", 8);
+                    for (int i = 0; i < fl.size(); i++) features.add(fl.getString(i));
+                    java.util.Set<com.nishiyu.lunex.script.lang.decl.Permission> perms = java.util.EnumSet.noneOf(com.nishiyu.lunex.script.lang.decl.Permission.class);
+                    net.minecraft.nbt.ListTag pl = payload.getList("permissions", 8);
+                    for (int i = 0; i < pl.size(); i++) {
+                        try {
+                            perms.add(com.nishiyu.lunex.script.lang.decl.Permission.valueOf(pl.getString(i)));
+                        } catch (IllegalArgumentException ignored) {
+                        }
+                    }
+                    com.nishiyu.lunex.network.web.LocalWebSocketServer.setActiveVm(com.nishiyu.lunex.lua.VmKind.MACHINE, payload.getString("vmId"),
+                            payload.getString("workspaceId"), "", payload.getString("file"),
+                            new com.nishiyu.lunex.network.web.LocalWebSocketServer.Capabilities(features, perms));
+                    com.nishiyu.lunex.common.client.ClientUtil.launchEditor("machine.html");
                 } else if (("file_content".equals(action) || "save_result".equals(action))
                         && com.nishiyu.lunex.network.web.LocalWebSocketServer.handleServerReply(payload)) {
                     // Lunex Script のエディタの要求（要求 ID 付き）への応答（PL-4）

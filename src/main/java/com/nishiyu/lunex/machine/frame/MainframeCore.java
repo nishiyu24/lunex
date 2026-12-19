@@ -28,13 +28,24 @@ public class MainframeCore {
     public final Set<String> clientScriptFeatures = new HashSet<>();
     public final Set<String> clientScriptPermissions = new HashSet<>();
 
-    // マルチブロックによって有効化された機能（有効な Lua API は Lua モジュール台帳がこの機能から決める）
+    // マルチブロックによって有効化された機能（使える Lunex Script の名前は台帳がこの機能から決める）
     public final Set<String> activeFeatures = new HashSet<>();
 
-    /** 有効な機能で使える Lua API のグローバル名（台帳から派生。表示用）。 */
-    public List<String> activeLuaApis() {
-        return com.nishiyu.lunex.lua.LuaBinder.apiGlobals(com.nishiyu.lunex.lua.VmKind.MACHINE,
-                spec -> spec.requiredFeature().isEmpty() || activeFeatures.contains(spec.requiredFeature()));
+    /** 有効な機能で使える Lunex Script の名前空間（台帳から派生。表示用。PL-6c で Lua の API の一覧から替えた）。 */
+    public List<String> activeScriptApis() {
+        return com.nishiyu.lunex.script.machine.MachineScripts.namespaces(Set.copyOf(activeFeatures), clientPermissions());
+    }
+
+    /** クライアント: サーバーから届いた権限（{@code ScriptPermissions}）。読めない名前は無視する。 */
+    public Set<com.nishiyu.lunex.script.lang.decl.Permission> clientPermissions() {
+        Set<com.nishiyu.lunex.script.lang.decl.Permission> out = java.util.EnumSet.noneOf(com.nishiyu.lunex.script.lang.decl.Permission.class);
+        for (String p : clientScriptPermissions) {
+            try {
+                out.add(com.nishiyu.lunex.script.lang.decl.Permission.valueOf(p));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return out;
     }
 
     // リソース管理とプロバイダー

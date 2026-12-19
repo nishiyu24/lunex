@@ -159,7 +159,7 @@ public final class ScriptModules {
                     .describe("マシンのイベント", "Machine events")
                     .event("tick", "").doc("毎 tick 呼ばれる", "Called every tick").changed("on_ で始まる関数名から on(\"tick\") にした", m("event:on_tick"))
                     .event("net_receive", "string senderIp, int port, string data").same(m("event:net_receive"))
-                    .event("net_wan_receive", "string routerWanIp, int port, string data").same(m("event:net_wan_receive"))
+                    .removed("WAN（グローバルの IP）はない。Lua の版でも WAN の IP を割り当てる処理と届け先の登録がなく、届いたことがない（PL-6c で外した）", "同じルーターの中の機器へは net.send と on(\"net_receive\")", m("event:net_wan_receive"))
                     .event("network_updated", "").same(m("event:network_updated"))
                     .event("fetch_request", "string playerName, string requestId, string endpoint, string payload")
                     .changed("on_ で始まる関数名から on(\"fetch_request\") にした", m("event:on_fetch_request"))
@@ -266,7 +266,7 @@ public final class ScriptModules {
                     .alias("PacketLog", "{ string srcIp; string destIp; int port; string data; double time; }",
                             "ルーターが中継したパケットの記録", "A packet relayed by a router")
                     .namespace("router")
-                    .function("getWanIp", "string (string target)").same(m("fn:router.getWanIp"))
+                    .removed("WAN（グローバルの IP）はない。Lua の版でも WAN の IP を割り当てる処理と届け先の登録がなく、届いたことがない（PL-6c で外した）", "ルーターの中の IP は net.getIp", m("fn:router.getWanIp"))
                     .function("addDNSRecord", "bool (string target, string domain, string ip)").same(m("fn:router.addDNSRecord"))
                     .function("startDNSServer", "bool (string target)").same(m("fn:router.startDNSServer"))
                     .function("startDHCPServer", "bool (string target, string baseIp, int startOctet, int poolSize, string subnet, string gateway)")
@@ -473,5 +473,10 @@ public final class ScriptModules {
                     .function("fetch", "Task<string> (string endpoint)")
                     .doc("サーバーのマシンへ要求を送り、応答の文字列を待てる Task を返す", "Sends a request to the server machine and returns a task for the response text")
                     .changed("コールバックではなく await で応答を待つ", "client/fn:fetch")
+                    .event("action", "string name, string value")
+                    .doc("画面の操作（ボタンなど）。name は操作の名前、value はその値を文字にしたもの（新設。Lua は操作の名前の関数を呼んだ）",
+                            "A screen action (a button etc.). name is the action, value is its value as text (new; Lua called the function named after the action)")
+                    .event("server_event", "string name, string json")
+                    .doc("マシンの screen.broadcastEvent で届いたイベント（新設）", "An event sent by the machine with screen.broadcastEvent (new)")
                     .build());
 }

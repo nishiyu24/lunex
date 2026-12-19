@@ -24,7 +24,7 @@ public final class ClientUtil {
         if (mc != null && mc.getToasts() != null) {
             String[] lines = message.split("\n");
 
-            Component title = Component.literal("§c[Lua] " + (lines.length > 0 ? lines[0] : "Error"));
+            Component title = Component.literal("§c[Lunex] " + (lines.length > 0 ? lines[0] : "Error"));
 
             // ★変更: トーストの枠は2行分しか入らないため、LineとErrorを繋げて1行にする
             String descText = message;

@@ -6,9 +6,9 @@
 
 | 分類 | 件数 |
 | --- | ---: |
-| 同等 | 130 |
+| 同等 | 128 |
 | 変更 | 152 |
-| 廃止 | 157 |
+| 廃止 | 159 |
 | 計 | 439 |
 
 確かめる試験はすべて `ScriptLedgerTest`。同等は名前・引数の数と型・戻り値が Lua と合うこと、変更は移行先が宣言にあること、廃止は理由があることを確かめる。BT のノードから導いた項目（`btNodesAreDerived`）は、ノードの引数・子の数から作る。
@@ -270,7 +270,7 @@
 | `const:Direction.UP` |  |  | 変更 | `machine:Direction.UP` | 文字列から Direction 型にした（取り違えを型で防ぐ） | changedItemsPointToDeclaredNames |
 | `const:Direction.WEST` |  |  | 変更 | `machine:Direction.WEST` | 文字列から Direction 型にした（取り違えを型で防ぐ） | changedItemsPointToDeclaredNames |
 | `event:net_receive` | (str:senderIp, num:port, str:data) |  | 同等 | `machine:on("net_receive")` |  | sameItemsKeepTheirShape |
-| `event:net_wan_receive` | (str:routerWanIp, num:port, str:data) |  | 同等 | `machine:on("net_wan_receive")` |  | sameItemsKeepTheirShape |
+| `event:net_wan_receive` | (str:routerWanIp, num:port, str:data) |  | 廃止 | — | WAN（グローバルの IP）はない。Lua の版でも WAN の IP を割り当てる処理と届け先の登録がなく、届いたことがない（PL-6c で外した）。代わり: 同じルーターの中の機器へは net.send と on("net_receive") | removedItemsGiveAReason |
 | `event:network_updated` | () |  | 同等 | `machine:on("network_updated")` |  | sameItemsKeepTheirShape |
 | `event:on_fetch_request` | (str:playerName, str:requestId, str:endpoint, str:payload) |  | 変更 | `machine:on("fetch_request")` | on_ で始まる関数名から on("fetch_request") にした | changedItemsPointToDeclaredNames |
 | `event:on_init` | () |  | 廃止 | — | 入口の関数 main を読み込み時に 1 回呼ぶ。代わり: void main() { … } | removedItemsGiveAReason |
@@ -360,7 +360,7 @@
 | `fn:router.clearPacketLogs` | (str:target) → bool:success | `lunex:router` | 同等 | `machine:router.clearPacketLogs` |  | sameItemsKeepTheirShape |
 | `fn:router.clearReplaceRules` | (str:target) → bool:success | `lunex:router` | 同等 | `machine:router.clearReplaceRules` |  | sameItemsKeepTheirShape |
 | `fn:router.getPacketLogs` | (str:target) → table:logs | `lunex:router` | 同等 | `machine:router.getPacketLogs` |  | sameItemsKeepTheirShape |
-| `fn:router.getWanIp` | (str:target) → str:wanIp | `lunex:router` | 同等 | `machine:router.getWanIp` |  | sameItemsKeepTheirShape |
+| `fn:router.getWanIp` | (str:target) → str:wanIp | `lunex:router` | 廃止 | — | WAN（グローバルの IP）はない。Lua の版でも WAN の IP を割り当てる処理と届け先の登録がなく、届いたことがない（PL-6c で外した）。代わり: ルーターの中の IP は net.getIp | removedItemsGiveAReason |
 | `fn:router.removePortForward` | (str:target, num:port) → bool:success | `lunex:router` | 同等 | `machine:router.removePortForward` |  | sameItemsKeepTheirShape |
 | `fn:router.setPortForward` | (str:target, num:port, str:destIp) → bool:success | `lunex:router` | 同等 | `machine:router.setPortForward` |  | sameItemsKeepTheirShape |
 | `fn:router.startDHCPServer` | (str:target, str:baseIp, num:startOctet, num:poolSize, str:subnet, str:gateway) → bool:success | `lunex:router` | 同等 | `machine:router.startDHCPServer` |  | sameItemsKeepTheirShape |

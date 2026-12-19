@@ -118,6 +118,29 @@ public final class MachineScripts {
         });
     }
 
+    /** 名前空間（{@code machine}・{@code inventory}・{@code http} など。画面の表示用。PL-6c で Lua の API の一覧から替えた）。 */
+    public static List<String> namespaces(Set<String> features) {
+        return namespaces(features, EnumSet.allOf(Permission.class));
+    }
+
+    /** 機能と権限で使える名前空間。 */
+    public static List<String> namespaces(Set<String> features, Set<Permission> permissions) {
+        java.util.TreeSet<String> out = new java.util.TreeSet<>();
+        for (ScriptLedger.CatalogEntry e : ledger().catalog(context(features, permissions))) {
+            String q = e.qualified();
+            int dot = q.indexOf('.');
+            if (e.kind() == ScriptLedger.Kind.FUNCTION && dot > 0 && Character.isLowerCase(q.charAt(0))) out.add(q.substring(0, dot));
+        }
+        return List.copyOf(out);
+    }
+
+    /** {@code features} で新しく使えるようになる名前空間（機能のないマシンにはないもの）。 */
+    public static List<String> namespacesUnlockedBy(Set<String> features) {
+        List<String> out = new ArrayList<>(namespaces(features));
+        out.removeAll(namespaces(Set.of()));
+        return List.copyOf(out);
+    }
+
     /** コンパイルの結果。{@code program} が null なら {@code errors} に誤り（{@code 行:列 文言}。最初の 5 件）。 */
     public record Compiled(CompiledProgram program, Source source, List<Diagnostic> diagnostics, List<String> errors) {
         public boolean ok() {

@@ -51,6 +51,13 @@ public class LocalWebSocketServer {
 
     /** エディタの種類ごとの、つないでいる VM と編集対象（接続が変わっても残る）。 */
     private static final Map<VmKind, EditorProtocol.Link> LINKS = new ConcurrentHashMap<>();
+    /** 結び付けたホストの機能と権限（補完と検査に使う。PL-6c）。ないうちは仮にすべて持つ。 */
+    private static final Map<VmKind, Capabilities> CAPABILITIES = new ConcurrentHashMap<>();
+
+    /** 結び付けたホストの機能と権限。 */
+    public record Capabilities(java.util.Set<String> features, java.util.Set<com.nishiyu.lunex.script.lang.decl.Permission> permissions) {
+        public static final Capabilities NONE = new Capabilities(java.util.Set.of(), java.util.Set.of());
+    }
     /** エディタの種類ごとの、有効な接続。 */
     private static final Map<VmKind, Connection> ACTIVE = new ConcurrentHashMap<>();
 
@@ -124,14 +131,29 @@ public class LocalWebSocketServer {
     }
 
     public static void setActiveVm(VmKind kind, String vmId, String workspaceId, String lockedFile, String defaultFile) {
+        setActiveVm(kind, vmId, workspaceId, lockedFile, defaultFile, null);
+    }
+
+    /**
+     * 編集の対象を結び付ける。{@code capabilities} はそのホストの機能と権限（補完と検査をそのホストで使える名前に絞る）。null なら
+     * 前の値のまま（はじめは仮にすべて持つ）。
+     */
+    public static void setActiveVm(VmKind kind, String vmId, String workspaceId, String lockedFile, String defaultFile, Capabilities capabilities) {
+        if (capabilities != null) CAPABILITIES.put(kind, capabilities);
         EditorProtocol.Link link = new EditorProtocol.Link(vmId, workspaceId != null ? workspaceId : "default",
                 lockedFile != null ? lockedFile : "", defaultFile != null ? defaultFile : "");
         LINKS.put(kind, link);
         Connection c = ACTIVE.get(kind);
         if (c != null) {
             c.session.retarget(link.workspaceId(), link.lockedFile());
+            applyCapabilities(kind, c.session);
             c.send(EditorProtocol.linked(kind, link));
         }
+    }
+
+    private static void applyCapabilities(VmKind kind, EditorSession session) {
+        Capabilities caps = CAPABILITIES.get(kind);
+        if (caps != null) session.setCapabilities(caps.features(), caps.permissions());
     }
 
     public static void sendVmError(VmKind kind, String vmId, String errorMessage) {
@@ -210,6 +232,7 @@ public class LocalWebSocketServer {
                 VmKind kind = hs.path().contains("entity") ? VmKind.ENTITY : VmKind.MACHINE;
                 EditorProtocol.Link link = link(kind);
                 EditorSession session = new EditorSession(EditorProtocol.sessionKind(kind), link.workspaceId(), link.lockedFile());
+                applyCapabilities(kind, session);
                 conn = new Connection(socket, out, kind, session);
                 conn.sendRaw(WebSocketFrames.switchingProtocols(key));
 

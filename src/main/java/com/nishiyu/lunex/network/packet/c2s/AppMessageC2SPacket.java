@@ -50,35 +50,38 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
 
     public void handle(IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer player) {
-                switch (action) {
-                    case "request_sync":
-                        ScreenSessionManager.forceSyncToPlayer(player, sessionId);
-                        break;
-                    case "fetch_request":
-                        ScreenSessionManager.handleFetchRequest(player, sessionId, payload.getString("requestId"), payload.getString("endpoint"), payload.getString("json"));
-                        break;
-                    case "machine_command":
-                        handleMachineCommand(player, payload);
-                        break;
-                    case "bio_mob_command":
-                        handleBioMobCommand(player, payload);
-                        break;
-                    case "editor_request_program":
-                        handleEditorRequest(player, payload, "file_content");
-                        break;
-                    case "sync_program":
-                        handleSyncProgram(player, payload);
-                        break;
-                    case "delete_program":
-                        handleDeleteProgram(player, payload);
-                        break;
-                    case "broadcast_event":
-                        PacketDistributor.sendToAllPlayers(new AppMessageS2CPacket(sessionId, "server_event", payload));
-                        break;
-                }
-            }
+            if (context.player() instanceof ServerPlayer player) handleFor(player);
         });
+    }
+
+    /** サーバーの主スレッドで、送ったプレイヤーとして処理する（GameTest からも呼ぶ）。 */
+    public void handleFor(ServerPlayer player) {
+        switch (action) {
+            case "request_sync":
+                ScreenSessionManager.forceSyncToPlayer(player, sessionId);
+                break;
+            case "fetch_request":
+                ScreenSessionManager.handleFetchRequest(player, sessionId, payload.getString("requestId"), payload.getString("endpoint"), payload.getString("json"));
+                break;
+            case "machine_command":
+                handleMachineCommand(player, payload);
+                break;
+            case "bio_mob_command":
+                handleBioMobCommand(player, payload);
+                break;
+            case "editor_request_program":
+                handleEditorRequest(player, payload, "file_content");
+                break;
+            case "sync_program":
+                handleSyncProgram(player, payload);
+                break;
+            case "delete_program":
+                handleDeleteProgram(player, payload);
+                break;
+            case "broadcast_event":
+                PacketDistributor.sendToAllPlayers(new AppMessageS2CPacket(sessionId, "server_event", payload));
+                break;
+        }
     }
 
     private String resolveWorkspaceId(ServerPlayer player, CompoundTag tag) {
@@ -223,6 +226,9 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         }
     }
 
+    /** モブのワークスペースのファイルを読み書きする操作。 */
+    private static final java.util.Set<String> FILE_COMMANDS = java.util.Set.of("sync_files", "touch", "mkdir", "rm", "rename", "request_file", "create_grid_sample");
+
     private void handleBioMobCommand(ServerPlayer player, CompoundTag tag) {
         int entityId = tag.getInt("entityId");
         String act = tag.getString("command").toLowerCase();
@@ -235,6 +241,11 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
 
         if (entity instanceof com.nishiyu.lunex.bio.entity.CustomBioMobEntity bioMob) {
             String wsId = bioMob.workspaceId != null && !bioMob.workspaceId.isEmpty() ? bioMob.workspaceId : "biomob_" + bioMob.getUUID().toString().substring(0, 8);
+            // ワークスペースのファイルの操作は、読み書きできる人だけ（PL-6c。設定画面をタブレットで開くと読み書きできる）
+            if (FILE_COMMANDS.contains(act) && !com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, wsId)) {
+                player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] You cannot edit this mob's files. Open its settings with a tablet first.§r"), true);
+                return;
+            }
 
             switch (act) {
                 case "request_bio_info":
@@ -464,13 +475,15 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             return;
         }
         String normalized = ProgramSync.normalize(target[0], target[1]);
-        String data = normalized == null ? "" : ProgramSync.read(player.getServer(), target[0], normalized);
+        boolean allowed = com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, target[0]);
+        String data = normalized == null || !allowed ? "" : ProgramSync.read(player.getServer(), target[0], normalized);
 
         CompoundTag replyTag = new CompoundTag();
         replyTag.putString("programName", normalized == null ? target[1] : normalized);
         replyTag.putString("content", data);
         replyTag.putString("revision", ProgramFiles.revision(data));
         if (normalized == null) replyTag.putString("error", "bad_name");
+        else if (!allowed) replyTag.putString("error", "permission");
         if (tag.contains("requestId")) replyTag.putString("requestId", tag.getString("requestId"));
         PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", responseAction, replyTag));
     }
@@ -486,6 +499,10 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             status = r.status();
             revision = r.revision();
             reason = r.reason();
+        } else if (!com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, target[0])) {
+            status = "rejected";
+            revision = "";
+            reason = "permission";
         } else {
             ProgramSync.SaveResult result = ProgramSync.save(player.getServer(), target[0], target[1], tag.getString("code"), base);
             status = result.status().name().toLowerCase(java.util.Locale.ROOT);
@@ -508,6 +525,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             if (player.hasPermissions(2)) com.nishiyu.lunex.script.ai.AiDefinitions.deleteWorldFile(player.getServer(), target[1]);
             return;
         }
+        if (!com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, target[0])) return;
         ProgramSync.delete(player.getServer(), target[0], target[1]);
     }
 
