@@ -58,13 +58,13 @@
         for (int i = 0; i &lt; 8; i++) {
             await mob.dig(TOOL, LOOT, Direction.FRONT);
             if (!await mob.forward()) {
-                console.log($"Stopped with {mob.getLastGridError()}");
+                Console.WriteLine($"Stopped with {mob.getLastGridError()}");
                 return;
             }
         }
         await mob.turnRight();
         await mob.turnRight();
-        console.log("Turned around");
+        Console.WriteLine("Turned around");
     }
 }
 </code></pre>
@@ -92,7 +92,7 @@
         });
         mob.on("hurt", (amount, source, attacker) =&gt; {
             if (attacker != null) {
-                console.log($"{amount} damage from {attacker.type}");
+                Console.WriteLine($"{amount} damage from {attacker.type}");
             }
         });
         while (true) {
@@ -129,11 +129,11 @@
 
 <h2 id="recovery">Diagnose and resume</h2>
 
-<p>The dashboard’s <code>LastError</code> shows up to five boot errors with line and column numbers. The player who booted the program also receives a notification. Enable <strong>DebugLog</strong> to send <code>console.log</code> output and errors to players within ten blocks. A runtime error stops the affected task while other subscriptions continue.</p>
+<p>The dashboard’s <code>LastError</code> shows up to five boot errors with line and column numbers. The player who booted the program also receives a notification. Enable <strong>DebugLog</strong> to send <code>Console.WriteLine</code> output and errors to players within ten blocks. A runtime error stops the affected task while other subscriptions continue.</p>
 
 <p>World saves store variables, waits and subscriptions in the mob’s <code>LunexScript</code> NBT. A valid snapshot resumes on the first tick after joining the world. An interrupted grid action returns <code>false</code>. Handle that case before assuming the mob moved.</p>
 
-<p class="note">If the file changed, disappeared or contained an unsavable value, the program stays stopped. Read <code>LastError</code> before rebooting. A fresh <code>Main</code> can consume fuel or transfer items again.</p>
+<p class="note">If the file changed, disappeared, contained an unsavable value or was saved by an older Lunex version, the program stays stopped. Read <code>LastError</code> before rebooting. A fresh <code>Main</code> can consume fuel or transfer items again.</p>
 
 <p>Individual mob programs run on the main server thread with a separate budget from machines. Each tick allows 200,000 instructions in total, 20,000 per mob and 5,000 per task. Tasks resume on the next tick after using their share. Host calls access the mob directly, so heavy programs can use the full budget.</p>
 </article>

@@ -71,7 +71,7 @@ class ScriptSyntaxTest {
         assertEquals("(= f (lambda [(param :int a _)] a))", expr("f = (int a) => a"));
         assertEquals("(= x (?: a (lambda [] b) c))", expr("x = a ? () => b : c"));
         assertEquals("(= x (?: a b c))", expr("x = a ? (b) : c"));
-        assertEquals("(= m (new Map [:string :int] []))", expr("m = new Map<string, int>()"));
+        assertEquals("(= m (new Dictionary [:string :int] []))", expr("m = new Dictionary<string, int>()"));
         assertEquals("(= m (new _ [] []))", expr("m = new()"));
         assertEquals("(= n (+ (cast :int x) 1))", expr("n = (int)x + 1"));
         assertEquals("(= n (cast :double (- a)))", expr("n = (double)-a"));
@@ -250,7 +250,7 @@ class ScriptSyntaxTest {
 
     @Test
     void onlyStatementExpressionsCanStandAlone() {
-        assertEquals(List.of(), codes(Parser.parse("a = 1; f(); i++; --i; x += 2; new Map<string, int>();").diagnostics()));
+        assertEquals(List.of(), codes(Parser.parse("a = 1; f(); i++; --i; x += 2; new Dictionary<string, int>();").diagnostics()));
         for (String bad : new String[]{"a + 1;", "a;", "(f());", "x == 1;", "\"s\";", "a ? b() : c();"}) {
             assertEquals(List.of("invalid_expression_statement"), codes(Parser.parse(bad).diagnostics()), bad);
         }
@@ -260,10 +260,10 @@ class ScriptSyntaxTest {
     void typeFirstDeclarationsAreToldApartFromExpressions() {
         assertEquals("(program [(typed (:nullable :Entity) [(decl e null)])])", AstDump.dump(parseClean("Entity? e = null;").program()));
         assertEquals("(program [(typed (:array :int) [(decl xs (array [1 2]))])])", AstDump.dump(parseClean("int[] xs = [1, 2];").program()));
-        assertEquals("(program [(typed (:Map [:string (:array :int)]) [(decl m (new _ [] []))])])",
-                AstDump.dump(parseClean("Map<string, int[]> m = new();").program()));
-        assertEquals("(program [(typed (:Map [:string (:Map [:string :int])]) [(decl m (new Map [:string (:Map [:string :int])] []))])])",
-                AstDump.dump(parseClean("Map<string, Map<string, int>> m = new Map<string, Map<string, int>>();").program()));
+        assertEquals("(program [(typed (:Dictionary [:string (:array :int)]) [(decl m (new _ [] []))])])",
+                AstDump.dump(parseClean("Dictionary<string, int[]> m = new();").program()));
+        assertEquals("(program [(typed (:Dictionary [:string (:Dictionary [:string :int])]) [(decl m (new Dictionary [:string (:Dictionary [:string :int])] []))])])",
+                AstDump.dump(parseClean("Dictionary<string, Dictionary<string, int>> m = new Dictionary<string, Dictionary<string, int>>();").program()));
         assertEquals("(program [(var _ [(decl a 1) (decl b 2.5#d)])])", AstDump.dump(parseClean("var a = 1, b = 2.5;").program()));
         assertEquals("(program [(const :int [(decl MAX 10)])])", AstDump.dump(parseClean("const int MAX = 10;").program()));
         assertEquals("(program [(typed (:Func [:Entity :bool]) [(decl p (lambda [(param _ e _)] true))])])",
@@ -293,8 +293,8 @@ class ScriptSyntaxTest {
         assertEquals("(program [(expr (= x (?: a (lambda [(param :int b _)] c) d)))])",
                 AstDump.dump(parseClean("x = a ? (int b) => c : d;").program()));
         // 型引数の >> を分けて読む（ラムダの引数の先読みで壊れない）
-        assertEquals("(program [(expr (= x (lambda [(param (:Map [:string (:List [:int])]) m _)] m)))])",
-                AstDump.dump(parseClean("x = (Map<string, List<int>> m) => m;").program()));
+        assertEquals("(program [(expr (= x (lambda [(param (:Dictionary [:string (:List [:int])]) m _)] m)))])",
+                AstDump.dump(parseClean("x = (Dictionary<string, List<int>> m) => m;").program()));
         assertEquals("x = a => a;\nx = (int a, int b) => a;\nx = async () => { await g(); };\n",
                 format("x = (a) => a; x = (int a, int b) => a; x = async () => { await g(); };"));
         // ローカル関数・foreach・型を書いた foreach
@@ -310,9 +310,9 @@ class ScriptSyntaxTest {
                         + " (typed (:nullable :Entity) [(decl e _)]) (function private static :int F [] 1)])])",
                 AstDump.dump(parseClean("using System.Collections.Generic;\npublic class P : AiScript { public readonly int n = 1; Entity? e; private static int F() => 1; }").program()));
         // 修飾子は C# の慣例の順（アクセス → static → override → readonly）に並べる。メンバーの字下げは 4 字。空行は書いたとおり
-        String messy = "using System;\nusing Lunex;\npublic class P:MachineScript{static private int F(){return 1;}\nreadonly public int n=1;const int K=2;public override void Main(){console.log(F());}}";
+        String messy = "using System;\nusing Lunex;\npublic class P:MachineScript{static private int F(){return 1;}\nreadonly public int n=1;const int K=2;public override void Main(){Console.WriteLine(F());}}";
         assertEquals("using System;\nusing Lunex;\npublic class P : MachineScript {\n    private static int F() { return 1; }\n    public readonly int n = 1;\n"
-                + "    const int K = 2;\n    public override void Main() { console.log(F()); }\n}\n", ScriptTestSupport.format(messy));
+                + "    const int K = 2;\n    public override void Main() { Console.WriteLine(F()); }\n}\n", ScriptTestSupport.format(messy));
         assertEquals("public class P : MachineScript {}\n", ScriptTestSupport.format("public class P : MachineScript { }"));
     }
 
@@ -585,13 +585,13 @@ class ScriptSyntaxTest {
         assertEquals("f = () => ({ a: 1 });\n", format("f = () => ({ a: 1 });"));
         assertEquals("x = { a: 1 }.a;\n", format("x = ({ a: 1 }).a;"));
         assertEquals("x = - -a;\n", format("x = -(-a);"));
-        assertEquals("x = (1).toString();\n", format("x = (1).toString();"));
+        assertEquals("x = (1).ToString();\n", format("x = (1).ToString();"));
         assertEquals("x = (a = b) + 1;\n", format("x = (a = b) + 1;"));
         assertEquals("x = (int)(a + b);\n", format("x = (int)(a + b);"));
         assertEquals("x = -(int)a.b;\n", format("x = -((int)a.b);"));
         assertEquals("x = $\"{(a ? b : c)}\";\n", format("x = $\"{a ? b : c}\";"));
         assertEquals("Func<int, bool>? p = null;\n", format("Func<int,bool>? p = null;"));
-        assertEquals("Map<string, Map<string, int>> m = new();\n", format("Map<string,Map<string,int>> m = new();"));
+        assertEquals("Dictionary<string, Dictionary<string, int>> m = new();\n", format("Dictionary<string,Dictionary<string,int>> m = new();"));
         assertEquals("async Task<int> f() => 1;\n", format("async Task<int> f() => 1;"));
     }
 

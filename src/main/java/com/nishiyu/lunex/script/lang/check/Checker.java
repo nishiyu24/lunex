@@ -446,6 +446,7 @@ public final class Checker {
     private void reportUndeclared(Ident id, boolean assignment) {
         if (id.name.equals("undefined")) report(DiagCode.UNDEFINED_NOT_SUPPORTED, id);
         else if (UNSUPPORTED_GLOBALS.contains(id.name)) report(DiagCode.UNSUPPORTED_GLOBAL, id, id.name);
+        else if (StandardLibrary.renamedGlobal(id.name) != null) report(DiagCode.RENAMED, id, id.name, StandardLibrary.renamedGlobal(id.name));
         else report(assignment ? DiagCode.ASSIGN_TO_UNDECLARED : DiagCode.UNDECLARED, id, id.name);
     }
 
@@ -870,8 +871,10 @@ public final class Checker {
     private boolean checkForEach(ForEach f) {
         Type iterable = value(f.iterable);
         Type element;
-        if (iterable instanceof Type.Array a) element = a.element() == Types.NEVER ? Types.ERROR : a.element();
-        else if (iterable == Types.JSON) element = Types.JSON;
+        if (iterable instanceof Type.Array || iterable instanceof Type.ListOf || iterable instanceof Type.Seq) {
+            element = Types.elementOf(iterable);
+            if (element == Types.NEVER) element = Types.ERROR;
+        } else if (iterable == Types.JSON) element = Types.JSON;
         else if (iterable == Types.ERROR) element = Types.ERROR;
         else {
             if (Types.isNullable(iterable)) report(DiagCode.POSSIBLY_NULL, f.iterable, text(f.iterable));
@@ -1151,8 +1154,9 @@ public final class Checker {
             case NullLit n -> Types.NULL;
             case ErrorExpr x -> Types.ERROR;
             case InterpolatedString t -> {
+                // C# と同じく null は空の文字になる（null になりうる値も埋め込める）
                 for (Expr part : t.exprs) {
-                    Type pt = operand(part);
+                    Type pt = value(part);
                     if (!printable(pt)) report(DiagCode.TYPE_MISMATCH, part, show(pt), "string");
                 }
                 yield Types.STRING;
@@ -1203,9 +1207,9 @@ public final class Checker {
         };
     }
 
-    /** 文字列に埋め込める・つなげられる値（数・文字列・bool・json）。 */
+    /** 文字列に埋め込める・つなげられる値（数・文字列・bool・dynamic。null になりうる値も。C# と同じく null は空の文字）。 */
     private static boolean printable(Type t) {
-        return t == Types.ERROR || t == Types.NEVER || t == Types.JSON || t instanceof Type.Prim || t instanceof Type.StringLiteral;
+        return Types.isPrintable(t);
     }
 
     private Type checkUnary(Unary u) {
@@ -1268,6 +1272,14 @@ public final class Checker {
                 return commonType(List.of(nonNull, right), List.of(b.left, b.right));
             }
             default -> {
+                if (b.op.equals("+")) {
+                    // 文字列の連結は C# と同じく null を空の文字としてつなぐ（string? + string も string）
+                    Type left = value(b.left);
+                    Type right = value(b.right);
+                    boolean concat = isString(Types.nonNull(left)) || isString(Types.nonNull(right));
+                    if (concat && printable(left) && printable(right)) return Types.STRING;
+                    return arithmetic(b, b.op, nonNullOperand(b.left, left), nonNullOperand(b.right, right));
+                }
                 Type left = operand(b.left);
                 Type right = operand(b.right);
                 return arithmetic(b, b.op, left, right);
@@ -1277,7 +1289,10 @@ public final class Checker {
 
     /** 演算の項。null の可能性があれば診断して null を除く（続く誤りを出さない）。 */
     private Type operand(Expr e) {
-        Type t = value(e);
+        return nonNullOperand(e, value(e));
+    }
+
+    private Type nonNullOperand(Expr e, Type t) {
         if (Types.isNullable(t)) {
             report(DiagCode.POSSIBLY_NULL, e, text(e));
             Type nn = Types.nonNull(t);
@@ -1482,7 +1497,19 @@ public final class Checker {
                         checkIndex(i.index, idx);
                         yield arr.element();
                     }
+                    case Type.ListOf l -> {
+                        checkIndex(i.index, idx);
+                        yield l.element();
+                    }
+                    case Type.MapOf m -> {
+                        checkKey(i.index, idx, m);
+                        yield m.value();
+                    }
                     case Type.Special s when s == Types.JSON || s == Types.ERROR -> s;
+                    case Type.Prim p when p == Types.STRING -> {
+                        report(DiagCode.STRING_INDEX, i, text(i.object));
+                        yield Types.ERROR;
+                    }
                     default -> {
                         report(DiagCode.INDEX_TYPE, i.object, show(obj.own));
                         yield Types.ERROR;
@@ -1505,6 +1532,12 @@ public final class Checker {
         } else if (t == Types.JSON) {
             runtimeChecks.put(index, Types.INT);
         }
+    }
+
+    /** {@code Dictionary} の添字の鍵の型。 */
+    private void checkKey(Expr index, Type t, Type.MapOf m) {
+        if (!Types.isAssignable(t, m.key())) reportMismatch(index, t, m.key());
+        else if (t == Types.JSON && m.key() != Types.JSON) runtimeChecks.put(index, m.key());
     }
 
     /** {@code a.b = …} の根の変数がこの関数の外のものなら副作用。 */
@@ -1549,6 +1582,15 @@ public final class Checker {
     }
 
     private Link memberLink(Member m) {
+        // 旧名の入れ物の項目（console.log・JSON.parse）は、入れ物だけでなく項目の新しい書き方を示す
+        if (m.object instanceof Ident id && !id.parenthesized && scope.lookup(id.name) == null) {
+            String renamed = StandardLibrary.renamedMember(id.name, m.property.name);
+            if (renamed != null) {
+                report(DiagCode.RENAMED, m, id.name + "." + m.property.name, renamed);
+                types.put(m, Types.ERROR);
+                return new Link(Types.ERROR, false);
+            }
+        }
         Link obj = objectOf(m.object, m.optional);
         Type t = memberType(obj.own, m.property);
         Link out = new Link(t, obj.shorted);
@@ -1570,8 +1612,15 @@ public final class Checker {
             default -> StandardLibrary.member(owner, key);
         };
         if (t == null) {
-            report(DiagCode.UNKNOWN_PROPERTY, name, key, show(owner));
+            String renamed = owner instanceof Type.Opaque o ? StandardLibrary.renamedMember(o.name(), key) : StandardLibrary.renamed(owner, key);
+            if (renamed != null) report(DiagCode.RENAMED, name, show(Types.widen(owner)) + "." + key, renamed);
+            else report(DiagCode.UNKNOWN_PROPERTY, name, key, show(owner));
             return Types.ERROR;
+        }
+        String restricted = StandardLibrary.valueTypeRestriction(owner, key);
+        if (restricted != null) {
+            Type of = owner instanceof Type.ListOf l ? l.element() : ((Type.MapOf) owner).value();
+            report(DiagCode.DEFAULT_OF_VALUE_TYPE, name, key, show(of), restricted);
         }
         types.put(name, t);
         return t;
@@ -1585,13 +1634,21 @@ public final class Checker {
                 checkIndex(i.index, idx);
                 yield a.element() == Types.NEVER ? Types.ERROR : a.element();
             }
-            case Type.Prim p when p == Types.STRING -> {
+            case Type.ListOf l -> {
                 checkIndex(i.index, idx);
-                yield Types.STRING;
+                yield l.element();
+            }
+            case Type.MapOf m -> {
+                checkKey(i.index, idx, m);
+                yield m.value();
+            }
+            case Type.Prim p when p == Types.STRING -> {
+                report(DiagCode.STRING_INDEX, i, text(i.object));
+                yield Types.ERROR;
             }
             case Type.StringLiteral s -> {
-                checkIndex(i.index, idx);
-                yield Types.STRING;
+                report(DiagCode.STRING_INDEX, i, text(i.object));
+                yield Types.ERROR;
             }
             case Type.Special s when s == Types.JSON -> {
                 if (!Types.isAssignable(idx, Types.INT) && !Types.isAssignable(idx, Types.STRING)) {
@@ -1793,28 +1850,29 @@ public final class Checker {
         return null;
     }
 
-    private static Type arrayElementTarget(Type expected) {
-        if (expected instanceof Type.Array a) return a.element();
-        if (expected == Types.JSON) return Types.JSON;
+    /** コレクション式の渡し先（{@code T[]}・{@code List<T>}・{@code IEnumerable<T>}。null になりうる型ならその中身）。 */
+    private static Type collectionTarget(Type expected) {
+        if (expected instanceof Type.Array || expected instanceof Type.ListOf || expected instanceof Type.Seq) return expected;
         if (expected instanceof Type.Union u) {
-            for (Type m : u.members()) if (m instanceof Type.Array a) return a.element();
-            if (u.members().contains(Types.JSON)) return Types.JSON;
+            for (Type m : u.members()) if (m instanceof Type.Array || m instanceof Type.ListOf || m instanceof Type.Seq) return m;
         }
         return null;
     }
 
+    /**
+     * コレクション式 {@code [ … ]}（C# 12）。C# と同じく型は渡し先から決まる（{@code var xs = [1, 2]} は誤り）。
+     * {@code IEnumerable<T>} に渡すと配列を作る。dynamic にも渡せない（C# でもコレクション式は dynamic にならない）。
+     */
     private Type checkArray(ArrayLit a, Type expected) {
-        Type element = arrayElementTarget(expected);
+        Type target = collectionTarget(expected);
+        Type element = target == null ? null : Types.elementOf(target);
         if (element != null && !Types.containsTypeVar(element)) {
             for (Expr e : a.elements) checkAssignable(e, element);
-            return element == Types.JSON && expected == Types.JSON ? Types.JSON : new Type.Array(element);
+            return target instanceof Type.Seq ? new Type.Array(element) : target;
         }
-        if (a.elements.isEmpty()) return new Type.Array(Types.NEVER);
-        List<Type> elems = new ArrayList<>();
-        for (Expr e : a.elements) elems.add(value(e));
-        Type common = commonType(elems, a.elements);
-        if (common == Types.NULL) common = Types.NEVER; // [null] だけでは型が決まらない
-        return new Type.Array(common);
+        if (expected != Types.ERROR) report(DiagCode.COLLECTION_TARGET, a);
+        for (Expr e : a.elements) check(e, null);
+        return Types.ERROR;
     }
 
     private Type checkObject(ObjectLit o, Type expected) {
@@ -1857,9 +1915,13 @@ public final class Checker {
     private Type checkNew(New n, Type expected) {
         if (n.callee == null) {
             // new()（型は渡し先から決める）
-            Type.MapOf target = expected instanceof Type.MapOf m ? m : null;
+            Type target = expected instanceof Type.MapOf || expected instanceof Type.ListOf ? expected : null;
             if (expected instanceof Type.Union u) {
-                for (Type t : u.members()) if (t instanceof Type.MapOf m) target = m;
+                for (Type t : u.members()) if (t instanceof Type.MapOf || t instanceof Type.ListOf) target = t;
+            }
+            if (target instanceof Type.ListOf l && n.args.size() == 1) {
+                checkAssignable(n.args.get(0), new Type.Seq(l.element()));
+                return target;
             }
             checkNoArgs(n);
             if (target != null) return target;
@@ -1870,9 +1932,27 @@ public final class Checker {
             report(DiagCode.NOT_CONSTRUCTIBLE, n, show(expected));
             return Types.ERROR;
         }
-        if (!n.callee.name.equals("Map")) {
+        if (n.callee.name.equals("List")) {
+            if (n.typeArgs.size() != 1) {
+                report(DiagCode.TYPE_ARGUMENT_COUNT, n, "List", 1);
+                for (Expr a : n.args) check(a, null);
+                return Types.ERROR;
+            }
+            Type e = resolver.resolve(n.typeArgs.get(0));
+            types.put(n.typeArgs.get(0), e);
+            if (e == Types.ERROR) {
+                for (Expr a : n.args) check(a, null);
+                return Types.ERROR;
+            }
+            // new List<T>(xs) は xs の写し（C# の容量の引数 new List<T>(n) は使えない）
+            if (n.args.size() == 1) checkAssignable(n.args.get(0), new Type.Seq(e));
+            else checkNoArgs(n);
+            return new Type.ListOf(e);
+        }
+        if (!n.callee.name.equals("Dictionary")) {
             for (Expr a : n.args) check(a, null);
-            report(DiagCode.NOT_CONSTRUCTIBLE, n.callee, n.callee.name);
+            if (n.callee.name.equals("Map")) report(DiagCode.RENAMED, n.callee, "Map", "Dictionary");
+            else report(DiagCode.NOT_CONSTRUCTIBLE, n.callee, n.callee.name);
             return Types.ERROR;
         }
         checkNoArgs(n);
@@ -1881,9 +1961,13 @@ public final class Checker {
             Type v = resolver.resolve(n.typeArgs.get(1));
             types.put(n.typeArgs.get(0), k);
             types.put(n.typeArgs.get(1), v);
+            if (!Types.isDictionaryKey(k)) {
+                report(DiagCode.DICTIONARY_KEY, n.typeArgs.get(0), show(k));
+                return Types.ERROR;
+            }
             return k == Types.ERROR || v == Types.ERROR ? Types.ERROR : new Type.MapOf(k, v);
         }
-        report(DiagCode.TYPE_ARGUMENT_COUNT, n, "Map", 2);
+        report(DiagCode.TYPE_ARGUMENT_COUNT, n, "Dictionary", 2);
         return Types.ERROR;
     }
 

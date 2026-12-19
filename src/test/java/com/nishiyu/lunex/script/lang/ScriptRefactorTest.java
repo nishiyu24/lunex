@@ -83,17 +83,17 @@ class ScriptRefactorTest {
                             total += i;
                         }
                         // 結果を出す
-                        console.log($"{label}: {total}");
+                        Console.WriteLine($"{label}: {total}");
                         for (int k = 0; k < 2; k++) {
                             if (k == 1) break;
-                            console.log(total * k);
+                            Console.WriteLine(total * k);
                         }
                     }
                 }
                 """;
         String out = extractAndCompare(src, 0, 3, 4, "report", r -> r.ticks(3));
         assertTrue(out.contains("        report(label, total);\n"), out);
-        assertTrue(out.contains("    void report(string label, int total) {\n        // 結果を出す\n        console.log($\"{label}: {total}\");\n"), out);
+        assertTrue(out.contains("    void report(string label, int total) {\n        // 結果を出す\n        Console.WriteLine($\"{label}: {total}\");\n"), out);
         // ループの中の break はループごと切り出せば保てる
         assertTrue(out.contains("\n            if (k == 1) break;\n"), out);
     }
@@ -104,11 +104,11 @@ class ScriptRefactorTest {
                 public class Program : MachineScript {
                     public override async Task Main() {
                         int n = 3;
-                        console.log("start");
+                        Console.WriteLine("start");
                         await wait(2);
-                        console.log(n);
+                        Console.WriteLine(n);
                         await wait(1);
-                        console.log("end");
+                        Console.WriteLine("end");
                     }
                 }
                 """;
@@ -126,7 +126,7 @@ class ScriptRefactorTest {
                         int offset = 10;
                         on("ping", v => {
                             seen[0] = v + offset;
-                            console.log(seen[0]);
+                            Console.WriteLine(seen[0]);
                         });
                         echo("x");
                     }
@@ -153,8 +153,8 @@ class ScriptRefactorTest {
                     public override void Main() {
                         string? s = pick(1);
                         if (s != null) {
-                            console.log(s.length);
-                            console.log(s);
+                            Console.WriteLine(s.Length);
+                            Console.WriteLine(s);
                         }
                     }
                 }
@@ -168,17 +168,17 @@ class ScriptRefactorTest {
 
     @Test
     void extractionThatWouldChangeTheMeaningIsRefused() {
-        String assigns = "public class Program : MachineScript {\npublic override void Main() {\n    int total = 0;\n    total += 1;\n    console.log(total);\n}\n}\n";
+        String assigns = "public class Program : MachineScript {\npublic override void Main() {\n    int total = 0;\n    total += 1;\n    Console.WriteLine(total);\n}\n}\n";
         assertEquals("assigns_outer", extract(assigns, 0, 1, 1, "f").reason());
-        String usedAfter = "public class Program : MachineScript {\npublic override void Main() {\n    int a = 1;\n    console.log(a);\n}\n}\n";
+        String usedAfter = "public class Program : MachineScript {\npublic override void Main() {\n    int a = 1;\n    Console.WriteLine(a);\n}\n}\n";
         assertEquals("used_after", extract(usedAfter, 0, 0, 0, "f").reason());
-        String returns = "public class Program : MachineScript {\n    int g() {\n        console.log(1);\n        return 2;\n    }\n\n    public override void Main() {\n        console.log(g());\n    }\n}\n";
+        String returns = "public class Program : MachineScript {\n    int g() {\n        Console.WriteLine(1);\n        return 2;\n    }\n\n    public override void Main() {\n        Console.WriteLine(g());\n    }\n}\n";
         assertEquals("return", extract(returns, 0, 0, 1, "f").reason());
-        String breaks = "public class Program : MachineScript {\npublic override void Main() {\n    for (int i = 0; i < 3; i++) {\n        console.log(i);\n        break;\n    }\n}\n}\n";
+        String breaks = "public class Program : MachineScript {\npublic override void Main() {\n    for (int i = 0; i < 3; i++) {\n        Console.WriteLine(i);\n        break;\n    }\n}\n}\n";
         assertEquals("jump", extract(breaks, 1, 0, 1, "f").reason());
         String continues = "public class Program : MachineScript {\npublic override void Main() {\n    for (int i = 0; i < 3; i++) {\n        continue;\n    }\n}\n}\n";
         assertEquals("jump", extract(continues, 1, 0, 0, "f").reason());
-        String localFn = "public class Program : MachineScript {\npublic override void Main() {\n    void hello() {\n        console.log(1);\n    }\n    hello();\n}\n}\n";
+        String localFn = "public class Program : MachineScript {\npublic override void Main() {\n    void hello() {\n        Console.WriteLine(1);\n    }\n    hello();\n}\n}\n";
         assertEquals("local_function", extract(localFn, 0, 1, 1, "f").reason());
         // ラムダが捕まえる変数が後で変わる（元は新しい値を見る）
         String captured = """
@@ -186,7 +186,7 @@ class ScriptRefactorTest {
                     public override void Main() {
                         int n = 1;
                         on("ping", v => {
-                            console.log(n + v);
+                            Console.WriteLine(n + v);
                         });
                         n = 2;
                     }
@@ -202,23 +202,23 @@ class ScriptRefactorTest {
                             n = v;
                         });
                         await wait(5);
-                        console.log(n);
+                        Console.WriteLine(n);
                     }
                 }
                 """;
         assertEquals("reassigned_outer", extract(waits, 0, 2, 3, "f").reason());
         // 書けない型（オブジェクトの形）
-        String shaped = "public class Program : MachineScript {\npublic override void Main() {\n    var o = { radius: 1 };\n    console.log(o.radius);\n}\n}\n";
+        String shaped = "public class Program : MachineScript {\npublic override void Main() {\n    var o = { radius: 1 };\n    Console.WriteLine(o.radius);\n}\n}\n";
         assertEquals("unnamed_type", extract(shaped, 0, 1, 1, "f").reason());
         // 名前と場所
-        String ok = "public class Program : MachineScript {\npublic override void Main() {\n    console.log(1);\n}\n}\n";
+        String ok = "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(1);\n}\n}\n";
         assertEquals("name_in_use", extract(ok, 0, 0, 0, "Main").reason());
-        assertEquals("name_in_use", extract(ok, 0, 0, 0, "console").reason());
+        assertEquals("name_in_use", extract(ok, 0, 0, 0, "Console").reason());
         assertEquals("bad_name", extract(ok, 0, 0, 0, "1x").reason());
         assertEquals("bad_name", extract(ok, 0, 0, 0, "while").reason());
         assertEquals("top_level", Refactor.extract(target(ok, ScriptRunner.DECLS).tree(), target(ok, ScriptRunner.DECLS).analysis().check(),
                 ScriptRunner.DECLS, "0:body", 0, 0, "f").reason());
-        String broken = "public class Program : MachineScript {\npublic override void Main() {\n    console.log(undefinedName);\n}\n}\n";
+        String broken = "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(undefinedName);\n}\n}\n";
         assertEquals("has_errors", extract(broken, 0, 0, 0, "f").reason());
         assertEquals("bad_index", extract(ok, 0, 0, 3, "f").reason());
     }
@@ -273,17 +273,18 @@ class ScriptRefactorTest {
 
                     public override void Main() {
                         int total = 0;
-                        foreach (var item in [1, 2]) {
+                        int[] ns = [1, 2];
+                        foreach (var item in ns) {
                             total += helper(item);
                         }
                         var o = { total: 1 };
-                        console.log(total + o.total);
+                        Console.WriteLine(total + o.total);
                     }
                 }
                 """;
         Refactor.Result r = rename(src, "total", 1, "sum"); // 参照から
         assertTrue(r.ok(), r::reason);
-        assertTrue(r.text().contains("int sum = 0;") && r.text().contains("sum += helper(item);") && r.text().contains("console.log(sum + o.total);"), r.text());
+        assertTrue(r.text().contains("int sum = 0;") && r.text().contains("sum += helper(item);") && r.text().contains("Console.WriteLine(sum + o.total);"), r.text());
         assertTrue(r.text().contains("{ total: 1 }"), "オブジェクトの鍵は変えない");
         assertEquals(run(src, x -> x.ticks(1)), run(r.text(), x -> x.ticks(1)));
         assertTrue(rename(src, "item", 0, "value").text().contains("helper(value)"));
@@ -293,7 +294,7 @@ class ScriptRefactorTest {
         assertEquals("captured", rename(src, "item", 0, "total").reason(), "外側の total を隠す");
         assertEquals("captured", rename(src, "total", 0, "helper").reason(), "一番外側の helper を隠す");
         assertEquals("not_renamable", rename(src, "Main", 0, "Start").reason());
-        assertEquals("not_renamable", rename(src, "console", 0, "out").reason());
+        assertEquals("not_renamable", rename(src, "Console", 0, "Out").reason());
         assertEquals("bad_name", rename(src, "total", 0, "for").reason());
         assertEquals(src.replace("\n\n\n", "\n\n"), rename(src, "total", 0, "total").text());
     }

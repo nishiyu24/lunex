@@ -18,7 +18,7 @@ public enum RuntimeCode {
     AWAIT_IN_SYNC("同期の呼び出しの中では、完了していない処理を待てません", "Cannot await an unfinished task inside a synchronous call"),
     WAIT_NOT_POSITIVE("wait の tick 数は 1 以上にしてください（{0}）", "wait needs a positive number of ticks ({0})"),
     STRING_TOO_LONG("文字列が長すぎます（上限 {0} 文字）", "String is too long (limit {0} characters)"),
-    COLLECTION_TOO_LARGE("配列・Map が大きすぎます（上限 {0} 個）", "Array or map is too large (limit {0} elements)"),
+    COLLECTION_TOO_LARGE("配列・List・Dictionary が大きすぎます（上限 {0} 個）", "Array, list or dictionary is too large (limit {0} elements)"),
     TOO_MANY_TASKS("同時に動く処理が多すぎます（上限 {0}）", "Too many running tasks (limit {0})"),
     EVENT_QUEUE_FULL("イベント {0} などを受け取れませんでした（待ち行列の上限 {1}、{2} 件）", "Event {0} and others were rejected (queue limit {1}, {2} in total)"),
     UNINITIALIZED("値を入れる前の変数を使いました", "A variable was used before it was assigned"),
@@ -26,6 +26,12 @@ public enum RuntimeCode {
     HOST_ERROR("{0} が失敗しました: {1}", "{0} failed: {1}"),
     MISSING_NATIVE("{0} はこのホストで使えません", "{0} is not available on this host"),
     NOT_READY("{0} の値はまだありません（ホストが用意してからやり直します）", "{0} has no value yet (retried once the host provides it)"),
+    // ---- PC-2: C# の標準ライブラリの例外に当たるもの ----
+    ARGUMENT_OUT_OF_RANGE("{0} の引数が範囲外です（{1}）", "Argument out of range in {0} ({1})"),
+    KEY_NOT_FOUND("鍵 {0} は Dictionary にありません", "The key {0} was not present in the dictionary"),
+    DUPLICATE_KEY("鍵 {0} は Dictionary にもうあります", "An item with the key {0} has already been added"),
+    COLLECTION_MODIFIED("foreach・ForEach の途中で List・Dictionary が変わりました", "The collection was modified during foreach or ForEach"),
+    FORMAT_NOT_SUPPORTED("書式 {0} は使えません（使えるのは F・F0〜F99）", "Format {0} is not supported (use F or F0 to F99)"),
     STOPPED("プログラムを停止しました", "The program was stopped");
 
     private final String ja;

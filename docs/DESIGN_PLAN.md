@@ -6,9 +6,9 @@
 
 | 判断したいこと | 参照先 |
 | --- | --- |
-| 次に何を実装するか | PE・PL・PC-1 まで実装済み。次は [PC-2 の標準ライブラリと型](#pc2-decisions)。[PC-2〜5 の完了条件](#pc-plan) |
+| 次に何を実装するか | PE・PL・PC-1・PC-2 まで実装済み。次は [PC-3 の台帳の API](#pc-plan)（着手前に [B11](#open) のオプションとイベントの形を決める）。[PC-3〜5 の完了条件](#pc-plan) |
 | 並行して進められる作業は何か | [P2 の Basic](#p2) は保存・復旧方式の決定後に着手できる。[確定・中断・復旧](#pipeline) |
-| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)。拡張子は `.cs`。API 名とオブジェクト構文の移行は未完了 |
+| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)と [PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)。拡張子は `.cs`。台帳の API 名とオブジェクト構文の移行は未完了（PC-3） |
 | 何を確認してから完了にするか | [実機・ブラウザ・計測の残件](#plan-status) ・ [共通の試験](#plan-gates) ・ [運用ルール](#plan-rules) |
 
 <a id="contents"></a>
@@ -20,10 +20,10 @@
   - [実装計画](#implementation) ・ [設計決定](#plan-audit) ・ [完了記録](#plan-done) ・ [移行台帳](#plan-retire)
   - [各段の終了条件](#plan-phases) ・ [PE](#pe) ・ [PL](#pl) ・ [P2](#p2) ・ [P3](#p3) ・ [P4](#p4) ・ [P5](#p5)
 - **B　[Lunex Script と実行環境](#script)**（SCRIPT_LANGUAGE）
-  - [監査](#audit) ・ [設計判断](#decisions) ・ [C# への移行](#pc-plan) ・ [例](#examples) ・ [構文と型](#language)
+  - [監査](#audit) ・ [設計判断](#decisions) ・ [C# への移行](#pc-plan) ・ [例](#examples) ・ [構文と型](#language) ・ [標準ライブラリ](#pc2-rules)
   - [実行](#runtime) ・ [共有 AI](#pe5-rules) ・ [マシン](#pl6-rules) ・ [個別プログラム](#pl6b-rules) ・ [画面](#pl6c-rules)
   - [保存](#persistence) ・ [API](#catalog) ・ [エディタ](#editor) ・ [互換性](#migration) ・ [段別の検証](#phases) ・ [事前判断](#open)
-- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history)
+- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history)
 
 ### 読み方
 
@@ -218,7 +218,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 #### A10.2 完了した段の記録
 
-PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5・PE-6・PL-6a・PL-6b・PL-6c・PL-7 は 2026-12-19 の記録。件数は各段の当時の結果であり、累計ではない。GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する。PE-4 で 12 件、PE-6 で 21 件）を含まない。破壊的変更・実測条件は[付録](#history)に残した。
+PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5・PE-6・PL-6a・PL-6b・PL-6c・PL-7・PC-1・PC-2 は 2026-12-19 の記録。件数は各段の当時の結果であり、累計ではない。GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する。PE-4 で 12 件、PE-6 で 21 件）を含まない。破壊的変更・実測条件は[付録](#history)に残した。
 
 | 段 | 到達点 | 単体 ／ GameTest |
 | --- | --- | ---: |
@@ -240,6 +240,8 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | [PL-6b](#pl6b-results) | `mechanical` の個別プログラムを Lunex Script で動かす（`script/mob/`）。ホストの関数をすべて実装、グリッドの動作を `await` で待つ、実行状態の保存と復元、`setAi`・`command`、見本 `grid_miner.lx`、[ガイド](guide/mob-programs.html)（[破壊的変更](#pl6b-history)）。実機・ブラウザでの確認は未実施 | 374 ／ 126 |
 | [PL-6c](#pl6c-results) | 画面のクライアント側のスクリプトを Lunex Script で動かす（`script/screen/`）。既定の拡張子 `.lx`、ブラウザのひな形、ワークスペースの読み書きの権限（`WorkspaceAccess`）、端末の `/edit` でエディタとマシンを結び付けて機能・権限で補完を絞る、WAN の 2 項目を外す、メインフレームの画面の表示（[破壊的変更](#pl6c-history)）。実機・ブラウザでの確認は未実施 | 386 ／ 130 |
 | [PL-7](#pl7-results) | 使われなくなった依存・2 つのパッケージ・2 つの台帳（現行は 7 台帳）・同梱のスクリプト・ブラウザの部品と、旧ワールドの互換（BioPrinter の旧形式、名前空間のない ID、実行状態の保存形式の版 1、モブの `WasRunning`）を撤去。パッケージは 5 領域。宣言の説明はすべて `.doc` で書き、宣言で書き表す BT のノードは `coversNodes` で示す。ゲート `RemovedLanguageGateTest`（[破壊的変更](#pl7-history)）。実機・ブラウザでの確認は未実施 | 359 ／ 124 |
+| [PC-1](#pc1-results) | 拡張子 `.cs`、`using` とクラスの外枠、修飾子、フィールド、`Main`（[破壊的変更](#pc1-history)）。ブラウザと実機での確認は未実施 | 362 ／ 124 |
+| [PC-2](#pc2-results) | 標準ライブラリを C# の名前と型へ（`Console`・`Math`・`Random`・`List<T>`・`Dictionary<K, V>`・`IEnumerable<T>`・`dynamic`）。旧名は新しい書き方を示す診断。表示は C# と同じ（`True`）。保存形式は版 3（[破壊的変更](#pc2-history)）。ブラウザと実機での確認は未実施 | 379 ／ 124 |
 
 <a id="plan-roadmap"></a>
 
@@ -257,7 +259,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | 6 | [PE-6](#pe) | PE-5 | 見本、実機、性能、ガイド | 完了（2026-12-19。[実装結果](#pe6-results)。実機・ブラウザでの確認と spark の計測は残件） |
 | 7 | [PL-6〜7](#phases) | PE-6、撤去は全ホスト移行後 | マシン、個別プログラム、クライアント、対話を Lunex Script で動かし、旧経路と旧ワールドの互換を撤去。PL-6 は 6a マシン（端末・タイマー・マシンのイベントを含む）→ 6b `mechanical` の個別プログラム → 6c 画面（クライアント）・テンプレート・エディタの権限と機能・残り → PL-7 の順 | PL-6a 完了（2026-12-19。[実装結果](#pl6-results)。実機・ブラウザでの確認は残件）。PL-6b 完了（2026-12-19。[実装結果](#pl6b-results)。実機・ブラウザでの確認は残件）。PL-6c 完了（2026-12-19。[実装結果](#pl6c-results)。実機・ブラウザでの確認は残件）。PL-7 完了（2026-12-19。[実装結果](#pl7-results)。実機・ブラウザでの確認は残件） |
 | 8 | [PC-0〜1](#pc-plan) | PL-7、利用者の判断（2026-12-19） | C# の部分集合へ移す設計と、外枠（`.cs`・クラス・`Main`・フィールド） | 完了（2026-12-19。[実装結果](#pc1-results)。ブラウザと実機での確認は残件） |
-| 9 | [PC-2〜5](#pc-plan) | PC-1、各段は順次 | 標準ライブラリと台帳の API を C# の名前と書き方へ（PC-2・3。`json` は `dynamic`、`Math` は C# と同じ丸め。[判断](#pc2-decisions)）、エディタ・見本・ガイドの追従と実機確認（PC-4）、C# のスタブと Roslyn での照合（PC-5） | 未着手（次は PC-2） |
+| 9 | [PC-2〜5](#pc-plan) | PC-1、各段は順次 | 標準ライブラリと台帳の API を C# の名前と書き方へ（PC-2・3。`json` は `dynamic`、`Math` は C# と同じ丸め。[判断](#pc2-decisions)）、エディタ・見本・ガイドの追従と実機確認（PC-4）、C# のスタブと Roslyn での照合（PC-5） | PC-2 完了（2026-12-19。[実装結果](#pc2-results)。ブラウザと実機での確認は残件）。次は PC-3（着手前に [B11](#open) の未決を決める） |
 | 10 | [P2](#p2) | PL-7（完了）、保存・復旧方式の決定 | Basic と A/B の往復 | 未着手（PC と並行できる） |
 | 11 | [P3](#p3) | P2 | 2 モード、6 面 I/O、旧マシンの移行 | 未着手 |
 | 12 | [P4](#p4) | P3 | Advanced と資材精算 | 未着手 |
@@ -286,7 +288,7 @@ PC を P2 より前の番号に置くのは、利用者が言語の移行を先�
 | 新しいファイルの既定の拡張子（`ProgramFiles`） | マシン・モブのホストは自分で `.lx` を足してから読む。モブの設定画面の新しいファイルは PL-6b で `New_File.lx` にした | 解消（PL-6c）。拡張子のない名前には `.lx` を足す（`ProgramFiles.DEFAULT_EXTENSION`。ブラウザの名前の欄も同じ規則）。`boot` は `boot.lx` を指す。PL-7 から、知っている拡張子は `.lx`・`.html`・`.css`・`.json`・`.txt` で、ほかの拡張子の名前にも `.lx` を足す。PC-1 で `.lx` を `.cs` に置き換えた（`boot` は `boot.cs`、`a.lx` は `a.lx.cs`） |
 | モブの右クリックの購読 | `mob.on("click", …)` を購読していると、サーバーは素手の右クリックを使う。クライアントは購読を知らないので使ったと予測しない | 見た目のずれが問題になれば、購読の有無をモブの同期値で送る |
 | PC-1 より前の `.lx` のプログラム（ワークスペース・ワールドの `lunex_ai`・データパック・ディスク） | 読まない。自動の変換も、起動時の案内もない。動いていたマシンとモブは、ファイルが見つからないので止まったままになる（PL-6a の規則） | 利用者が手で直す（[B4.5 の移行の手順](#pc1-rules)）。マシンの `BootProgram` やモブの起動プログラムに `.lx` の名前を入れていたら、`.cs` の名前に直す。変換の道具を作るかは、利用者が困ったら決める |
-| Lunex Script の C# との違い（camelCase の API、オブジェクト `{ a: 1 }`、`json`、`Map`、`int` を返す `Math.floor`、`on("名前")` のイベント） | PC-1 では残す（外枠だけ C#） | PC-2（標準ライブラリ）と PC-3（台帳の API）で C# の書き方に移す。PC-5 で、文書の例と見本を C# のコンパイラーで照合して確かめる |
+| Lunex Script の C# との違い（camelCase の API、オブジェクト `{ a: 1 }`、`on("名前")` のイベント。PC-2 までは `json`・`Map`・`int` を返す `Math.floor` も） | PC-1 で外枠を、PC-2 で標準ライブラリを C# にした（[B4.6](#pc2-rules)。旧名は診断で新しい書き方を示す） | 残りは PC-3（台帳の API）で C# の書き方に移す。PC-5 で、文書の例と見本を C# のコンパイラーで照合して確かめる。PC-2 で残した C# との違い（文字列の比較のカルチャー、辞書の順番、`Predicate<T>` の代わりの `Func<T, bool>`）は [B4.6 の弱点](#pc2-rules) |
 | `MainframeScanner`、常時展開と描画、`MainframeAdapterBlock` 系 | P2 では既存ワールドを維持。P3 で変換、回収、読込専用のいずれかを状態別に決定 | P3 で旧稼働経路を停止。未対応の外部機器は内容を回収できるまで読込経路を残し、P5 で再判定 |
 
 <a id="plan-phases"></a>
@@ -689,7 +691,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 
 [目次に戻る](#contents) ・ [工程表](#plan-roadmap) ・ [英語の言語ガイド](guide/language.html)
 
-PL の規則に対する PC-1 の変更は [B4.5](#pc1-rules) を優先する。PL の記録に出てくる `.lx` と `main` は旧形式。現行の入口はホストの基底クラスを継承したクラスの `Main`。PC-2 以降の変更案と区別する。
+PL の規則に対する PC-1 の変更は [B4.5](#pc1-rules)、PC-2 の変更は [B4.6](#pc2-rules) を優先する。PL の記録に出てくる `.lx` と `main` は旧形式。現行の入口はホストの基底クラスを継承したクラスの `Main`。PL・PE の記録の `console.log`・`json`・`Map`・`Math.floor` などは PC-2 より前の名前（[対応表](#pc2-rules)）。PC-3 以降の変更案と区別する。
 
 <a id="audit"></a>
 
@@ -803,7 +805,7 @@ PL-7 の後、利用者から次の依頼があった。「C# のようなもの
 | --- | --- | --- |
 | PC-0 | 方針と段の設計（[B2.2](#pc0-decisions)・本節） | 決定を本節と工程表に記録する。済み |
 | PC-1 | `.cs`、`using`、クラスの外枠、修飾子、フィールド、`Main` | 実装済み（[B10.12](#pc1-results)） |
-| PC-2 | 標準ライブラリを C# の名前と型に移す。`Console.WriteLine`、`Math.Abs` など（`Math.Floor` は `double` を返す）、`List<T>`（`Count`・`Add`）と `T[]`（`Length`）、`Dictionary<K, V>`（`Map` の代わり）、`string` の C# のメソッド。`json` は `dynamic` にする（`Json.Parse` が返す。[B2.4](#pc2-decisions)）。コレクション式には渡し先の型を求める | 標準の名前の対応表がある。旧名には新しい名前を示す診断が出る。文書の例と見本を書き換える |
+| PC-2 | 標準ライブラリを C# の名前と型に移す。`Console.WriteLine`、`Math.Abs` など（`Math.Floor` は `double` を返す）、`List<T>`（`Count`・`Add`）と `T[]`（`Length`）、`Dictionary<K, V>`（`Map` の代わり）、`string` の C# のメソッド。`json` は `dynamic` にする（`Json.Parse` が返す。[B2.4](#pc2-decisions)）。コレクション式には渡し先の型を求める | 実装済み（[B10.13](#pc2-results)。対応表と規則は [B4.6](#pc2-rules)） |
 | PC-3 | 台帳の API を C# に移す。PascalCase。オプションのオブジェクトは名前付き引数に、`on("名前", …)` は C# のイベント（`+=`）に、`bt.priority` は静的クラス `Bt.Priority` に、`Direction.EAST` は `Direction.East` に、`wait` などのホストの関数は基底クラスから継承したメソッドにする。オブジェクト `{ a: 1 }` を廃止する | 台帳の名前を検証できる。アドオンの移行手順がある。全例と見本が C# の書き方になる |
 | PC-4 | エディタ・ブロック・パレット・ガイド・見本の追従と、ブラウザと実機での確認 | 4 つのホストで、ブラウザから作って動かせる |
 | PC-2 の後 | `JsonNode` 系（`JsonNode`・`JsonObject`・`JsonArray`・`GetValue<T>()`）を足す。`dynamic` と併用できる | 型を確かめながら JSON を読みたい人向け。書きやすい `dynamic` を先に出してから |
@@ -828,6 +830,8 @@ PL-7 の後、利用者から次の依頼があった。「C# のようなもの
 | `json` の型 | `dynamic` にする。`Json.Parse(string)` が `dynamic` を返し、`data.items[0].price` のように `.` と `[]` でたどる。型を書いた変数・引数・変換に入れる所で、実行時に確かめる（PL の `json` の境界と同じ）。`Json.Stringify` は値を JSON の文字にする | 今の `json` と同じ書き方のまま C# でも通る（C# の `dynamic` も、メンバーを実行時に解決する）。代償: 打ち間違いは実行時まで分からない。PC-5 の C# のコンパイラーでも、`dynamic` の中は検査されない。Lunex の `dynamic` で許すのは、メンバーと添字をたどること、比較、文字列の連結、型への変換だけ。メソッドの呼び出しは許さない（C# より狭いので、部分集合の主張は保てる） |
 | `JsonNode` 系 | 後で足す（[B2.3](#pc-plan) の「PC-2 の後」）。`dynamic` と併用できる | 書きやすい方を先に出す。`JsonNode` は `data["items"]![0]!["price"]!.GetValue<int>()` のように長い |
 | `Math` の丸め | C# と同じにする。`Math.Floor`・`Ceiling`・`Round`・`Truncate` は `double` を返す。`Math.Round` は C# の既定の偶数丸め（`Math.Round(2.5)` は `2`）。`int` が要るときは `(int)Math.Floor(x)` | 部分集合を守るため、C# と違う結果は返さない。代償: `int` を得るのに変換が要り、`2.5` の丸めが JS の感覚（`3`）と違う。旧名（`Math.floor` など）には、新しい書き方を示す診断を出す |
+
+実装で決めたほかの規則（表示、`List`・`Dictionary` の例外と変更の検出、コレクション式、値の型の既定値、辞書の鍵）は [B4.6](#pc2-rules) にまとめた。利用者には確かめていない。
 
 <a id="examples"></a>
 
@@ -883,13 +887,13 @@ public class Program : MachineScript {
             }
             var res = await http.get("https://api.example.com/price");
             if (!res.ok) {
-                console.log(res.error);
+                Console.WriteLine(res.error);
                 return;
             }
 
-            var data = JSON.parse(res.body);
+            var data = Json.Parse(res.body);
             int price = data.items[0].price;
-            console.log($"価格: {price}");
+            Console.WriteLine($"価格: {price}");
         });
     }
 }
@@ -908,28 +912,28 @@ public class Program : MachineScript {
 | 宣言 | `int x = 0;`・`var x = pick();`・`const int MAX = 10;`。初期値は必須。同じ範囲での重複、宣言前の参照、未宣言への代入、`const` への代入、外側のローカルと同じ名前は誤り |
 | 範囲 | ブロック、関数の引数、ループ変数で名前を区切る。クロージャは変数の格納場所を捕捉する。`foreach` の変数は反復ごとに別の格納場所を作る |
 | 条件 | `if`、`else`、`switch`、三項式。条件式は `bool`。`case` の値は定数で、次の節へは進めない |
-| 反復 | `for`、配列の `foreach (var x in xs)`、`while`、`do … while`、`break`、`continue`、`i++`。ループ外の `continue` は誤り |
+| 反復 | `for`、配列・`List<T>`・`IEnumerable<T>` の `foreach (var x in xs)`、`while`、`do … while`、`break`、`continue`、`i++`。ループ外の `continue` は誤り |
 | 関数 | `int Heal(int x) { return x; }`・`int Twice(int x) => x * 2;`、ローカル関数、ラムダ。戻り値の全経路を検査する |
 | 非同期 | `async Task` と `async Task<T>`。`await` は `Task<T>` を受けて `T` を返す。`Action` に渡す `async` のラムダは完了を待てない（C# の `async void`）。イベント名は台帳にある文字列リテラルに限定 |
 | 演算 | `int`・`double` の算術と比較、`int` のビット演算、文字列の連結、`==`、`!=`、短絡する `&&`・`\|\|`、`!`、`??`、`??=`、`?.`、`?[]`、`(int)`・`(double)` の変換。任意アクセスで対象が `null` なら結果も `null` |
-| 表記 | `$"…{x}…"`、配列 `[…]`、オブジェクト `{ a: 1 }`、行・ブロックコメント。文末の `;` は必須 |
+| 表記 | `$"…{x}…"`、コレクション式 `[…]`（渡し先の型が要る。PC-2）、オブジェクト `{ a: 1 }`、行・ブロックコメント。文末の `;` は必須 |
 | プログラム | `using`（任意）とクラス 1 つ。クラスはホストの基底クラスを継承し、メンバーはフィールド・`const`・メソッド。ホストが決めた形の `public override … Main` から実行する（PC-1。[B4.5](#pc1-rules)） |
 
-文法が似ていても、C# との相互実行はまだ保証しない。C# では通らない書き方（オブジェクト `{ a: 1 }`、camelCase の API、`json`）を含み、逆も同じ。これらは PC-2〜3 で C# の書き方に移す（[B2.3](#pc-plan)）。`let`・`function`・`===`・`**`・`'…'`・テンプレート文字列・`for…of`・`new T[n]` には C# の書き方を代案として示す。`undefined` には `null` を示す。プログラムの外枠のクラス 1 つと `using 名前空間;` は PC-1 から書ける。それ以外のクラス（入れ子・2 つ目・総称）・`struct`・`interface`・`enum`・`record`・`this`・`try` / `catch`・`throw`・`using static`・`namespace`・`import`・`abstract`・`virtual`・`sealed`・`partial`・`goto`・ラベル・`yield`・分解・スプレッド・`is`・`as`・`typeof`・カンマ演算子・名前付き引数・オブジェクト初期化子・書式指定（`{x:F2}`）・`long`・`float`・`decimal` は v1 の対象外。未対応構文は黙って読み飛ばさず、構文ごとの診断を出す。
+文法が似ていても、C# との相互実行はまだ保証しない。C# では通らない書き方（オブジェクト `{ a: 1 }`、camelCase の台帳の API）を含み、逆も同じ。これらは PC-3 で C# の書き方に移す（[B2.3](#pc-plan)）。標準ライブラリは PC-2 で C# の名前にした（[B4.6](#pc2-rules)）。`let`・`function`・`===`・`**`・`'…'`・テンプレート文字列・`for…of`・`new T[n]` には C# の書き方を代案として示す。`undefined` には `null` を示す。プログラムの外枠のクラス 1 つと `using 名前空間;` は PC-1 から書ける。それ以外のクラス（入れ子・2 つ目・総称）・`struct`・`interface`・`enum`・`record`・`this`・`try` / `catch`・`throw`・`using static`・`namespace`・`import`・`abstract`・`virtual`・`sealed`・`partial`・`goto`・ラベル・`yield`・分解・スプレッド・`is`・`as`・`typeof`・カンマ演算子・名前付き引数・オブジェクト初期化子・書式指定（`{x:F2}`）・`long`・`float`・`decimal` は v1 の対象外。未対応構文は黙って読み飛ばさず、構文ごとの診断を出す。
 
 #### B4.2 型とエラー
 
 | 型 | 検査と実行時の扱い |
 | --- | --- |
 | `int`、`double`、`bool`、`string` | 32 ビット整数（桁あふれは折り返す）、倍精度数、真偽値、文字列。`int` → `double` だけ暗黙に変わる。`int` の範囲外の整数リテラルは誤り |
-| `T[]` | 0 始まりの同型配列。`length`、`push`、`map`、`filter`、`find` など。`find` の不一致は `null` |
-| オブジェクト、`Map<K, V>` | 固定キーは構造で照合する。オプション引数の未知キー・必須項目の欠落を診断する。実行時に決まるキーには `new Map<string, T>()` を使う |
-| `json` | 外部値。`.` と `[]` でたどり、型を書いた変数や API へ渡す境界で検査する。欠落、範囲外、型不一致をパス付きで報告 |
+| `T[]`、`List<T>`、`IEnumerable<T>` | 0 始まりの同型の並び。配列は大きさが変わらない（`Length`）。伸ばすなら `List<T>`（`Count`・`Add`・`ConvertAll` など）。`IEnumerable<T>` は読むだけ（[B4.6](#pc2-rules)） |
+| オブジェクト、`Dictionary<K, V>` | 固定キーは構造で照合する。オプション引数の未知キー・必須項目の欠落を診断する。実行時に決まるキーには `new Dictionary<string, T>()` を使う（PC-2 より前は `Map`） |
+| `dynamic` | 外部値（PC-2 より前は `json`）。`.` と `[]` でたどり、型を書いた変数や API へ渡す境界で検査する。欠落、範囲外、型不一致をパス付きで報告 |
 | `Entity`、`Player`、`Mob`、`Pos`、`Item`、`Block`、`Direction` | 台帳で宣言したゲームの値。エンティティの比較は安定した識別子で行い、実体の参照を直接渡さない |
 | `void`、`Task`、`Task<T>`、`Func<…>`、`Action<…>` | 例として `Action<Entity>`、`Func<bool>`、`Task<HttpResponse>`。`void` は値として使えない。開始済みの処理と、その完了結果を区別する |
 | `T?` | 値がない可能性を明示する。同じ関数内の局所的な確認で絞り込む（[B4.4](#pl-rules)） |
 
-`var` の初期値、ラムダの引数と戻り値は推論する。関数宣言の引数と戻り値には型を書く。`null` だけ、空の配列、型のないラムダ、`new()` は、渡し先の型がなければ型を書く。`any`・`object`・`dynamic` はない。`JSON.parse`、`JSON.stringify`、`Math` の対象関数、`console.log` も台帳に載せる。
+`var` の初期値、ラムダの引数と戻り値は推論する。関数宣言の引数と戻り値には型を書く。`null` だけ、型のないラムダ、`new()` は、渡し先の型がなければ型を書く。コレクション式 `[…]` は渡し先の型が要る（PC-2）。`any`・`object` はない（`dynamic` は外部値だけ）。標準の `Console`・`Json`・`Math`・`Random`・`Array`・`string` は [B4.6](#pc2-rules)。
 
 #### B4.3 最初の試作範囲
 
@@ -952,7 +956,7 @@ public class Program : MachineScript {
 | 構文エラー | `;` の抜けは行末を指して診断し、そのまま読み続ける。読めない文は原文のまま残し、次の文から解析を続ける。構文エラーがあると書式化しない（`LunexScript.format` は null を返す）ので、入力中の文字は書き換えない |
 | 上限 | 入れ子 128 段、木の高さ 512、ノード 200,000 個、ソース 512K 文字。超えると診断を出して解析をやめる。スタックは溢れさせない |
 | 位置 | 行・列は 1 から数える。列は UTF-16 の単位で数え、Monaco と同じ。`\r\n`・`\r`・`\n` はどれも改行 1 つ |
-| 診断 | 105 種類（PL で 86 種類、PC-1 で 19 種類を足した）。すべて誤り（警告はない）。ID は小文字の英語（例: `possibly_null`）。文言は日本語と英語があり、どちらも同じ引数を使う |
+| 診断 | 110 種類（PL で 86 種類、PC-1 で 19 種類、PC-2 で 5 種類を足した）。すべて誤り（警告はない）。ID は小文字の英語（例: `possibly_null`）。文言は日本語と英語があり、どちらも同じ引数を使う |
 
 **名前と型**
 
@@ -965,7 +969,7 @@ public class Program : MachineScript {
 | 数値 | `int` → `double` は暗黙、逆は `(int)x`（`narrowing_conversion`）。`int` どうしの `/`・`%` は `int`。ビット演算は `int`（`&`・`\|`・`^` は `bool` どうしにも使える）。整数リテラルは `int` の範囲（`-2147483648` は書ける）。`Math.abs`・`min`・`max` は `int` と `double` の両方の呼び方を持つ |
 | 定数 | `const` にできるのは `int`・`double`・`bool`・`string`。値は定数式（リテラル、他の `const`、それらの演算）。引数の既定値と `case` の値も定数式 |
 | 条件 | `if`・ループ・`&&`・`\|\|`・`!`・三項式の条件は `bool` だけ。`json` の値は実行時に確かめる（下の境界と同じ） |
-| `+` | 数どうしは足し算。片方が文字列なら、数・`bool`・`json` をつなげる。ゲームの値はつなげられない（`operator_type`） |
+| `+` | 数どうしは足し算。片方が文字列なら、数・`bool`・`dynamic` をつなげる（PC-2 から `null` になりうる値も。`null` は空の文字）。ゲームの値はつなげられない（`operator_type`） |
 | オブジェクト | 期待される形があれば、余分なキー（`unknown_key`）と、必須の項目の欠落（`missing_property`）を診断する。宣言で `T?` の項目は省ける |
 | イベント | 最初の引数が文字列リテラル型の宣言（`on("redstone", …)`、`mob.on("command", …)`）は、イベント名で呼び方を選ぶ。イベント名は文字列リテラルでなければならない |
 | ラムダ | 引数の型と数は渡し先の関数型に合わせる。引数の型を書くなら全部に書く（`mixed_lambda_parameters`） |
@@ -982,7 +986,7 @@ public class Program : MachineScript {
 
 **条件（`observe` の付いた関数）**
 
-`bt.when` などの宣言で `observe Func<bool> condition` と書いた引数に渡す関数は、値を読むだけにする。外側の変数・項目への代入（`observer_assign`）と、値を読むだけでない関数の呼び出し（`observer_call`）は誤り。`Math.random`、`console.log`、配列の `push`、`await` が該当する。利用者の関数は、本体に副作用がなければ読むだけの関数として扱う。関数をそのまま渡すとき（`bt.when(ready, …)`）も同じで、副作用のある関数は `not_observer`。条件の中で作った関数も同じ制約を受ける。条件の中で宣言した変数には代入できる。
+`bt.when` などの宣言で `observe Func<bool> condition` と書いた引数に渡す関数は、値を読むだけにする。外側の変数・項目への代入（`observer_assign`）と、値を読むだけでない関数の呼び出し（`observer_call`）は誤り。`Random.Shared.Next`、`Console.WriteLine`、`List` の `Add`、`await` が該当する（PC-2 より前は `Math.random`・`console.log`・`push`）。利用者の関数は、本体に副作用がなければ読むだけの関数として扱う。関数をそのまま渡すとき（`bt.when(ready, …)`）も同じで、副作用のある関数は `not_observer`。条件の中で作った関数も同じ制約を受ける。条件の中で宣言した変数には代入できる。
 
 <a id="pc1-rules"></a>
 
@@ -1044,6 +1048,116 @@ public class Guard : AiScript {
 
 **移行の手順**（PC-1 より前のプログラム）: (1) 名前を `.lx` から `.cs` に変える。(2) 全体を `public class Program : <基底> { … }` で包む。基底は、マシンが `MachineScript`、モブの個別プログラムが `MobScript`、共有 AI が `AiScript`、画面が `ScreenScript`。(3) `void main()` を `public override void Main()` に変える（モブは `public override async Task Main(Mob mob)`、AI は `public override Node Main(Mob mob)`）。一番外側の関数と `const` は、そのままクラスのメンバーになる。`main` の中の変数は、そのままでもフィールドにしてもよい。動いていたマシンとモブは、ファイルが見つからないので止まったままになる。起動し直すと `Main` から動く（[B5.6](#pl6-rules) の規則のとおり）。
 
+<a id="pc2-rules"></a>
+
+#### B4.6 PC-2 で確定した規則（2026-12-19）
+
+標準ライブラリを C# の名前と型に移した。利用者が決めたのは [B2.4](#pc2-decisions) の 3 項目（`dynamic`・`JsonNode` 系は後・`Math` は C# と同じ）。この節のほかの規則は実装で決めた（利用者には確かめていない）。決めた基準は「C# と同じ結果を返すか、C# より狭くして誤りにする。C# と違う結果は返さない」。試験は [ScriptStandardLibraryTest](../src/test/java/com/nishiyu/lunex/script/lang/ScriptStandardLibraryTest.java)。
+
+```csharp
+public class Program : MachineScript {
+    public override void Main() {
+        List<string> names = ["iron", "gold"];
+        names.Add("coal");
+        var lengths = new Dictionary<string, int>();
+        foreach (var name in names) {
+            lengths[name] = name.Length;
+        }
+        Console.WriteLine(string.Join(", ", lengths.Keys));
+        int total = 0;
+        foreach (var n in lengths.Values) {
+            total += n;
+        }
+        double average = (double)total / lengths.Count;
+        Console.WriteLine($"平均 {average.ToString("F1")} 文字");
+        Console.WriteLine(names.Exists(n => n.StartsWith("g")));
+        int[] scores = [3, 8, 5];
+        Console.WriteLine(Array.IndexOf(scores, 8));
+        Console.WriteLine((int)Math.Floor(Random.Shared.NextDouble() * 6) + 1);
+    }
+}
+```
+
+**標準の名前**
+
+| 名前 | 中身 |
+| --- | --- |
+| `Console` | `WriteLine()`・`WriteLine(object? value)`。1 行ずつの記録なので `Write` はない。渡せるのは `int`・`double`・`bool`・`string`・`dynamic` と、その `null` になりうる型。配列・`List`・`Dictionary`・オブジェクトは渡せない（`Json.Stringify` か `string.Join` で文字にする） |
+| `Json` | `Parse(string json)` は `dynamic` を返す。`Stringify(dynamic value)` は JSON の文字（`true`・`null` は小文字のまま） |
+| `Math` | `PI`・`E`・`Abs`・`Sign`・`Min`・`Max`・`Clamp`（この 5 つは `int` と `double` の両方）・`Floor`・`Ceiling`・`Round`・`Truncate`・`Sqrt`・`Sin`・`Cos`・`Tan`・`Asin`・`Acos`・`Atan`・`Atan2`・`Exp`・`Log`・`Log10`・`Pow` |
+| `Random` | `Random.Shared` の `Next()`・`Next(int maxValue)`・`Next(int minValue, int maxValue)`・`NextDouble()`。範囲は C# と同じ（上限は含まない）。乱数の状態は個体ごとで保存される。`Random.Shared` は変数に入れられ、保存と復元を越えて使える |
+| `Array` | `IndexOf`・`Exists`・`TrueForAll`・`FindIndex`・`FindAll`・`ConvertAll`・`ForEach`（C# の `Array` の静的なメソッド） |
+| `string` | `string.Join(string separator, IEnumerable<T> values)`（`T` は `string`・`string?`・`int`・`double`・`bool`・`dynamic`）・`string.IsNullOrEmpty(string? value)` |
+| 文字列のメソッド | `Length`・`Contains`・`StartsWith`・`EndsWith`・`IndexOf`・`Substring(start)`・`Substring(start, length)`・`ToUpper`・`ToLower`・`Trim`・`Split(string)`・`Replace`・`PadLeft(width)`・`PadRight(width)`・`ToString` |
+| 数・`bool` | `ToString()`。数は `ToString(string format)` も（書式は `F`・`F0`〜`F99` だけ） |
+| `T[]` | 大きさは変わらない。`Length`・`Contains`・`Count()`・`ToList()`・`ToArray()`。要素は書き換えられる |
+| `List<T>` | `Count`・`Add`・`AddRange`・`Insert`・`Remove`・`RemoveAt`・`Clear`・`Contains`・`IndexOf`・`Find`・`FindIndex`・`FindAll`・`Exists`・`TrueForAll`・`ConvertAll`・`ForEach`・`GetRange`・`Reverse`・`ToArray`・`ToList`、添字 `xs[i]` |
+| `IEnumerable<T>` | `Contains`・`Count()`・`ToList()`・`ToArray()`。配列・`List<T>`・辞書の `Keys`・`Values` を受ける |
+| `Dictionary<K, V>` | `Count`・`Add`・`ContainsKey`・`ContainsValue`・`Remove`・`Clear`・`Keys`・`Values`・`GetValueOrDefault`、添字 `d[key]` |
+| `dynamic` | `json` の新しい名前。意味は PL の `json` と同じ（[B5.4](#pl2-rules)） |
+
+**旧名の対応表**　旧名を使うと `renamed` の診断が新しい書き方を示す（`console.log はありません。C# の書き方 Console.WriteLine(…) を使います`）。表は `StandardLibrary.renamedTable()` と同じで、試験が全行を確かめる。
+
+| 旧名 | 新しい書き方 |
+| --- | --- |
+| `console`・`console.log` | `Console`・`Console.WriteLine(…)` |
+| `JSON`・`JSON.parse`・`JSON.stringify` | `Json`・`Json.Parse(…)`・`Json.Stringify(…)` |
+| `json`・`Map<K, V>`・`new Map<K, V>()` | `dynamic`・`Dictionary<K, V>`・`new Dictionary<K, V>()` |
+| `Math.abs`・`sign`・`min`・`max`・`sqrt`・`sin`・`cos`・`tan`・`atan2`・`pow` | `Math.Abs` などの PascalCase |
+| `Math.floor`・`ceil`・`round`・`trunc`（`int` を返した） | `(int)Math.Floor(x)`・`(int)Math.Ceiling(x)`・`(int)Math.Round(x)`・`(int)Math.Truncate(x)` |
+| `Math.random()`・`Math.randomInt(min, max)` | `Random.Shared.NextDouble()`・`Random.Shared.Next(min, max)` |
+| 文字列の `length`・`includes`・`startsWith`・`endsWith`・`indexOf`・`toUpperCase`・`toLowerCase`・`trim`・`split`・`replaceAll`・`toString` | `Length`・`Contains`・`StartsWith`・`EndsWith`・`IndexOf`・`ToUpper`・`ToLower`・`Trim`・`Split`・`Replace`・`ToString` |
+| 文字列の `slice`・`padStart` | `Substring(start, length)`（2 つ目は長さ）・`PadLeft(width)` |
+| 数の `toString`・`toFixed` | `ToString()`・`ToString("F2")` |
+| 配列の `length`・`includes` | `Length`・`Contains` |
+| 配列の `push`・`pop`・`slice` | 配列は大きさが変わらないので `List<T>` の `Add`・`RemoveAt`・`GetRange(index, count)` |
+| 配列の `map`・`filter`・`find`・`some`・`every`・`forEach`・`indexOf`・`join` | `Array.ConvertAll(xs, f)`・`Array.FindAll`・`Array.FindIndex`・`Array.Exists`・`Array.TrueForAll`・`foreach`・`Array.IndexOf(xs, x)`・`string.Join(", ", xs)` |
+| `List` の `length`・`push`・`pop`・`map`・`filter`・`find`・`some`・`every`・`forEach`・`indexOf`・`includes`・`join`・`slice` | `Count`・`Add`・`RemoveAt(Count - 1)`・`ConvertAll`・`FindAll`・`Find`・`Exists`・`TrueForAll`・`ForEach`・`IndexOf`・`Contains`・`string.Join`・`GetRange` |
+| `Map` の `size`・`get`・`has`・`set`・`delete`・`clear`・`keys`・`values` | `Count`・`d[key]`・`ContainsKey`・`d[key] = value`・`Remove`・`Clear`・`Keys`・`Values` |
+
+**型と検査**
+
+| 項目 | 規則 |
+| --- | --- |
+| コレクション式 | `[ … ]` は C# 12 と同じく渡し先の型から決まる。渡し先は `T[]`・`List<T>`・`IEnumerable<T>`（配列を作る）。`var xs = [1, 2];`・`foreach (var x in [1, 2])`・`dynamic d = [1];` は `collection_target`。総称の引数 `T[]` に渡すときも `collection_target`（C# 12 はここで `T` を推論できる。Lunex の方が狭い） |
+| `new` | `new List<T>()`・`new List<T>(xs)`（写し）・`new Dictionary<K, V>()`・渡し先の型がある `new()`。容量の `new List<T>(10)` は型の誤り。ほかの型は `not_constructible` |
+| 型の一致 | `List<int>` を `List<double>` に入れられない（C# と同じく共変でない）。`IEnumerable<T>` は要素の型が同じ配列・`List`・`Keys`・`Values` を受ける |
+| `foreach` | 配列・`List<T>`・`IEnumerable<T>`・`dynamic` の配列を回せる。`Dictionary` そのものは `not_iterable`（`KeyValuePair` は PC-2 に入れない。`Keys` を回す） |
+| 値の型の既定値 | `List<T>.Find` と `Dictionary.GetValueOrDefault` は、見つからないとき C# は `default(T)`（`0`・`false`）を返す。Lunex は `null` を返すので、`T` が `int`・`double`・`bool` なら `default_of_value_type` にして `FindIndex`・`ContainsKey(key) ? d[key] : …` を示す |
+| 文字列の添字 | `s[i]` は `string_index`（C# は `char` を返すが、Lunex に `char` はない）。`s.Substring(i, 1)` を使う |
+| 辞書の鍵 | `int`・`double`・`bool`・`string` だけ（`dictionary_key`）。ゲームの値・配列・`dynamic` は同じものでも別の鍵になりうるため。`double` の鍵へ `int` の添字は `double` にし、`-0.0` と `0.0` は同じ鍵 |
+| 連結と補間 | `null` になりうる値もつなげられる（`null` は空の文字。C# と同じ）。ゲームの値はつなげられない |
+| `dynamic` | `json` の規則のまま。`.` と `[]` でたどる、比べる、つなげる、型のある場所へ入れる（実行時に確かめる）。メソッドの呼び出しと算術はできない（`int v = d.n; v + 1`）。`dynamic` の配列の `Length`・`Count` は実行時の誤り（JSON の配列に項目はない） |
+| 診断 | 5 種類を足して 110 種類（`renamed`・`collection_target`・`default_of_value_type`・`string_index`・`dictionary_key`） |
+
+**実行の結果**
+
+| 項目 | 規則 |
+| --- | --- |
+| 文字にする | C# と同じ。`bool` は `True`・`False`、`null` は空の文字。`double` は往復できる最短の表記で、絶対値が `1E+15` 以上か `0.0001` 未満なら指数（`0.00001` は `1E-05`。PL では `0.00001` だった）。無限大と非数は `Infinity`・`-Infinity`・`NaN`、負のゼロは `-0`（.NET Core 3.0 以降を InvariantCulture で書いたとき）。誤りの文言とホストの表示は従来どおり小文字（`true`・`null`） |
+| 書式 | `ToString("F2")` は正確な 10 進の値を、ちょうど半分なら 0 から遠い方へ丸める（`2.345` は `2.35`、`1.005` は `1.00`。.NET Core 3.0 以降と同じ）。負の数が 0 に丸まると `-0.00`。`F` 以外の書式は実行時の誤り `format_not_supported` |
+| `Math` | 丸めは `double` を返し、`Round` は偶数への丸め。`Abs(int.MinValue)` は `overflow`、`Sign(NaN)` と `Clamp` の `min > max` は `host_error`（C# の例外に当たる）。`Pow(1, NaN)` と `Pow(-1, ±∞)` は `1` |
+| 文字列 | `Substring` の範囲外と `Replace("", …)` は `argument_out_of_range`（C# の `ArgumentOutOfRangeException`・`ArgumentException` に当たる）。`Split("")` は元の文字 1 つの配列。`Trim` は `char.IsWhiteSpace` と同じ文字を除く。`IndexOf`・`StartsWith`・`EndsWith`・`ToUpper`・`ToLower` は文字コードで比べる（ordinal・invariant） |
+| `List<T>` | 範囲外の `Insert`・`RemoveAt`・`GetRange` は `argument_out_of_range`、添字は `index_out_of_range`。`ConvertAll`・`FindAll`・`Exists` などは、C# と同じくその時の `Count` まで読む（途中で足した要素も読む） |
+| 変更の検出 | `List` と `Dictionary` は版を持つ。`foreach` と `List.ForEach` は次の要素を読むたびに版を比べ、変わっていれば `collection_modified`（C# の `InvalidOperationException`）。`List` は追加・削除・`Clear`・`Reverse`・添字への代入で版を進める。`Dictionary` は `Add` と添字への代入（既存の鍵の書き換えも）で進め、`Remove` と `Clear` では進めない（.NET Core 3.0 以降の文書「列挙子を無効にしないのは `Remove` と `Clear` だけ」と同じ。`foreach` の途中で消せる。消した鍵は読まない）。配列は版を見ない |
+| `Dictionary` | ない鍵の添字は `key_not_found`、`Add` の重複は `duplicate_key`。`Keys`・`Values` は辞書を見るだけ（写しでない）。順番は入れた順 |
+| 要素の比較 | `Contains`・`IndexOf`・`Remove`・`ContainsValue` は C# の `EqualityComparer<T>.Default` と同じ。数は同じ型どうしだけ等しくなりうる（`List<dynamic>` の `1` と `1.0` は違う）。`NaN` どうしは等しく、`0.0` と `-0.0` も等しい。演算子 `==` は従来どおり |
+| 端末 | 式の行は `Console.WriteLine(式)` で表示する。渡せない値（配列・`List`・`Dictionary`・オブジェクト）は `Console.WriteLine(Json.Stringify(式))` で表示する |
+| 実行時の誤り | 5 種類を足して 27 種類（`argument_out_of_range`・`key_not_found`・`duplicate_key`・`collection_modified`・`format_not_supported`） |
+| 版 | 言語・コンパイラ・命令形式の版を 2 に、保存形式を版 3 にした（配列と辞書の版、`Keys`・`Values`、`ForEach` の枠の版を保存する）。命令は 77 個（`GET_ITEM`・`SET_ITEM`・`SET_LIST_ITEM`・`ITER_START`・`ITER_NEXT` を足した） |
+
+**弱点**
+
+- 文字列の比較と大文字・小文字の変換を文字コードで行う。C# の `IndexOf(string)`・`StartsWith(string)`・`EndsWith(string)`・`ToUpper()`・`ToLower()` は既定で今のカルチャーを使うので、トルコ語の `i` や無視される文字（`"\0"` など）で結果が違う。PC-5 で C# のコンパイラーに通しても、この違いは見つからない。表示も InvariantCulture に固定した（ドイツ語の環境の C# は `1,5` と書く）。
+- `Dictionary` の順番を入れた順にした。C# は順番を決めていない（実際は消さなければ入れた順）。順番に頼るプログラムは C# で違う結果になりうる。
+- `Find`・`FindAll`・`Exists` などのコールバックを `Func<T, bool>`、`ConvertAll` を `Func<T, U>` として宣言した。C# の型は `Predicate<T>`・`Converter<T, U>` なので、`Func<int, bool>` の変数をそのまま `FindAll(p)` に渡すプログラムは Lunex では通るが C# では通らない。ラムダを直接書けば両方で通る。PC-5 の照合で見つかる。
+- 型の推論が C# より狭い（総称の引数へのコレクション式、`new List<T>(10)`、`dynamic` の算術、`Find` を値の型に使う）。C# で書けるのに Lunex で書けないことが増えた。
+- `char`・`Console.Write`・`Split(char)`・`PadLeft(int, char)`・`KeyValuePair`・LINQ の大半（`Where`・`Select` など）・`F` 以外の書式はない。
+- `Random.Shared` の数列は .NET と違う（範囲と分布は同じ）。
+- イベントのハンドラーが `List` を変えると、別のタスクの `foreach` が次の要素で `collection_modified` になる。C# と同じ規則だが、イベント駆動のプログラムでは起きやすい。
+- `Dictionary` の書き換えで `foreach` を止める規則は、.NET の文書に合わせた。実装の .NET が書き換えで本当に例外を出すかは確かめていない（出さないなら、Lunex の方が狭い）。
+- 保存形式・言語の版を上げたので、PC-1 の版で保存した実行状態は復元できない（[付録](#pc2-history)）。
+
 <a id="runtime"></a>
 
 ### B5. 実行と隔離
@@ -1095,16 +1209,16 @@ AI の評価は、個体別の上限に相当する予算が全体に残る場�
 
 | 項目 | 規則 | 理由と代償 |
 | --- | --- | --- |
-| 命令列 | スタック型の 72 命令。`int` と `double` の演算は型検査の結果で命令を分ける。`double` の場所（変数・引数・戻り値・配列の要素）へ入る `int` は、その境界で `double` にする | 実行時に型を調べない。代償は、`double d = 5;` の後で `d / 2` が `2.5` になる規則（C# と同じ）を命令列の側で守る必要があること |
+| 命令列 | スタック型の 72 命令（PC-2 で 77）。`int` と `double` の演算は型検査の結果で命令を分ける。`double` の場所（変数・引数・戻り値・配列の要素）へ入る `int` は、その境界で `double` にする | 実行時に型を調べない。代償は、`double d = 5;` の後で `d / 2` が `2.5` になる規則（C# と同じ）を命令列の側で守る必要があること |
 | `int` | 32 ビットで折り返す（`2147483647 + 1` は `-2147483648`）。0 での `/`・`%` と、`-2147483648 / -1`・`% -1` は誤り（C# と同じ）。`(int)` は 0 に向けて切り捨て、範囲外は最大・最小に、NaN は 0 にする（.NET 9 以降と同じ） | C# の `unchecked` の既定に合わせた。桁あふれを誤りにはしない |
-| 表示 | `double` は往復できる最短の表記で、指数は C# と同じ `1E+21`・`1.5E-07`。`bool` は `true`・`false`（C# の `True` とは違う）。`null` は空文字ではなく `null` | JSON と見た目をそろえるため `bool` だけ C# からずらした |
-| `Math` | `round` は偶数への丸め（C# の既定）、`floor`・`ceil`・`round`・`trunc` は `int` を返す。`randomInt(min, max)` の `max` は含まない。乱数は個体ごとの状態を持ち、保存される | |
+| 表示 | `double` は往復できる最短の表記で、指数は C# と同じ `1E+21`・`1.5E-07`。`bool` は `true`・`false`（C# の `True` とは違う）。`null` は空文字ではなく `null` | JSON と見た目をそろえるため `bool` だけ C# からずらした。PC-2 で C# と同じにした（`True`・空の文字。[B4.6](#pc2-rules)） |
+| `Math` | `round` は偶数への丸め（C# の既定）、`floor`・`ceil`・`round`・`trunc` は `int` を返す。`randomInt(min, max)` の `max` は含まない。乱数は個体ごとの状態を持ち、保存される | PC-2 で C# の `Math`（丸めは `double`）と `Random.Shared` にした（[B4.6](#pc2-rules)） |
 | クロージャ | 変数の格納場所を捕捉する。捕捉される変数だけを格納場所にし、ほかはローカルの枠に置く。ブロックに入るたび・`foreach` の反復ごとに新しい格納場所を作る。`for` の見出しの変数はループ全体で 1 つ（C# と同じく、3 回捕捉すると `3,3,3`） | |
 | 関数 | 一番外側の関数と `const` は個体ごとの値で、`const` は書いた順に 1 回だけ計算する。ローカル関数は巻き上げ、相互再帰できる。省略した引数は既定値を計算する。呼び出しの深さは 200 まで（`RECURSION_LIMIT`） | |
 | `async` | C# と同じく、呼んだ側の中で最初の未完了の `await` まで動き、`Task` を返す。完了済みの `Task` を `await` しても止まらない | 呼び出しと同時に始まるので、`var a = F(); var b = F();` の 2 つは並んで進む |
 | 中断点 | 予算が尽きたら、次の**ループの戻り・関数の呼び出しの手前・配列の関数（`map` など）の次の要素の手前**で止める。それ以外の直線のコードの途中では止めない | `counter++` のような読んで書く式が他のタスクと混ざらない（共有変数の試験で確認）。代償は 2 つ。予算を直線のコード 1 区間ぶん超えうること。呼び出しや `await` をまたぐ読み書きは混ざりうること（[B5.2](#runtime) の注意のとおり） |
 | tick の順序 | (1) 個体の時刻を 1 進め、期限の来た `wait` を期限・登録の順に完了。(2) イベントと外部の処理の完了を受付順に受け取る。イベントは購読ごとに新しいタスクを作る。(3) 動けるタスクを受付順に、1 tick に 1 回ずつ進める。処理中に届いた通知・イベントは次の tick | |
-| 予算の既定値 | 全体 200,000 命令／tick、個体 20,000、タスク 5,000、同期の呼び出し 10,000。タスク 256、待ち行列のイベント 1,024、文字列 1,048,576 文字、配列・Map 100,000 要素、保存 4 MiB・200,000 個。全体を使い切ったら、進めていない個体を次の tick の先頭に回す | 計測した単価（[B10.2](#pl2-results)）で 200,000 命令は約 1.2〜1.6 ms。PE-6 で決め直す |
+| 予算の既定値 | 全体 200,000 命令／tick、個体 20,000、タスク 5,000、同期の呼び出し 10,000。タスク 256、待ち行列のイベント 1,024、文字列 1,048,576 文字、配列・`List`・`Dictionary` 100,000 要素、保存 4 MiB・200,000 個。全体を使い切ったら、進めていない個体を次の tick の先頭に回す | 計測した単価（[B10.2](#pl2-results)）で 200,000 命令は約 1.2〜1.6 ms。PE-6 で決め直す |
 | スレッド | 1 個体を進めるのは所有スレッドだけで、プログラムごとのスレッドは使わない。他のスレッド（HTTP などの仮想スレッド）から呼べるのはイベントの通知と外部の処理の完了だけで、待ち行列に入り次の tick に所有スレッドで反映する。ホストへの誤りの通知も所有スレッドから行う（待ち行列の満杯は数えておき、次の tick にまとめて 1 回）。別々の個体は命令列と登録した関数を共有するだけなので、別々のスレッドで同時に進めてもよい | 停止をスレッドの割り込みに頼らない。代償は、1 つの個体の計算を複数のコアに分けられないこと |
 | 同期の呼び出し | AI の判断などはタスクにせず、その場で最後まで動かす。予算を超えたら `SYNC_BUDGET`、未完了の `await` は `AWAIT_IN_SYNC` の誤り | |
 | 誤り | 起きたタスクだけを止め、位置（行・関数）付きで 1 度だけホストへ通知する。`await` で待っていた側へは失敗として伝わる（重ねて通知しない）。イベントの待ち行列が満杯なら受け付けずに `EVENT_QUEUE_FULL` を通知する | v1 に `try` / `catch` はないので、1 つのハンドラーの誤りはそのハンドラーのタスクだけを止める |
@@ -1256,6 +1370,10 @@ AI の評価は、個体別の上限に相当する予算が全体に残る場�
 
 - 本体の最後に、ホストが留めた値（`ScriptInstance.pin`。名前と値）を足した。共有 AI は `main` の返した木・購読のハンドラー・`mob.sense` の登録を留めるので、復元で `main` をやり直さずに木と購読が戻る。PL-7 から版 1 の保存データは読まない（`FORMAT_VERSION` で拒む）。
 - 共有 AI はエンティティの NBT `LunexAi` の `State` に保存データを置く。復元を拒まれたとき（`PROGRAM_CHANGED` など）は `main` からやり直す。AI の `main` はワールドを変えないので安全。一番外側の `const` に `Node`・行動の値を入れると復元できない（`main` からやり直す）。
+
+**PC-2 で変えた保存形式（版 3）**
+
+- 配列（`List` を含む）と辞書に変更の版を足し、`foreach` の途中で保存しても、復元の後の変更を `collection_modified` で見つける。辞書の `Keys`・`Values` は辞書を指す参照として保存する（共有が保たれる）。`List.ForEach` の枠は始めたときの版を持つ。`Random.Shared` はゲームの値と同じく型と識別子で書き、復元ではホストに尋ねずに戻す。版 2 以前は `FORMAT_VERSION` で拒む。
 
 <a id="catalog"></a>
 
@@ -1754,6 +1872,37 @@ Lunex Script 以外の実行の経路と、旧ワールドの互換を消した�
 - `this` がないので、ローカル変数で隠したフィールドは読めない。
 - 補完は新しい予約語（`class`・`public`・`override` など）を出すが、どこでも出す（クラスの中かメソッドの中かで絞らない）。`Main` の形やクラスの外枠を組み立てる補完はない。
 
+<a id="pc2-results"></a>
+
+#### B10.13 PC-2 の実装結果（2026-12-19）
+
+標準ライブラリを C# の名前と型に移した。規則は [B4.6](#pc2-rules)、決定は [B2.4](#pc2-decisions)、破壊的変更は [全体計画の付録](#pc2-history)。台帳の API（`mob.sense`・`on("名前")`・オブジェクト `{ a: 1 }`）は変えていない（PC-3）。
+
+| 部分 | 変えたこと |
+| --- | --- |
+| 型 | `List<T>`（`Type.ListOf`）・`IEnumerable<T>`（`Type.Seq`）を足し、`Map` を `Dictionary` と表示する。`json` を `dynamic` にした（予約語）。`Console.WriteLine` の引数のための型 `object?`（`Types.PRINTABLE`。数・`bool`・文字列・`dynamic` と、その `null` になりうる型だけを受ける）。総称の静的なメソッドのため、型と入れ物が同じ名前を持てる（`Random` は型でもあり入れ物でもある。`Declarations.Builder.typeMember`・`Natives.Builder.typeFunction`） |
+| 標準の宣言 | `StandardLibrary` を書き直した。型の項目の表（文字列・数・`bool`・配列・`List`・`IEnumerable`・`Dictionary`）、入れ物（`Console`・`Json`・`Math`・`Random`・`Array`・`string`）、旧名の表（`renamedTable()`）。`string.Join` のために、`string` の後ろに `.` があれば名前として読む |
+| 検査 | 旧名の診断（入れ物の項目は `console.log` ごと示す）、コレクション式の渡し先、値の型の既定値、文字列の添字、辞書の鍵の型、`List`・`Dictionary` の添字（鍵の型で確かめる）、`IEnumerable` の `foreach`、`new List<T>(xs)`。文字列の連結と補間で `null` になりうる値を許した（C# と同じ） |
+| 命令と実行 | 命令 5 つ（辞書の添字の読み書き、`List` の添字への代入、`foreach` の始まりと次の要素）。`List`・`Dictionary` の版、`Keys`・`Values` の眺め（`ScriptView`）、要素の比較（`ScriptSeqs.itemEquals`）、`Random.Shared` の値（`StandardRandom`）。関数を要素ごとに呼ぶ枠（`LoopFrame`）を C# の名前（`ConvertAll`・`FindAll`・`Find`・`FindIndex`・`Exists`・`TrueForAll`・`ForEach`）にし、その時の要素数まで読むようにした。表示を C# にした（`Values.text`） |
+| 保存 | 保存形式を版 3 にした。配列と辞書の版、`Keys`・`Values`（新しい参照の種類）、`ForEach` の枠の版を保存する。`Random.Shared` はホストに尋ねずに戻す |
+| ホスト・エディタ | 台帳の宣言の `json`・`Map` を `dynamic`・`Dictionary` にした（`inventory.getItemData`・`database.getResources`・`http.request`）。端末の式の行は `Console.WriteLine`（渡せない値は `Json.Stringify` を通す）、端末の候補、ひな形、パレット（`Console.WriteLine`、`foreach` の項目は `new List<int>()` を回す）、補完の型の名前、モブの見本 `grid_miner.cs`。ブラウザ: ひな形、色分けの型の予約語（`dynamic`） |
+| 見本・文書 | 本書・ガイドの例を書き換えた。同梱の AI の見本 3 つと GameTest の定義 2 つは、標準の名前を使っていなかったので変えていない |
+
+**試験の書き換え**　試験の Java に埋め込んだプログラムの文字列だけを、スクリプトで機械的に置き換えた（`console.log` → `Console.WriteLine`、`JSON.parse` → `Json.Parse`、`Math.floor(x)` → `(int)Math.Floor(x)`、`json` の型 → `dynamic`、`Map<` → `Dictionary<`、`.length` → `.Length` など）。`push` で伸ばす配列を `List<T>` に、`map`・`filter` を `ConvertAll`・`FindAll`・`Array.ConvertAll` に、`get`・`set`・`has` を添字と `ContainsKey` に、`foreach (var x in [1, 2])` を型のある変数に、`slice` を `Substring` に、表示の期待値 `true` を `True` に手で直した。ホストの関数 `http.get`・`fs.delete` は名前が同じなので、置き換えの対象から外した。
+
+| 試験（件数） | 確認したこと |
+| --- | --- |
+| `ScriptStandardLibraryTest`（17 件を追加） | 旧名の表の全行が新しい書き方を示す。`Math` の丸めと例外、表示（`True`・空の `null`・指数・`-0`・`F` の書式）、文字列のメソッドと範囲外、`List` の操作と範囲外と写し、`foreach`・`ForEach` の途中の変更、その時の要素数まで読む `ConvertAll`、配列と `Array` の静的なメソッド、要素の比較（`NaN`・`-0.0`・`int` と `double`）、`Dictionary` の操作と例外と鍵（`double` の鍵・`-0.0`）、`Keys` の眺めと `foreach` の途中の `Remove`・`Clear`・追加・書き換え、コレクション式の渡し先、値の型の既定値、`new`、辞書の鍵の型、`Random.Shared` の範囲と誤り、保存と復元（`foreach` の途中の版・`Keys`・`Random.Shared`）、版の番号、標準の項目がすべて動くこと |
+| 既存の試験 | 文書の例・見本・ホストの試験・GameTest が C# の名前で通る。台帳のスナップショットは 3 行だけ変わった（`Dictionary`・`dynamic`） |
+
+**件数**　`./gradlew test` は 379 件（計測用の 2 件は既定で飛ばす）、`./gradlew runGameTestServer` は 124 件すべて合格した。`node --test src/test/js/lunex_script_check.mjs` も単独で合格した。
+
+**残件**
+
+- ブラウザ（色分け・補完・ひな形）と実機（マシン・モブ・共有 AI を C# の名前で書いて動かす）は確かめていない。
+- PC-2 より前の名前で書いたプログラムを変換する道具はない（診断の示す書き方に手で直す）。
+- `Predicate<T>`・`Converter<T, U>` の違い（[B4.6 の弱点](#pc2-rules)）は PC-5 の照合まで残る。
+
 <a id="open"></a>
 
 ### B11. 着手前に決めること
@@ -1773,7 +1922,8 @@ Lunex Script 以外の実行の経路と、旧ワールドの互換を消した�
 | PL-6c 中 | 画面のスクリプトのイベントの形、既定の拡張子、ワークスペースの読み書きの権限、エディタとマシンの結び付け、WAN | 決定済み（2026-12-19、[B5.8](#pl6c-rules)）。画面の操作は `on("action")`、マシンからは `on("server_event")`。拡張子は `.lx`。読み書きは OP・持ち主・ゲームの中で開いた人。結び付けは端末の `/edit`。WAN は宣言から外した |
 | PL-7 中 | 旧来の保存の経路、SCRIPT 段、毎 tick 評価、`.lx` 以外の拡張子、旧ワールドの互換、宣言で書き表すノードの印 | 決定済み（2026-12-19、[B5.9](#pl7-rules)）。旧来の保存は残してチャットに理由を出す。SCRIPT 段は Java の入口として残す。毎 tick 評価の設定は残す。`.lx` 以外の拡張子は特別に扱わない。旧ワールドの互換は持たない（BioPrinter の古い形式・名前空間のない ID・保存形式の版 1・`WasRunning` を読まない）。ノードの印は `coversNodes` |
 | PC-0 | C# の部分集合へ移すか、外枠、API の名前、進め方、拡張子 | 決定済み（2026-12-19、[B2.2](#pc0-decisions)）。C# の部分集合にする。外枠はクラス、API は PascalCase（PC-3）、段に分けて PC-1 から。拡張子は `.cs` で、`.lx` は読まない |
-| PC-2 前 | `json` を C# のどの型にするか（`JsonNode` 系・`dynamic`・自前の型）。`Math` の丸めを C# どおり `double` にするか | 決定済み（2026-12-19、[B2.4](#pc2-decisions)）。書きやすい `dynamic` を先に出し、`JsonNode` 系は後で足す。`Math` は C# と同じ（`double` を返し、`Round` は偶数丸め） |
+| PC-2 前 | `json` を C# のどの型にするか（`JsonNode` 系・`dynamic`・自前の型）。`Math` の丸めを C# どおり `double` にするか | 決定済み（2026-12-19、[B2.4](#pc2-decisions)）。書きやすい `dynamic` を先に出し、`JsonNode` 系は後で足す。`Math` は C# と同じ（`double` を返し、`Round` は偶数丸め）。実装した（[B10.13](#pc2-results)） |
+| PC-2 中 | 表示、`List`・`Dictionary` の例外と変更の検出、コレクション式の渡し先、値の型の既定値、辞書の鍵の型、カルチャー | 実装で決めた（2026-12-19、[B4.6](#pc2-rules)。利用者には確かめていない）。C# と同じ結果か、C# より狭くして誤りにする。カルチャーは InvariantCulture と文字コードの比較に固定した（弱点に記録） |
 | PC-3 前 | オプションの書き方（名前付き引数か、オプションの型か）、イベントの形（`+=` か `On…` メソッドか）、アドオンの宣言の移行 | 未決。推奨は名前付き引数と C# のイベント。台帳の宣言の形が決まる |
 
 ---
@@ -2209,3 +2359,28 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 | ブラウザ: Monaco の Lunex Script は `.lx`、ひな形は `void main()`、ブロックの道筋はプログラム → 関数 | `.cs`、ひな形はクラスの形、道筋はプログラム → クラス（分類 `class`、並び `<id>:members`）→ メソッド。`using` は分類 `module` |
 | 文書の例の囲みは ` ```lunex ` | ` ```csharp `（試験 `ScriptTestSupport.docExamples` も同じ） |
 | ビヘイビア `lunex:mechanical` の説明は「Lunex Script の `.lx`」 | 「Lunex Script の `.cs`」（`runData` で作り直した） |
+
+<a id="pc2-history"></a>
+
+### PC-2　標準ライブラリを C# の名前と型へ
+
+結果は [B10.13](#pc2-results)、規則は [B4.6](#pc2-rules)、決定は [B2.4](#pc2-decisions)。PC-2 より前のプログラムは、旧名の診断（`renamed`）が出て動かない。診断の示す書き方に直す（[対応表](#pc2-rules)）。
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| `console.log`・`JSON.parse`・`JSON.stringify`・`Math.floor` などの JS の名前 | `Console.WriteLine`・`Json.Parse`・`Json.Stringify`・`Math.Floor` などの C# の名前。旧名は `renamed` |
+| `Math.floor`・`ceil`・`round`・`trunc` は `int` を返した | `Floor`・`Ceiling`・`Round`・`Truncate` は `double` を返す。`int` が要るなら `(int)Math.Floor(x)` |
+| `Math.random()`・`Math.randomInt(min, max)` | `Random.Shared.NextDouble()`・`Random.Shared.Next(min, max)` |
+| 型 `json`・`Map<K, V>` | `dynamic`・`Dictionary<K, V>`（`json`・`Map` は `renamed`）。`dynamic` は予約語になった。辞書の鍵は `int`・`double`・`bool`・`string` だけ |
+| 配列は `push` で伸び、`map`・`filter` などを持った | 配列は大きさが変わらない（`Length`・`Contains`・`Count()`・`ToList()`・`ToArray()`）。伸ばすなら `List<T>`。関数を渡す処理は `List<T>` のメソッドか `Array` の静的なメソッド |
+| `Map` の `get`（ない鍵は `null`）・`set`・`has`・`delete`・`keys()`・`size` | 添字 `d[key]`（ない鍵は誤り `key_not_found`）・`d[key] = v`・`ContainsKey`・`Remove`・`Keys`・`Count` |
+| `[1, 2]` は渡し先がなくても型が決まった（`var xs = [1, 2]`、`foreach (var x in [1, 2])`） | 渡し先の型（`T[]`・`List<T>`・`IEnumerable<T>`）が要る（`collection_target`） |
+| 文字列の添字 `s[i]` は 1 文字の文字列 | `string_index` の診断。`s.Substring(i, 1)` |
+| 表示: `bool` は `true`、`null` は `null`、`0.00001`、無限大は `Infinity` | `True`・空の文字・`1E-05`・`Infinity`（C# と同じ）。`Json.Stringify` は `true`・`null` のまま |
+| 文字列の連結・補間に `null` になりうる値は使えなかった（`possibly_null`） | 使える（`null` は空の文字） |
+| `foreach` の途中で配列に `push` しても誤りでなかった（伸びた分も読んだ）。`map` などは始めたときの長さまで読んだ | `List`・`Dictionary` の `foreach` と `List.ForEach` は、途中で変えると `collection_modified`。`ConvertAll` などはその時の要素数まで読む（C# と同じ） |
+| 診断 105 種類、実行時の誤り 22 種類、命令 72 個 | 110 種類（5 種類を追加）、27 種類（5 種類を追加）、77 個 |
+| 言語・コンパイラ・命令形式の版 1、保存形式の版 2 | 版 2・版 3。PC-1 の版で保存した実行状態は復元できない。マシンとモブの個別プログラムは止まったまま（PL-6a・6b の規則）で、起動し直すと `Main` から動く。共有 AI は `Main` からやり直す |
+| 台帳の宣言 `json (string target, int slot)`・`Map<string, …>` | `dynamic`・`Dictionary<string, …>`。アドオンの宣言の文字に `json`・`Map` があれば、宣言の読み込みで誤りになるので書き直す |
+| Java: `Values.display` で表示した。`Interpreter` の項目は JS の名前（`length`・`push`・`size`）。`LoopFrame.Kind` は `MAP`・`FILTER`・`FIND`・`SOME`・`EVERY`・`FOR_EACH`、枠は `end` を持った | `Values.text`（C# の表示。`display` は誤りの文言用に残した）。項目は C# の名前。`Kind` は `CONVERT_ALL`・`FIND_ALL`・`FIND`・`FIND_INDEX`・`EXISTS`・`TRUE_FOR_ALL`・`FOR_EACH`、枠は `end` の代わりに `version` を持つ。`Type.Special.JSON` の表示は `dynamic` |
+| 端末の式の行は `console.log(式)` | `Console.WriteLine(式)`。渡せない値は `Console.WriteLine(Json.Stringify(式))` |

@@ -29,11 +29,13 @@ public sealed interface Type {
     }
 
     /**
-     * 特別な型。{@code NULL} は値 null、{@code VOID} は値を持たない結果、{@code JSON} は外から来た値（境界で検査する）、
-     * {@code ERROR} は既に診断した誤りの型（続く誤りを出さない）、{@code NEVER} は空の配列などの要素（どの型にもなれる）。
+     * 特別な型。{@code NULL} は値 null、{@code VOID} は値を持たない結果、{@code JSON} は C# の {@code dynamic}（外から来た値。境界で検査する。PC-2 で
+     * {@code json} から改名）、{@code ERROR} は既に診断した誤りの型（続く誤りを出さない）、{@code NEVER} は空の配列などの要素（どの型にもなれる）。
+     * {@code PRINTABLE} は標準の宣言だけに使う引数の型（{@code Console.WriteLine(object? value)}）で、文字にできる値（数・bool・文字列・
+     * {@code dynamic}・null）を受ける。ソースには書けない。
      */
     enum Special implements Type {
-        NULL("null"), VOID("void"), JSON("json"), ERROR("?"), NEVER("never");
+        NULL("null"), VOID("void"), JSON("dynamic"), ERROR("?"), NEVER("never"), PRINTABLE("object?");
 
         private final String display;
 
@@ -50,9 +52,19 @@ public sealed interface Type {
     record StringLiteral(String value) implements Type {
     }
 
+    /** 配列 {@code T[]}（大きさは変えられない。PC-2）。 */
     record Array(Type element) implements Type {
     }
 
+    /** {@code List<T>}（PC-2）。 */
+    record ListOf(Type element) implements Type {
+    }
+
+    /** {@code IEnumerable<T>}（{@code foreach} で読むだけの並び。配列・{@code List<T>}・{@code Dictionary} の {@code Keys}・{@code Values}。PC-2）。 */
+    record Seq(Type element) implements Type {
+    }
+
+    /** {@code Dictionary<K, V>}（PC-2 で {@code Map<K, V>} から改名）。 */
     record MapOf(Type key, Type value) implements Type {
     }
 

@@ -156,7 +156,7 @@ class MachineNativesTest {
     @Test
     void consoleLinesAndBootProgramsCompileAgainstTheMachineDeclarations() {
         ScriptLedger.Context ctx = MachineScripts.context(Set.of(), MachineScripts.permissions(false));
-        assertTrue(MachineScripts.compile("public class Program : MachineScript {\npublic override void Main() {\n    console.log(machine.getLabel());\n}\n}\n", ctx).ok());
+        assertTrue(MachineScripts.compile("public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(machine.getLabel());\n}\n}\n", ctx).ok());
         MachineScripts.Compiled bad = MachineScripts.compile("public class Program : MachineScript {\npublic override void Main() {\n    commands.execCommand(\"say hi\");\n}\n}\n", ctx);
         assertFalse(bad.ok(), "command の権限がないマシンでは commands がない");
         assertFalse(bad.errors().isEmpty());

@@ -27,7 +27,7 @@ public final class Parser {
     public static final int MAX_SOURCE_CHARS = 512 * 1024;
 
     /** 組み込みの型の名前（予約語）。 */
-    public static final Set<String> TYPE_KEYWORDS = Set.of("int", "double", "bool", "string", "void");
+    public static final Set<String> TYPE_KEYWORDS = Set.of("int", "double", "bool", "string", "void", "dynamic");
     private static final Set<String> UNSUPPORTED_NUMERIC = Set.of("float", "long", "char", "byte", "short", "decimal", "uint", "ulong");
 
     public record Result(Source source, Program program, List<Comment> comments, List<Diagnostic> diagnostics) {
@@ -209,6 +209,11 @@ public final class Parser {
 
     private static boolean isIdent(Token t) {
         return t.kind() == Token.Kind.IDENT;
+    }
+
+    /** {@code string.Join(…)} の {@code string}（型ではなく静的なメンバーの入れ物）。 */
+    private boolean isStringStatic(Token t) {
+        return t.is("string") && peek(1).is(".");
     }
 
     private static boolean isTypeKeyword(Token t) {
@@ -446,8 +451,8 @@ public final class Parser {
                 case "case", "default" -> throw fail(DiagCode.UNEXPECTED_TOKEN, t.display());
                 default -> {
                     if (UNSUPPORTED_NUMERIC.contains(t.text())) throw fail(DiagCode.UNSUPPORTED_NUMERIC_TYPE, t.text());
-                    if (t.is("object") || t.is("dynamic")) throw fail(DiagCode.UNSUPPORTED_KEYWORD, t.text());
-                    if (isTypeKeyword(t)) {
+                    if (t.is("object")) throw fail(DiagCode.UNSUPPORTED_KEYWORD, t.text());
+                    if (isTypeKeyword(t) && !isStringStatic(t)) {
                         TypeNode type = parseType();
                         return parseDeclarationRest(t.start(), List.of(), type, false);
                     }
@@ -1090,6 +1095,12 @@ public final class Parser {
                         next();
                         return fin(new NullLit(t.span()));
                     }
+                    case "string" -> {
+                        // string.Join(…) など（C# の string は System.String。PC-2）
+                        if (!peek(1).is(".")) throw fail(DiagCode.EXPECTED, "expression", t.display());
+                        next();
+                        return fin(new Ident(t.span(), "string"));
+                    }
                     case "this", "base" -> throw fail(DiagCode.UNSUPPORTED_THIS, t.text());
                     case "function" -> throw fail(DiagCode.USE_INSTEAD, "function", "(x) => …");
                     case "class", "struct", "interface", "enum", "record" -> throw fail(DiagCode.UNSUPPORTED_CLASS, t.text());
@@ -1328,7 +1339,7 @@ public final class Parser {
         }
         if (t.kind() == Token.Kind.KEYWORD) {
             if (UNSUPPORTED_NUMERIC.contains(t.text())) throw fail(DiagCode.UNSUPPORTED_NUMERIC_TYPE, t.text());
-            if (t.is("object") || t.is("dynamic")) throw fail(DiagCode.UNSUPPORTED_KEYWORD, t.text());
+            if (t.is("object")) throw fail(DiagCode.UNSUPPORTED_KEYWORD, t.text());
             if (t.is("var")) throw fail(DiagCode.EXPECTED, "type", t.display());
         }
         if (declarationMode) {

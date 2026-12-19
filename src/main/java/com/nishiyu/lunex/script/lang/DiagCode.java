@@ -153,10 +153,11 @@ public enum DiagCode {
             "The return type of an async function must be Task or Task<T>"),
     UNKNOWN_TYPE(ERROR, "{0} という型はありません", "Unknown type {0}"),
     TYPE_ARGUMENT_COUNT(ERROR, "{0} 型の型引数は {1} 個です", "Type {0} takes {1} type arguments"),
-    NOT_ITERABLE(ERROR, "foreach で回せるのは配列だけです（{0} 型です）", "foreach needs an array (got {0})"),
+    NOT_ITERABLE(ERROR, "foreach で回せるのは配列・List・IEnumerable だけです（{0} 型です。Dictionary は .Keys を回します）",
+            "foreach needs an array, a List or an IEnumerable (got {0}; for a Dictionary, loop over .Keys)"),
     INDEX_TYPE(ERROR, "{0} 型は [] で読めません", "Type {0} cannot be indexed"),
-    NOT_CONSTRUCTIBLE(ERROR, "{0} は new で作れません（new で作れるのは Map だけです）",
-            "{0} cannot be created with new (only Map can)"),
+    NOT_CONSTRUCTIBLE(ERROR, "{0} は new で作れません（new で作れるのは List と Dictionary だけです）",
+            "{0} cannot be created with new (only List and Dictionary can)"),
     NOT_CONSTANT(ERROR, "const の値は定数（数・文字列・bool と、それらの計算）にしてください",
             "A const value must be a constant (numbers, strings, bools and operations on them)"),
     CONST_TYPE(ERROR, "const にできるのは int・double・bool・string だけです（{0} 型です）",
@@ -167,7 +168,18 @@ public enum DiagCode {
     OBSERVER_CALL(ERROR, "条件の中では {0} を呼べません（値を読む関数だけが使えます）",
             "A condition cannot call {0}; only functions that read values are allowed"),
     NOT_OBSERVER(ERROR, "{0} は値を読むだけの関数ではないので、条件に渡せません",
-            "{0} is not a read-only function, so it cannot be used as a condition");
+            "{0} is not a read-only function, so it cannot be used as a condition"),
+
+    // ---- C# の標準ライブラリ（PC-2） ----
+    RENAMED(ERROR, "{0} はありません。C# の書き方 {1} を使います", "{0} does not exist; use the C# form {1}"),
+    COLLECTION_TARGET(ERROR, "コレクション式 [ … ] には渡し先の型（T[]・List<T>・IEnumerable<T>）が要ります。型を書いた変数・引数に入れてください",
+            "A collection expression [ … ] needs a target type (T[], List<T> or IEnumerable<T>); assign it to a typed variable or parameter"),
+    DEFAULT_OF_VALUE_TYPE(ERROR, "{0} は {1} 型には使えません（見つからないとき C# は null ではなく 0・false を返すため）。{2} を使います",
+            "{0} cannot be used with {1} (C# returns 0 or false instead of null when nothing is found); use {2}"),
+    STRING_INDEX(ERROR, "文字列の添字 [] は使えません（C# では char 型になります）。1 文字の文字列は {0}.Substring(i, 1) で取り出します",
+            "Strings cannot be indexed with [] (C# returns a char); use {0}.Substring(i, 1) for a one-character string"),
+    DICTIONARY_KEY(ERROR, "Dictionary の鍵にできるのは int・double・bool・string だけです（{0} 型です）",
+            "Dictionary keys must be int, double, bool or string ({0} was given)");
 
     private final Diagnostic.Severity severity;
     private final String ja;

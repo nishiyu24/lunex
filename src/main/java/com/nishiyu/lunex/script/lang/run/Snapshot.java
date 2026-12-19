@@ -39,9 +39,10 @@ public final class Snapshot {
 
     /**
      * 保存形式の版（形を変えたら上げる）。版 2（PE-5）でホストが持ち続ける値（{@link ScriptInstance#pin}）を末尾に足した。
-     * この版だけを読む（PL-7 で版 1 の読み込みをやめた）。
+     * 版 3（PC-2）で配列・辞書の変更の版、辞書の Keys・Values（{@link ScriptView}）、{@code ForEach} の枠の版を足した。
+     * この版だけを読む（版 2 以前は {@link Reason#FORMAT_VERSION} で拒む）。
      */
-    public static final int FORMAT_VERSION = 2;
+    public static final int FORMAT_VERSION = 3;
     private static final int MAGIC = 0x4C58534E; // "LXSN"
 
     public enum Reason {
@@ -85,7 +86,7 @@ public final class Snapshot {
     private static final int V_NULL = 0, V_FALSE = 1, V_TRUE = 2, V_INT = 3, V_DOUBLE = 4, V_STRING = 5, V_REF = 6, V_UNSET = 7,
             V_HOST = 8, V_NAMESPACE = 9, V_METHOD = 10;
     // 参照する値の種類
-    private static final int H_ARRAY = 0, H_MAP = 1, H_CELL = 2, H_CLOSURE = 3, H_TASK = 4;
+    private static final int H_ARRAY = 0, H_MAP = 1, H_CELL = 2, H_CLOSURE = 3, H_TASK = 4, H_VIEW = 5;
 
     // ==================================================================
     // 保存
@@ -195,7 +196,8 @@ public final class Snapshot {
                 discover(m.receiver());
                 return;
             }
-            if (!(v instanceof ScriptArray || v instanceof ScriptMap || v instanceof Cell || v instanceof Closure || v instanceof ScriptTask)) {
+            if (!(v instanceof ScriptArray || v instanceof ScriptMap || v instanceof Cell || v instanceof Closure || v instanceof ScriptTask
+                    || v instanceof ScriptView)) {
                 return;
             }
             if (ids.containsKey(v)) return;
@@ -238,6 +240,7 @@ public final class Snapshot {
                     for (Cell cell : c.captures) discover(cell);
                 }
                 case ScriptTask t -> discover(t.result);
+                case ScriptView w -> discover(w.source);
                 default -> {
                 }
             }
@@ -247,6 +250,7 @@ public final class Snapshot {
             return switch (o) {
                 case ScriptArray a -> H_ARRAY;
                 case ScriptMap m -> H_MAP;
+                case ScriptView w -> H_VIEW;
                 case Cell c -> H_CELL;
                 case Closure c -> H_CLOSURE;
                 default -> H_TASK;
@@ -256,10 +260,16 @@ public final class Snapshot {
         void contents(Object o) throws IOException {
             switch (o) {
                 case ScriptArray a -> {
+                    out.writeInt(a.version);
                     out.writeInt(a.items.size());
                     for (Object v : a.items) value(v);
                 }
+                case ScriptView w -> {
+                    value(w.source);
+                    out.writeBoolean(w.keys);
+                }
                 case ScriptMap m -> {
+                    out.writeInt(m.version);
                     out.writeInt(m.entries.size());
                     for (Map.Entry<Object, Object> e : m.entries.entrySet()) {
                         value(e.getKey());
@@ -316,7 +326,7 @@ public final class Snapshot {
                         out.writeByte(lf.kind.ordinal());
                         value(lf.source);
                         value(lf.function);
-                        out.writeInt(lf.end);
+                        out.writeInt(lf.version);
                         out.writeInt(lf.index);
                         value(lf.out);
                         value(lf.current);
@@ -520,20 +530,25 @@ public final class Snapshot {
                     case H_CELL -> new Cell(Values.UNSET);
                     case H_CLOSURE -> null; // 命令列が要るので中身を読むときに作る
                     case H_TASK -> null;
+                    case H_VIEW -> null; // 辞書を解決してから作る
                     default -> throw corrupt("value kind " + kinds[i]);
                 };
             }
             // 関数とタスクは他の値から参照されるので、先に殻を作る
             List<Object[]> deferredClosures = new ArrayList<>();
+            List<Object[]> deferredViews = new ArrayList<>();
             for (int i = 0; i < count; i++) {
                 switch (kinds[i]) {
                     case H_ARRAY -> {
                         ScriptArray a = (ScriptArray) heap[i];
+                        a.version = in.readInt();
                         int n = size();
                         for (int k = 0; k < n; k++) a.items.add(rawValue());
                     }
+                    case H_VIEW -> deferredViews.add(new Object[]{i, rawValue(), in.readBoolean()});
                     case H_MAP -> {
                         ScriptMap m = (ScriptMap) heap[i];
+                        m.version = in.readInt();
                         int n = size();
                         for (int k = 0; k < n; k++) m.entries.put(rawValue(), rawValue());
                     }
@@ -567,6 +582,13 @@ public final class Snapshot {
                     }
                     default -> throw corrupt("value kind");
                 }
+            }
+            // 辞書の Keys・Values は辞書を指すだけなので、ほかの参照より先に作る
+            for (Object[] d : deferredViews) {
+                if (!(d[1] instanceof Ref r) || r.id() < 0 || r.id() >= count || !(heap[r.id()] instanceof ScriptMap m)) {
+                    throw corrupt("view source");
+                }
+                heap[(Integer) d[0]] = new ScriptView(m, (Boolean) d[2]);
             }
             // 参照を解決する
             for (int i = 0; i < count; i++) {
@@ -684,10 +706,10 @@ public final class Snapshot {
                     LoopFrame.Kind kind = enumAt(LoopFrame.Kind.values(), in.readByte());
                     if (!(resolve(rawValue()) instanceof ScriptArray source)) throw corrupt("loop source");
                     Object fn = resolve(rawValue());
-                    int end = in.readInt();
+                    int version = in.readInt();
                     int index = in.readInt();
                     Object out = resolve(rawValue());
-                    LoopFrame lf = new LoopFrame(kind, source, fn, end, index, out instanceof ScriptArray a ? a : null);
+                    LoopFrame lf = new LoopFrame(kind, source, fn, version, index, out instanceof ScriptArray a ? a : null);
                     lf.current = resolve(rawValue());
                     lf.hasResult = in.readBoolean();
                     lf.result = resolve(rawValue());
@@ -776,7 +798,8 @@ public final class Snapshot {
                 case V_HOST -> {
                     String type = in.readUTF();
                     String hid = in.readUTF();
-                    HostValue h = inst.host().resolve(type, hid);
+                    HostValue h = type.equals(StandardRandom.TYPE) && hid.equals(StandardRandom.SHARED.hostId())
+                            ? StandardRandom.SHARED : inst.host().resolve(type, hid);
                     if (h == null) throw new RejectException(Reason.UNRESOLVED_REFERENCE, type + " " + hid);
                     yield h;
                 }

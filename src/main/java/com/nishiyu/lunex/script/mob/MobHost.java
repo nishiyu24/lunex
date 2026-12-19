@@ -51,7 +51,7 @@ public final class MobHost implements ScriptHost {
         RUNNING
     }
 
-    /** 覚えておく {@code console.log} とシステムの行の数（試験・診断用。保存しない）。 */
+    /** 覚えておく {@code Console.WriteLine} とシステムの行の数（試験・診断用。保存しない）。 */
     public static final int MAX_LOG = 50;
     public static final String TAG = "LunexScript";
     /** グリッドの動作の外部の処理の種類。 */

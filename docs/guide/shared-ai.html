@@ -316,7 +316,7 @@ public class Maid : AiScript {
 <tr><td>An action keeps failing immediately</td><td>An immediate failure suppresses repeat calls until the action’s retry time, such as 20 ticks for <code>findBlock</code>. Events, sensing and changed observations can wake it earlier. Use <code>bt.when</code> for urgent changes to state.</td></tr>
 <tr><td>The AI stops</td><td><code>/lunex ai status &lt;mob&gt;</code> reports version, status, reason and branch. Fix and save the definition or run <code>/lunex ai reset &lt;mob&gt;</code>. Runtime and synchronous budget errors affect that mob alone.</td></tr>
 <tr><td>Many mobs respond late</td><td>The limits are 10,000 instructions per call, 20,000 per mob per tick and 200,000 in total per tick. Mobs deferred by the global limit run on the next tick.</td></tr>
-<tr><td>Loading reruns <code>Main</code></td><td>The tree and variables normally resume. Keep nodes and actions out of fields because these values prevent restoration. Return the tree from <code>Main</code>.</td></tr>
+<tr><td>Loading reruns <code>Main</code></td><td>The tree and variables normally resume. State saved by an older Lunex version restarts from <code>Main</code>. Keep nodes and actions out of fields because these values prevent restoration. Return the tree from <code>Main</code>.</td></tr>
 <tr><td>A script needs coordinates</td><td>Entity handles expose health and type. Use <code>mob.near</code> for distance and <code>mob.findBlock</code> for landmarks.</td></tr>
 <tr><td>Mobs need to coordinate</td><td>Variables are private to each mob and cannot be inspected externally. Use <code>/lunex ai command</code>, an individual program’s <code>mob.command</code> or an add-on’s <code>MobAi.fire</code>.</td></tr>
 </tbody></table></div>

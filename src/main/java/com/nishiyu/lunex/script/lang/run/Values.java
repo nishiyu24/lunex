@@ -11,7 +11,8 @@ import java.util.Map;
  * <ul>
  *   <li>{@code int} は {@link Integer}、{@code double} は {@link Double}、{@code bool} は {@link Boolean}、{@code string} は {@link String}、
  *       {@code null} は Java の null</li>
- *   <li>配列は {@link ScriptArray}、オブジェクト・{@code Map}・json のオブジェクトは {@link ScriptMap}、関数は {@link Closure} か {@link MethodRef}、
+ *   <li>配列と {@code List<T>} は {@link ScriptArray}、オブジェクト・{@code Dictionary}・dynamic のオブジェクトは {@link ScriptMap}、
+ *       辞書の {@code Keys}・{@code Values} は {@link ScriptView}、関数は {@link Closure} か {@link MethodRef}、
  *       完了を待てる処理は {@link ScriptTask}、ゲームの値は {@link HostValue}</li>
  * </ul>
  */
@@ -64,6 +65,7 @@ public final class Values {
             case String s -> "string";
             case ScriptArray a -> "array";
             case ScriptMap m -> "object";
+            case ScriptView w -> "IEnumerable";
             case Closure c -> "function";
             case MethodRef m -> "function";
             case ScriptTask t -> "Task";
@@ -73,7 +75,20 @@ public final class Values {
         };
     }
 
-    /** 文字列の連結と {@code $"…"}・{@code console.log} での表示。 */
+    /**
+     * C# の文字への変換（文字列の連結・{@code $"…"}・{@code Console.WriteLine}・{@code ToString}・{@code string.Join}）。
+     * PC-2 から C# と同じく、{@code bool} は {@code True}・{@code False}、{@code null} は空の文字。数は {@link #formatDouble}。
+     * dynamic の配列・オブジェクトは JSON の文字（C# の型の名前ではない。静的な型の配列・List は文字にできない）。
+     */
+    public static String text(Object v) {
+        return switch (v) {
+            case null -> "";
+            case Boolean b -> b ? "True" : "False";
+            default -> display(v);
+        };
+    }
+
+    /** 誤りの文言とホストの表示に使う値の文字（{@code null} は {@code null}、bool は小文字）。 */
     public static String display(Object v) {
         return switch (v) {
             case null -> "null";
@@ -83,6 +98,7 @@ public final class Values {
             case Boolean b -> b ? "true" : "false";
             case ScriptArray a -> displayContainer(a);
             case ScriptMap m -> displayContainer(m);
+            case ScriptView w -> displayContainer(w);
             case HostValue h -> h.hostType() + "(" + h.hostId() + ")";
             case Closure c -> c.toString();
             case MethodRef m -> "<function " + m.name() + ">";
@@ -101,8 +117,9 @@ public final class Values {
     }
 
     /**
-     * double の表示（C# の既定の書き方に近い: 往復できる最短の桁。整数なら小数点を付けない）。
-     * 10^15 以上と 10^-5 未満は {@code 1E+21}・{@code 1.5E-07} の形。NaN と無限大は {@code NaN}・{@code Infinity}・{@code -Infinity}。
+     * double の表示（.NET Core 3.0 以降の {@code double.ToString()} を InvariantCulture で書いたときと同じ: 往復できる最短の桁。
+     * 整数なら小数点を付けない）。10^15 以上と 10^-4 未満は {@code 1E+15}・{@code 1E-05} の形（指数は 2 桁以上）。
+     * NaN と無限大は {@code NaN}・{@code Infinity}・{@code -Infinity}。
      */
     public static String formatDouble(double d) {
         if (Double.isNaN(d)) return "NaN";
@@ -111,7 +128,7 @@ public final class Values {
         String sign = d < 0 ? "-" : "";
         BigDecimal bd = new BigDecimal(Double.toString(Math.abs(d))).stripTrailingZeros();
         int exp = bd.precision() - bd.scale() - 1;
-        if (exp >= 15 || exp < -5) {
+        if (exp >= 15 || exp < -4) {
             String digits = bd.unscaledValue().toString();
             String mantissa = digits.length() == 1 ? digits : digits.charAt(0) + "." + digits.substring(1);
             int e = Math.abs(exp);
@@ -124,7 +141,7 @@ public final class Values {
     // JSON の文字
     // ==================================================================
 
-    /** JSON の文字にする（{@code JSON.stringify}）。JSON にできない値・循環は {@link RuntimeCode#JSON_UNSUPPORTED}。 */
+    /** JSON の文字にする（{@code Json.Stringify}）。JSON にできない値・循環は {@link RuntimeCode#JSON_UNSUPPORTED}。 */
     public static String toJsonText(Object v) {
         StringBuilder sb = new StringBuilder();
         writeJson(sb, v, 0);
@@ -142,14 +159,8 @@ public final class Values {
                 sb.append(formatDouble(d));
             }
             case String s -> quote(sb, s);
-            case ScriptArray a -> {
-                sb.append('[');
-                for (int i = 0; i < a.items.size(); i++) {
-                    if (i > 0) sb.append(',');
-                    writeJson(sb, a.items.get(i), depth + 1);
-                }
-                sb.append(']');
-            }
+            case ScriptArray a -> writeJsonArray(sb, a.items, depth);
+            case ScriptView w -> writeJsonArray(sb, w.items(), depth);
             case ScriptMap m -> {
                 sb.append('{');
                 boolean first = true;
@@ -164,6 +175,15 @@ public final class Values {
             }
             default -> throw new ScriptError(RuntimeCode.JSON_UNSUPPORTED, typeName(v));
         }
+    }
+
+    private static void writeJsonArray(StringBuilder sb, List<Object> items, int depth) {
+        sb.append('[');
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) sb.append(',');
+            writeJson(sb, items.get(i), depth + 1);
+        }
+        sb.append(']');
     }
 
     static void quote(StringBuilder sb, String s) {
@@ -209,6 +229,7 @@ public final class Values {
             case HostValue h -> h;
             case ScriptArray a -> a;
             case ScriptMap m -> m;
+            case ScriptView w -> w;
             case Closure c -> c;
             case MethodRef m -> m;
             case ScriptTask t -> t;

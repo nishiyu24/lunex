@@ -104,7 +104,7 @@ public final class ScriptModules {
                     .namespace("inventory")
                     .function("getInventorySize", "int (string target)").doc("指定したインベントリの最大スロット数(サイズ)を取得します。", "Gets the maximum number of slots (size) of the specified inventory.")
                     .function("getItemCount", "int (string target, int slot)").doc("指定したスロットに存在するアイテムの個数を取得します。", "Gets the quantity of items present in the specified slot.")
-                    .function("getItemData", "json (string target, int slot)").doc("指定したスロットのアイテムのNBTデータ情報を取得します。", "Gets the NBT data information of the item in the specified slot.")
+                    .function("getItemData", "dynamic (string target, int slot)").doc("指定したスロットのアイテムのNBTデータ情報を取得します。", "Gets the NBT data information of the item in the specified slot.")
                     .function("getItemName", "string (string target, int slot)").doc("指定したスロットに存在するアイテムのID(名前)を取得します。", "Gets the ID (name) of the item present in the specified slot.")
                     .function("getMaxStackSize", "int (string target, int slot)").doc("指定したスロットのアイテムの1スタックあたりの最大個数を取得します。", "Gets the maximum stack size of the item in the specified slot.")
                     .function("getTags", "string (string target, int slot)").doc("指定したスロットのアイテムに付与されているタグ一覧をカンマ区切りの文字列で取得します。", "Gets a comma-separated string of tags attached to the item in the specified slot.")
@@ -127,7 +127,7 @@ public final class ScriptModules {
                     .function("getMaxCount", "int (string target)").doc("データベースの最大容量（アイテム個数）を取得します。", "Returns the maximum capacity of the database (item count).")
                     .function("getResourceUsage", "double (string target, string resourceType)").doc("指定した動的リソース（item, energy, gas, mana等）の現在の使用量を取得します。", "Returns the current usage of the given dynamic resource (item, energy, gas, mana, ...).")
                     .function("getResourceCapacity", "double (string target, string resourceType)").doc("指定した動的リソース（item, energy, gas, mana等）の最大容量を取得します。", "Returns the maximum capacity of the given dynamic resource (item, energy, gas, mana, ...).")
-                    .function("getResources", "Map<string, { double amount; double capacity; }> (string target)").doc("Mainframeに登録されているすべてのリソース情報をテーブルで取得します。", "Returns every resource registered on the mainframe as a table.")
+                    .function("getResources", "Dictionary<string, { double amount; double capacity; }> (string target)").doc("Mainframeに登録されているすべてのリソース情報をテーブルで取得します。", "Returns every resource registered on the mainframe as a table.")
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> NET = register("net", () ->
@@ -225,7 +225,7 @@ public final class ScriptModules {
                     .describe("マシンのファイル（権限 file が要る）", "Machine files (needs the file permission)")
                     .namespace("fs")
                     .function("readFile", "string? (string path)")
-                    .doc("ファイル全体を文字列で読む（なければ null）。JSON は JSON.parse で読む", "Reads a whole file as a string (null if missing); parse JSON with JSON.parse")
+                    .doc("ファイル全体を文字列で読む（なければ null）。JSON は Json.Parse で読む", "Reads a whole file as a string (null if missing); parse JSON with Json.Parse")
                     .function("saveFile", "bool (string path, string content)").doc("ファイルにデータを保存します。", "Saves data to a file.")
                     .function("list", "string[] (string path)").doc("指定したディレクトリ内のファイルやフォルダの一覧を取得します。", "Lists the files and folders in the given directory.")
                     .function("exists", "bool (string path)").doc("指定したパスにファイルやフォルダが存在するか確認します。", "Checks whether a file or folder exists at the given path.")
@@ -244,7 +244,7 @@ public final class ScriptModules {
                     .doc("GET を送り、応答を待てる Task を返す", "Sends a GET request and returns a task for the response")
                     .function("post", "Task<HttpResponse> (string url, string body)")
                     .doc("POST を送り、応答を待てる Task を返す", "Sends a POST request and returns a task for the response")
-                    .function("request", "Task<HttpResponse> (string url, string method = \"GET\", string? body = null, Map<string, string>? headers = null)")
+                    .function("request", "Task<HttpResponse> (string url, string method = \"GET\", string? body = null, Dictionary<string, string>? headers = null)")
                     .doc("メソッド・本文・ヘッダーを指定して送り、応答を待てる Task を返す",
                             "Sends a request with a method, body and headers and returns a task for the response")
                     .build());

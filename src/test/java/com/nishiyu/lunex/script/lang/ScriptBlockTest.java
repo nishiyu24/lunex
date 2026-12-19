@@ -119,9 +119,9 @@ class ScriptBlockTest {
 
                     public override void Main() {
                         int[] xs = [1, 2, 3]; // 並び
-                        var m = new Map<string, int>();
+                        var m = new Dictionary<string, int>();
                         for (int i = 0; i < LIMIT; i++) {
-                            if (i % 2 == 0) console.log(i);
+                            if (i % 2 == 0) Console.WriteLine(i);
                             else if (i > 1) continue;
                             else break;
                         }
@@ -135,15 +135,15 @@ class ScriptBlockTest {
                         switch (k) {
                             case 1:
                             case 2:
-                                console.log("a");
+                                Console.WriteLine("a");
                                 break;
                             default:
                                 // 何もしない
                                 break;
                         }
                         var o = { radius: 12, filter: "x", deep: { a: [1, 2] } };
-                        Func<int, int> f = (int y) => y + (int)Math.floor(1.5);
-                        console.log(o.deep?.a[0] ?? -1 > 0 ? "p" : "n");
+                        Func<int, int> f = (int y) => y + (int)(int)Math.Floor(1.5);
+                        Console.WriteLine(o.deep?.a[0] ?? -1 > 0 ? "p" : "n");
                         { k = k << 1; }
                         ;
                     }
@@ -194,18 +194,19 @@ class ScriptBlockTest {
                     public override void Main() {
                         for (int i = 0; i < 3; i++) {
                             int sq = i * i;
-                            console.log(sq);
+                            Console.WriteLine(sq);
                         }
-                        foreach (var s in ["a"]) console.log(s);
+                        string[] words = ["a"];
+                        foreach (var s in words) Console.WriteLine(s);
                         int after = 1;
                         void local(int p) {
-                            console.log(p + after);
+                            Console.WriteLine(p + after);
                         }
                         local(after);
                         switch (after) {
                             case 1:
                                 int inCase = 2;
-                                console.log(inCase);
+                                Console.WriteLine(inCase);
                                 break;
                         }
                     }
@@ -240,14 +241,14 @@ class ScriptBlockTest {
         assertTrue(checked > 30, "確かめた参照の数 " + checked);
 
         // 範囲の外: for の変数はループの後で使えない、宣言より前も使えない
-        String src = "public class Program : MachineScript {\npublic override void Main() {\n    console.log(1);\n    for (int i = 0; i < 3; i++) {\n    }\n    int later = 2;\n    console.log(later);\n}\n}\n";
+        String src = "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(1);\n    for (int i = 0; i < 3; i++) {\n    }\n    int later = 2;\n    Console.WriteLine(later);\n}\n}\n";
         BlockTree t = tree(src);
         Map<Integer, BlockView.Var> badges = new HashMap<>();
         gatherVars(BlockView.build(t, null), badges);
         BlockView.Var i = badges.values().stream().filter(v -> v.name().equals("i")).findFirst().orElseThrow();
         BlockView.Var later = badges.values().stream().filter(v -> v.name().equals("later")).findFirst().orElseThrow();
         int afterLoop = src.indexOf("int later");
-        int firstLog = src.indexOf("console.log(1)");
+        int firstLog = src.indexOf("Console.WriteLine(1)");
         assertTrue(afterLoop >= i.to(), "ループの後は範囲外");
         assertTrue(firstLog < later.from(), "宣言より前は範囲外");
         assertEquals(src.lastIndexOf("}\n}"), later.to(), "ブロックの閉じ括弧まで");
@@ -265,7 +266,7 @@ class ScriptBlockTest {
 
     @Test
     void diagnosticsPointAtTheSameBlockAsInTheText() {
-        String src = "public class Program : MachineScript {\npublic override void Main() {\n    int x = \"a\";\n    console.log(undefinedName);\n}\n}\n";
+        String src = "public class Program : MachineScript {\npublic override void Main() {\n    int x = \"a\";\n    Console.WriteLine(undefinedName);\n}\n}\n";
         LunexScript.Analysis a = LunexScript.analyze(src, ScriptRunner.DECLS);
         BlockTree t = BlockTree.of(a.syntax());
         List<String> kinds = a.diagnostics().stream().map(d -> BlockTree.kindName(t.node(BlockView.nodeOf(t, d)))).toList();
@@ -281,7 +282,7 @@ class ScriptBlockTest {
                 public class Program : MachineScript {
                     public override void Main() {
                         on("redstone", (side, power) => {
-                            console.log(power + 1);
+                            Console.WriteLine(power + 1);
                         });
                     }
                 }
@@ -314,7 +315,7 @@ class ScriptBlockTest {
                     // 数える
                     int a = 1; // 最初
                     int b = 2;
-                    if (a < b) console.log(a);
+                    if (a < b) Console.WriteLine(a);
                     while (a < 3) {
                         a++;
                     }
@@ -333,12 +334,12 @@ class ScriptBlockTest {
         BlockTree t = tree(SAMPLE);
         Ast.Block mainBody = (Ast.Block) ((Ast.FunctionDecl) t.program().members().get(0)).body;
         String main = listOf(t, mainBody, "body");
-        String first = applyOk(SAMPLE, x -> new BlockEdit.Insert(main, 0, "console.log(0);"));
-        assertTrue(first.startsWith("public class Program : MachineScript {\n    public override void Main() {\n        console.log(0);\n        // 数える\n        int a = 1; // 最初\n"), first);
-        String middle = applyOk(SAMPLE, x -> new BlockEdit.Insert(main, 1, "console.log(0);"));
-        assertTrue(middle.contains("int a = 1; // 最初\n        console.log(0);\n        int b = 2;"), middle);
-        String last = applyOk(SAMPLE, x -> new BlockEdit.Insert(main, mainBody.body.size(), "console.log(9);"));
-        assertTrue(last.endsWith("        {}\n        console.log(9);\n    }\n}\n"), last);
+        String first = applyOk(SAMPLE, x -> new BlockEdit.Insert(main, 0, "Console.WriteLine(0);"));
+        assertTrue(first.startsWith("public class Program : MachineScript {\n    public override void Main() {\n        Console.WriteLine(0);\n        // 数える\n        int a = 1; // 最初\n"), first);
+        String middle = applyOk(SAMPLE, x -> new BlockEdit.Insert(main, 1, "Console.WriteLine(0);"));
+        assertTrue(middle.contains("int a = 1; // 最初\n        Console.WriteLine(0);\n        int b = 2;"), middle);
+        String last = applyOk(SAMPLE, x -> new BlockEdit.Insert(main, mainBody.body.size(), "Console.WriteLine(9);"));
+        assertTrue(last.endsWith("        {}\n        Console.WriteLine(9);\n    }\n}\n"), last);
         // 空のブロック・空の節・括弧のない本体（括弧で囲む）・一番外側
         Ast.Block empty = (Ast.Block) mainBody.body.get(mainBody.body.size() - 1);
         String inEmpty = applyOk(SAMPLE, x -> new BlockEdit.Insert(listOf(t, empty, "body"), 0, "a = 0;"));
@@ -348,9 +349,9 @@ class ScriptBlockTest {
         assertTrue(inCase.contains("            case 2:\n                break;\n"), inCase);
         Ast.If iff = (Ast.If) find(t, Ast.If.class, 0);
         String wrapped = applyOk(SAMPLE, x -> new BlockEdit.Insert(listOf(t, iff, "then"), 1, "b = 0;"));
-        assertTrue(wrapped.contains("if (a < b) {\n            console.log(a);\n            b = 0;\n        }"), wrapped);
+        assertTrue(wrapped.contains("if (a < b) {\n            Console.WriteLine(a);\n            b = 0;\n        }"), wrapped);
         String before = applyOk(SAMPLE, x -> new BlockEdit.Insert(listOf(t, iff, "then"), 0, "b = 0;"));
-        assertTrue(before.contains("if (a < b) {\n            b = 0;\n            console.log(a);\n        }"), before);
+        assertTrue(before.contains("if (a < b) {\n            b = 0;\n            Console.WriteLine(a);\n        }"), before);
         // クラスのメンバー（PC-1）と一番外側
         String members = listOf(t, t.program().classDecl(), "members");
         String top = applyOk(SAMPLE, x -> new BlockEdit.Insert(members, 1, "int helper() {\n    return 1;\n}"));
@@ -383,23 +384,23 @@ class ScriptBlockTest {
         String intoLoop = applyOk(SAMPLE, x -> new BlockEdit.Move(x.id(find(x, Ast.VarDecl.class, 1)), listOf(t, wBody, "body"), 1));
         assertTrue(intoLoop.contains("while (a < 3) {\n            a++;\n            int b = 2;\n        }"), intoLoop);
         String outOfIf = applyOk(SAMPLE, x -> new BlockEdit.Move(t.id(iff.then), listOf(t, mainBody, "body"), 0));
-        assertTrue(outOfIf.startsWith("public class Program : MachineScript {\n    public override void Main() {\n        console.log(a);\n") && outOfIf.contains("if (a < b) {}"), outOfIf);
+        assertTrue(outOfIf.startsWith("public class Program : MachineScript {\n    public override void Main() {\n        Console.WriteLine(a);\n") && outOfIf.contains("if (a < b) {}"), outOfIf);
         // 同じ位置は何も変えない
         assertEquals(ScriptTestSupport.format(SAMPLE), applyOk(SAMPLE, x -> new BlockEdit.Move(t.id(a), listOf(t, mainBody, "body"), 1)));
         // 自分の中へは動かせない
         assertEquals(BlockEdit.BAD_TARGET, reject(SAMPLE, x -> new BlockEdit.Move(t.id(w), listOf(t, wBody, "body"), 0)));
         // 括弧のない本体の中の文を、同じ本体の外側の if の本体へ（除いた後の文字で囲む）
-        String nested = "public class Program : MachineScript {\npublic override void Main() {\n    if (true) while (false) console.log(1);\n}\n}\n";
+        String nested = "public class Program : MachineScript {\npublic override void Main() {\n    if (true) while (false) Console.WriteLine(1);\n}\n}\n";
         BlockTree nt = tree(nested);
         Ast.If outer = (Ast.If) find(nt, Ast.If.class, 0);
         Ast.While inner = (Ast.While) outer.then;
         String r = applyOk(nested, x -> new BlockEdit.Move(nt.id(inner.body), listOf(nt, outer, "then"), 0));
-        assertTrue(r.contains("if (true) {\n            console.log(1);\n            while (false) {}\n        }"), r);
+        assertTrue(r.contains("if (true) {\n            Console.WriteLine(1);\n            while (false) {}\n        }"), r);
     }
 
     @Test
     void replaceKeepsTheStructureAndRejectsCodeThatWouldBreakIt() {
-        String src = "public class Program : MachineScript {\npublic override void Main() {\n    int x = 2 * 3;\n    console.log(x);\n}\n}\n";
+        String src = "public class Program : MachineScript {\npublic override void Main() {\n    int x = 2 * 3;\n    Console.WriteLine(x);\n}\n}\n";
         BlockTree t = tree(src);
         Ast.Binary mul = (Ast.Binary) find(t, Ast.Binary.class, 0);
         // 演算の途中は括弧で囲む（2 * (1 + 2)）
@@ -436,11 +437,11 @@ class ScriptBlockTest {
         assertEquals(BlockEdit.BAD_INDEX, reject(src, x -> new BlockEdit.Insert(body, 5, "x++;")));
         assertEquals(BlockEdit.NOT_STATEMENT, reject(src, x -> new BlockEdit.Delete(t.id(mul))));
         // コメントは置き換えても残る
-        String withComment = "public class Program : MachineScript {\npublic override void Main() {\n    // 前\n    console.log(1); // 後\n}\n}\n";
+        String withComment = "public class Program : MachineScript {\npublic override void Main() {\n    // 前\n    Console.WriteLine(1); // 後\n}\n}\n";
         BlockTree ct = tree(withComment);
         Ast.Stmt only = ((Ast.Block) ((Ast.FunctionDecl) ct.program().members().get(0)).body).body.get(0);
-        String replaced = applyOk(withComment, x -> new BlockEdit.Replace(ct.id(only), "console.log(2);"));
-        assertEquals("public class Program : MachineScript {\n    public override void Main() {\n        // 前\n        console.log(2); // 後\n    }\n}\n", replaced);
+        String replaced = applyOk(withComment, x -> new BlockEdit.Replace(ct.id(only), "Console.WriteLine(2);"));
+        assertEquals("public class Program : MachineScript {\n    public override void Main() {\n        // 前\n        Console.WriteLine(2); // 後\n    }\n}\n", replaced);
     }
 
     @Test
@@ -467,7 +468,7 @@ class ScriptBlockTest {
                     op = new BlockEdit.Move(t.id(stmts.get(rnd.nextInt(stmts.size()))), target.ref(), index);
                     isMove = true;
                 } else if (kind < 8) {
-                    op = new BlockEdit.Insert(target.ref(), index, target.kind() == BlockTree.ListKind.PROGRAM ? "const int C" + step + " = 1;" : "console.log(" + step + "); // c" + step);
+                    op = new BlockEdit.Insert(target.ref(), index, target.kind() == BlockTree.ListKind.PROGRAM ? "const int C" + step + " = 1;" : "Console.WriteLine(" + step + "); // c" + step);
                 } else if (!stmts.isEmpty() && stmts.size() > 3) {
                     op = new BlockEdit.Delete(t.id(stmts.get(rnd.nextInt(stmts.size()))));
                 } else {
@@ -500,7 +501,7 @@ class ScriptBlockTest {
                             // 足す
                             total += i * (i + 1);
                         }
-                        console.log(total);
+                        Console.WriteLine(total);
                     }
                 }
                 """;

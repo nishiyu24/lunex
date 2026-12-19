@@ -326,7 +326,7 @@ public final class ScriptModuleSpec {
         }
     }
 
-    /** {@code "Direction side, Map<string, int> data"} を {@code [[Direction, side], [Map<string, int>, data]]} に分ける。 */
+    /** {@code "Direction side, Dictionary<string, int> data"} を {@code [[Direction, side], [Dictionary<string, int>, data]]} に分ける。 */
     static List<String[]> splitParams(String params) {
         List<String[]> out = new ArrayList<>();
         if (params == null || params.isBlank()) return out;

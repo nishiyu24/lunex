@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * {@code JSON.parse}。オブジェクトは {@link ScriptMap}、配列は {@link ScriptArray}。
+ * {@code Json.Parse}。オブジェクトは {@link ScriptMap}、配列は {@link ScriptArray}。
  * 数は小数点・指数がなく int の範囲なら int、それ以外は double。入れ子は 128 段まで。
  */
 final class Json {

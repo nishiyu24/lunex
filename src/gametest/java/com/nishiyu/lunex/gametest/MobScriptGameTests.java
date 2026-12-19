@@ -105,22 +105,22 @@ public class MobScriptGameTests {
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
                         if (mob.isMechanical() && mob.getItemCount(1) == 1) {
-                            console.log("refuel:" + mob.refuel(1));
+                            Console.WriteLine("refuel:" + mob.refuel(1));
                         }
                         bool f1 = await mob.forward();
                         bool t = await mob.turnRight();
                         if (mob.getFacing() == Direction.EAST) {
-                            console.log("east");
+                            Console.WriteLine("east");
                         }
                         bool f2 = await mob.forward();
-                        console.log("moved:" + f1 + "," + t + "," + f2);
+                        Console.WriteLine("moved:" + f1 + "," + t + "," + f2);
                         if (mob.getItemDetail(1) == null) {
-                            console.log("coal used");
+                            Console.WriteLine("coal used");
                         }
                         if (!await mob.dig(1, 2, Direction.UP)) {
-                            console.log("dig:" + mob.getLastGridError());
+                            Console.WriteLine("dig:" + mob.getLastGridError());
                         }
-                        console.log("done");
+                        Console.WriteLine("done");
                     }
                 }
                 """);
@@ -128,7 +128,7 @@ public class MobScriptGameTests {
             noError(helper, mob);
             helper.assertTrue(logged(host, "done"), "最後まで動く: " + host.log());
             helper.assertTrue(logged(host, "refuel:16000"), "refuel: " + host.log());
-            helper.assertTrue(logged(host, "moved:true,true,true"), "await で 1 つずつ終わりを待つ: " + host.log());
+            helper.assertTrue(logged(host, "moved:True,True,True"), "await で 1 つずつ終わりを待つ: " + host.log());
             helper.assertTrue(logged(host, "east") && logged(host, "coal used"), "向きと消費: " + host.log());
             helper.assertTrue(logged(host, "dig:nothing_to_dig"), "掘るものがなければ false と理由: " + host.log());
             helper.assertTrue(cellOf(helper, mob).equals(START.north().east()), "北→東へ 1 マスずつ: " + cellOf(helper, mob));
@@ -149,12 +149,12 @@ public class MobScriptGameTests {
         MobHost host = start(helper, mob, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        console.log("refuelExplicit:" + mob.refuel(1, 1));
-                        console.log("refuelOmitted:" + mob.refuel(1));
-                        console.log("transfer:" + mob.transferTo(3, 4, 4));
-                        console.log("transferRest:" + mob.transferTo(3, 5, 64));
+                        Console.WriteLine("refuelExplicit:" + mob.refuel(1, 1));
+                        Console.WriteLine("refuelOmitted:" + mob.refuel(1));
+                        Console.WriteLine("transfer:" + mob.transferTo(3, 4, 4));
+                        Console.WriteLine("transferRest:" + mob.transferTo(3, 5, 64));
                         mob.transferTo(3, 6, -1);
-                        console.log("not reached");
+                        Console.WriteLine("not reached");
                     }
                 }
                 """);
@@ -178,7 +178,7 @@ public class MobScriptGameTests {
                     public override async Task Main(Mob mob) {
                         await mob.forward();
                         mob.moveTo(%d, %d, %d);
-                        console.log("done");
+                        Console.WriteLine("done");
                     }
                 }
                 """.formatted(target.getX(), target.getY(), target.getZ()));
@@ -219,7 +219,7 @@ public class MobScriptGameTests {
         MobHost host = start(helper, mob, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        mob.on("click", p => { console.log("click"); });
+                        mob.on("click", p => { Console.WriteLine("click"); });
                         while (true) {
                             await mob.turnLeft();
                         }
@@ -257,7 +257,7 @@ public class MobScriptGameTests {
                     public override async Task Main(Mob mob) {
                         await mob.forward();
                         await mob.turnLeft();
-                        console.log("done");
+                        Console.WriteLine("done");
                     }
                 }
                 """);
@@ -278,7 +278,7 @@ public class MobScriptGameTests {
         MobHost host = start(helper, mob, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        console.log("before");
+                        Console.WriteLine("before");
                         mob.setAi("lunex:no_such_ai");
                     }
                 }
@@ -308,7 +308,7 @@ public class MobScriptGameTests {
         helper.assertTrue(!host.isRunning() && cellOf(helper, mob).equals(START), "何もしない");
 
         CustomBioMobEntity plain = spawn(helper, START.east(2), Direction.NORTH, 10_000, false);
-        program(helper, plain, "ok.cs", "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    console.log(\"hi\");\n}\n}\n");
+        program(helper, plain, "ok.cs", "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    Console.WriteLine(\"hi\");\n}\n}\n");
         helper.assertTrue(!plain.script().start(""), "mechanical でないモブは動かせない");
         helper.assertTrue(plain.getPersistentData().getString("LastError").contains("mechanical"), plain.getPersistentData().getString("LastError"));
         mob.discard();
@@ -327,11 +327,11 @@ public class MobScriptGameTests {
         MobHost host = start(helper, mob, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        console.log("main");
+                        Console.WriteLine("main");
                         mob.refuel(1, 1);
                         while (true) {
                             if (!await mob.turnLeft()) {
-                                console.log("turn failed");
+                                Console.WriteLine("turn failed");
                             }
                         }
                     }
@@ -383,14 +383,14 @@ public class MobScriptGameTests {
         MobHost host = start(helper, mob, """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        console.log("gt:" + gtaddon.ping("x"));
+                        Console.WriteLine("gt:" + gtaddon.ping("x"));
                         int hurts = 0;
                         mob.on("hurt", (amount, source, attacker) => {
                             hurts = hurts + 1;
-                            console.log("hurt:" + hurts + ":" + source + ":" + (attacker == null));
+                            Console.WriteLine("hurt:" + hurts + ":" + source + ":" + (attacker == null));
                         });
-                        mob.on("gt_ping", v => { console.log("gt_ping:" + v); });
-                        mob.on("click", p => { console.log("click:" + p.type); });
+                        mob.on("gt_ping", v => { Console.WriteLine("gt_ping:" + v); });
+                        mob.on("click", p => { Console.WriteLine("click:" + p.type); });
                     }
                 }
                 """);
@@ -409,7 +409,7 @@ public class MobScriptGameTests {
                 helper.assertTrue(mob.interact(player, InteractionHand.MAIN_HAND).consumesAction(), "購読していれば素手の右クリックを使う");
             }
             helper.assertTrue(logged(host, "gt:pong:x"), "拡張モジュールの実装: " + host.log());
-            helper.assertTrue(count(host, "hurt:") == 1 && logged(host, "hurt:1:generic:true"), "hurt はダメージが入ったときだけ: " + host.log());
+            helper.assertTrue(count(host, "hurt:") == 1 && logged(host, "hurt:1:generic:True"), "hurt はダメージが入ったときだけ: " + host.log());
             helper.assertTrue(logged(host, "gt_ping:7"), "拡張イベント: " + host.log());
             helper.assertTrue(logged(host, "click:minecraft:player"), "click: " + host.log());
             helper.assertTrue(host.isRunning(), "購読があるあいだは動き続ける");
@@ -428,9 +428,9 @@ public class MobScriptGameTests {
                         await wait(20);
                         mob.command("stay");
                         await wait(20);
-                        console.log("path:" + mob.getRunningPath());
+                        Console.WriteLine("path:" + mob.getRunningPath());
                         mob.clearAi();
-                        console.log("done");
+                        Console.WriteLine("done");
                     }
                 }
                 """);
@@ -451,7 +451,7 @@ public class MobScriptGameTests {
         TreeSpec behaviors = mob.brain.rootSpec();
         mob.brain.setScriptTree(BtActions.WAIT.with("ticks", 0), false);
         helper.assertTrue(mob.brain.hasScriptTree(), "SCRIPT 段に載る");
-        MobHost host = start(helper, mob, "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    console.log(\"started\");\n}\n}\n");
+        MobHost host = start(helper, mob, "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    Console.WriteLine(\"started\");\n}\n}\n");
         helper.succeedWhen(() -> {
             helper.assertTrue(logged(host, "started"), "動く");
             helper.assertTrue(!mob.brain.hasScriptTree(), "前の木は外れる");

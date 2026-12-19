@@ -106,7 +106,7 @@ public final class Natives {
         return new Builder(declarations);
     }
 
-    /** 標準の関数（{@code console}・{@code JSON}・{@code Math}・{@code wait}）を入れた状態から始める。 */
+    /** 標準の関数（{@code Console}・{@code Json}・{@code Math}・{@code Random}・{@code Array}・{@code string}・{@code wait}）を入れた状態から始める。 */
     public static Builder standard(Declarations declarations) {
         Builder b = new Builder(declarations);
         StandardNatives.install(b);
@@ -128,6 +128,16 @@ public final class Natives {
 
         public Builder function(String owner, String member, int cost, Function fn) {
             return put(owner, member, fn, cost, false);
+        }
+
+        /** 型の関数。同じ名前の入れ物があっても型に結び付ける（標準の {@code Random.Next}）。 */
+        public Builder typeFunction(String owner, String member, Function fn) {
+            if (!(declarations.namedTypes().get(owner) instanceof Type.Opaque o) || o.isNamespace()) {
+                throw new IllegalArgumentException("unknown type " + owner);
+            }
+            if (o.declaringType(member) != o) throw new IllegalArgumentException("undeclared member " + owner + "." + member);
+            entries.put(owner + "." + member, new Entry(owner + "." + member, fn, 1, false));
+            return this;
         }
 
         /** 型・API の入れ物の項目（値の読み取り）。 */

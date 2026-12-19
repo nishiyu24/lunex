@@ -14,6 +14,8 @@ import java.util.function.Consumer;
 /**
  * 型（{@link Ast.TypeNode}）を {@link Type} にする。名前は組み込みの型・宣言の型・型引数の順に探す。
  * {@code Func<A, R>}・{@code Action<A>} は関数型、{@code Task} は {@code Task<void>}、{@code T?} は {@code T | null}。
+ * {@code List<T>}・{@code IEnumerable<T>}・{@code Dictionary<K, V>}・{@code dynamic} は PC-2 の標準の型。
+ * 旧名（{@code Map<K, V>}・{@code json}）は新しい名前を示して誤りにし、新しい型として読み続ける。
  * {@code void} は戻り値（{@code Func} の最後の型引数は除く）にだけ書ける。
  */
 public final class TypeResolver {
@@ -145,9 +147,25 @@ public final class TypeResolver {
                 List<Type> args = resolveArgs(n, env);
                 return arity(n, args, 1) ? new Type.Task(args.get(0)) : Types.ERROR;
             }
-            case "Map" -> {
+            case "Dictionary", "Map" -> {
+                if (n.name.equals("Map")) report.accept(Diagnostic.of(DiagCode.RENAMED, n.span(), "Map<K, V>", "Dictionary<K, V>"));
                 List<Type> args = resolveArgs(n, env);
-                return arity(n, args, 2) ? new Type.MapOf(args.get(0), args.get(1)) : Types.ERROR;
+                if (!arity(n, args, 2)) return Types.ERROR;
+                Type key = args.get(0);
+                // 鍵は値で比べられる型だけ（ゲームの値・配列などは同じものでも別の鍵になりうる）。C# より狭い
+                if (!Types.isDictionaryKey(key)) {
+                    report.accept(Diagnostic.of(DiagCode.DICTIONARY_KEY, n.args.get(0).span(), Types.display(key)));
+                    return Types.ERROR;
+                }
+                return new Type.MapOf(key, args.get(1));
+            }
+            case "List" -> {
+                List<Type> args = resolveArgs(n, env);
+                return arity(n, args, 1) ? new Type.ListOf(args.get(0)) : Types.ERROR;
+            }
+            case "IEnumerable" -> {
+                List<Type> args = resolveArgs(n, env);
+                return arity(n, args, 1) ? new Type.Seq(args.get(0)) : Types.ERROR;
             }
             default -> {
             }
@@ -158,7 +176,11 @@ public final class TypeResolver {
             case "bool" -> Types.BOOL;
             case "string" -> Types.STRING;
             case "void" -> Types.VOID;
-            case "json" -> Types.JSON;
+            case "dynamic" -> Types.JSON;
+            case "json" -> {
+                report.accept(Diagnostic.of(DiagCode.RENAMED, n.span(), "json", "dynamic"));
+                yield Types.JSON;
+            }
             default -> null;
         };
         if (builtin != null) {

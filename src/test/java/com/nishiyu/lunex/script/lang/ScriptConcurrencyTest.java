@@ -35,7 +35,7 @@ class ScriptConcurrencyTest {
                     on("ping", n => {
                         total += n;
                         seen++;
-                        console.log($"{seen} {total}");
+                        Console.WriteLine($"{seen} {total}");
                     });
                 }
             }
@@ -121,15 +121,15 @@ class ScriptConcurrencyTest {
                             var res = await http.get($"https://example.com/{i}");
                             return res.status;
                         }
-                        var tasks = new Map<int, Task<int>>();
+                        var tasks = new Dictionary<int, Task<int>>();
                         for (int i = 0; i < %d; i++) {
-                            tasks.set(i, Fetch(i));
+                            tasks[i] = Fetch(i);
                         }
                         int sum = 0;
-                        foreach (var t in tasks.values()) {
+                        foreach (var t in tasks.Values) {
                             sum += await t;
                         }
-                        console.log($"sum {sum}");
+                        Console.WriteLine($"sum {sum}");
                     }
                 }
                 """.formatted(requests), Limits.DEFAULT.withMaxTasks(1_000));
@@ -155,18 +155,18 @@ class ScriptConcurrencyTest {
         String src = """
                 public class Program : MachineScript {
                     public override async Task Main() {
-                        var m = new Map<string, int>();
+                        var m = new Dictionary<string, int>();
                         int x = 1;
                         for (int round = 0; round < 200; round++) {
                             for (int i = 0; i < 50; i++) {
                                 x = (x * 1103515245 + 12345) % 2147483647;
-                                m.set($"k{i}", x);
+                                m[$"k{i}"] = x;
                             }
                             if (round % 20 == 0) {
                                 await wait(1);
                             }
                         }
-                        console.log($"{x} {m.size} {JSON.stringify(m.keys().slice(0, 2))}");
+                        Console.WriteLine($"{x} {m.Count} {Json.Stringify(m.Keys.ToList().GetRange(0, 2))}");
                     }
                 }
                 """;

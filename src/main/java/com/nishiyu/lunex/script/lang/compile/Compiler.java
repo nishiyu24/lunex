@@ -654,11 +654,15 @@ public final class Compiler {
     }
 
     private void compileForEach(ForEach f) {
+        Type iterable = typeOf(f.iterable);
+        if (iterable instanceof Type.ListOf || iterable instanceof Type.Seq) {
+            compileForEachEnumerable(f, Types.elementOf(iterable));
+            return;
+        }
         Symbol var = symbol(f.name);
         int arr = cur.temp();
         int idx = cur.temp();
         int slot = cur.allocate(var);
-        Type iterable = typeOf(f.iterable);
         Type element = iterable instanceof Type.Array a ? a.element() : Types.JSON;
         expr(f.iterable);
         out().emit(Op.STORE_LOCAL, arr);
@@ -688,6 +692,46 @@ public final class Compiler {
         out().emit(Op.INT, 1);
         out().emit(Op.ADD_I);
         out().emit(Op.STORE_LOCAL, idx);
+        out().jump(Op.JUMP, top);
+        out().place(end);
+    }
+
+    /**
+     * {@code List<T>}・{@code IEnumerable<T>} の foreach（PC-2）。C# の列挙子と同じく、次の要素を読むたびに元の版を確かめ、
+     * 途中で List・Dictionary に足した・消した（辞書は足した・空にした）なら誤りにする。配列と dynamic は版を見ない（上の形）。
+     */
+    private void compileForEachEnumerable(ForEach f, Type element) {
+        Symbol var = symbol(f.name);
+        int src = cur.temp();
+        int items = cur.temp();
+        int ver = cur.temp();
+        int idx = cur.temp();
+        int slot = cur.allocate(var);
+        expr(f.iterable);
+        out().emit(Op.DUP);
+        out().emit(Op.STORE_LOCAL, src);
+        out().span = f.iterable.span();
+        out().emit(Op.ITER_START);
+        out().emit(Op.STORE_LOCAL, ver);
+        out().emit(Op.STORE_LOCAL, items);
+        out().emit(Op.INT, 0);
+        out().emit(Op.STORE_LOCAL, idx);
+        Label top = new Label();
+        Label cont = new Label();
+        Label end = new Label();
+        out().place(top);
+        out().span = f.iterable.span();
+        out().emit(Op.ITER_NEXT, src, items, ver, idx, 0);
+        out().ref(end, out().size - 1);
+        if (captured.contains(var)) {
+            // foreach の変数は反復ごとに別の格納場所（C# 5 以降と同じ）。要素は積んだまま
+            out().emit(Op.NEW_CELL, slot);
+        }
+        convert(element, var.type());
+        store(var);
+        out().span = f.span();
+        loop(new Loop(end, cont), f.body);
+        out().place(cont);
         out().jump(Op.JUMP, top);
         out().place(end);
     }
@@ -785,8 +829,7 @@ public final class Compiler {
             case BoolLit b -> out().emit(b.value ? Op.TRUE : Op.FALSE);
             case NullLit n -> out().emit(Op.NULL);
             case ArrayLit a -> {
-                Type t = typeOf(a);
-                Type element = t instanceof Type.Array arr ? arr.element() : null;
+                Type element = Types.elementOf(typeOf(a));
                 for (Expr el : a.elements) exprTo(el, element);
                 out().emit(Op.NEW_ARRAY, a.elements.size());
             }
@@ -827,11 +870,22 @@ public final class Compiler {
             case Member m -> chainTop(m);
             case Index i -> chainTop(i);
             case New n -> {
-                for (Expr a : n.args) {
-                    expr(a);
-                    out().emit(Op.POP);
+                Type t = Types.nonNull(typeOf(n));
+                if (t instanceof Type.ListOf) {
+                    // new List<T>() は空、new List<T>(xs) は xs の写し
+                    if (n.args.isEmpty()) {
+                        out().emit(Op.NEW_ARRAY, 0);
+                    } else {
+                        expr(n.args.get(0));
+                        out().emit(Op.CALL_METHOD, name("ToList"), 0);
+                    }
+                } else {
+                    for (Expr a : n.args) {
+                        expr(a);
+                        out().emit(Op.POP);
+                    }
+                    out().emit(Op.NEW_MAP);
                 }
-                out().emit(Op.NEW_MAP);
             }
             case Cast c -> {
                 expr(c.operand);
@@ -1002,35 +1056,37 @@ public final class Compiler {
             case Index i -> {
                 int obj = cur.temp();
                 int idx = cur.temp();
+                int get = getOp(i);
+                int set = setOp(i);
                 expr(i.object);
                 out().emit(Op.STORE_LOCAL, obj);
-                expr(i.index);
+                indexExpr(i);
                 out().emit(Op.STORE_LOCAL, idx);
                 if (op.equals("=")) {
                     out().emit(Op.LOAD_LOCAL, obj);
                     out().emit(Op.LOAD_LOCAL, idx);
                     exprTo(a.value, declared);
-                    out().emit(Op.SET_INDEX);
+                    out().emit(set);
                 } else if (op.equals("??=")) {
                     Label end = new Label();
                     out().emit(Op.LOAD_LOCAL, obj);
                     out().emit(Op.LOAD_LOCAL, idx);
-                    out().emit(Op.GET_INDEX);
+                    out().emit(get);
                     out().jump(Op.JUMP_IF_NOT_NULL, end);
                     out().emit(Op.LOAD_LOCAL, obj);
                     out().emit(Op.LOAD_LOCAL, idx);
                     exprTo(a.value, Types.nonNull(declared));
-                    out().emit(Op.SET_INDEX);
+                    out().emit(set);
                     out().place(end);
                 } else {
                     out().emit(Op.LOAD_LOCAL, obj);
                     out().emit(Op.LOAD_LOCAL, idx);
                     out().emit(Op.LOAD_LOCAL, obj);
                     out().emit(Op.LOAD_LOCAL, idx);
-                    out().emit(Op.GET_INDEX);
+                    out().emit(get);
                     expr(a.value);
                     compound(op, declared, typeOf(a.value));
-                    out().emit(Op.SET_INDEX);
+                    out().emit(set);
                 }
             }
             default -> throw new IllegalStateException("assignment target");
@@ -1088,17 +1144,17 @@ public final class Compiler {
                 int old = cur.temp();
                 expr(i.object);
                 out().emit(Op.STORE_LOCAL, obj);
-                expr(i.index);
+                indexExpr(i);
                 out().emit(Op.STORE_LOCAL, idx);
                 out().emit(Op.LOAD_LOCAL, obj);
                 out().emit(Op.LOAD_LOCAL, idx);
                 out().emit(Op.LOAD_LOCAL, obj);
                 out().emit(Op.LOAD_LOCAL, idx);
-                out().emit(Op.GET_INDEX);
+                out().emit(getOp(i));
                 out().emit(Op.DUP);
                 out().emit(Op.STORE_LOCAL, old);
                 addOne.run();
-                out().emit(Op.SET_INDEX);
+                out().emit(setOp(i));
                 if (!u.prefix) {
                     out().emit(Op.POP);
                     out().emit(Op.LOAD_LOCAL, old);
@@ -1149,16 +1205,35 @@ public final class Compiler {
             case Index i -> {
                 chainObject(i.object, end);
                 if (i.optional) out().jump(Op.JUMP_IF_NULL, end);
-                expr(i.index);
+                indexExpr(i);
                 out().span = i.span();
-                out().emit(Op.GET_INDEX);
+                out().emit(getOp(i));
             }
             case Call c -> callLink(c, end);
             default -> expr(e);
         }
     }
 
-    /** オブジェクト・json の項目か（それ以外は文字列・配列・Map・ホストの値などが持つ項目）。 */
+    /** 添字の式（{@code Dictionary} の鍵は鍵の型へ。{@code Dictionary<double, V>} の {@code d[1]} は 1.0 の鍵）。 */
+    private void indexExpr(Index i) {
+        if (Types.nonNull(typeOf(i.object)) instanceof Type.MapOf m) exprTo(i.index, m.key());
+        else expr(i.index);
+    }
+
+    /** 添字を読む命令（{@code Dictionary} は鍵がなければ誤りの {@link Op#GET_ITEM}、ほかは {@link Op#GET_INDEX}）。 */
+    private int getOp(Index i) {
+        return Types.nonNull(typeOf(i.object)) instanceof Type.MapOf ? Op.GET_ITEM : Op.GET_INDEX;
+    }
+
+    /** 添字に入れる命令（{@code Dictionary} は {@link Op#SET_ITEM}、{@code List} は版を進める {@link Op#SET_LIST_ITEM}）。 */
+    private int setOp(Index i) {
+        Type t = Types.nonNull(typeOf(i.object));
+        if (t instanceof Type.MapOf) return Op.SET_ITEM;
+        if (t instanceof Type.ListOf) return Op.SET_LIST_ITEM;
+        return Op.SET_INDEX;
+    }
+
+    /** オブジェクト・dynamic の項目か（それ以外は文字列・配列・List・Dictionary・ホストの値などが持つ項目）。 */
     private boolean isFieldAccess(Member m) {
         Type owner = Types.nonNull(typeOf(m.object));
         return owner instanceof Type.Obj || owner == Types.JSON;

@@ -343,7 +343,8 @@ public final class MachineHost implements ScriptHost {
     // ==========================================
 
     /**
-     * 端末の 1 行を動かす。式なら値を表示し（{@code console.log(式)}）、文ならそのまま動かす（文末の {@code ;} は省ける）。
+     * 端末の 1 行を動かす。式なら値を表示し（{@code Console.WriteLine(式)}。配列・List・Dictionary などは
+     * {@code Console.WriteLine(Json.Stringify(式))}）、文ならそのまま動かす（文末の {@code ;} は省ける）。
      * 行は別のプログラムとして動かすので、変数は次の行に残らない。
      *
      * @return 検査を通って動き始めたら true
@@ -358,9 +359,17 @@ public final class MachineHost implements ScriptHost {
         }
         ScriptLedger.Context ctx = currentContext();
         String expr = body.endsWith(";") ? body.substring(0, body.length() - 1) : body;
-        MachineScripts.Compiled c = MachineScripts.compile(wrapLine("console.log(" + expr + ");"), ctx);
+        String kept = "Console.WriteLine(" + expr + ");";
+        MachineScripts.Compiled c = MachineScripts.compile(wrapLine(kept), ctx);
         String statement = body.endsWith(";") || body.endsWith("}") ? body : body + ";";
-        String kept = "console.log(" + expr + ");";
+        if (!c.ok()) {
+            String json = "Console.WriteLine(Json.Stringify(" + expr + "));";
+            MachineScripts.Compiled j = MachineScripts.compile(wrapLine(json), ctx);
+            if (j.ok()) {
+                c = j;
+                kept = json;
+            }
+        }
         if (!c.ok()) {
             c = MachineScripts.compile(wrapLine(statement), ctx);
             kept = statement;

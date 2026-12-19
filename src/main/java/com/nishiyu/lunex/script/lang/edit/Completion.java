@@ -65,7 +65,8 @@ public final class Completion {
             "return", "var", "const", "new", "async", "await", "true", "false", "null",
             // PC-1: 外枠とメンバー
             "using", "class", "public", "private", "protected", "internal", "static", "readonly", "override");
-    static final List<String> BUILTIN_TYPES = List.of("int", "double", "bool", "string", "void", "Task", "Func", "Action", "Map");
+    static final List<String> BUILTIN_TYPES = List.of("int", "double", "bool", "string", "void", "dynamic", "Task", "Func", "Action",
+            "List", "Dictionary", "IEnumerable");
 
     private Completion() {
     }

@@ -61,7 +61,7 @@ public final class BlockPalette {
         out.add(stmt("control", "control", "while", "while (false) {\n}", "条件が成り立つ間くり返す", "Repeats while the condition holds"));
         out.add(stmt("control", "control", "for", "for (int i = 0; i < 10; i++) {\n}", "回数を数えてくり返す（i は中だけで使える）",
                 "Counts and repeats (i is usable only inside)"));
-        out.add(stmt("control", "control", "foreach", "foreach (var item in [1, 2, 3]) {\n}", "並びの要素ごとにくり返す（item は中だけで使える）",
+        out.add(stmt("control", "control", "foreach", "foreach (var item in new List<int>()) {\n}", "並びの要素ごとにくり返す（item は中だけで使える）",
                 "Repeats for each element (item is usable only inside)"));
         out.add(stmt("control", "control", "switch", "switch (0) {\n    case 0:\n        break;\n    default:\n        break;\n}",
                 "値で分ける", "Chooses by value"));
@@ -77,9 +77,9 @@ public final class BlockPalette {
         out.add(stmt("function", "function", "function", "void helper() {\n}", "関数を作る（引数と戻り値の型を書く）",
                 "Defines a function (write the parameter and return types)"));
         out.add(stmt("function", "function", "function → int", "int compute(int x) {\n    return x;\n}", "値を返す関数", "Function returning a value"));
-        if (decls.globals().containsKey("console")) {
-            out.add(new Item("console", "call", "console.log", "console.log(\"\");", null,
-                    new Doc("文字を記録に出す", "Writes to the log"), "void (json value)"));
+        if (decls.globals().containsKey("Console")) {
+            out.add(new Item("console", "call", "Console.WriteLine", "Console.WriteLine(\"\");", null,
+                    new Doc("文字を記録に出す（1 行）", "Writes a line to the log"), "void (object? value)"));
         }
         if (decls.globals().containsKey("wait")) {
             boolean canAwait = host == HostKind.MOB;
@@ -168,8 +168,8 @@ public final class BlockPalette {
                 case "double" -> "0.0";
                 case "string" -> "\"\"";
                 case "bool" -> "false";
-                case "json" -> "null";
-                case "Map" -> "new()";
+                case "dynamic" -> "null";
+                case "Dictionary", "List" -> "new()";
                 case "Action", "Func" -> {
                     int arity = n.args.size() - (n.name.equals("Func") ? 1 : 0);
                     List<String> ps = new ArrayList<>();

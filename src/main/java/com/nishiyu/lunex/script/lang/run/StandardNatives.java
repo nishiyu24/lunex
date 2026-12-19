@@ -1,69 +1,145 @@
 package com.nishiyu.lunex.script.lang.run;
 
 /**
- * 言語の標準の関数（{@code console}・{@code JSON}・{@code Math}・{@code wait}）。宣言は {@code StandardLibrary}。
+ * 言語の標準の関数（{@code Console}・{@code Json}・{@code Math}・{@code Random}・{@code Array}・{@code string}・{@code wait}）。
+ * 宣言は {@code StandardLibrary}。PC-2 から C# と同じ名前・結果（{@code Math.Floor} は double、{@code Math.Round} は偶数への丸め）。
  *
- * <p>C# との違い: 丸め（{@code floor}・{@code ceil}・{@code round}・{@code trunc}）は int を返し、int の範囲外は端の値に丸める。
- * {@code round} は C# の {@code Math.Round} と同じく偶数への丸め（2.5 → 2）。{@code randomInt(min, max)} は {@code max} を含まない。
+ * <p>{@code Array} のうち関数を要素ごとに呼ぶもの（{@code Exists}・{@code ConvertAll} など）は、途中で予算が切れても続きから動かせるよう
+ * 実行器が枠（{@link Fiber.LoopFrame}）で動かす。ここでは名前だけを結び付ける（宣言の過不足の検査のため）。
  */
 final class StandardNatives {
+
+    /** 実行器が枠で動かす {@code Array} の関数。 */
+    static final java.util.Set<String> ARRAY_LOOPS = java.util.Set.of("Exists", "TrueForAll", "FindIndex", "FindAll", "ConvertAll", "ForEach");
 
     private StandardNatives() {
     }
 
     static void install(Natives.Builder b) {
-        b.function("console", "log", c -> {
-            c.log(Values.display(c.arg(0)));
+        b.function("Console", "WriteLine", c -> {
+            c.log(c.argCount() == 0 ? "" : Values.text(c.arg(0)));
             return null;
         });
-        b.function("JSON", "parse", c -> {
+        b.function("Json", "Parse", c -> {
             String text = c.stringArg(0);
             c.charge(text.length() / 32);
             return Json.parse(text, c.instance().limits());
         });
-        b.function("JSON", "stringify", c -> {
+        b.function("Json", "Stringify", c -> {
             String s = Values.toJsonText(c.arg(0));
             c.charge(s.length() / 32);
             c.instance().checkString(s);
             return s;
         });
         b.property("Math", "PI", c -> Math.PI);
-        b.function("Math", "abs", c -> {
+        b.property("Math", "E", c -> Math.E);
+        b.function("Math", "Abs", c -> {
             if (c.arg(0) instanceof Integer i) {
-                if (i == Integer.MIN_VALUE) throw new ScriptError(RuntimeCode.OVERFLOW, "Math.abs");
+                if (i == Integer.MIN_VALUE) throw new ScriptError(RuntimeCode.OVERFLOW, "Math.Abs");
                 return Math.abs(i);
             }
             return Math.abs(c.doubleArg(0));
         });
-        b.function("Math", "sign", c -> c.arg(0) instanceof Integer i ? Integer.signum(i) : (int) Math.signum(c.doubleArg(0)));
-        b.function("Math", "min", c -> c.arg(0) instanceof Integer x && c.arg(1) instanceof Integer y
-                ? (Object) Math.min(x, y) : (Object) Math.min(c.doubleArg(0), c.doubleArg(1)));
-        b.function("Math", "max", c -> c.arg(0) instanceof Integer x && c.arg(1) instanceof Integer y
-                ? (Object) Math.max(x, y) : (Object) Math.max(c.doubleArg(0), c.doubleArg(1)));
-        b.function("Math", "floor", c -> toInt(Math.floor(c.doubleArg(0))));
-        b.function("Math", "ceil", c -> toInt(Math.ceil(c.doubleArg(0))));
-        b.function("Math", "round", c -> toInt(Math.rint(c.doubleArg(0))));
-        b.function("Math", "trunc", c -> toInt(c.doubleArg(0)));
-        b.function("Math", "sqrt", c -> Math.sqrt(c.doubleArg(0)));
-        b.function("Math", "sin", c -> Math.sin(c.doubleArg(0)));
-        b.function("Math", "cos", c -> Math.cos(c.doubleArg(0)));
-        b.function("Math", "tan", c -> Math.tan(c.doubleArg(0)));
-        b.function("Math", "atan2", c -> Math.atan2(c.doubleArg(0), c.doubleArg(1)));
-        b.function("Math", "pow", c -> Math.pow(c.doubleArg(0), c.doubleArg(1)));
-        b.function("Math", "random", c -> c.random());
-        b.function("Math", "randomInt", c -> {
-            int min = c.intArg(0);
-            int max = c.intArg(1);
-            if (max < min) throw new ScriptError(RuntimeCode.HOST_ERROR, "Math.randomInt", "max < min");
-            if (max == min) return min;
-            return (int) (min + (long) Math.floor(c.random() * ((long) max - min)));
+        b.function("Math", "Sign", c -> {
+            if (c.arg(0) instanceof Integer i) return Integer.signum(i);
+            double d = c.doubleArg(0);
+            // C# の Math.Sign(double.NaN) は ArithmeticException
+            if (Double.isNaN(d)) throw new ScriptError(RuntimeCode.HOST_ERROR, "Math.Sign", "NaN has no sign");
+            return (int) Math.signum(d);
         });
+        b.function("Math", "Min", c -> c.arg(0) instanceof Integer x && c.arg(1) instanceof Integer y
+                ? (Object) Math.min(x, y) : (Object) Math.min(c.doubleArg(0), c.doubleArg(1)));
+        b.function("Math", "Max", c -> c.arg(0) instanceof Integer x && c.arg(1) instanceof Integer y
+                ? (Object) Math.max(x, y) : (Object) Math.max(c.doubleArg(0), c.doubleArg(1)));
+        b.function("Math", "Clamp", c -> {
+            if (c.arg(0) instanceof Integer v && c.arg(1) instanceof Integer min && c.arg(2) instanceof Integer max) {
+                if (min > max) throw new ScriptError(RuntimeCode.HOST_ERROR, "Math.Clamp", min + " > " + max);
+                return Math.max(min, Math.min(max, v));
+            }
+            double v = c.doubleArg(0), min = c.doubleArg(1), max = c.doubleArg(2);
+            if (min > max) throw new ScriptError(RuntimeCode.HOST_ERROR, "Math.Clamp", Values.formatDouble(min) + " > " + Values.formatDouble(max));
+            if (Double.isNaN(v)) return v;
+            return v < min ? min : v > max ? max : v;
+        });
+        b.function("Math", "Floor", c -> Math.floor(c.doubleArg(0)));
+        b.function("Math", "Ceiling", c -> Math.ceil(c.doubleArg(0)));
+        b.function("Math", "Round", c -> Math.rint(c.doubleArg(0)));
+        b.function("Math", "Truncate", c -> {
+            double d = c.doubleArg(0);
+            return d < 0 ? Math.ceil(d) : Math.floor(d);
+        });
+        b.function("Math", "Sqrt", c -> Math.sqrt(c.doubleArg(0)));
+        b.function("Math", "Sin", c -> Math.sin(c.doubleArg(0)));
+        b.function("Math", "Cos", c -> Math.cos(c.doubleArg(0)));
+        b.function("Math", "Tan", c -> Math.tan(c.doubleArg(0)));
+        b.function("Math", "Asin", c -> Math.asin(c.doubleArg(0)));
+        b.function("Math", "Acos", c -> Math.acos(c.doubleArg(0)));
+        b.function("Math", "Atan", c -> Math.atan(c.doubleArg(0)));
+        b.function("Math", "Exp", c -> Math.exp(c.doubleArg(0)));
+        b.function("Math", "Log", c -> Math.log(c.doubleArg(0)));
+        b.function("Math", "Log10", c -> Math.log10(c.doubleArg(0)));
+        b.function("Math", "Atan2", c -> Math.atan2(c.doubleArg(0), c.doubleArg(1)));
+        b.function("Math", "Pow", c -> pow(c.doubleArg(0), c.doubleArg(1)));
+
+        b.property("Random", "Shared", c -> StandardRandom.SHARED);
+        b.typeFunction("Random", "Next", c -> switch (c.argCount()) {
+            case 0 -> (int) Math.floor(c.random() * Integer.MAX_VALUE);
+            case 1 -> {
+                int max = c.intArg(0);
+                if (max < 0) throw new ScriptError(RuntimeCode.HOST_ERROR, "Random.Next", "maxValue < 0");
+                yield (int) Math.floor(c.random() * max);
+            }
+            default -> {
+                int min = c.intArg(0);
+                int max = c.intArg(1);
+                if (max < min) throw new ScriptError(RuntimeCode.HOST_ERROR, "Random.Next", "minValue > maxValue");
+                if (max == min) yield min;
+                yield (int) (min + (long) Math.floor(c.random() * ((long) max - min)));
+            }
+        });
+        b.typeFunction("Random", "NextDouble", c -> c.random());
+
+        b.function("Array", "IndexOf", c -> {
+            ScriptArray a = (ScriptArray) c.arg(0);
+            c.charge(a.items.size() / 16);
+            return a.indexOf(c.arg(1));
+        });
+        for (String name : ARRAY_LOOPS) {
+            b.function("Array", name, c -> {
+                throw new IllegalStateException("Array." + name + " runs in the interpreter");
+            });
+        }
+
+        b.function("string", "Join", c -> {
+            String sep = c.stringArg(0);
+            Object values = c.arg(1);
+            if (values == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "string.Join");
+            java.util.List<Object> items = ScriptSeqs.items(values);
+            c.charge(items.size() / 16);
+            StringBuilder sb = new StringBuilder();
+            int max = c.instance().limits().maxStringLength();
+            for (int i = 0; i < items.size(); i++) {
+                if (i > 0) sb.append(sep);
+                sb.append(Values.text(items.get(i)));
+                if (sb.length() > max) throw new ScriptError(RuntimeCode.STRING_TOO_LONG, max);
+            }
+            return sb.toString();
+        });
+        b.function("string", "IsNullOrEmpty", c -> c.arg(0) == null || ((String) c.arg(0)).isEmpty());
+
         // 宣言から外したホスト（AI は await を使わない）では結び付けない
         if (b.declaresGlobal("wait")) b.global("wait", c -> {
             int ticks = c.intArg(0);
             if (ticks < 1) throw new ScriptError(RuntimeCode.WAIT_NOT_POSITIVE, ticks);
             return c.timer(ticks);
         });
+    }
+
+    /** C# の Math.Pow（.NET Core 3.0 以降。IEEE 754-2008 と同じく 1 の何乗も 1、-1 の無限大乗も 1）。 */
+    static double pow(double x, double y) {
+        if (x == 1.0) return 1.0;
+        if (x == -1.0 && Double.isInfinite(y)) return 1.0;
+        return Math.pow(x, y);
     }
 
     /** double を int に（小数点以下を切り捨て。範囲外は端の値、NaN は 0）。 */

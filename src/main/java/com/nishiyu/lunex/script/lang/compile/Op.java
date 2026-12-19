@@ -117,10 +117,25 @@ public final class Op {
     public static final int AWAIT = 69;
     /** foreach の対象の長さ（配列でなければ実行時の誤り）。 */
     public static final int ARRAY_LEN = 70;
-    /** オブジェクト・json の項目を読む（json で項目がなければ null）。引数: 名前表の番号。 */
+    /** オブジェクト・dynamic の項目を読む（dynamic で項目がなければ null）。引数: 名前表の番号。 */
     public static final int GET_FIELD = 71;
 
-    public static final int COUNT = 72;
+    // ---- PC-2: Dictionary・List・IEnumerable ----
+    /** {@code Dictionary} の添字を読む。[dict, key] → [value]。鍵がなければ実行時の誤り（C# の KeyNotFoundException）。 */
+    public static final int GET_ITEM = 72;
+    /** {@code Dictionary} の添字に入れる（なければ足す）。[dict, key, value] → [value]。 */
+    public static final int SET_ITEM = 73;
+    /** {@code List} の添字に入れる（版を進める）。[list, index, value] → [value]。 */
+    public static final int SET_LIST_ITEM = 74;
+    /** {@code List}・{@code IEnumerable} の foreach を始める。[src] → [読む並び, 版]。辞書の Keys・Values は今の鍵の写しを読む。 */
+    public static final int ITER_START = 75;
+    /**
+     * foreach の次の要素。引数: 元・読む並び・版・位置の局所変数の番号と、終わりの飛び先。版が変わっていれば実行時の誤り
+     * （C# の InvalidOperationException）。辞書から消えた鍵は飛ばす。次があれば要素を積み、なければ飛ぶ。
+     */
+    public static final int ITER_NEXT = 76;
+
+    public static final int COUNT = 77;
 
     private static final String[] NAMES = {
             "CONST", "NULL", "TRUE", "FALSE", "INT", "POP", "DUP",
@@ -132,6 +147,7 @@ public final class Op {
             "LT_I", "LE_I", "GT_I", "GE_I", "LT_D", "LE_D", "GT_D", "GE_D", "EQ", "NE", "CONCAT", "INTERP", "I2D", "D2I", "CHECK_TYPE",
             "GET_MEMBER", "SET_MEMBER", "GET_INDEX", "SET_INDEX", "CALL", "CALL_METHOD", "RETURN",
             "NEW_ARRAY", "NEW_OBJECT", "NEW_MAP", "AWAIT", "ARRAY_LEN", "GET_FIELD",
+            "GET_ITEM", "SET_ITEM", "SET_LIST_ITEM", "ITER_START", "ITER_NEXT",
     };
 
     /** 決まった引数の数（{@link #MAKE_CLOSURE}・{@link #NEW_OBJECT} は先頭の固定部分だけ）。 */
@@ -146,6 +162,7 @@ public final class Op {
         }
         for (int op : new int[]{MAKE_CLOSURE, JUMP_IF_PRESENT, CHECK_TYPE, CALL_METHOD}) OPERANDS[op] = 2;
         OPERANDS[NEW_OBJECT] = 1;
+        OPERANDS[ITER_NEXT] = 5;
     }
 
     public static String name(int op) {

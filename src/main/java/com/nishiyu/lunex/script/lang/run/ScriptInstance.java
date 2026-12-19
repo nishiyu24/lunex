@@ -181,7 +181,7 @@ public final class ScriptInstance {
         return started;
     }
 
-    /** 乱数の種（{@code Math.random}。状態は保存される）。 */
+    /** 乱数の種（{@code Random.Shared}。状態は保存される）。 */
     public void setRandomSeed(long seed) {
         rng = seed;
     }

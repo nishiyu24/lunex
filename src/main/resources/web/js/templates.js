@@ -7,7 +7,7 @@ export const Templates = {
             name: "Basic Structure (Hello World)",
             code: `public class Program : MachineScript {
     public override void Main() {
-        console.log("Hello!");
+        Console.WriteLine("Hello!");
         system.chat("Hello!");
     }
 }
@@ -36,7 +36,7 @@ export const Templates = {
             code: `public class Program : MachineScript {
     public override void Main() {
         on("net_receive", (senderIp, port, data) => {
-            console.log($"{senderIp}:{port} {data}");
+            Console.WriteLine($"{senderIp}:{port} {data}");
         });
     }
 }

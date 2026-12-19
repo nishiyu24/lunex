@@ -275,7 +275,7 @@ test("開けないときは理由付きの例外", async () => {
 // ---------- ブロック表示（PL-5） ----------
 // LunexScriptJsTest が Java（ScriptEditorService）の実際の応答を LUNEX_BLOCKS_FIXTURE に書いて渡す。単独で動かすときは小さな手書きの形を使う。
 
-const FIXTURE_TEXT = "public class Program : MachineScript {\n    public override void Main() {\n        int total = 0;\n        for (int i = 0; i < 3; i++) {\n            total += i;\n        }\n        console.log(total + undefinedName);\n    }\n}\n";
+const FIXTURE_TEXT = "public class Program : MachineScript {\n    public override void Main() {\n        int total = 0;\n        for (int i = 0; i < 3; i++) {\n            total += i;\n        }\n        Console.WriteLine(total + undefinedName);\n    }\n}\n";
 
 function handMadeFixture() {
     const t = FIXTURE_TEXT;
@@ -287,11 +287,11 @@ function handMadeFixture() {
     const undef = expr(31, at("undefinedName"), 13, [[name("undefinedName", 31)]]);
     const loopBody = {t: "body", role: "body", list: "12:body", items: [{id: 15, k: "ExprStmt", c: "variable", s: at("total += i"), e: at("total += i") + 11, st: true,
         rows: [[{t: "slot", role: "target", b: expr(17, at("total += i"), 5, [[name("total", 17)]])}, {t: "text", v: "+=", style: "op"}, {t: "slot", role: "value", b: iUse}]]}]};
-    const forStmt = {id: 5, k: "For", c: "control", s: at("for"), e: at("        }\n        console") + 9, st: true, rows: [
+    const forStmt = {id: 5, k: "For", c: "control", s: at("for"), e: at("        }\n        Console") + 9, st: true, rows: [
         [{t: "text", v: "for", style: "kw"}, {t: "slot", role: "init", b: {id: 6, k: "VarDecl", c: "variable", s: at("int i"), e: at("i < 3"), st: true,
-            rows: [[{t: "name", v: "int", node: 7, role: "type"}, {t: "var", v: "i", node: 9, kind: "local", ty: "int", from: at("i < 3") - 2, to: at("        }\n        console") + 9}]]}}],
+            rows: [[{t: "name", v: "int", node: 7, role: "type"}, {t: "var", v: "i", node: 9, kind: "local", ty: "int", from: at("i < 3") - 2, to: at("        }\n        Console") + 9}]]}}],
         [loopBody]]};
-    const log = {id: 25, k: "ExprStmt", c: "call", s: at("console.log"), e: at("console.log") + 35, st: true, rows: [[name("console.log", 26, "callee"),
+    const log = {id: 25, k: "ExprStmt", c: "call", s: at("Console.WriteLine"), e: at("Console.WriteLine") + 41, st: true, rows: [[name("Console.WriteLine", 26, "callee"),
         {t: "slot", role: "arg", b: {id: 29, k: "Binary", c: "operator", s: at("total + und"), e: at("total + und") + 21, st: false,
             rows: [[{t: "slot", role: "left", b: totalUse}, {t: "text", v: "+", style: "op"}, {t: "slot", role: "right", b: undef}]]}}]]};
     const mainBody = {t: "body", role: "body", list: "4:body", items: [
@@ -379,7 +379,7 @@ function fakeEditor(text) {
 }
 
 test("ブロックの操作は表示に使った文字と鍵で送り、書式化した文字に置き換える", async () => {
-    const after = FIXTURE_TEXT.replace("        int total = 0;\n", "        int total = 0;\n        console.log(1);\n");
+    const after = FIXTURE_TEXT.replace("        int total = 0;\n", "        int total = 0;\n        Console.WriteLine(1);\n");
     const srv = fakeServer((a, p) => {
         if (a === "script_open") return opened(FIXTURE_TEXT, "r0");
         if (a === "script_apply") return {type: "script_applied", version: p.version, stale: false, text: after, viewKey: "k2", diagnostics: [], blocks: FIXTURE.analyzed.blocks};
@@ -391,12 +391,12 @@ test("ブロックの操作は表示に使った文字と鍵で送り、書式�
     const session = new BlockSession({doc, editor});
     assert.equal((await session.apply(Ops.remove(2))).reason, "stale_view", "表示がまだない");
     assert.ok(session.accept(FIXTURE.analyzed, FIXTURE_TEXT));
-    const r = await session.apply(Ops.insert("4:body", 1, "console.log(1);"));
+    const r = await session.apply(Ops.insert("4:body", 1, "Console.WriteLine(1);"));
     assert.ok(r.ok, JSON.stringify(r));
     const call = srv.calls.find(c => c.action === "script_apply");
     assert.equal(call.text, FIXTURE_TEXT);
     assert.equal(call.viewKey, FIXTURE.analyzed.viewKey);
-    assert.deepEqual(call.op, {kind: "insert", list: "4:body", index: 1, code: "console.log(1);"});
+    assert.deepEqual(call.op, {kind: "insert", list: "4:body", index: 1, code: "Console.WriteLine(1);"});
     assert.deepEqual(editor.sets, [after]);
     assert.equal(session.viewKey, "k2");
     assert.equal(session.text, after);

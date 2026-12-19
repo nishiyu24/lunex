@@ -56,7 +56,7 @@
 <div class="scroll"><table>
 <thead><tr><th>Input</th><th>Result</th></tr></thead>
 <tbody>
-<tr><td><code>1 + 2</code></td><td>Prints <code>3</code> like <code>console.log(1 + 2)</code>.</td></tr>
+<tr><td><code>1 + 2</code></td><td>Prints <code>3</code> like <code>Console.WriteLine(1 + 2)</code>. Arrays, lists, dictionaries and objects print as JSON through <code>Json.Stringify</code>.</td></tr>
 <tr><td><code>machine.setLabel("miner")</code></td><td>Runs a statement. The terminal accepts an omitted final semicolon.</td></tr>
 <tr><td><code>int a = 1;</code> then <code>a</code> on another line</td><td>The second line fails. Each line runs as a separate program.</td></tr>
 <tr><td><code>/edit</code> or <code>/edit miner</code></td><td>Opens the boot program or a named file and binds the editor to this machine.</td></tr>
@@ -93,7 +93,7 @@
 
 <pre><code class="language-csharp">public class Program : MachineScript {
     public override void Main() {
-        console.log("Watching storage");
+        Console.WriteLine("Watching storage");
         watch();
     }
 
@@ -119,7 +119,7 @@
     public override void Main() {
         on("redstone", (side, power) =&gt; {
             if (side == Direction.EAST &amp;&amp; power &gt; 0) {
-                console.log($"East input = {power}");
+                Console.WriteLine($"East input = {power}");
                 rs.setRedstoneOutput("self:west", 15);
             }
         });
@@ -136,7 +136,7 @@
         net.setConfig("10.0.0.2", "255.255.255.0", "10.0.0.1");
         on("net_receive", (senderIp, port, data) =&gt; {
             if (port == 80) {
-                console.log($"{senderIp} sent {data}");
+                Console.WriteLine($"{senderIp} sent {data}");
                 net.send(senderIp, 81, "ok");
             }
         });
@@ -158,12 +158,12 @@
             }
             var res = await http.get("https://api.example.com/price");
             if (!res.ok) {
-                console.log(res.error);
+                Console.WriteLine(res.error);
                 return;
             }
-            var data = JSON.parse(res.body);
+            var data = Json.Parse(res.body);
             int price = data.price;
-            console.log($"Price = {price}");
+            Console.WriteLine($"Price = {price}");
         });
     }
 }
@@ -173,7 +173,7 @@
 
 <p class="note"><strong>Build limitation</strong> · The Enderframe integration is parked in <code>src/enderframe-parked</code>. This build has no in-game path to load a screen script. The example documents the client host for when <code>ClientScreenScripts.loadClientScript</code> is connected.</p>
 
-<p>The last argument of <code>screen.load(target, html, css, script)</code> supplies a <code>ScreenScript</code> program for the player’s client. It can use <code>fetch</code>, <code>on</code>, <code>Direction</code>, <code>console</code>, <code>JSON</code>, <code>Math</code> and <code>wait</code>.</p>
+<p>The last argument of <code>screen.load(target, html, css, script)</code> supplies a <code>ScreenScript</code> program for the player’s client. It can use <code>fetch</code>, <code>on</code>, <code>Direction</code>, <code>wait</code> and the <a href="language.html#library">standard library</a>.</p>
 
 <pre><code class="language-csharp">public class Program : ScreenScript {
     public override void Main() {
@@ -183,14 +183,14 @@
             }
         });
         on("server_event", (name, json) =&gt; {
-            console.log($"{name}: {json}");
+            Console.WriteLine($"{name}: {json}");
         });
         refresh();
     }
 
     async Task refresh() {
         string status = await fetch("status");
-        console.log($"status: {status}");
+        Console.WriteLine($"status: {status}");
     }
 }
 </code></pre>
@@ -212,7 +212,7 @@
 <div class="scroll"><table>
 <thead><tr><th>Names</th><th>Requirement</th></tr></thead>
 <tbody>
-<tr><td><code>system</code>, <code>machine</code>, <code>inventory</code>, <code>database</code>, <code>net</code>, <code>printer</code>, <code>console</code>, <code>JSON</code>, <code>Math</code>, <code>wait</code>, <code>on</code></td><td>Always available</td></tr>
+<tr><td><code>system</code>, <code>machine</code>, <code>inventory</code>, <code>database</code>, <code>net</code>, <code>printer</code>, <code>wait</code>, <code>on</code> and the <a href="language.html#library">standard library</a> (<code>Console</code>, <code>Json</code>, <code>Math</code>, <code>Random</code>, <code>Array</code>, <code>string</code>)</td><td>Always available</td></tr>
 <tr><td><code>probe</code>, <code>rs</code>, <code>redstone</code></td><td>Probe (<code>lunex:probe</code>)</td></tr>
 <tr><td><code>router</code></td><td>Router (<code>lunex:router</code>)</td></tr>
 <tr><td><code>screen</code>, <code>fetch_request</code></td><td>Screen (<code>lunex:screen</code>)</td></tr>
@@ -228,7 +228,7 @@
 
 <p>World saves store the program’s fields, variables, waits and subscriptions in machine NBT. Loading resumes execution. An outstanding HTTP request returns an <code>Interrupt</code> failure.</p>
 
-<p>If the file changed, disappeared or held a value that could not be saved, the machine stays stopped. Check the terminal for the reason. The saved data remains in NBT until the next boot. A manual restart runs <code>Main</code> again and may repeat item transfers.</p>
+<p>If the file changed, disappeared, held a value that could not be saved or was saved by an older Lunex version, the machine stays stopped. Check the terminal for the reason. The saved data remains in NBT until the next boot. A manual restart runs <code>Main</code> again and may repeat item transfers.</p>
 
 <ul>
   <li>Each tick allows 200,000 instructions across machines, 20,000 per machine and 5,000 per task. A task that exhausts its share continues next tick. Heavy work can delay other tasks on the same machine.</li>

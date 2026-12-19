@@ -105,7 +105,7 @@ public class MachineScriptGameTests {
                 public class Program : MachineScript {
                     public override void Main() {
                         machine.setLabel("gt");
-                        console.log("hello " + machine.getLabel());
+                        Console.WriteLine("hello " + machine.getLabel());
                     }
                 }
                 """);
@@ -128,12 +128,12 @@ public class MachineScriptGameTests {
                         on("tick", () => {
                             n = n + 1;
                             if (n == 5) {
-                                console.log("five");
+                                Console.WriteLine("five");
                                 net.send("127.0.0.1", 7, "ping");
                             }
                         });
                         on("net_receive", (ip, port, data) => {
-                            console.log("got " + ip + " " + port + " " + data);
+                            Console.WriteLine("got " + ip + " " + port + " " + data);
                         });
                         net.setConfig("10.0.0.2", "255.255.255.0", "10.0.0.1");
                     }
@@ -156,13 +156,13 @@ public class MachineScriptGameTests {
         MachineHost h = start(helper, ws, """
                 public class Program : MachineScript {
                     public override void Main() {
-                        console.log("size " + inventory.getInventorySize("self:east"));
-                        console.log("count " + inventory.getItemCount("self:east", 1));
-                        console.log("name " + inventory.getItemName("self:east", 1));
-                        console.log("moved " + inventory.moveItem("self:east", 1, 2, 4));
+                        Console.WriteLine("size " + inventory.getInventorySize("self:east"));
+                        Console.WriteLine("count " + inventory.getItemCount("self:east", 1));
+                        Console.WriteLine("name " + inventory.getItemName("self:east", 1));
+                        Console.WriteLine("moved " + inventory.moveItem("self:east", 1, 2, 4));
                         var found = inventory.searchItem("self:east", "minecraft:cobblestone");
-                        console.log("found " + found.length + " " + found[0].slot + " " + found[0].count);
-                        console.log("missing " + inventory.getItemCount("nowhere", 1));
+                        Console.WriteLine("found " + found.Length + " " + found[0].slot + " " + found[0].count);
+                        Console.WriteLine("missing " + inventory.getItemCount("nowhere", 1));
                     }
                 }
                 """);
@@ -170,7 +170,7 @@ public class MachineScriptGameTests {
             helper.assertTrue(logged(h, "size 27"), "大きさ: " + h.log());
             helper.assertTrue(logged(h, "count 10"), "数");
             helper.assertTrue(logged(h, "name minecraft:cobblestone"), "名前");
-            helper.assertTrue(logged(h, "moved true"), "動かした");
+            helper.assertTrue(logged(h, "moved True"), "動かした");
             helper.assertTrue(chest.getItem(0).getCount() == 6 && chest.getItem(1).getCount() == 4, "チェストの中身が変わる: " + chest.getItem(0) + " " + chest.getItem(1));
             helper.assertTrue(logged(h, "found 2 1 6"), "検索（{id, slot, count}[]）: " + h.log());
             helper.assertTrue(logged(h, "missing 0"), "見つからない対象は 0（誤りにしない）");
@@ -185,9 +185,9 @@ public class MachineScriptGameTests {
                 public class Program : MachineScript {
                     public override void Main() {
                         on("redstone", (side, power) => {
-                            if (side == Direction.EAST) console.log("east " + power);
+                            if (side == Direction.EAST) Console.WriteLine("east " + power);
                         });
-                        console.log("input " + rs.getAnalogRedstoneInput("self:west"));
+                        Console.WriteLine("input " + rs.getAnalogRedstoneInput("self:west"));
                     }
                 }
                 """);
@@ -223,10 +223,10 @@ public class MachineScriptGameTests {
                         int n = 0;
                         on("tick", () => {
                             n = n + 1;
-                            if (n == 10) console.log("still alive");
+                            if (n == 10) Console.WriteLine("still alive");
                         });
-                        var broken = JSON.parse("{");
-                        console.log("unreachable");
+                        var broken = Json.Parse("{");
+                        Console.WriteLine("unreachable");
                     }
                 }
                 """);
@@ -263,11 +263,11 @@ public class MachineScriptGameTests {
                 public class Program : MachineScript {
                     public override void Main() {
                         var r = commands.execCommand("time query daytime");
-                        console.log("cmd " + r.success);
+                        Console.WriteLine("cmd " + r.success);
                         fs.saveFile("notes/a.txt", "saved");
                         string? text = fs.readFile("notes/a.txt");
-                        if (text != null) console.log("read " + text);
-                        console.log("escape " + fs.saveFile("../escape.txt", "x"));
+                        if (text != null) Console.WriteLine("read " + text);
+                        Console.WriteLine("escape " + fs.saveFile("../escape.txt", "x"));
                     }
                 }
                 """;
@@ -278,9 +278,9 @@ public class MachineScriptGameTests {
         h.machine().getCore().persistentData.putBoolean("HasCommandUpgrade", true);
         helper.assertTrue(h.start(""), "アップグレードがあれば動く: " + h.log());
         helper.succeedWhen(() -> {
-            helper.assertTrue(logged(h, "cmd true"), "コマンドを実行した: " + h.log());
+            helper.assertTrue(logged(h, "cmd True"), "コマンドを実行した: " + h.log());
             helper.assertTrue(logged(h, "read saved"), "ワークスペースの中に書いて読む");
-            helper.assertTrue(logged(h, "escape false"), "外へは書かない");
+            helper.assertTrue(logged(h, "escape False"), "外へは書かない");
             helper.assertTrue(!Files.exists(WorkspaceManager.getBaseDir(helper.getLevel().getServer()).resolve("escape.txt")), "外のファイルがない");
             cleanup(helper.getLevel().getServer(), ws);
         });
@@ -296,11 +296,11 @@ public class MachineScriptGameTests {
         MachineHost first = start(helper, ws, """
                 public class Program : MachineScript {
                     public override void Main() {
-                        console.log("started");
+                        Console.WriteLine("started");
                         int n = 0;
                         on("tick", () => {
                             n = n + 1;
-                            if (n == 40) console.log("forty");
+                            if (n == 40) Console.WriteLine("forty");
                         });
                     }
                 }
@@ -341,7 +341,7 @@ public class MachineScriptGameTests {
         helper.runAfterDelay(3, () -> {
             CompoundTag saved = first.machine().saveWithFullMetadata(registries);
             helper.setBlock(POS, Blocks.AIR);
-            ProgramSync.save(helper.getLevel().getServer(), ws, "startup.cs", "public class Program : MachineScript {\npublic override void Main() {\n    console.log(\"v2\");\n}\n}\n", null);
+            ProgramSync.save(helper.getLevel().getServer(), ws, "startup.cs", "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(\"v2\");\n}\n}\n", null);
             helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
             SimpleMachineBlockEntity fresh = (SimpleMachineBlockEntity) helper.getBlockEntity(POS);
             fresh.loadWithComponents(saved, registries);
@@ -363,7 +363,7 @@ public class MachineScriptGameTests {
         MachineHost h = start(helper, ws, """
                 public class Program : MachineScript {
                     public override void Main() {
-                        console.log("boot");
+                        Console.WriteLine("boot");
                         if (!fs.exists("rebooted")) {
                             fs.saveFile("rebooted", "1");
                             machine.reboot("self");
@@ -398,7 +398,7 @@ public class MachineScriptGameTests {
                         int n = 0;
                         on("tick", () => {
                             n = n + 1;
-                            if (n == 20) console.log("twenty");
+                            if (n == 20) Console.WriteLine("twenty");
                         });
                     }
                 }
@@ -429,7 +429,7 @@ public class MachineScriptGameTests {
         helper.assertTrue(!h.execute("int x = ;"), "誤りのある行は動かさない");
         helper.assertTrue(h.execute("int a = 1;"), "変数の宣言");
         helper.assertTrue(!h.execute("a"), "変数は次の行に残らない");
-        helper.assertTrue(h.execute("console.log(gtaddon.ping(\"x\"))"), "拡張 MOD の関数: " + h.log());
+        helper.assertTrue(h.execute("Console.WriteLine(gtaddon.ping(\"x\"))"), "拡張 MOD の関数: " + h.log());
         helper.succeedWhen(() -> {
             helper.assertTrue(logged(h, "3"), "式の値を出す: " + h.log());
             helper.assertTrue(m.getCore().getMachineLabel().equals("from-console"), "文を動かす");

@@ -212,7 +212,7 @@ class ScriptTypeTest {
     @Test
     void shadowingAnEnclosingLocalIsAnErrorButTopLevelAndHostNamesMayBeHidden() {
         assertEquals(List.of("3:shadowed"), inMain("int s = 1;\nlater(() => { int s = 2; });"));
-        assertEquals(List.of("3:shadowed"), inMain("int s = 1;\nif (s > 0) { var s2 = 1; foreach (var s in [1]) {} }"));
+        assertEquals(List.of("3:shadowed"), inMain("int s = 1;\nif (s > 0) { var s2 = 1; foreach (var s in new List<int>()) {} }"));
         assertEquals(List.of("2:shadowed"), inMain("later(() => { var mob = 1; });"));
         // 一番外側の関数・const（クラスのメンバーに当たる）と、ホストの名前は隠してよい
         assertEquals(List.of(), ai("public class T : AiScript { const int n = 1;\npublic override Node Main(Mob mob) { int n = 2; return bt.behavior(\"x\"); } }"));
@@ -227,10 +227,10 @@ class ScriptTypeTest {
 
     @Test
     void typesAreInferredAndMismatchesAreReported() {
-        assertEquals(List.of("2:annotation_required"), inMain("var xs = [];"));
+        assertEquals(List.of("2:collection_target"), inMain("var xs = [];"));
         assertEquals(List.of("2:annotation_required"), inMain("var n = null;"));
         assertEquals(List.of("2:annotation_required"), inMain("var g = x => x;"));
-        assertEquals(List.of(), inMain("int[] xs = [];\nxs.push(1);\nEntity? n = null;"));
+        assertEquals(List.of(), inMain("List<int> xs = [];\nxs.Add(1);\nEntity? n = null;"));
         assertEquals(List.of(), inMain("string s = \"a\" + 1;\nstring t = 1.5 + \"b\" + true;\nstring u = $\"a{1}{true}\";"));
         assertEquals(List.of("2:operator_type"), inMain("string s = \"a\" + mob;"));
         assertEquals(List.of("2:type_mismatch"), inMain("int n = \"1\";"));
@@ -239,8 +239,8 @@ class ScriptTypeTest {
         assertEquals(List.of("2:condition_not_boolean"), inMain("while (\"x\") {}"));
         assertEquals(List.of("2:no_overlap"), inMain("bool b = 1 == \"1\";"));
         assertEquals(List.of(), inMain("bool b = 1 == 2.0;\nvar task = \"go\";\nbool c = task == \"harvest\";"));
-        assertEquals(List.of(), inMain("var d = JSON.parse(\"1\");\nbool b = d == 1 || d == null;\nbool c = d.ok;"));
-        assertEquals(List.of("2:void_value"), inMain("var v = console.log(\"x\");"));
+        assertEquals(List.of(), inMain("var d = Json.Parse(\"1\");\nbool b = d == 1 || d == null;\nbool c = d.ok;"));
+        assertEquals(List.of("2:void_value"), inMain("var v = Console.WriteLine(\"x\");"));
         assertEquals(List.of("2:not_callable"), inMain("int n = 1; n();"));
         assertEquals(List.of("2:index_type"), inMain("int n = 1; var m = n[0];"));
         assertEquals(List.of("2:not_iterable"), inMain("foreach (var x in 3) {}"));
@@ -250,7 +250,7 @@ class ScriptTypeTest {
         assertEquals(List.of("2:unknown_property"), inMain("var h = mob.speed;"));
         assertEquals(List.of("2:unknown_type"), inMain("Thing q = null;"));
         assertEquals(List.of("2:void_value"), inMain("void v = tick();"));
-        assertEquals(List.of("2:type_mismatch"), inMain("var ys = [1, \"a\"];"));
+        assertEquals(List.of("2:type_mismatch"), inMain("int[] ys = [1, \"a\"];"));
         assertEquals(List.of("2:type_mismatch"), inMain("var z = true ? 1 : \"a\";"));
     }
 
@@ -274,18 +274,18 @@ class ScriptTypeTest {
         assertEquals(List.of("2:operator_type"), inMain("bool b = \"a\" < \"b\";"));
         assertEquals(List.of("3:unary_operator_type"), inMain("string s = \"a\";\ns++;"));
         assertEquals(List.of("3:narrowing_conversion"), inMain("int[] xs = [1];\nint v = xs[1.5];"));
-        assertEquals(List.of(), inMain("var xs = [1, 2.5];\ndouble d = xs[0];\nvar ys = [1, 2];\nint i = ys[0];"));
-        // Math は int と double の両方の呼び方を持つ。丸めは int を返す
-        assertEquals(List.of(), inMain("int x = Math.floor(1.5);\ndouble y = Math.sqrt(2);\nint z = Math.abs(-3);\n"
-                + "double w = Math.abs(-3.5);\nint m = Math.max(1, 2);\ndouble n = Math.max(1, 2.5);"));
-        assertEquals(List.of("2:narrowing_conversion"), inMain("int z = Math.abs(-3.5);"));
-        assertEquals(List.of("2:narrowing_conversion"), inMain("int r = Math.random();"));
+        assertEquals(List.of(), inMain("double[] xs = [1, 2.5];\ndouble d = xs[0];\nint[] ys = [1, 2];\nint i = ys[0];"));
+        // Math は int と double の両方の呼び方を持つ。丸め（Floor など）は C# と同じく double を返す
+        assertEquals(List.of(), inMain("int x = (int)Math.Floor(1.5);\ndouble y = Math.Sqrt(2);\nint z = Math.Abs(-3);\n"
+                + "double w = Math.Abs(-3.5);\nint m = Math.Max(1, 2);\ndouble n = Math.Max(1, 2.5);"));
+        assertEquals(List.of("2:narrowing_conversion"), inMain("int z = Math.Abs(-3.5);"));
+        assertEquals(List.of("2:narrowing_conversion"), inMain("int r = Random.Shared.NextDouble();"));
     }
 
     @Test
     void constantsMustBeCompileTimeValues() {
         assertEquals(List.of(), inMain("const int A = 1 + 2;\nconst string S = \"a\" + A;\nconst bool B = A > 2 && true;"));
-        assertEquals(List.of("2:not_constant"), inMain("const int B = Math.abs(1);"));
+        assertEquals(List.of("2:not_constant"), inMain("const int B = Math.Abs(1);"));
         assertEquals(List.of("2:const_type"), inMain("const Entity E = null;"));
         assertEquals(List.of("3:not_constant"), inMain("int count = 1;\nint f(int a = count) { return a; }"));
         assertEquals(List.of(), inMain("const int D = 3;\nint f(int a = D, string s = \"x\") { return a; }\nint g = f() + f(1) + f(1, \"y\");"));
@@ -324,7 +324,7 @@ class ScriptTypeTest {
         assertEquals(List.of(), inMain("async Task<int> f() { await wait(1); return 1; }\nasync Task g() { int n = await f(); }"));
         assertEquals(List.of("2:async_return_type"), inMain("async int f() { return 1; }"));
         assertEquals(List.of("2:void_returns_value"), inMain("async Task f() { return 1; }"));
-        assertEquals(List.of(), inMain("int twice(int x) => x * 2;\nvoid log() => console.log(\"x\");"));
+        assertEquals(List.of(), inMain("int twice(int x) => x * 2;\nvoid log() => Console.WriteLine(\"x\");"));
         assertEquals(List.of("2:void_returns_value"), inMain("void bad() => 1;"));
         // Action に渡すラムダは、文にできる式なら値を捨てられる。ただの値は返せない
         assertEquals(List.of(), inMain("later(() => tick());\nlater(() => mob.idle());"));
@@ -335,14 +335,14 @@ class ScriptTypeTest {
 
     @Test
     void genericsAndBuiltInMembers() {
-        assertEquals(List.of(), inMain("var xs = [1, 2, 3];\nvar names = xs.map(x => $\"{x}\");\nstring first = names[0];"));
-        assertEquals(List.of("4:type_mismatch"), inMain("var xs = [1, 2, 3];\nvar names = xs.map(x => $\"{x}\");\nint first = names[0];"));
-        assertEquals(List.of("4:possibly_null"), inMain("var xs = [1, 2, 3];\nvar f = xs.find(x => x > 1);\nvar g = f + 1;"));
-        assertEquals(List.of(), inMain("var m = new Map<string, int>();\nm.set(\"a\", 1);\nvar v = m.get(\"a\") ?? 0;\nint w = v + 1;"));
+        assertEquals(List.of(), inMain("List<int> xs = [1, 2, 3];\nvar names = xs.ConvertAll(x => $\"{x}\");\nstring first = names[0];"));
+        assertEquals(List.of("4:type_mismatch"), inMain("List<int> xs = [1, 2, 3];\nvar names = xs.ConvertAll(x => $\"{x}\");\nint first = names[0];"));
+        assertEquals(List.of("4:possibly_null"), inMain("List<string> xs = [\"a\"];\nvar f = xs.Find(x => x != \"\");\nvar g = f.Length;"));
+        assertEquals(List.of(), inMain("var m = new Dictionary<string, int>();\nm[\"a\"] = 1;\nint v = m.ContainsKey(\"a\") ? m[\"a\"] : 0;\nint w = v + 1;"));
         assertEquals(List.of("2:annotation_required"), inMain("var m = new();"));
-        assertEquals(List.of(), inMain("Map<string, Entity> m = new();\nint n = \"abc\".length + \"a,b\".split(\",\").length;"));
-        assertEquals(List.of("2:type_mismatch"), inMain("var ok = [1, 2].filter(x => x);"));
-        assertEquals(List.of(), inMain("double h = 1.5;\nstring s = h.toFixed(1) + 3.toString();"));
+        assertEquals(List.of(), inMain("Dictionary<string, Entity> m = new();\nint n = \"abc\".Length + \"a,b\".Split(\",\").Length;"));
+        assertEquals(List.of("3:type_mismatch"), inMain("List<int> ys = [1, 2];\nvar ok = ys.FindAll(x => x);"));
+        assertEquals(List.of(), inMain("double h = 1.5;\nstring s = h.ToString(\"F1\") + 3.ToString();"));
     }
 
     // ------------------------------------------------------------------
@@ -421,16 +421,16 @@ class ScriptTypeTest {
 
     @Test
     void conditionsMayOnlyReadValues() {
-        String head = "var task = \"idle\";\nint count = 0;\nvar xs = [1, 2];\n";
+        String head = "var task = \"idle\";\nint count = 0;\nList<int> xs = [1, 2];\n";
         assertEquals(List.of("5:observer_assign"), inMain(head + "bt.when(() => { task = \"x\"; return true; }, bt.behavior(\"a\"));"));
-        assertEquals(List.of("5:observer_call"), inMain(head + "bt.when(() => Math.random() < 0.5, bt.behavior(\"a\"));"));
-        assertEquals(List.of("5:observer_call"), inMain(head + "bt.when(() => { console.log(\"x\"); return true; }, bt.behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_call"), inMain(head + "bt.when(() => Random.Shared.NextDouble() < 0.5, bt.behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_call"), inMain(head + "bt.when(() => { Console.WriteLine(\"x\"); return true; }, bt.behavior(\"a\"));"));
         assertEquals(List.of("5:observer_call"), inMain(head + "bt.check(() => { var a = mob.idle(); return true; });"));
-        assertEquals(List.of("5:observer_assign"), inMain(head + "bt.when(() => xs.some(x => { count = x; return true; }), bt.behavior(\"a\"));"));
-        assertEquals(List.of("5:observer_call"), inMain(head + "bt.when(() => { xs.push(1); return true; }, bt.behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_assign"), inMain(head + "bt.when(() => xs.Exists(x => { count = x; return true; }), bt.behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_call"), inMain(head + "bt.when(() => { xs.Add(1); return true; }, bt.behavior(\"a\"));"));
         // 読むだけの関数は呼べる（自分で書いた関数も、副作用がなければ）
         assertEquals(List.of(), inMain(head + "bool ready() { return task == \"go\" && count > 0; }\n"
-                + "bt.when(() => ready() && xs.some(x => x > Math.abs(count)) && \"ab\".includes(task), bt.behavior(\"a\"));"));
+                + "bt.when(() => ready() && xs.Exists(x => x > Math.Abs(count)) && \"ab\".Contains(task), bt.behavior(\"a\"));"));
         assertEquals(List.of("6:observer_call"), inMain(head + "bool bump() { count++; return true; }\n"
                 + "bt.when(() => bump(), bt.behavior(\"a\"));"));
         // 関数をそのまま渡すときも同じ

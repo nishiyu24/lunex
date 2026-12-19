@@ -52,7 +52,7 @@ public final class ScreenScripts {
         /** サーバーへ fetch の要求を送る。 */
         void sendFetch(String sessionId, String requestId, String endpoint);
 
-        /** {@code console.log}・誤り・システムの行。 */
+        /** {@code Console.WriteLine}・誤り・システムの行。 */
         void log(String sessionId, String line);
     }
 

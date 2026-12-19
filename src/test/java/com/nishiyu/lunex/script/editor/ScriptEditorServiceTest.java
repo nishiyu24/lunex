@@ -190,10 +190,10 @@ class ScriptEditorServiceTest {
         JsonObject opened = open(s, "ws1/a.cs");
         assertEquals("", opened.get("text").getAsString());
         assertEquals(ProgramFiles.revision(""), opened.get("revision").getAsString());
-        String messy = "public class Program : MachineScript {\npublic override void Main()   {\r\n  console.log( \"hi\" ) ;\r\n}\n}";
+        String messy = "public class Program : MachineScript {\npublic override void Main()   {\r\n  Console.WriteLine( \"hi\" ) ;\r\n}\n}";
         JsonObject saved = service.handle(s, req("script_save", "docId", "ws1/a.cs", "baseRevision", opened.get("revision").getAsString(), "text", messy));
         assertEquals("script_saved", saved.get("type").getAsString(), saved.toString());
-        String formatted = "public class Program : MachineScript {\n    public override void Main() {\n        console.log(\"hi\");\n    }\n}\n";
+        String formatted = "public class Program : MachineScript {\n    public override void Main() {\n        Console.WriteLine(\"hi\");\n    }\n}\n";
         assertEquals(formatted, saved.get("text").getAsString());
         assertEquals(formatted, store.files.get("ws1/a.cs"), "保存するのは正規形");
         assertEquals(ProgramFiles.revision(formatted), saved.get("revision").getAsString());
@@ -204,7 +204,7 @@ class ScriptEditorServiceTest {
         EditorSession tabA = machine();
         String base = open(tabA, "ws1/a.cs").get("revision").getAsString();
         // 別の編集（ゲーム内のファイル管理・別のエディタ）が先に保存した
-        store.files.put("ws1/a.cs", "public class Program : MachineScript {\npublic override void Main() {\n    console.log(\"other\");\n}\n}\n");
+        store.files.put("ws1/a.cs", "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(\"other\");\n}\n}\n");
         JsonObject r = service.handle(tabA, req("script_save", "docId", "ws1/a.cs", "baseRevision", base, "text", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n"));
         assertEquals("script_save_rejected", r.get("type").getAsString());
         assertEquals("conflict", reason(r));
@@ -346,11 +346,11 @@ class ScriptEditorServiceTest {
         assertEquals("get", h.get("name").getAsString());
         assertEquals("http.get", h.get("qualified").getAsString());
         assertTrue(h.get("documentation").getAsString().contains("GET"), h.toString());
-        // 標準の名前（console など）は台帳の外なので型だけ
+        // 標準の名前（Console など）は台帳の外なので型だけ
         JsonObject std = service.handle(s, req("script_hover", "docId", "ws1/a.cs", "version", 3,
-                "text", "public class Program : MachineScript {\npublic override void Main() {\n    console.log(\"a\");\n}\n}\n", "line", 3, "column", 14));
-        assertEquals("console.log", std.get("qualified").getAsString());
-        assertEquals("Action<json>", std.get("typeText").getAsString());
+                "text", "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(\"a\");\n}\n}\n", "line", 3, "column", 14));
+        assertEquals("Console.WriteLine", std.get("qualified").getAsString());
+        assertEquals("Action (+1)", std.get("typeText").getAsString()); // WriteLine() と WriteLine(object? value)
         JsonObject nothing = service.handle(s, req("script_hover", "docId", "ws1/a.cs", "version", 3,
                 "text", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n", "line", 3, "column", 2));
         assertFalse(nothing.get("found").getAsBoolean());
@@ -457,9 +457,9 @@ class ScriptEditorServiceTest {
         // 構文エラーならブロックなし
         assertFalse(analyzeBlocks(s, "ws1/a.cs", 1, "public class Program : MachineScript {\npublic override void Main() {\n    int x = 1\n}\n}\n").has("blocks"));
 
-        JsonObject res = apply(s, "ws1/a.cs", 2, a, text, op("kind", "insert", "list", mainBody(a), "index", 1, "code", "console.log(x);"));
+        JsonObject res = apply(s, "ws1/a.cs", 2, a, text, op("kind", "insert", "list", mainBody(a), "index", 1, "code", "Console.WriteLine(x);"));
         assertEquals("script_applied", res.get("type").getAsString(), res.toString());
-        assertEquals("public class Program : MachineScript {\n    public override void Main() {\n        int x = \"a\";\n        console.log(x);\n    }\n}\n", res.get("text").getAsString());
+        assertEquals("public class Program : MachineScript {\n    public override void Main() {\n        int x = \"a\";\n        Console.WriteLine(x);\n    }\n}\n", res.get("text").getAsString());
         assertEquals(ScriptEditorService.viewKey(res.get("text").getAsString()), res.get("viewKey").getAsString());
         assertTrue(res.has("blocks") && res.getAsJsonArray("diagnostics").size() == 1);
 
@@ -487,7 +487,7 @@ class ScriptEditorServiceTest {
     void refactorRequestsExtractAndRename() {
         EditorSession s = machine();
         open(s, "ws1/a.cs");
-        String text = "public class Program : MachineScript {\npublic override void Main() {\n    int total = 2;\n    console.log(total);\n    console.log(total * 2);\n}\n}\n";
+        String text = "public class Program : MachineScript {\npublic override void Main() {\n    int total = 2;\n    Console.WriteLine(total);\n    Console.WriteLine(total * 2);\n}\n}\n";
         JsonObject a = analyzeBlocks(s, "ws1/a.cs", 1, text);
         JsonObject ex = req("script_refactor", "docId", "ws1/a.cs", "version", 2, "text", text, "viewKey", a.get("viewKey").getAsString(),
                 "kind", "extract", "list", mainBody(a), "from", 1, "to", 2, "name", "report");

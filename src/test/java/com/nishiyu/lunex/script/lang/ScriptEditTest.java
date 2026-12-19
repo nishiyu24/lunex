@@ -73,7 +73,7 @@ class ScriptEditTest {
         assertTrue(names.contains("helper"), "一番外側の関数は持ち上げる");
         assertTrue(names.contains("helper2"), "ローカル関数も持ち上げる");
         assertTrue(names.contains("LIMIT"));
-        assertTrue(names.contains("http") && names.contains("console") && names.contains("Math"), "ホストと標準の名前");
+        assertTrue(names.contains("http") && names.contains("Console") && names.contains("Math"), "ホストと標準の名前");
         assertTrue(names.contains("foreach") && names.contains("return"), "予約語");
         assertTrue(names.contains("HttpResponse") && names.contains("int"), "型の名前");
         assertFalse(names.contains(Completion.PROBE));
@@ -223,7 +223,7 @@ class ScriptEditTest {
                     }
                 }
                 """, TestDeclarations.MACHINE);
-        assertTrue(labels(str).containsAll(List.of("length", "includes", "split", "trim")), labels(str).toString());
+        assertTrue(labels(str).containsAll(List.of("Length", "Contains", "Split", "Trim")), labels(str).toString());
 
         Completion.Result arr = complete("""
                 public class Program : MachineScript {
@@ -233,14 +233,35 @@ class ScriptEditTest {
                     }
                 }
                 """, TestDeclarations.MACHINE);
-        assertTrue(labels(arr).containsAll(List.of("length", "push", "map", "filter")), labels(arr).toString());
+        assertTrue(labels(arr).containsAll(List.of("Length", "Contains", "ToList")), labels(arr).toString());
+        assertFalse(labels(arr).contains("Add"), "配列は大きさを変えられない");
+
+        Completion.Result list = complete("""
+                public class Program : MachineScript {
+                    public override void Main() {
+                        List<int> xs = [1, 2];
+                        xs.|
+                    }
+                }
+                """, TestDeclarations.MACHINE);
+        assertTrue(labels(list).containsAll(List.of("Count", "Add", "ConvertAll", "FindAll", "RemoveAt")), labels(list).toString());
+
+        Completion.Result dict = complete("""
+                public class Program : MachineScript {
+                    public override void Main() {
+                        Dictionary<string, int> d = new();
+                        d.|
+                    }
+                }
+                """, TestDeclarations.MACHINE);
+        assertTrue(labels(dict).containsAll(List.of("Count", "ContainsKey", "Keys", "Values", "Remove")), labels(dict).toString());
 
         Completion.Result obj = complete("""
                 public class Program : MachineScript {
                     public override void Main() {
                         on("redstone", async (side, power) => {
                             var res = await http.get("u");
-                            console.log(res.|);
+                            Console.WriteLine(res.|);
                         });
                     }
                 }
@@ -267,7 +288,7 @@ class ScriptEditTest {
     @Test
     void noCandidatesInsideStringsCommentsAndNumbers() {
         for (String src : List.of(
-                "public class Program : MachineScript {\npublic override void Main() {\n    console.log(\"ab|c\");\n}\n}\n",
+                "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(\"ab|c\");\n}\n}\n",
                 "public class Program : MachineScript {\npublic override void Main() {\n    // co|mment\n}\n}\n",
                 "public class Program : MachineScript {\npublic override void Main() {\n    /* blo|ck */\n}\n}\n",
                 "public class Program : MachineScript {\npublic override void Main() {\n    var x = 1.|\n}\n}\n",
@@ -305,7 +326,7 @@ class ScriptEditTest {
                     public override Node Main(Mob mob) {
                         Entity? e = pick();
                         var h = mob.health;
-                        console.log("x");
+                        Console.WriteLine("x");
                         return bt.run(() => mob.attack(mob));
                     }
                 }
@@ -321,8 +342,8 @@ class ScriptEditTest {
         assertEquals("LOCAL", local.kind());
         assertEquals("Entity?", local.type());
         assertNull(local.qualified());
-        Hover.Info console = Hover.at(s, src.indexOf("console"), TestDeclarations.AI);
-        assertEquals("console", console.qualified());
+        Hover.Info console = Hover.at(s, src.indexOf("Console"), TestDeclarations.AI);
+        assertEquals("Console", console.qualified());
         assertEquals("GLOBAL", console.kind());
         assertNull(Hover.at(s, src.indexOf("\"x\""), TestDeclarations.AI), "名前でなければ null");
     }
@@ -355,7 +376,7 @@ class ScriptEditTest {
 
     @Test
     void diagnosticPositionsUseMonacoConventions() {
-        String src = "public class Program : MachineScript {\npublic override void Main() {\r\n    var 名前 = \"😀😀\"; undeclaredName = 1;\r    int y = 2\n    console.log(名前 + y);\n}\n}\n";
+        String src = "public class Program : MachineScript {\npublic override void Main() {\r\n    var 名前 = \"😀😀\"; undeclaredName = 1;\r    int y = 2\n    Console.WriteLine(名前 + y);\n}\n}\n";
         LunexScript.Analysis a = LunexScript.analyze(src, TestDeclarations.MACHINE);
         Source s = a.syntax().source();
         Map<String, Ranges.Range> byCode = a.diagnostics().stream()

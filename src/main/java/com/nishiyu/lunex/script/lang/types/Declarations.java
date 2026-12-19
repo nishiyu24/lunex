@@ -83,7 +83,7 @@ public final class Declarations {
         return new Builder();
     }
 
-    /** 言語の標準（{@code console}・{@code JSON}・{@code Math}・{@code wait}）を入れた状態から始める。 */
+    /** 言語の標準（{@code Console}・{@code Json}・{@code Math}・{@code Random}・{@code Array}・{@code string}・{@code wait}）を入れた状態から始める。 */
     public static Builder standard() {
         Builder b = new Builder();
         StandardLibrary.install(b);
@@ -148,7 +148,22 @@ public final class Declarations {
 
         /** 型（または入れ物）の項目。関数を同じ名前で重ねると呼び方が増える。 */
         public Builder member(String owner, String name, String type) {
+            return member(owner, name, parse(type));
+        }
+
+        /** 組み立てた型の項目（標準の {@code Console.WriteLine(object? value)} のように、文字では書けない型）。 */
+        Builder member(String owner, String name, Type type) {
             Type.Opaque o = ownerOf(owner);
+            o.members.put(name, merge(o.members.get(name), type, owner + "." + name));
+            return this;
+        }
+
+        /**
+         * 型の項目。同じ名前の入れ物があっても型に足す（標準の {@code Random}: 入れ物 {@code Random.Shared} と型 {@code Random} の
+         * {@code Next}。C# の静的なメンバーとインスタンスのメンバー）。
+         */
+        public Builder typeMember(String owner, String name, String type) {
+            if (!(namedTypes.get(owner) instanceof Type.Opaque o)) throw new IllegalArgumentException("unknown type " + owner);
             o.members.put(name, merge(o.members.get(name), parse(type), owner + "." + name));
             return this;
         }

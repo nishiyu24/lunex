@@ -81,7 +81,7 @@ class MobNativesTest {
                         int a = mob.refuel(1);
                         int b = mob.refuel(1, 1);
                         int c = mob.transferTo(3, 4, 4);
-                        console.log(a + b + c);
+                        Console.WriteLine(a + b + c);
                     }
                 }
                 """;

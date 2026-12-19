@@ -56,7 +56,7 @@ class LunexScriptJsTest {
         analyze.addProperty("docId", "ws/a.cs");
         analyze.addProperty("version", 1);
         analyze.addProperty("text", "public class Program : MachineScript {\n    public override void Main() {\n        int total = 0;\n"
-                + "        for (int i = 0; i < 3; i++) {\n            total += i;\n        }\n        console.log(total + undefinedName);\n    }\n}\n");
+                + "        for (int i = 0; i < 3; i++) {\n            total += i;\n        }\n        Console.WriteLine(total + undefinedName);\n    }\n}\n");
         analyze.addProperty("blocks", true);
         com.google.gson.JsonObject catalog = new com.google.gson.JsonObject();
         catalog.addProperty("action", "script_catalog");

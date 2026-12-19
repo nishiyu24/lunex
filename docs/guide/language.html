@@ -27,6 +27,7 @@
   <a href="#starter">A first program</a>
   <a href="#hosts">Choose a host</a>
   <a href="#types">Values and scope</a>
+  <a href="#library">Standard library</a>
   <a href="#tasks">Events and tasks</a>
   <a href="#editor">Edit and diagnose</a>
   <a href="#migration">Upgrade older files</a>
@@ -42,12 +43,12 @@
 
 <pre><code class="language-csharp">public class Program : MachineScript {
     public override void Main() {
-        console.log("Hello from Lunex!");
+        Console.WriteLine("Hello from Lunex!");
     }
 }
 </code></pre>
 
-<p class="note"><strong>Compatibility</strong> · The current release uses C# class syntax and Lunex’s own runtime. Calls such as <code>console.log</code>, <code>JSON.parse</code> and <code>bt.priority</code> and options such as <code>{ speed: 1.2 }</code> still use Lunex syntax. Check your file in the Lunex editor.</p>
+<p class="note"><strong>Compatibility</strong> · The current release uses C# class syntax, C# standard library names and Lunex’s own runtime. Host APIs such as <code>bt.priority</code> and <code>mob.sense</code>, options such as <code>{ speed: 1.2 }</code> and events such as <code>on("redstone", …)</code> still use Lunex syntax. Check your file in the Lunex editor.</p>
 
 <h2 id="hosts">Choose a host</h2>
 
@@ -69,14 +70,14 @@
 <div class="scroll"><table>
 <thead><tr><th>Feature</th><th>Rule</th></tr></thead>
 <tbody>
-<tr><td>Declarations</td><td>Write <code>int count = 0;</code> or infer a local type with <code>var count = 0;</code>. End statements with a semicolon. A bare <code>null</code>, empty array or untyped lambda needs a target type.</td></tr>
+<tr><td>Declarations</td><td>Write <code>int count = 0;</code> or infer a local type with <code>var count = 0;</code>. End statements with a semicolon. A bare <code>null</code>, a collection expression such as <code>[1, 2]</code> or an untyped lambda needs a target type.</td></tr>
 <tr><td>Fields</td><td>Declare a type. <code>int</code>, <code>double</code>, <code>bool</code> and <code>T?</code> default to zero, false or null. Initialize other fields explicitly. Initializers may use constants but cannot call functions or read instance members. Use <code>readonly</code> to prevent reassignment.</td></tr>
 <tr><td>Constants</td><td>Use <code>const</code> with <code>int</code>, <code>double</code>, <code>bool</code> or <code>string</code> and a constant expression. Default arguments and <code>case</code> labels also require constant expressions.</td></tr>
 <tr><td>Numbers</td><td>An <code>int</code> is a signed 32-bit value. Integer arithmetic wraps and integer division truncates. Divide by zero with integers and the task fails. Widen to <code>double</code> implicitly or use <code>(int)x</code> to truncate toward zero.</td></tr>
-<tr><td>Rounding</td><td><code>Math.floor</code>, <code>Math.ceil</code>, <code>Math.round</code> and <code>Math.trunc</code> return <code>int</code>. Ties in <code>Math.round</code> go to the even number.</td></tr>
-<tr><td>Strings</td><td>Use double quotes and interpolate expressions with <code>$"Fuel {energy}"</code>. Conditions require <code>bool</code>. Use <code>==</code> for equality.</td></tr>
+<tr><td>Rounding</td><td><code>Math.Floor</code>, <code>Math.Ceiling</code>, <code>Math.Round</code> and <code>Math.Truncate</code> return <code>double</code>, as in C#. Write <code>(int)Math.Floor(x)</code> for an <code>int</code>. Ties in <code>Math.Round</code> go to the even number.</td></tr>
+<tr><td>Strings</td><td>Use double quotes and interpolate expressions with <code>$"Fuel {energy}"</code>. A <code>null</code> value becomes an empty string. Strings have no indexer, so use <code>s.Substring(i, 1)</code>. Conditions require <code>bool</code>. Use <code>==</code> for equality.</td></tr>
 <tr><td>Objects</td><td>The receiving declaration checks the keys in <code>{ radius: 10 }</code>. Missing required keys and unknown keys are errors.</td></tr>
-<tr><td>JSON</td><td><code>var data = JSON.parse(text);</code> produces a <code>json</code> value. Assigning <code>data.price</code> to <code>int price</code> checks the type at runtime. A mismatch reports the source location.</td></tr>
+<tr><td>JSON</td><td><code>var data = Json.Parse(text);</code> produces a <code>dynamic</code> value. Read it with <code>.</code> and <code>[]</code>. Assigning <code>data.price</code> to <code>int price</code> checks the type at runtime. A mismatch reports the source location. A <code>dynamic</code> value has no methods and does not support arithmetic, so copy it into a typed local first.</td></tr>
 </tbody></table></div>
 
 <p>Methods and local functions can be called before their declarations. A local may hide a member, but cannot reuse an enclosing local or parameter name. Static methods can read constants and call static methods. Static fields are unavailable.</p>
@@ -84,6 +85,58 @@
 <h3 id="nullable">Check nullable values</h3>
 
 <p>An <code>Entity?</code> can hold <code>null</code>. Copy a mutable target into a local, then check it before use. A call or an <code>await</code> can invalidate a previous check on a captured variable or field. A member check such as <code>a.b != null</code> does not narrow later reads of <code>a.b</code>. See <a href="shared-ai.html#boss">the boss’s target check</a>.</p>
+
+<h2 id="library">Standard library</h2>
+
+<p>The standard library uses C# names and types. Most calls return the same results as .NET, and Lunex reports an error where it does not. This program prints the keys of a dictionary, an average and a die roll.</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    public override void Main() {
+        List&lt;string&gt; names = ["iron", "gold"];
+        names.Add("coal");
+        var lengths = new Dictionary&lt;string, int&gt;();
+        foreach (var name in names) {
+            lengths[name] = name.Length;
+        }
+        Console.WriteLine(string.Join(", ", lengths.Keys));
+        int total = 0;
+        foreach (var n in lengths.Values) {
+            total += n;
+        }
+        double average = (double)total / lengths.Count;
+        Console.WriteLine($"Average {average.ToString("F1")} letters");
+        Console.WriteLine(names.Exists(n =&gt; n.StartsWith("g")));
+        Console.WriteLine((int)Math.Floor(Random.Shared.NextDouble() * 6) + 1);
+    }
+}
+</code></pre>
+
+<div class="scroll"><table>
+<thead><tr><th>Name</th><th>Members</th></tr></thead>
+<tbody>
+<tr><td><code>Console</code></td><td><code>WriteLine()</code> and <code>WriteLine(value)</code> accept numbers, <code>bool</code>, strings, <code>dynamic</code> and nullable forms of those types. Pass a collection through <code>Json.Stringify</code> or <code>string.Join</code> first.</td></tr>
+<tr><td><code>Json</code></td><td><code>Parse</code> returns <code>dynamic</code>. <code>Stringify</code> returns JSON text.</td></tr>
+<tr><td><code>Math</code></td><td><code>PI</code>, <code>E</code>, <code>Abs</code>, <code>Sign</code>, <code>Min</code>, <code>Max</code>, <code>Clamp</code>, <code>Floor</code>, <code>Ceiling</code>, <code>Round</code>, <code>Truncate</code>, <code>Sqrt</code>, <code>Pow</code>, <code>Exp</code>, <code>Log</code>, <code>Log10</code>, the trigonometric functions and <code>Atan2</code></td></tr>
+<tr><td><code>Random.Shared</code></td><td><code>Next()</code>, <code>Next(max)</code>, <code>Next(min, max)</code> and <code>NextDouble()</code>. The upper bound is exclusive. Each program instance saves its own random state.</td></tr>
+<tr><td><code>string</code></td><td><code>Length</code>, <code>Contains</code>, <code>StartsWith</code>, <code>EndsWith</code>, <code>IndexOf</code>, <code>Substring</code>, <code>ToUpper</code>, <code>ToLower</code>, <code>Trim</code>, <code>Split</code>, <code>Replace</code>, <code>PadLeft</code>, <code>PadRight</code>, and static <code>string.Join</code> and <code>string.IsNullOrEmpty</code></td></tr>
+<tr><td>Numbers</td><td><code>ToString()</code> and <code>ToString("F2")</code>. Lunex supports only the <code>F</code> format.</td></tr>
+<tr><td><code>T[]</code></td><td>Fixed size. <code>Length</code>, <code>Contains</code>, <code>Count()</code>, <code>ToList()</code> and <code>ToArray()</code>, plus static <code>Array.IndexOf</code>, <code>Exists</code>, <code>TrueForAll</code>, <code>FindIndex</code>, <code>FindAll</code>, <code>ConvertAll</code> and <code>ForEach</code></td></tr>
+<tr><td><code>List&lt;T&gt;</code></td><td><code>Count</code>, <code>Add</code>, <code>AddRange</code>, <code>Insert</code>, <code>Remove</code>, <code>RemoveAt</code>, <code>Clear</code>, <code>Contains</code>, <code>IndexOf</code>, <code>Find</code>, <code>FindIndex</code>, <code>FindAll</code>, <code>Exists</code>, <code>TrueForAll</code>, <code>ConvertAll</code>, <code>ForEach</code>, <code>GetRange</code>, <code>Reverse</code>, <code>ToArray</code>, <code>ToList</code> and <code>list[i]</code></td></tr>
+<tr><td><code>Dictionary&lt;K, V&gt;</code></td><td><code>Count</code>, <code>Add</code>, <code>ContainsKey</code>, <code>ContainsValue</code>, <code>Remove</code>, <code>Clear</code>, <code>Keys</code>, <code>Values</code>, <code>GetValueOrDefault</code> and <code>dict[key]</code>. Keys must be <code>int</code>, <code>double</code>, <code>bool</code> or <code>string</code>.</td></tr>
+<tr><td><code>IEnumerable&lt;T&gt;</code></td><td>Accepts an array, a list or a dictionary’s <code>Keys</code> or <code>Values</code>. <code>Contains</code>, <code>Count()</code>, <code>ToList()</code> and <code>ToArray()</code></td></tr>
+</tbody></table></div>
+
+<h3 id="collections">Collections and output</h3>
+
+<ul>
+  <li>Create a list with <code>new List&lt;int&gt;()</code>, <code>new List&lt;int&gt;(items)</code> or a typed collection expression such as <code>List&lt;int&gt; xs = [1, 2];</code>. Writing <code>var xs = [1, 2];</code> reports <code>collection_target</code>.</li>
+  <li>Reading a missing key with <code>dict[key]</code> fails with <code>key_not_found</code>. Check with <code>ContainsKey</code> first. <code>Add</code> fails if the key exists. Dictionaries keep keys in insertion order. C# does not guarantee an order.</li>
+  <li>A list changed inside its own <code>foreach</code> fails with <code>collection_modified</code>. A dictionary allows <code>Remove</code> and <code>Clear</code> during iteration, as in .NET Core 3.0 and later.</li>
+  <li><code>foreach</code> cannot iterate a dictionary directly because Lunex has no <code>KeyValuePair</code>. Iterate <code>Keys</code> instead.</li>
+  <li><code>List&lt;T&gt;.Find</code> and <code>GetValueOrDefault</code> return <code>null</code> when nothing matches. C# returns <code>0</code> or <code>false</code> for value types, so Lunex rejects them for <code>int</code>, <code>double</code> and <code>bool</code>. Use <code>FindIndex</code> or <code>ContainsKey</code>.</li>
+  <li>Output follows C#. <code>bool</code> prints as <code>True</code> or <code>False</code>, <code>null</code> prints as an empty string and <code>0.00001</code> prints as <code>1E-05</code>. <code>Json.Stringify</code> still writes <code>true</code> and <code>null</code>.</li>
+  <li>String comparisons and case conversions compare character codes. C# uses the current culture by default, so results can differ for some languages, such as Turkish.</li>
+</ul>
 
 <h2 id="tasks">Events and tasks</h2>
 
@@ -112,6 +165,8 @@
 <tr><td><code>field_needs_initializer</code></td><td>Provide an initial value for the field.</td></tr>
 <tr><td><code>possibly_null</code></td><td>Check a local copy before reading it.</td></tr>
 <tr><td><code>annotation_required</code></td><td>Give the receiving variable an explicit type.</td></tr>
+<tr><td><code>renamed</code></td><td>Use the C# name in the message, such as <code>Console.WriteLine</code>.</td></tr>
+<tr><td><code>collection_target</code></td><td>Assign the <code>[ … ]</code> expression to a typed variable or parameter.</td></tr>
 </tbody></table></div>
 
 <p>Line and column numbers start at one. Columns count UTF-16 code units. The formatter uses four spaces and preserves comments. If parsing fails, it leaves the source unchanged.</p>
@@ -119,6 +174,22 @@
 <h2 id="migration">Upgrade older files</h2>
 
 <p>Rename <code>.lx</code> files to <code>.cs</code> manually. Wrap the program in a class with the appropriate base, move functions and constants into that class and replace lowercase <code>main</code> with the host signature above. Update the selected startup file. Restarting runs <code>Main</code> from the beginning, so check for side effects such as item transfers first.</p>
+
+<p>Programs written before the C# standard library names report <code>renamed</code> with the replacement. The main changes are listed below. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Before</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td><code>console.log(x)</code></td><td><code>Console.WriteLine(x)</code></td></tr>
+<tr><td><code>JSON.parse</code>, <code>JSON.stringify</code>, <code>json</code></td><td><code>Json.Parse</code>, <code>Json.Stringify</code>, <code>dynamic</code></td></tr>
+<tr><td><code>Math.floor(x)</code></td><td><code>(int)Math.Floor(x)</code></td></tr>
+<tr><td><code>Math.randomInt(min, max)</code>, <code>Math.random()</code></td><td><code>Random.Shared.Next(min, max)</code>, <code>Random.Shared.NextDouble()</code></td></tr>
+<tr><td><code>s.length</code>, <code>s.includes(t)</code>, <code>s.slice(a, b)</code></td><td><code>s.Length</code>, <code>s.Contains(t)</code>, <code>s.Substring(a, b - a)</code></td></tr>
+<tr><td><code>xs.push(x)</code> on an array</td><td>Use <code>List&lt;T&gt;</code> and <code>xs.Add(x)</code></td></tr>
+<tr><td><code>xs.map(f)</code>, <code>xs.filter(f)</code></td><td><code>xs.ConvertAll(f)</code>, <code>xs.FindAll(f)</code> on a list, or <code>Array.ConvertAll(xs, f)</code></td></tr>
+<tr><td><code>Map&lt;K, V&gt;</code>, <code>m.get(k)</code>, <code>m.set(k, v)</code>, <code>m.has(k)</code></td><td><code>Dictionary&lt;K, V&gt;</code>, <code>m[k]</code>, <code>m[k] = v</code>, <code>m.ContainsKey(k)</code></td></tr>
+<tr><td><code>n.toFixed(2)</code></td><td><code>n.ToString("F2")</code></td></tr>
+</tbody></table></div>
 </article>
 </main>
 <footer>

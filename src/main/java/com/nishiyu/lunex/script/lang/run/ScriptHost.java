@@ -5,7 +5,7 @@ package com.nishiyu.lunex.script.lang.run;
  */
 public interface ScriptHost {
 
-    /** {@code console.log}。 */
+    /** {@code Console.WriteLine}。 */
     default void log(String text) {
     }
 

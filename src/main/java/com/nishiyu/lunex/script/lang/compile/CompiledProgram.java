@@ -20,11 +20,11 @@ import java.util.Set;
 public final class CompiledProgram {
 
     /** 言語の版（構文と意味を変えたら上げる）。 */
-    public static final int LANGUAGE_VERSION = 1;
+    public static final int LANGUAGE_VERSION = 2; // PC-2: C# の標準ライブラリ（名前・丸め・表示）
     /** コンパイラの版（同じソースから違う命令列を作るようになったら上げる）。 */
-    public static final int COMPILER_VERSION = 1;
+    public static final int COMPILER_VERSION = 2;
     /** 命令形式の版（{@link Op} の番号・引数を変えたら上げる）。 */
-    public static final int BYTECODE_VERSION = 1;
+    public static final int BYTECODE_VERSION = 2; // PC-2: GET_ITEM〜ITER_NEXT
 
     private final List<FunctionProto> functions;
     private final List<Object> constants;

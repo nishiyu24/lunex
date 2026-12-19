@@ -39,7 +39,7 @@ class ScriptExecTest {
     }
 
     private static String eval(String expr) {
-        List<String> out = run("console.log(" + expr + ");");
+        List<String> out = run("Console.WriteLine(" + expr + ");");
         assertEquals(1, out.size());
         return out.get(0);
     }
@@ -72,35 +72,35 @@ class ScriptExecTest {
         assertEquals("-8", eval("-1 << 3"));
         assertEquals("-1", eval("-8 >> 3"));
         assertEquals("6", eval("~-7"));
-        assertEquals("true", eval("1 == 1.0"));
-        assertEquals("2", eval("Math.round(2.5)"));
-        assertEquals("-2", eval("Math.floor(-1.5)"));
-        assertEquals("3", eval("Math.abs(-3)"));
-        assertEquals("2.5", eval("Math.max(1, 2.5)"));
-        assertEquals("3", eval("Math.max(1, 3)"));
+        assertEquals("True", eval("1 == 1.0"));
+        assertEquals("2", eval("(int)Math.Round(2.5)"));
+        assertEquals("-2", eval("(int)Math.Floor(-1.5)"));
+        assertEquals("3", eval("Math.Abs(-3)"));
+        assertEquals("2.5", eval("Math.Max(1, 2.5)"));
+        assertEquals("3", eval("Math.Max(1, 3)"));
     }
 
     @Test
     void intStoredIntoDoubleBecomesDouble() {
         assertEquals(List.of("2.5", "3.5", "1.5", "1.5", "0.5,1", "10", "5.5", "2.00"), run("""
                 double d = 5;
-                console.log(d / 2);
+                Console.WriteLine(d / 2);
                 int i = 7;
                 double x = i;
-                console.log(x / 2);
+                Console.WriteLine(x / 2);
                 double Half(double v) => v / 2;
-                console.log(Half(3));
+                Console.WriteLine(Half(3));
                 double Three() { return 3; }
-                console.log(Three() / 2);
+                Console.WriteLine(Three() / 2);
                 double[] ds = [1, 2];
-                console.log(ds.map(v => v / 2).join(","));
+                Console.WriteLine(string.Join(",", Array.ConvertAll(ds, v => v / 2)));
                 double z = 10;
-                console.log(z);
+                Console.WriteLine(z);
                 z += 0.5;
                 z -= 5;
-                console.log(z);
+                Console.WriteLine(z);
                 double two = 2;
-                console.log(two.toFixed(2));
+                Console.WriteLine(two.ToString("F2"));
                 """));
     }
 
@@ -114,7 +114,7 @@ class ScriptExecTest {
             try {
                 int v = evalJava(e[1]);
                 expected.add(Integer.toString(v));
-                src.append("console.log(").append(e[0]).append(");\n");
+                src.append("Console.WriteLine(").append(e[0]).append(");\n");
             } catch (ArithmeticException ignored) {
                 // 0 除算・桁あふれの除算は別の試験
             }
@@ -202,7 +202,7 @@ class ScriptExecTest {
             double ab = apply(o1, a, b);
             double v = apply(o2, ab, c);
             expected.add(Values.formatDouble(v));
-            src.append("console.log((").append(Values.formatDouble(a).contains(".") ? Values.formatDouble(a) : Values.formatDouble(a) + ".0")
+            src.append("Console.WriteLine((").append(Values.formatDouble(a).contains(".") ? Values.formatDouble(a) : Values.formatDouble(a) + ".0")
                     .append(" ").append(o1).append(" (").append(b).append(")) ").append(o2).append(" ")
                     .append(Double.toString(c)).append(");\n");
         }
@@ -224,18 +224,18 @@ class ScriptExecTest {
 
     @Test
     void arithmeticErrorsStopTheTaskWithAPosition() {
-        ScriptError e = failing("int zero = 0;\nconsole.log(1 / zero);");
+        ScriptError e = failing("int zero = 0;\nConsole.WriteLine(1 / zero);");
         assertEquals(RuntimeCode.DIVIDE_BY_ZERO, e.code());
-        ScriptError m = failing("int min = -2147483648;\nint minus = -1;\nconsole.log(min / minus);");
+        ScriptError m = failing("int min = -2147483648;\nint minus = -1;\nConsole.WriteLine(min / minus);");
         assertEquals(RuntimeCode.OVERFLOW, m.code());
-        ScriptError w = failing("console.log(\"x\");\nawait0();\nvoid await0() { int[] xs = [1];\nconsole.log(xs[3]); }");
+        ScriptError w = failing("Console.WriteLine(\"x\");\nawait0();\nvoid await0() { int[] xs = [1];\nConsole.WriteLine(xs[3]); }");
         assertEquals(RuntimeCode.INDEX_OUT_OF_RANGE, w.code());
         assertEquals(List.of("3", "1"), w.args());
     }
 
     @Test
     void errorPositionsPointAtTheFailingExpression() {
-        ScriptRunner r = runProgram("public class Program : MachineScript {\npublic override void Main() {\n    int zero = 0;\n    console.log(10 / zero);\n}\n}\n");
+        ScriptRunner r = runProgram("public class Program : MachineScript {\npublic override void Main() {\n    int zero = 0;\n    Console.WriteLine(10 / zero);\n}\n}\n");
         ScriptError e = r.reported.get(0);
         assertEquals(4, r.program.source().position(e.span().start()).line());
         assertEquals("Main", e.function());
@@ -249,26 +249,26 @@ class ScriptExecTest {
 
     @Test
     void stringsConcatenateAndFormatLikeCSharp() {
-        assertEquals(List.of("a12", "3a", "flag: true", "{x} = 1.5", "価格: 120", "BC", "b|c|", "x", "005", "ABC", "4", "b",
-                "true", "2", "a-b"), run("""
-                console.log("a" + 1 + 2);
-                console.log(1 + 2 + "a");
+        assertEquals(List.of("a12", "3a", "flag: True", "{x} = 1.5", "価格: 120", "BC", "b|c|", "x", "  5", "ABC", "4", "b",
+                "True", "2", "a-b"), run("""
+                Console.WriteLine("a" + 1 + 2);
+                Console.WriteLine(1 + 2 + "a");
                 bool flag = true;
-                console.log("flag: " + flag);
+                Console.WriteLine("flag: " + flag);
                 double x = 1.5;
-                console.log($"{{x}} = {x}");
+                Console.WriteLine($"{{x}} = {x}");
                 int price = 120;
-                console.log($"価格: {price}");
-                console.log("abcd".slice(1, 3).toUpperCase());
-                console.log("a,b|c|".slice(2));
-                console.log("  x ".trim());
-                console.log("5".padStart(3, "0"));
-                console.log("abc".toUpperCase());
-                console.log("ab😀".length);
-                console.log("abc"[1]);
-                console.log("abc".includes("bc"));
-                console.log("a,b,c".split(",").length - 1);
-                console.log("a b".replaceAll(" ", "-"));
+                Console.WriteLine($"価格: {price}");
+                Console.WriteLine("abcd".Substring(1, 2).ToUpper());
+                Console.WriteLine("a,b|c|".Substring(2));
+                Console.WriteLine("  x ".Trim());
+                Console.WriteLine("5".PadLeft(3));
+                Console.WriteLine("abc".ToUpper());
+                Console.WriteLine("ab😀".Length);
+                Console.WriteLine("abc".Substring(1, 1));
+                Console.WriteLine("abc".Contains("bc"));
+                Console.WriteLine("a,b,c".Split(",").Length - 1);
+                Console.WriteLine("a b".Replace(" ", "-"));
                 """));
     }
 
@@ -284,7 +284,7 @@ class ScriptExecTest {
                         continue;
                     }
                     if (i % 2 == 1) {
-                        console.log(i);
+                        Console.WriteLine(i);
                     }
                 }
                 int n = 0;
@@ -294,73 +294,75 @@ class ScriptExecTest {
                         break;
                     }
                 }
-                console.log($"while {n}");
+                Console.WriteLine($"while {n}");
                 int d = 0;
                 do {
                     d++;
                 } while (d < 1);
-                console.log($"do {d}");
+                Console.WriteLine($"do {d}");
                 for (int i = 0; i < 4; i += 2) {
-                    console.log($"i={i}");
+                    Console.WriteLine($"i={i}");
                 }
-                foreach (var k in [2, 1, 5, 9]) {
+                int[] ks = [2, 1, 5, 9];
+                foreach (var k in ks) {
                     switch (k) {
                         case 2:
-                            console.log("two");
+                            Console.WriteLine("two");
                             break;
                         case 1:
                         case 3:
-                            console.log("small");
+                            Console.WriteLine("small");
                             break;
                         case 9:
-                            console.log("big");
+                            Console.WriteLine("big");
                             break;
                         default:
-                            console.log("other");
+                            Console.WriteLine("other");
                             break;
                     }
                 }
                 string s = "x";
                 switch (s) {
                     case "x":
-                        console.log("x:" + (s.length == 1 ? "yes" : "no"));
+                        Console.WriteLine("x:" + (s.Length == 1 ? "yes" : "no"));
                         break;
                 }
                 int total = 0;
-                foreach (var v in [1, 2, 3]) {
+                int[] vs = [1, 2, 3];
+                foreach (var v in vs) {
                     total += v;
                 }
-                console.log(total);
+                Console.WriteLine(total);
                 """));
     }
 
     @Test
     void nullOperatorsShortCircuit() {
-        assertEquals(List.of("fallback", "null", "3", "set", "kept", "null", "rhs", "false", "true"), run("""
+        assertEquals(List.of("fallback", "null", "3", "set", "kept", "null", "rhs", "False", "True"), run("""
                 string? s = null;
-                console.log(s ?? "fallback");
+                Console.WriteLine(s ?? "fallback");
                 int[]? xs = null;
-                int? len = xs?.length;
-                console.log(len == null ? "null" : "x");
+                int? len = xs?.Length;
+                Console.WriteLine(len == null ? "null" : "x");
                 xs = [1, 2, 3];
-                console.log(xs?.length ?? 0);
+                Console.WriteLine(xs?.Length ?? 0);
                 string? t = null;
                 t ??= "set";
-                console.log(t);
+                Console.WriteLine(t);
                 t ??= "other";
-                console.log(t == "set" ? "kept" : "changed");
+                Console.WriteLine(t == "set" ? "kept" : "changed");
                 int[]? none = null;
                 int? first = none?[0];
-                console.log(first == null ? "null" : "x");
+                Console.WriteLine(first == null ? "null" : "x");
                 bool Rhs() {
-                    console.log("rhs");
+                    Console.WriteLine("rhs");
                     return true;
                 }
                 bool a = false && Rhs();
                 bool b = true || Rhs();
                 bool c = true && Rhs();
-                console.log(a);
-                console.log(b && c);
+                Console.WriteLine(a);
+                Console.WriteLine(b && c);
                 """));
     }
 
@@ -371,44 +373,45 @@ class ScriptExecTest {
     @Test
     void closuresCaptureStorageLocationsLikeCSharp() {
         assertEquals(List.of("3,3,3", "0,1,2", "0,1,2", "2", "5"), run("""
-                Func<int>[] fs = [];
+                List<Func<int>> fs = [];
                 for (int i = 0; i < 3; i++) {
-                    fs.push(() => i);
+                    fs.Add(() => i);
                 }
-                console.log(fs.map(f => f()).join(","));
-                Func<int>[] gs = [];
-                foreach (var x in [0, 1, 2]) {
-                    gs.push(() => x);
+                Console.WriteLine(string.Join(",", fs.ConvertAll(f => f())));
+                List<Func<int>> gs = [];
+                int[] zs = [0, 1, 2];
+                foreach (var x in zs) {
+                    gs.Add(() => x);
                 }
-                console.log(gs.map(g => g()).join(","));
-                Func<int>[] hs = [];
+                Console.WriteLine(string.Join(",", gs.ConvertAll(g => g())));
+                List<Func<int>> hs = [];
                 for (int i = 0; i < 3; i++) {
                     int j = i;
-                    hs.push(() => j);
+                    hs.Add(() => j);
                 }
-                console.log(hs.map(h => h()).join(","));
+                Console.WriteLine(string.Join(",", hs.ConvertAll(h => h())));
                 int count = 0;
                 Action inc = () => { count++; };
                 Func<int> get = () => count;
                 inc();
                 inc();
-                console.log(get());
+                Console.WriteLine(get());
                 count = 5;
-                console.log(get());
+                Console.WriteLine(get());
                 """));
     }
 
     @Test
     void localFunctionsAreHoistedAndRecursive() {
-        assertEquals(List.of("55", "true", "7", "12", "10"), run("""
-                console.log(Fib(10));
+        assertEquals(List.of("55", "True", "7", "12", "10"), run("""
+                Console.WriteLine(Fib(10));
                 int Fib(int n) => n < 2 ? n : Fib(n - 1) + Fib(n - 2);
                 bool IsEven(int n) => n == 0 ? true : IsOdd(n - 1);
                 bool IsOdd(int n) => n == 0 ? false : IsEven(n - 1);
-                console.log(IsEven(10));
+                Console.WriteLine(IsEven(10));
                 int Add(int a, int b = 5) => a + b;
-                console.log(Add(2));
-                console.log(Add(2, 10));
+                Console.WriteLine(Add(2));
+                Console.WriteLine(Add(2, 10));
                 int Total(int[] xs) {
                     int sum = 0;
                     foreach (var x in xs) {
@@ -416,7 +419,7 @@ class ScriptExecTest {
                     }
                     return sum;
                 }
-                console.log(Total([1, 2, 3, 4]));
+                Console.WriteLine(Total([1, 2, 3, 4]));
                 """));
     }
 
@@ -429,7 +432,7 @@ class ScriptExecTest {
                     int Twice(int x) => x * 2;
 
                     public override void Main() {
-                        console.log($"{NAME}:{Twice(LIMIT)}");
+                        Console.WriteLine($"{NAME}:{Twice(LIMIT)}");
                     }
                 }
                 """);
@@ -438,7 +441,7 @@ class ScriptExecTest {
 
     @Test
     void deepRecursionHitsTheFrameLimit() {
-        ScriptError e = failing("int Down(int n) => Down(n + 1);\nconsole.log(Down(0));");
+        ScriptError e = failing("int Down(int n) => Down(n + 1);\nConsole.WriteLine(Down(0));");
         assertEquals(RuntimeCode.RECURSION_LIMIT, e.code());
         assertEquals(List.of(String.valueOf(Limits.DEFAULT.maxFrames())), e.args());
     }
@@ -449,41 +452,44 @@ class ScriptExecTest {
 
     @Test
     void arrayMapAndObjectOperations() {
-        assertEquals(List.of("1,2,3,4", "4", "2,4", "3", "true", "false", "-1", "2", "2,3", "[1,2,3]", "a=1", "2", "true",
-                "false", "b", "1", "7", "11", "3", "[10,21]"), run("""
-                int[] xs = [1, 2, 3];
-                xs.push(4);
-                console.log(xs.join(","));
-                console.log(xs.pop() ?? 0);
-                console.log(xs.filter(x => x % 2 == 1).map(x => x + 1).join(","));
-                console.log(xs.find(x => x > 2) ?? -1);
-                console.log(xs.some(x => x == 2));
-                console.log(xs.every(x => x > 1));
-                console.log(xs.indexOf(9));
-                console.log(xs.indexOf(3));
-                console.log(xs.slice(1).join(","));
-                console.log(JSON.stringify(xs));
-                var m = new Map<string, int>();
-                m.set("a", 1);
-                m.set("b", 2);
-                xs.forEach(x => { m.set("c", x); });
-                console.log($"a={m.get("a") ?? 0}");
-                console.log(m.keys().length - 1);
-                console.log(m.has("b"));
-                console.log(m.delete("zz"));
-                console.log(m.keys()[1]);
+        assertEquals(List.of("1,2,3,4", "3", "2,4", "2", "True", "False", "-1", "2", "2,3", "[1,2,3]", "a=1", "2", "True",
+                "False", "a,b,c", "3", "1", "7", "11", "3", "[10,21]"), run("""
+                List<int> xs = [1, 2, 3];
+                xs.Add(4);
+                Console.WriteLine(string.Join(",", xs));
+                xs.RemoveAt(xs.Count - 1);
+                Console.WriteLine(xs.Count);
+                Console.WriteLine(string.Join(",", xs.FindAll(x => x % 2 == 1).ConvertAll(x => x + 1)));
+                Console.WriteLine(xs.FindIndex(x => x > 2));
+                Console.WriteLine(xs.Exists(x => x == 2));
+                Console.WriteLine(xs.TrueForAll(x => x > 1));
+                Console.WriteLine(xs.IndexOf(9));
+                Console.WriteLine(xs.IndexOf(3));
+                Console.WriteLine(string.Join(",", xs.GetRange(1, 2)));
+                Console.WriteLine(Json.Stringify(xs));
+                var m = new Dictionary<string, int>();
+                m["a"] = 1;
+                m.Add("b", 2);
+                xs.ForEach(x => { m["c"] = x; });
+                int a = m["a"];
+                Console.WriteLine($"a={a}");
+                Console.WriteLine(m.Count - 1);
+                Console.WriteLine(m.ContainsKey("b"));
+                Console.WriteLine(m.Remove("zz"));
+                Console.WriteLine(string.Join(",", m.Keys));
+                Console.WriteLine(m["c"]);
                 var o = { count: 1, label: "x" };
-                console.log(o.count);
+                Console.WriteLine(o.count);
                 o.count += 6;
-                console.log(o.count);
+                Console.WriteLine(o.count);
                 xs[0] = 10;
                 xs[0]++;
-                console.log(xs[0]);
-                o.count = xs.length;
-                console.log(o.count);
+                Console.WriteLine(xs[0]);
+                o.count = xs.Count;
+                Console.WriteLine(o.count);
                 int[] ys = [10, 20];
                 ys[1] += 1;
-                console.log(JSON.stringify(ys));
+                Console.WriteLine(Json.Stringify(ys));
                 """));
     }
 
@@ -494,44 +500,44 @@ class ScriptExecTest {
     @Test
     void jsonBoundaryChecksTypesWithAPath() {
         assertEquals(List.of("価格: 120", "1.5", "a,b"), run("""
-                var data = JSON.parse("{\\"items\\":[{\\"price\\":120}],\\"rate\\":1.5,\\"tags\\":[\\"a\\",\\"b\\"]}");
+                var data = Json.Parse("{\\"items\\":[{\\"price\\":120}],\\"rate\\":1.5,\\"tags\\":[\\"a\\",\\"b\\"]}");
                 int price = data.items[0].price;
-                console.log($"価格: {price}");
+                Console.WriteLine($"価格: {price}");
                 double rate = data.rate;
-                console.log(rate);
+                Console.WriteLine(rate);
                 string[] tags = data.tags;
-                console.log(tags.join(","));
+                Console.WriteLine(string.Join(",", tags));
                 """));
         ScriptError e = failing("""
-                var data = JSON.parse("{\\"items\\":[{\\"price\\":\\"120\\"}]}");
+                var data = Json.Parse("{\\"items\\":[{\\"price\\":\\"120\\"}]}");
                 int price = data.items[0].price;
                 """);
         assertEquals(RuntimeCode.JSON_TYPE, e.code());
         assertEquals(List.of("data.items[0].price", "int", "string \"120\""), e.args());
         assertEquals("data.items[0].price は int のはずですが string \"120\" でした", e.message(Locale.JAPANESE));
         ScriptError missing = failing("""
-                var data = JSON.parse("{}");
+                var data = Json.Parse("{}");
                 int price = data.price;
                 """);
         assertEquals(List.of("data.price", "int", "null"), missing.args());
         ScriptError notArray = failing("""
-                var data = JSON.parse("{\\"items\\":5}");
+                var data = Json.Parse("{\\"items\\":5}");
                 foreach (var item in data.items) {
-                    console.log(item);
+                    Console.WriteLine(item);
                 }
                 """);
         assertEquals(RuntimeCode.JSON_TYPE, notArray.code());
-        ScriptError syntax = failing("var data = JSON.parse(\"{oops}\");");
+        ScriptError syntax = failing("var data = Json.Parse(\"{oops}\");");
         assertEquals(RuntimeCode.JSON_SYNTAX, syntax.code());
-        ScriptError cond = failing("var data = JSON.parse(\"1\");\nif (data) {\nconsole.log(1);\n}");
+        ScriptError cond = failing("var data = Json.Parse(\"1\");\nif (data) {\nConsole.WriteLine(1);\n}");
         assertEquals(List.of("data", "bool", "int 1"), cond.args());
     }
 
     @Test
     void jsonRoundTripsThroughStringify() {
         assertEquals(List.of("{\"a\":[1,2.5,\"x\",true,null],\"b\":{\"c\":\"\\n\"}}"), run("""
-                var data = JSON.parse("{ \\"a\\": [1, 2.5, \\"x\\", true, null], \\"b\\": { \\"c\\": \\"\\\\n\\" } }");
-                console.log(JSON.stringify(data));
+                var data = Json.Parse("{ \\"a\\": [1, 2.5, \\"x\\", true, null], \\"b\\": { \\"c\\": \\"\\\\n\\" } }");
+                Console.WriteLine(Json.Stringify(data));
                 """));
     }
 
@@ -550,9 +556,9 @@ class ScriptExecTest {
 
     @Test
     void programIdIgnoresCommentsFormattingAndLocalNames() {
-        String a = "public class Program : MachineScript {\npublic override void Main() {\n    int count = 1;\n    console.log(count + 1);\n}\n}\n";
-        String b = "// コメント\npublic class Program:MachineScript{public override void Main(){int   n=1; /* x */ console.log(n+1);}}";
-        String c = "public class Program : MachineScript {\npublic override void Main() {\n    int count = 1;\n    console.log(count + 2);\n}\n}\n";
+        String a = "public class Program : MachineScript {\npublic override void Main() {\n    int count = 1;\n    Console.WriteLine(count + 1);\n}\n}\n";
+        String b = "// コメント\npublic class Program:MachineScript{public override void Main(){int   n=1; /* x */ Console.WriteLine(n+1);}}";
+        String c = "public class Program : MachineScript {\npublic override void Main() {\n    int count = 1;\n    Console.WriteLine(count + 2);\n}\n}\n";
         String idA = ScriptRunner.compile(a).id();
         assertEquals(idA, ScriptRunner.compile(b).id(), "書式・コメント・ローカル変数の名前だけの違い");
         assertNotEquals(idA, ScriptRunner.compile(c).id(), "実行内容の違い");

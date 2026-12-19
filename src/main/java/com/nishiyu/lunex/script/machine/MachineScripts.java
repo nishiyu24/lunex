@@ -113,7 +113,7 @@ public final class MachineScripts {
             for (ScriptLedger.CatalogEntry e : ledger().catalog(c)) {
                 if (e.kind() == ScriptLedger.Kind.FUNCTION) out.add(e.qualified() + "()");
             }
-            out.add("console.log()");
+            out.add("Console.WriteLine()");
             return List.copyOf(out);
         });
     }

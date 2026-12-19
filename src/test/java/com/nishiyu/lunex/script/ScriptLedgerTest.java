@@ -174,6 +174,7 @@ class ScriptLedgerTest {
                 }
             }
             for (var t : decls.namedTypes().entrySet()) {
+                if (std.namedTypes().containsKey(t.getKey())) continue; // 標準の型（Random）
                 if (t.getValue() instanceof Type.Opaque o) for (String m : o.memberNames()) if (o.declaringType(m) == o) declared.add(t.getKey() + "." + m);
             }
             assertEquals(declared, catalogKeys, host + " の宣言と補完");
@@ -212,7 +213,7 @@ class ScriptLedgerTest {
                 public override void Main() {
                     on("redstone", async (side, power) => {
                         var res = await http.get("https://example.com");
-                        console.log(res.body);
+                        Console.WriteLine(res.body);
                     });
                 }
             }
@@ -230,7 +231,7 @@ class ScriptLedgerTest {
         for (String g : List.of("http", "fs", "commands", "probe", "rs", "router", "screen", "speaker")) {
             assertFalse(bare.globals().containsKey(g), g + " は権限か機能が要る");
         }
-        for (String g : List.of("inventory", "net", "machine", "database", "printer", "system", "on", "Direction", "console", "wait")) {
+        for (String g : List.of("inventory", "net", "machine", "database", "printer", "system", "on", "Direction", "Console", "Math", "Random", "Array", "wait")) {
             assertTrue(bare.globals().containsKey(g), g);
         }
         // ホストが違えば名前も違う

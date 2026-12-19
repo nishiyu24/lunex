@@ -18,6 +18,8 @@ public final class Types {
     public static final Type JSON = Type.Special.JSON;
     public static final Type ERROR = Type.Special.ERROR;
     public static final Type NEVER = Type.Special.NEVER;
+    /** 文字にできる値（{@code Console.WriteLine} の引数。表示は {@code object?}）。標準の宣言だけに使う。 */
+    public static final Type PRINTABLE = Type.Special.PRINTABLE;
 
     private Types() {
     }
@@ -84,6 +86,8 @@ public final class Types {
                 yield union(out);
             }
             case Type.Array a -> new Type.Array(widen(a.element()));
+            case Type.ListOf l -> new Type.ListOf(widen(l.element()));
+            case Type.Seq q -> new Type.Seq(widen(q.element()));
             case Type.Obj o -> {
                 java.util.LinkedHashMap<String, Type.Field> fields = new java.util.LinkedHashMap<>();
                 o.fields().forEach((k, f) -> fields.put(k, new Type.Field(widen(f.type()), f.optional())));
@@ -98,6 +102,8 @@ public final class Types {
         return switch (t) {
             case Type.Special s -> s == NEVER;
             case Type.Array a -> containsNever(a.element());
+            case Type.ListOf l -> containsNever(l.element());
+            case Type.Seq q -> containsNever(q.element());
             case Type.MapOf m -> containsNever(m.key()) || containsNever(m.value());
             case Type.Union u -> u.members().stream().anyMatch(Types::containsNever);
             case Type.Obj o -> o.fields().values().stream().anyMatch(f -> containsNever(f.type()));
@@ -116,7 +122,9 @@ public final class Types {
             case Type.Special s -> s.display();
             case Type.StringLiteral s -> com.nishiyu.lunex.script.lang.syntax.Formatter.quote(s.value());
             case Type.Array a -> display(a.element()) + "[]";
-            case Type.MapOf m -> "Map<" + display(m.key()) + ", " + display(m.value()) + ">";
+            case Type.ListOf l -> "List<" + display(l.element()) + ">";
+            case Type.Seq q -> "IEnumerable<" + display(q.element()) + ">";
+            case Type.MapOf m -> "Dictionary<" + display(m.key()) + ", " + display(m.value()) + ">";
             case Type.Task task -> task.result() == VOID ? "Task" : "Task<" + display(task.result()) + ">";
             case Type.Obj o -> {
                 if (o.fields().isEmpty()) yield "{ }";
@@ -197,9 +205,18 @@ public final class Types {
         }
         if (from == JSON) return isJsonTarget(to);
         if (to == JSON) return isJsonCompatible(from);
+        if (to == PRINTABLE) return isPrintable(from);
         return switch (to) {
             case Type.Prim p -> (p == STRING && from instanceof Type.StringLiteral) || (p == DOUBLE && from == INT);
             case Type.Array a -> from instanceof Type.Array fa && invariant(fa.element(), a.element());
+            case Type.ListOf l -> from instanceof Type.ListOf fl && invariant(fl.element(), l.element());
+            // IEnumerable<T> は配列・List<T>・並びを読むだけ（要素の型は同じものに限る。C# の共変性は扱わない）
+            case Type.Seq q -> switch (from) {
+                case Type.Array fa -> invariant(fa.element(), q.element());
+                case Type.ListOf fl -> invariant(fl.element(), q.element());
+                case Type.Seq fq -> invariant(fq.element(), q.element());
+                default -> false;
+            };
             case Type.MapOf m -> from instanceof Type.MapOf fm && invariant(fm.key(), m.key()) && invariant(fm.value(), m.value());
             case Type.Task t -> from instanceof Type.Task ft && isAssignable(ft.result(), t.result());
             case Type.Obj o -> from instanceof Type.Obj fo && objectAssignable(fo, o);
@@ -248,13 +265,31 @@ public final class Types {
         return isAssignable(from.result(), to.result());
     }
 
-    /** json の値を検査して入れられる型（ゲームの値・関数・Task は外から来ない）。 */
+    /** 文字にできる値の型（数・bool・文字列・{@code dynamic}・null と、それらの {@code T?}）。{@code Console.WriteLine} と文字列の連結・埋め込み。 */
+    /** {@code Dictionary} の鍵にできる型（値で比べられる int・double・bool・string。総称の型の変数も）。 */
+    public static boolean isDictionaryKey(Type t) {
+        return t == INT || t == DOUBLE || t == BOOL || t == STRING || t == ERROR || t instanceof Type.TypeVar;
+    }
+
+    public static boolean isPrintable(Type t) {
+        return switch (t) {
+            case Type.Prim p -> true;
+            case Type.StringLiteral s -> true;
+            case Type.Special s -> s == NULL || s == JSON || s == ERROR || s == NEVER || s == PRINTABLE;
+            case Type.Union u -> u.members().stream().allMatch(Types::isPrintable);
+            default -> false;
+        };
+    }
+
+    /** dynamic の値を検査して入れられる型（ゲームの値・関数・Task は外から来ない）。 */
     public static boolean isJsonTarget(Type to) {
         return switch (to) {
             case Type.Prim p -> true;
-            case Type.Special s -> s == NULL || s == JSON || s == ERROR;
+            case Type.Special s -> s == NULL || s == JSON || s == ERROR || s == PRINTABLE;
             case Type.StringLiteral s -> true;
             case Type.Array a -> isJsonTarget(a.element());
+            case Type.ListOf l -> isJsonTarget(l.element());
+            case Type.Seq q -> isJsonTarget(q.element());
             case Type.MapOf m -> m.key() == STRING && isJsonTarget(m.value());
             case Type.Obj o -> o.fields().values().stream().allMatch(f -> isJsonTarget(f.type()));
             case Type.Union u -> u.members().stream().allMatch(Types::isJsonTarget);
@@ -262,9 +297,9 @@ public final class Types {
         };
     }
 
-    /** JSON に書ける値の型。 */
+    /** JSON に書ける値の型（{@code dynamic} に入れられる型）。 */
     public static boolean isJsonCompatible(Type from) {
-        return isJsonTarget(from);
+        return from != PRINTABLE && isJsonTarget(from);
     }
 
     /** {@code ==} で比べて等しくなりうるか（重なりがあるか）。 */
@@ -280,10 +315,27 @@ public final class Types {
     // 型引数
     // ==================================================================
 
+    /** {@code foreach} で読める並び（配列・{@code List<T>}・{@code IEnumerable<T>}）の要素の型。並びでなければ null。 */
+    public static Type elementOf(Type t) {
+        return switch (t) {
+            case Type.Array a -> a.element();
+            case Type.ListOf l -> l.element();
+            case Type.Seq q -> q.element();
+            default -> null;
+        };
+    }
+
+    /** 値の型（{@code default} が 0・0.0・false で、null にならない）か。C# の {@code default(T)} を返す関数を値の型に使わないために見る。 */
+    public static boolean isValueType(Type t) {
+        return t == INT || t == DOUBLE || t == BOOL;
+    }
+
     public static boolean containsTypeVar(Type t) {
         return switch (t) {
             case Type.TypeVar v -> true;
             case Type.Array a -> containsTypeVar(a.element());
+            case Type.ListOf l -> containsTypeVar(l.element());
+            case Type.Seq q -> containsTypeVar(q.element());
             case Type.MapOf m -> containsTypeVar(m.key()) || containsTypeVar(m.value());
             case Type.Task task -> containsTypeVar(task.result());
             case Type.Union u -> u.members().stream().anyMatch(Types::containsTypeVar);
@@ -299,6 +351,8 @@ public final class Types {
         return switch (t) {
             case Type.TypeVar v -> bindings.getOrDefault(v, v);
             case Type.Array a -> new Type.Array(substitute(a.element(), bindings));
+            case Type.ListOf l -> new Type.ListOf(substitute(l.element(), bindings));
+            case Type.Seq q -> new Type.Seq(substitute(q.element(), bindings));
             case Type.MapOf m -> new Type.MapOf(substitute(m.key(), bindings), substitute(m.value(), bindings));
             case Type.Task task -> new Type.Task(substitute(task.result(), bindings));
             case Type.Union u -> {
@@ -334,6 +388,13 @@ public final class Types {
             }
             case Type.Array a -> {
                 if (actual instanceof Type.Array b) unify(a.element(), b.element(), bindings);
+            }
+            case Type.ListOf l -> {
+                if (actual instanceof Type.ListOf b) unify(l.element(), b.element(), bindings);
+            }
+            case Type.Seq q -> {
+                Type e = elementOf(actual);
+                if (e != null) unify(q.element(), e, bindings);
             }
             case Type.MapOf m -> {
                 if (actual instanceof Type.MapOf b) {

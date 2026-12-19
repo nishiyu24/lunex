@@ -521,11 +521,11 @@ public class MobGridController {
                         if (mob.getEnergy() < 2000) {
                             mob.refuel(FUEL, 4);
                         }
-                        console.log("energy: " + mob.getEnergy());
+                        Console.WriteLine("energy: " + mob.getEnergy());
                         for (int i = 1; i <= LENGTH; i++) {
                             await mob.dig(TOOL, LOOT, Direction.FRONT);
                             if (!await mob.forward()) {
-                                console.log("blocked at step " + i + ": " + mob.getLastGridError());
+                                Console.WriteLine("blocked at step " + i + ": " + mob.getLastGridError());
                                 break;
                             }
                         }

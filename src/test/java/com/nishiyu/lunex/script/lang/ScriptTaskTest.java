@@ -32,7 +32,7 @@ class ScriptTaskTest {
                 public class Program : MachineScript {
                     public override void Main() {
                         on("ping", n => {
-                            console.log($"ping {n}");
+                            Console.WriteLine($"ping {n}");
                         });
                         while (true) {
                         }
@@ -59,10 +59,10 @@ class ScriptTaskTest {
                     public override void Main() {
                         on("ping", n => {
                             echo("stop");
-                            console.log("after in handler");
+                            Console.WriteLine("after in handler");
                         });
                         for (int i = 0; i < 3; i++) {
-                            console.log($"loop {i}");
+                            Console.WriteLine($"loop {i}");
                         }
                     }
                 }
@@ -98,7 +98,7 @@ class ScriptTaskTest {
                 public class Program : MachineScript {
                     public override async Task Main() {
                         for (int i = 0; i < 3; i++) {
-                            console.log($"tick {i}");
+                            Console.WriteLine($"tick {i}");
                             await wait(1);
                         }
                     }
@@ -125,13 +125,13 @@ class ScriptTaskTest {
                             for (int i = 0; i < 300; i++) {
                                 counter++;
                             }
-                            console.log($"{name} done");
+                            Console.WriteLine($"{name} done");
                         }
                         var a = Count("a");
                         var b = Count("b");
                         await a;
                         await b;
-                        console.log($"counter {counter}");
+                        Console.WriteLine($"counter {counter}");
                     }
                 }
                 """, Limits.DEFAULT.withTaskBudget(400));
@@ -147,15 +147,15 @@ class ScriptTaskTest {
                 public class Program : MachineScript {
                     public override async Task Main() {
                         async Task<int> Work() {
-                            console.log("work start");
+                            Console.WriteLine("work start");
                             await wait(2);
-                            console.log("work end");
+                            Console.WriteLine("work end");
                             return 7;
                         }
                         var t = Work();
-                        console.log("after call");
+                        Console.WriteLine("after call");
                         int v = await t;
-                        console.log($"got {v}");
+                        Console.WriteLine($"got {v}");
                     }
                 }
                 """);
@@ -170,13 +170,13 @@ class ScriptTaskTest {
         ScriptRunner r = ScriptRunner.start("""
                 public class Program : MachineScript {
                     public override async Task Main() {
-                        console.log("a");
+                        Console.WriteLine("a");
                         await wait(1);
-                        console.log("b");
+                        Console.WriteLine("b");
                         await wait(5);
-                        console.log("c");
+                        Console.WriteLine("c");
                         await wait(0);
-                        console.log("unreachable");
+                        Console.WriteLine("unreachable");
                     }
                 }
                 """);
@@ -197,7 +197,7 @@ class ScriptTaskTest {
                         }
                         var t = Bad();
                         int v = await t;
-                        console.log("unreachable");
+                        Console.WriteLine("unreachable");
                     }
                 }
                 """);
@@ -213,13 +213,13 @@ class ScriptTaskTest {
                 public class Program : MachineScript {
                     public override void Main() {
                         on("message", s => {
-                            console.log(s);
+                            Console.WriteLine(s);
                             if (s == "first") {
                                 echo("from handler");
                             }
                         });
                         on("ping", n => {
-                            console.log($"ping {n}");
+                            Console.WriteLine($"ping {n}");
                         });
                     }
                 }
@@ -319,9 +319,9 @@ class ScriptTaskTest {
     private static final String HTTP_PROGRAM = """
             public class Program : MachineScript {
                 public override async Task Main() {
-                    console.log("request");
+                    Console.WriteLine("request");
                     var res = await http.get("https://example.com/a");
-                    console.log($"status {res.status}");
+                    Console.WriteLine($"status {res.status}");
                 }
             }
             """;
@@ -400,12 +400,12 @@ class ScriptTaskTest {
                 public class Program : MachineScript {
                     const int STEPS = 4;
                     public override async Task Main() {
-                        console.log("init");
+                        Console.WriteLine("init");
                         for (int i = 0; i < STEPS; i++) {
-                            console.log($"step {i}");
+                            Console.WriteLine($"step {i}");
                             await wait(2);
                         }
-                        console.log("done");
+                        Console.WriteLine("done");
                     }
                 }
                 """);
@@ -427,12 +427,13 @@ class ScriptTaskTest {
                         Func<int> get = () => count;
                         int Loop(int n) => n == 0 ? get() : Loop(n - 1);
                         var self = { name: "self", child: { value: 1 } };
-                        var list = [self.child, self.child];
+                        List<dynamic> list = [self.child, self.child];
                         while (true) {
                             inc();
                             await wait(1);
-                            list[0].value += 1;
-                            console.log($"{Loop(3)} {list[1].value}");
+                            int v = list[0].value;
+                            list[0].value = v + 1;
+                            Console.WriteLine($"{Loop(3)} {list[1].value}");
                         }
                     }
                 }
@@ -452,7 +453,7 @@ class ScriptTaskTest {
                         int seen = 0;
                         on("ping", n => {
                             seen += n;
-                            console.log($"seen {seen}");
+                            Console.WriteLine($"seen {seen}");
                         });
                     }
                 }
@@ -479,17 +480,17 @@ class ScriptTaskTest {
                             return x * 10;
                         }
                         int[] xs = [1, 2, 3];
-                        var tasks = xs.map(x => Slow(x));
+                        var tasks = Array.ConvertAll(xs, x => Slow(x));
                         int total = 0;
                         foreach (var t in tasks) {
                             total += await t;
                         }
-                        console.log($"total {total}");
-                        int[] big = [];
+                        Console.WriteLine($"total {total}");
+                        List<int> big = [];
                         for (int i = 0; i < 600; i++) {
-                            big.push(i);
+                            big.Add(i);
                         }
-                        console.log($"sum {big.filter(v => v % 2 == 0).map(v => v / 2).length}");
+                        Console.WriteLine($"sum {big.FindAll(v => v % 2 == 0).ConvertAll(v => v / 2).Count}");
                     }
                 }
                 """, Limits.DEFAULT.withTaskBudget(300).withInstanceBudget(300));
@@ -514,7 +515,7 @@ class ScriptTaskTest {
                 public class Program : MachineScript {
                     public override async Task Main() {
                         while (true) {
-                            console.log("x");
+                            Console.WriteLine("x");
                             await wait(1);
                         }
                     }
@@ -599,7 +600,7 @@ class ScriptTaskTest {
                 public class Program : MachineScript {
                     public override void Main() {
                         on("redstone", (side, power) => {
-                            console.log($"power {power}");
+                            Console.WriteLine($"power {power}");
                         });
                     }
                 }
@@ -621,11 +622,11 @@ class ScriptTaskTest {
         ScriptRunner a = ScriptRunner.start("""
                 public class Program : MachineScript {
                     public override async Task Main() {
-                        var m = new Map<string, int>();
-                        m.set("a", 1);
-                        m.set("b", 2);
+                        var m = new Dictionary<string, int>();
+                        m["a"] = 1;
+                        m.Add("b", 2);
                         await wait(3);
-                        console.log(m.size);
+                        Console.WriteLine(m.Count);
                     }
                 }
                 """);

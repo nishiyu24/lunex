@@ -136,7 +136,7 @@ public class SimpleMachineScreen extends AbstractContainerScreen<SimpleMachineMe
 
         // 端末の 1 行は Lunex Script（PL-6）。言語の標準の名前と、サーバーが送るこのマシンで使える関数（台帳から作る）
         List<String> list = new ArrayList<>(List.of(
-                "console.log(\"\")", "JSON.parse(\"\")", "JSON.stringify()", "Math.floor()", "Math.random()",
+                "Console.WriteLine(\"\")", "Json.Parse(\"\")", "Json.Stringify()", "Math.Floor()", "Random.Shared.Next()",
                 "/help", "/clear", "/wipe", "/edit", "/assemble", "/exit"
         ));
 

@@ -48,15 +48,18 @@ final class Fiber {
         }
     }
 
-    /** 配列の {@code map}・{@code filter} などが関数を要素ごとに呼ぶ枠（途中で予算が切れても続きから動かせる）。 */
+    /**
+     * {@code List<T>} の {@code ConvertAll}・{@code FindAll} などと {@code Array} の同じ名前の静的なメソッドが、関数を要素ごとに呼ぶ枠
+     * （途中で予算が切れても続きから動かせる）。C# と同じく、毎回その時の要素数まで読む。
+     */
     static final class LoopFrame extends Frame {
-        enum Kind { MAP, FILTER, FIND, SOME, EVERY, FOR_EACH }
+        enum Kind { CONVERT_ALL, FIND_ALL, FIND, FIND_INDEX, EXISTS, TRUE_FOR_ALL, FOR_EACH }
 
         final Kind kind;
         final ScriptArray source;
         final Object function;
-        /** 始めたときの長さ（途中で足した要素は見ない）。 */
-        final int end;
+        /** {@code List<T>.ForEach} が始めたときの版（-1 なら版を見ない）。 */
+        final int version;
         int index;
         final ScriptArray out;
         /** 今の要素（関数に渡した値）。 */
@@ -65,11 +68,11 @@ final class Fiber {
         boolean hasResult;
         Object result;
 
-        LoopFrame(Kind kind, ScriptArray source, Object function, int end, int index, ScriptArray out) {
+        LoopFrame(Kind kind, ScriptArray source, Object function, int version, int index, ScriptArray out) {
             this.kind = kind;
             this.source = source;
             this.function = function;
-            this.end = end;
+            this.version = version;
             this.index = index;
             this.out = out;
         }

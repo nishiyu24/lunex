@@ -23,7 +23,7 @@ class ScriptBenchTest {
                     for (int i = 0; i < 2000000; i++) {
                         sum = (sum + i * 3) % 1000003;
                     }
-                    console.log(sum);
+                    Console.WriteLine(sum);
                 }
             }
             """;
@@ -33,13 +33,13 @@ class ScriptBenchTest {
                 public override void Main() {
                     int[] xs = [];
                     for (int i = 0; i < 2000; i++) {
-                        xs.push(i);
+                        xs.Add(i);
                     }
                     int total = 0;
                     for (int round = 0; round < 100; round++) {
-                        total += xs.map(x => x * 2).filter(x => x % 3 == 0).length;
+                        total += xs.ConvertAll(x => x * 2).FindAll(x => x % 3 == 0).Length;
                     }
-                    console.log(total);
+                    Console.WriteLine(total);
                 }
             }
             """;
@@ -84,7 +84,7 @@ class ScriptBenchTest {
         ScriptRunner r = ScriptRunner.start("""
                 public class Program : MachineScript {
                     public override async Task Main() {
-                        var m = new Map<string, int>();
+                        var m = new Dictionary<string, int>();
                         for (int i = 0; i < 1000; i++) {
                             m.set($"key{i}", i);
                         }
