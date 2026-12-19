@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 文字編集の補完（PL-4。SCRIPT_LANGUAGE.md §8.2 の {@code script_complete}）。
+ * 文字編集の補完（PL-4。DESIGN_PLAN.md B §8.2 の {@code script_complete}）。
  *
  * <p>入力中の文字は構文が途中で切れていることが多いので、カーソルの語を仮の名前 {@link #PROBE} に置き換えて構文解析し、
  * 型検査がその名前に届いた時点の範囲から候補を集める（{@link Checker#probe}）。そのため次が型検査と同じ規則で決まる。

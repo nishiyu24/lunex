@@ -3,7 +3,7 @@ package com.nishiyu.lunex.script.lang.decl;
 import java.util.Locale;
 
 /**
- * Lunex Script を動かすホストの種類（SCRIPT_LANGUAGE.md §7.3）。ホストごとに入口 {@code Main} の形とクラスの基底と、使える API が決まる。
+ * Lunex Script を動かすホストの種類（DESIGN_PLAN.md B §7.3）。ホストごとに入口 {@code Main} の形とクラスの基底と、使える API が決まる。
  * エディタのページ（{@code VmKind}）との対応は {@code MACHINE → MACHINE}、{@code ENTITY → MOB と AI}。
  */
 public enum HostKind {

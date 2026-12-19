@@ -16,7 +16,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * PL-2: タスク・予算・公平さ・保存と復元（SCRIPT_LANGUAGE.md §5・§6、§10 の PL-2 の試験）。時刻とホストは偽物。
+ * PL-2: タスク・予算・公平さ・保存と復元（DESIGN_PLAN.md B §5・§6、§10 の PL-2 の試験）。時刻とホストは偽物。
  */
 class ScriptTaskTest {
 

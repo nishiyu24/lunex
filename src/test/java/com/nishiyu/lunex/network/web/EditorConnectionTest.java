@@ -27,7 +27,7 @@ import java.util.concurrent.CompletableFuture;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * エディタとの接続（PL-4。SCRIPT_LANGUAGE.md §8.2）。
+ * エディタとの接続（PL-4。DESIGN_PLAN.md B §8.2）。
  * <ul>
  *   <li>フレーム: マスク必須、分割と ping、16/64 ビットの長さ、大きすぎるメッセージと制御フレームの拒否</li>
  *   <li>名前: ワークスペースの外を指す名前を拒み、{@code .lx} を保つ</li>

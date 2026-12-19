@@ -1,4 +1,4 @@
-// ブロック表示を描く（PL-5。SCRIPT_LANGUAGE.md §8.4）。
+// ブロック表示を描く（PL-5。DESIGN_PLAN.md B §8.4）。
 //
 // 形・型・変数の範囲・診断の付け先は Java の表示用データ（lunex-blocks-model.js の BlockSession が持つ）にあり、ここでは描くだけ。
 // 操作はすべて Java（script_apply / script_refactor）に送り、Java が書式化した文字で文字の表示を置き換える。

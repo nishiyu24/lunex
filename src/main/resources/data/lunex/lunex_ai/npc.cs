@@ -1,5 +1,5 @@
-// 村人役の NPC（PE-6 の見本）。1 日の時刻で予定を変える。
-// 朝から昼（1000〜9000）は近くのコンポスターで働き、夕方（9000〜12000）は辺りを歩き、夜（12000〜1000）は赤いベッドのそばで休む
+// Choose an activity by time of day.
+// Work near a composter from 1000 to 9000, wander until 12000, then rest by a red bed.
 public class Npc : AiScript {
     Pos? workplace;
     Pos? bed;

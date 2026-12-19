@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * モブの個別プログラム（Lunex Script。PL-6b。SCRIPT_LANGUAGE.md §5.7）のワールド上の試験。グリッド・個数の引数・moveTo・除去・
+ * モブの個別プログラム（Lunex Script。PL-6b。DESIGN_PLAN.md B §5.7）のワールド上の試験。グリッド・個数の引数・moveTo・除去・
  * 誤り・読み込み（続きから動かす）・SCRIPT 段の再起動・拡張のイベント・{@code setAi}・{@code command}。
  * <p>
  * スクリプトは主スレッドでサーバーの tick の終わりに進む（実時間のスレッドはない）ので、tick 数の余裕は小さくてよい。

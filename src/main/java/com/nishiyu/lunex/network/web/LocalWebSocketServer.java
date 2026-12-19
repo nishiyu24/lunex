@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * ブラウザのエディタとの WebSocket（ポート 14321、ループバックだけ）。
  *
- * <p>PL-4 で変えたこと（SCRIPT_LANGUAGE.md §8.2）:
+ * <p>PL-4 で変えたこと（DESIGN_PLAN.md B §8.2）:
  * <ul>
  *   <li>接続元: {@code Origin} がエディタのページでない接続は 403 で拒む（{@link WebSocketFrames#isAllowedOrigin}）。
  *       以前はほかのサイトのページからも接続でき、ファイルを書けた</li>

@@ -1,4 +1,4 @@
-// Lunex Script の文書 1 つと Java とのやり取り（PL-4。SCRIPT_LANGUAGE.md §8.2）。
+// Lunex Script の文書 1 つと Java とのやり取り（PL-4。DESIGN_PLAN.md B §8.2）。
 //
 // DOM と Monaco に依存しない（Node で試験する: src/test/js/lunex_script_check.mjs）。検査・補完・書式化はすべて Java が行い、
 // ここでは次だけを受け持つ。

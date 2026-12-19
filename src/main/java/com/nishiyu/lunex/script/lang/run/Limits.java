@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.script.lang.run;
 
 /**
- * 実行の上限（SCRIPT_LANGUAGE.md §5.3）。単位は命令数（ホストの関数は宣言した費用）。
+ * 実行の上限（DESIGN_PLAN.md B §5.3）。単位は命令数（ホストの関数は宣言した費用）。
  *
  * @param tickBudget        tick ごとの全体の予算（全個体の合計）。使い切ったら残りの個体は次の tick に先に回す
  * @param instanceBudget    tick ごとの 1 個体（ホスト）の予算

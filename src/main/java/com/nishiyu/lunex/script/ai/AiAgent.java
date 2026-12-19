@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 共有 AI を動かす個体 1 体の、ワールドに依存しない部分（PE-5。COMPILATION_SPEC §10.5 PE・SCRIPT_LANGUAGE.md §5.5）。
+ * 共有 AI を動かす個体 1 体の、ワールドに依存しない部分（PE-5。COMPILATION_SPEC §10.5 PE・DESIGN_PLAN.md B §5.5）。
  * <p>
  * <b>スレッド</b>: スクリプトは並列の区間（{@link AiRunner}）でワーカーが動かす（{@link #work}）。それ以外のメソッドは主スレッドが、
  * 区間の外で呼ぶ。区間の開始と終了で前後関係ができるので、同期は要らない。1 つの個体を 2 つのワーカーが同時に動かすことはない。

@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * 同梱の共有 AI の見本（PE-6。{@code data/lunex/lunex_ai/} の boss・npc・maid）をワールドなしで確かめる。
  * <ul>
  *   <li>台帳の宣言で診断 0 件・正規形・コンパイルできる。ブロックで文を足して消すと元の文字に戻る（文字とブロックの両方で編集できる）</li>
- *   <li>移行ガイド（{@code docs/AI_GUIDE.md}）に同じ文字のまま載っている</li>
+ *   <li>移行ガイド（{@code docs/guide/shared-ai.html}）に同じ文字のまま載っている</li>
  *   <li>ボスは体力 50% 以下で第 2 段階に移り、回復しても戻らない。NPC は時刻で予定を変える。メイドは命令で仕事を切り替え、
  *       敵が去ると覚えていた作業（同じカボチャ）に戻る</li>
  * </ul>
@@ -124,9 +124,11 @@ class AiSamplesTest {
         Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         while (root != null && !Files.exists(root.resolve("settings.gradle"))) root = root.getParent();
         assertNotNull(root);
-        String guide = Files.readString(root.resolve("docs/AI_GUIDE.md"), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        String guide = Files.readString(root.resolve("docs/guide/shared-ai.html"), StandardCharsets.UTF_8).replace("\r\n", "\n");
         for (String name : SAMPLES) {
-            assertTrue(guide.contains("```csharp\n" + sample(name) + "```"), "docs/AI_GUIDE.md に " + name + ".cs をそのまま載せる");
+            String code = sample(name).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+            assertTrue(guide.contains("<pre><code class=\"language-csharp\">" + code + "</code></pre>"),
+                    "docs/guide/shared-ai.html に " + name + ".cs をそのまま載せる");
         }
     }
 

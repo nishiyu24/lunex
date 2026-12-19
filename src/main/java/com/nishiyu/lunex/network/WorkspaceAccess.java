@@ -10,7 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * ワークスペースのプログラムを、エディタ（ブラウザ）とゲーム内のファイル管理から読み書きしてよいか（PL-6c。COMPILATION_SPEC.md 移行台帳）。
+ * ワークスペースのプログラムを、エディタ（ブラウザ）とゲーム内のファイル管理から読み書きしてよいか（PL-6c。DESIGN_PLAN.md A 移行台帳）。
  *
  * <p>規則: 次のどれかなら読み書きできる。
  * <ol>

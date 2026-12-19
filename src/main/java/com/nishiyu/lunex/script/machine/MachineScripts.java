@@ -27,7 +27,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * マシンの Lunex Script（PL-6。SCRIPT_LANGUAGE.md §5.6）。台帳から作る型の宣言と関数の表（マシンの機能・権限ごとに 1 組）、
+ * マシンの Lunex Script（PL-6。DESIGN_PLAN.md B §5.6）。台帳から作る型の宣言と関数の表（マシンの機能・権限ごとに 1 組）、
  * 全マシンで共有する実行の順番（{@link ScriptScheduler}）を持つ。
  *
  * <p>スクリプトはサーバーの主スレッドで、すべてのワールドの tick の後（{@link ServerTickEvent.Post}）に進める。ホストの関数はワールドを

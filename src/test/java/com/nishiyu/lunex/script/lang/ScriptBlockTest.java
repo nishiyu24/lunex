@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * ブロック表示と操作（PL-5。SCRIPT_LANGUAGE.md §8.1・§8.4）。
+ * ブロック表示と操作（PL-5。DESIGN_PLAN.md B §8.1・§8.4）。
  * <ul>
  *   <li>表示: 文書の例のすべての文・式・コメントがブロックに現れ、黙って消えない。変数の札の範囲が型検査の名前解決と一致する</li>
  *   <li>往復: 文字 → ブロック → 文字で正規形が変わらない。操作の後の文字をもう一度処理しても変わらない（構造・コメントが一致）</li>

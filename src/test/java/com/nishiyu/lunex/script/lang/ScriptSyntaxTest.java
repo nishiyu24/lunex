@@ -27,7 +27,9 @@ class ScriptSyntaxTest {
     @Test
     void docExamplesParseAndAreAlreadyInCanonicalForm() throws IOException {
         List<DocExample> examples = docExamples();
-        assertTrue(examples.size() >= 2, "docs/ の lunex の例（共有 AI と HTTP の 2 つ以上）: " + examples);
+        for (String file : List.of("DESIGN_PLAN.md", "language.html", "machines.html", "mob-programs.html", "shared-ai.html")) {
+            assertTrue(examples.stream().anyMatch(ex -> ex.file().equals(file)), file + " のコード例が見つかりません");
+        }
         for (DocExample ex : examples) {
             String canonical = assertRoundTrip(ex.code());
             assertEquals(ex.code(), canonical, ex + " の例が正規形と違う（文書の例は書式化した形で書く）");

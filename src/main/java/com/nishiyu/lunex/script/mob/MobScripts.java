@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * モブの個別プログラム（ホスト {@code mob}。PL-6b。SCRIPT_LANGUAGE.md §5.7）。台帳から作る型の宣言と関数の表（モブには機能・権限がないので 1 組）、
+ * モブの個別プログラム（ホスト {@code mob}。PL-6b。DESIGN_PLAN.md B §5.7）。台帳から作る型の宣言と関数の表（モブには機能・権限がないので 1 組）、
  * 全モブで共有する実行の順番（{@link ScriptScheduler}）を持つ。
  *
  * <p>スクリプトはサーバーの主スレッドで、すべてのワールドの tick の後（{@link ServerTickEvent.Post}）に進める。ホストの関数はモブ・インベントリ・

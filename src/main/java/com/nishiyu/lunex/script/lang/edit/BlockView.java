@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * ブロック表示の表示用データ（PL-5。SCRIPT_LANGUAGE.md §8.4）。ブロックの形・引数欄・変数の札・診断の付け先は Java が決め、
+ * ブロック表示の表示用データ（PL-5。DESIGN_PLAN.md B §8.4）。ブロックの形・引数欄・変数の札・診断の付け先は Java が決め、
  * ブラウザは描くだけにする（Java と別の型判定やコード生成をブラウザに置かない）。
  *
  * <p>1 つのブロック（{@link View}）は行の並びで、行は部品（{@link Part}）の並び。部品は

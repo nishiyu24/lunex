@@ -25,7 +25,7 @@ import java.util.concurrent.Future;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * エディタとの {@code script_*} のやり取り（PL-4。SCRIPT_LANGUAGE.md §8.2・§10）。
+ * エディタとの {@code script_*} のやり取り（PL-4。DESIGN_PLAN.md B §8.2・§10）。
  * <ul>
  *   <li>位置・診断: Monaco と同じ行・列で返し、日本語の文言も選べる</li>
  *   <li>応答の逆転: 古い版の解析・補完は {@code stale} で捨てる</li>

@@ -28,7 +28,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * 旧タートル機能を移植した BioMob グリッド動作のワールド上テスト（COMPILATION_SPEC.md §10.5 P0）。
+ * 旧タートル機能を移植した BioMob グリッド動作のワールド上テスト（DESIGN_PLAN.md A §10.5 P0）。
  * <p>
  * テンプレート {@code lunex:grid_floor}: 7×6×7、構造の y=0 が石の床。
  * GameTestHelper の相対座標は構造ブロック（構造の 1 段下）が原点のため、床は相対 y=1、モブは相対 (3,2,3) に置く。

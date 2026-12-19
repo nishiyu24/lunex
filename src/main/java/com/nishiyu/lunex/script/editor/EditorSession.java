@@ -11,7 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * ブラウザのエディタとの接続 1 つ（PL-4。SCRIPT_LANGUAGE.md §8.2）。接続ごとに作り、編集対象（ワークスペース・固定のファイル）と、
+ * ブラウザのエディタとの接続 1 つ（PL-4。DESIGN_PLAN.md B §8.2）。接続ごとに作り、編集対象（ワークスペース・固定のファイル）と、
  * 開いた文書を持つ。
  *
  * <ul>

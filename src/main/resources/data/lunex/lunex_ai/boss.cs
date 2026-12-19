@@ -1,11 +1,11 @@
-// ボス（PE-6 の見本）。見えたプレイヤーか、攻撃してきた相手と戦う。
-// 体力が半分以下になると第 2 段階に移り、近づいて叩きつけ、突進を繰り返す（回復しても第 1 段階には戻らない）
+// Fight a visible player or an attacker.
+// At half health, cycle through approach, slam and dash even after healing.
 public class Boss : AiScript {
     Entity? enemy;
     int phase = 1;
 
     public override Node Main(Mob mob) {
-        // 敵がいれば make(敵) の行動、いなければ見回す
+        // Check the target again when the action starts.
         Act ToEnemy(Func<Entity, Act> make) {
             var target = enemy;
             if (target == null) {

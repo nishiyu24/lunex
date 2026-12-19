@@ -16,7 +16,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * ブロックのパレット（PL-5。SCRIPT_LANGUAGE.md §8.4）。制御・変数・関数の組み込みのひな形と、台帳の項目（イベント・関数・項目）から作る。
+ * ブロックのパレット（PL-5。DESIGN_PLAN.md B §8.4）。制御・変数・関数の組み込みのひな形と、台帳の項目（イベント・関数・項目）から作る。
  *
  * <p>ひな形の文字は Java が作り、ブラウザは {@code script_apply} の {@code insert} でそのまま送る。引数は型に合う値
  * （{@code 0}・{@code ""}・{@code false}・{@code null}・{@code []}・ラムダ）で埋め、決められない型（{@code Entity} など）は引数の名前を置く

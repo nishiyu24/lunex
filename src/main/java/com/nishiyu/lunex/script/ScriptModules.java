@@ -16,7 +16,7 @@ import static com.nishiyu.lunex.script.lang.decl.Permission.FILE;
 import static com.nishiyu.lunex.script.lang.decl.Permission.NETWORK;
 
 /**
- * Lunex 本体の Lunex Script の API（レジストリ {@code lunex:script_module}。SCRIPT_LANGUAGE.md §7）。
+ * Lunex 本体の Lunex Script の API（レジストリ {@code lunex:script_module}。DESIGN_PLAN.md B §7）。
  * 型・関数・イベントの形と説明をここに書く。
  * BT の組み立て・修飾・葉は {@link ScriptLedger} がノード台帳から導くので、ここには導けないものだけを書く。
  *

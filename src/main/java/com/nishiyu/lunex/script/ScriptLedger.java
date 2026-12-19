@@ -34,7 +34,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Lunex Script の型付き台帳（PL-3。SCRIPT_LANGUAGE.md §7）。レジストリ {@code lunex:script_module} の宣言と BT のノード台帳から、
+ * Lunex Script の型付き台帳（PL-3。DESIGN_PLAN.md B §7）。レジストリ {@code lunex:script_module} の宣言と BT のノード台帳から、
  * ホストごとの型の宣言（{@link Declarations}）・補完と説明（{@link #catalog}）・関数の結び付け（{@link #natives}）を作る。
  * どれも同じ宣言から作るので、候補・呼び出し・説明が食い違わない。
  *

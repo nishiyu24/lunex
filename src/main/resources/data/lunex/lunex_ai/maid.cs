@@ -1,6 +1,6 @@
-// メイド（PE-6 の見本）。仕事は近くのカボチャの収穫。
-// 命令（work・stay・follow）で仕事・待機・付き添いを切り替える。付き添う相手は最後に右クリックしたプレイヤー。
-// 敵が来たら何をしていても戦い、片付いたら元の仕事に戻る（収穫は残ったカボチャから続ける）
+// Harvest nearby pumpkins.
+// Use work, stay or follow. Follow the last player who right-clicked.
+// Defend against enemies, then resume the previous task.
 public class Maid : AiScript {
     Entity? enemy;
     Player? master;

@@ -31,7 +31,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * 画面（スクリーン）のクライアント側のスクリプト（ホスト {@code screen}。PL-6c。SCRIPT_LANGUAGE.md §5.8）。
+ * 画面（スクリーン）のクライアント側のスクリプト（ホスト {@code screen}。PL-6c。DESIGN_PLAN.md B §5.8）。
  *
  * <ul>
  *   <li><b>単位</b>: 画面のセッション 1 つに 1 本。{@link #load} で前のプログラムを止めて入れ替える。入口は {@code void Main()}</li>

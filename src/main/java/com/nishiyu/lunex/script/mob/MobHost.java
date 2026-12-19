@@ -32,7 +32,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * モブ 1 体の個別プログラム（ホスト {@code mob}。PL-6b。SCRIPT_LANGUAGE.md §5.7）。
+ * モブ 1 体の個別プログラム（ホスト {@code mob}。PL-6b。DESIGN_PLAN.md B §5.7）。
  *
  * <ul>
  *   <li><b>起動</b>: モブのワークスペースのプログラム（{@code .cs}）を検査・コンパイルし、{@code async Task Main(Mob mob)} をタスクとして始める。

@@ -32,7 +32,7 @@ import static com.nishiyu.lunex.bio.entity.bt.BtConditions.*;
 import static com.nishiyu.lunex.bio.entity.bt.BtNodes.*;
 
 /**
- * BioMob の安定化（COMPILATION_SPEC.md §10.5 PB）のワールド上テスト。
+ * BioMob の安定化（DESIGN_PLAN.md A §10.5 PB）のワールド上テスト。
  * <ul>
  *   <li>全ビヘイビア（20 種）の「生成 → 200 tick → 保存 → 読込 → 200 tick」が例外・木のエラーなしで通り、読込後も同じ木になる</li>
  *   <li>保存・読込を繰り返しても traits / behaviors / abilities が重複しない</li>

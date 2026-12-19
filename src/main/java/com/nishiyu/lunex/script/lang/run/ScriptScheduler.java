@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 個体を tick ごとに進める（SCRIPT_LANGUAGE.md §5.2・§5.3）。所有スレッドから {@link #tick()} を 1 tick に 1 回呼ぶ。
+ * 個体を tick ごとに進める（DESIGN_PLAN.md B §5.2・§5.3）。所有スレッドから {@link #tick()} を 1 tick に 1 回呼ぶ。
  *
  * <ol>
  *   <li>全個体の時刻を進め、期限の来た時間待ちと、受付順のイベント・外部の処理の完了を受け取る</li>

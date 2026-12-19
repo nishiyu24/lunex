@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class AiAgentTest {
 
-    /** SCRIPT_LANGUAGE.md §3.1 の例。 */
+    /** DESIGN_PLAN.md B §3.1 の例。 */
     static final String MAID = """
             public class Program : AiScript {
                 public override Node Main(Mob mob) {

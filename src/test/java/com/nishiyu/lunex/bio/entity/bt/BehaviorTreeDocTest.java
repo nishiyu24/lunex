@@ -19,9 +19,9 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * {@code docs/BEHAVIOR_TREE.md} がノード台帳と食い違っていないことを確かめる（PT）。
+ * {@code docs/guide/behavior-tree.html} がノード台帳と食い違っていないことを確かめる（PT）。
  * <ul>
- *   <li>Lunex 本体の全ノードが「命令セット」の章の表に載っていて、表に載っているノードはすべて登録されている</li>
+ *   <li>Lunex 本体の全ノードが「Node reference」の章の表に載っていて、表に載っているノードはすべて登録されている</li>
  *   <li>表の中身が台帳から作ったものと同じ（{@code LUNEX_UPDATE_SNAPSHOTS=true} で書き換える）</li>
  * </ul>
  */
@@ -34,7 +34,7 @@ class BehaviorTreeDocTest {
         Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         while (root != null && !Files.exists(root.resolve("settings.gradle"))) root = root.getParent();
         assertNotNull(root, "プロジェクトのルート");
-        return root.resolve("docs/BEHAVIOR_TREE.md");
+        return root.resolve("docs/guide/behavior-tree.html");
     }
 
     private static String doc() throws IOException {
@@ -57,7 +57,7 @@ class BehaviorTreeDocTest {
         String table = doc.substring(begin, end);
 
         Set<String> listed = new TreeSet<>();
-        Matcher m = Pattern.compile("^\\| `(bt\\.[a-z_.]+)` \\|", Pattern.MULTILINE).matcher(table);
+        Matcher m = Pattern.compile("<tr><th scope=\"row\"><code>(bt\\.[a-z_.]+)</code>").matcher(table);
         while (m.find()) listed.add(m.group(1));
 
         Set<String> registered = new TreeSet<>();
@@ -68,63 +68,67 @@ class BehaviorTreeDocTest {
         Set<String> unknown = new TreeSet<>(listed);
         unknown.removeAll(registered);
         assertTrue(missing.isEmpty() && unknown.isEmpty(),
-                "docs/BEHAVIOR_TREE.md の表を作り直す（付録 B）。載っていない: " + missing + " / 登録されていない: " + unknown);
+                "docs/guide/behavior-tree.html の表を作り直す。載っていない: " + missing + " / 登録されていない: " + unknown);
     }
 
     @Test
     void referenceTableMatchesTheLedger() throws IOException {
         String doc = doc();
-        Matcher chapter = Pattern.compile("^## (\\d+)\\. 命令セット", Pattern.MULTILINE).matcher(doc);
-        assertTrue(chapter.find(), "「## N. 命令セット」の章");
         int begin = doc.indexOf(BEGIN);
         int end = doc.indexOf(END);
         assertTrue(begin >= 0 && end > begin, "ノード一覧の目印");
-        String expected = doc.substring(0, begin + BEGIN.length()) + "\n" + table(chapter.group(1)) + doc.substring(end);
+        String expected = doc.substring(0, begin + BEGIN.length()) + "\n" + table() + doc.substring(end);
         if (expected.equals(doc)) return;
         if ("true".equalsIgnoreCase(System.getenv("LUNEX_UPDATE_SNAPSHOTS")) || Boolean.getBoolean("lunex.updateSnapshots")) {
             Files.writeString(docPath(), expected, StandardCharsets.UTF_8);
             return;
         }
-        fail("docs/BEHAVIOR_TREE.md のノードの表が台帳と異なる（LUNEX_UPDATE_SNAPSHOTS=true で作り直して差分を確かめる）");
+        fail("docs/guide/behavior-tree.html のノードの表が台帳と異なる（LUNEX_UPDATE_SNAPSHOTS=true で作り直して差分を確かめる）");
     }
 
-    /** 表（組み立て・修飾・条件・行動の 4 節）。名前の順。説明の「黒板」は文書では「記憶」と呼ぶ。 */
-    static String table(String chapter) {
-        String[][] sections = {{"COMPOSITE", "組み立て"}, {"DECORATOR", "修飾"}, {"CONDITION", "条件（`bt.cond.*`）"}, {"ACTION", "行動（`bt.action.*`）"}};
+    /** Generate the reference directly from the English node declarations. */
+    static String table() {
+        String[][] sections = {{"COMPOSITE", "Composites"}, {"DECORATOR", "Decorators"},
+                {"CONDITION", "Conditions"}, {"ACTION", "Actions"}};
         List<String> out = new ArrayList<>();
-        for (int i = 0; i < sections.length; i++) {
-            BtNodeSpec.Kind kind = BtNodeSpec.Kind.valueOf(sections[i][0]);
-            List<BtNodeSpec> nodes = lunexNodes().stream().filter(n -> n.kind() == kind).sorted(Comparator.comparing(BtNodeSpec::name)).toList();
-            boolean withChildren = !kind.isLeaf();
-            out.add("### " + chapter + "." + (i + 1) + " " + sections[i][1] + "（" + nodes.size() + "）");
-            out.add("");
-            out.add(withChildren ? "| ノード | 子 | 引数（位置引数の順） | 説明 |" : "| ノード | 引数（位置引数の順） | 説明 |");
-            out.add(withChildren ? "| :--- | :--- | :--- | :--- |" : "| :--- | :--- | :--- |");
+        for (String[] section : sections) {
+            BtNodeSpec.Kind kind = BtNodeSpec.Kind.valueOf(section[0]);
+            List<BtNodeSpec> nodes = lunexNodes().stream().filter(n -> n.kind() == kind)
+                    .sorted(Comparator.comparing(BtNodeSpec::name)).toList();
+            out.add("<h3 id=\"" + section[1].toLowerCase(java.util.Locale.ROOT) + "\">"
+                    + section[1] + " (" + nodes.size() + ")</h3>");
+            out.add("<div class=\"scroll\"><table>");
+            out.add("<thead><tr><th>Node</th>" + (kind.isLeaf() ? "" : "<th>Children</th>")
+                    + "<th>Parameters in order</th><th>Description</th></tr></thead>");
+            out.add("<tbody>");
             for (BtNodeSpec n : nodes) {
                 List<String> ps = new ArrayList<>();
                 for (Param p : n.params().params()) ps.add(paramCell(n, p));
                 String params = ps.isEmpty() ? "—" : String.join("<br>", ps);
-                String desc = n.doc().ja().replace("黒板", "記憶");
-                out.add(withChildren
-                        ? "| `" + n.qualifiedName() + "` | " + children(n) + " | " + params + " | " + desc + " |"
-                        : "| `" + n.qualifiedName() + "` | " + params + " | " + desc + " |");
+                out.add("<tr><th scope=\"row\"><code>" + html(n.qualifiedName()) + "</code></th>"
+                        + (kind.isLeaf() ? "" : "<td>" + children(n) + "</td>")
+                        + "<td>" + params + "</td><td>" + html(n.doc().en()) + "</td></tr>");
             }
-            out.add("");
+            out.add("</tbody></table></div>");
         }
         return String.join("\n", out) + "\n";
     }
 
+    private static String html(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     private static String paramCell(BtNodeSpec n, Param p) {
-        String s = "`" + p.name() + "`: " + p.type() + (p.isRequired() ? "（必須）" : " = `" + p.defaultLiteral() + "`");
+        String s = "<code>" + html(p.name()) + "</code> " + html(p.type().toString())
+                + (p.isRequired() ? " (required)" : " = <code>" + html(p.defaultLiteral()) + "</code>");
         for (BtNodeSpec.KeyUse use : n.keys()) {
-            if (use.param().equals(p.name())) s += "・" + (use.write() ? "記憶に書く" : "記憶を読む") + "（" + use.type().code() + "）";
+            if (use.param().equals(p.name())) s += (use.write() ? " · writes " : " · reads ") + html(use.type().code());
         }
         return s;
     }
 
     private static String children(BtNodeSpec n) {
-        if (n.maxChildren() == 0) return "—";
-        if (n.maxChildren() == BtNodeSpec.UNBOUNDED) return n.minChildren() + " 個以上";
-        return n.minChildren() == n.maxChildren() ? n.minChildren() + " 個" : n.minChildren() + "〜" + n.maxChildren() + " 個";
+        if (n.maxChildren() == BtNodeSpec.UNBOUNDED) return n.minChildren() + "+";
+        return n.minChildren() == n.maxChildren() ? String.valueOf(n.minChildren()) : n.minChildren() + "–" + n.maxChildren();
     }
 }

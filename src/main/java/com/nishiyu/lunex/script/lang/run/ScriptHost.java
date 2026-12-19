@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.script.lang.run;
 
 /**
- * 個体を動かすホストへの通知と、復元に必要な解決（SCRIPT_LANGUAGE.md §6）。
+ * 個体を動かすホストへの通知と、復元に必要な解決（DESIGN_PLAN.md B §6）。
  */
 public interface ScriptHost {
 

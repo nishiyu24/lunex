@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * ブロック編集の足場（PL-5。SCRIPT_LANGUAGE.md §8.4）: 構文木のノードの ID・親・文の並び（リスト）・コメントを含む範囲。
+ * ブロック編集の足場（PL-5。DESIGN_PLAN.md B §8.4）: 構文木のノードの ID・親・文の並び（リスト）・コメントを含む範囲。
  *
  * <p>ID は構文木を前順（{@link Node#children()} の順）にたどった通し番号で、<b>その文字の版でだけ</b>意味を持つ。
  * 同じ文字からは同じ ID になる（ブラウザは表示に使った文字と一緒に ID を送り返す）。

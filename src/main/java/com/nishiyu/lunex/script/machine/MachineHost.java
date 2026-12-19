@@ -32,7 +32,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 /**
- * マシン 1 台の Lunex Script（PL-6。SCRIPT_LANGUAGE.md §5.6）。
+ * マシン 1 台の Lunex Script（PL-6。DESIGN_PLAN.md B §5.6）。
  *
  * <ul>
  *   <li><b>起動</b>: ワークスペースの起動プログラム（{@code .cs}）を検査・コンパイルし、{@code public override void Main()} をタスクとして始める。誤りがあれば

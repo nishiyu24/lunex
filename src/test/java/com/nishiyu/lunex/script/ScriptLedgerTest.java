@@ -42,7 +42,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 型付き台帳（PL-3。SCRIPT_LANGUAGE.md §7・§10）。
+ * 型付き台帳（PL-3。DESIGN_PLAN.md B §7・§10）。
  * <ul>
  *   <li>台帳の検証が通ること（説明がそろう、本体の BT のノードはすべて導くか書き表す。アドオンの導けないノードは警告）</li>
  *   <li>BT のノードから導いた呼び方</li>

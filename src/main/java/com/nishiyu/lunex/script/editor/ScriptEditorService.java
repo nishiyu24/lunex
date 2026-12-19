@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
- * エディタとの {@code script_*} のやり取り（PL-4。SCRIPT_LANGUAGE.md §8.2）。通信（WebSocket）から切り離してあり、
+ * エディタとの {@code script_*} のやり取り（PL-4。DESIGN_PLAN.md B §8.2）。通信（WebSocket）から切り離してあり、
  * 要求 1 つ（JSON）に応答 1 つ（JSON）を返す。検査・補完・書式化はすべて Java が行い、ブラウザは表示だけを受け持つ。
  *
  * <table>

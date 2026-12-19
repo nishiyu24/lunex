@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 文字編集の補完・説明・位置（PL-4。SCRIPT_LANGUAGE.md §8.2）。{@code |} はカーソルの位置。
+ * 文字編集の補完・説明・位置（PL-4。DESIGN_PLAN.md B §8.2）。{@code |} はカーソルの位置。
  * <ul>
  *   <li>見える名前は型検査の範囲と同じ（ブロックの外・宣言より前の変数は出ない、関数は持ち上げる、ラムダは外側を捕捉する）</li>
  *   <li>期待する型に合う候補を先に並べ、null の絞り込みも反映する</li>

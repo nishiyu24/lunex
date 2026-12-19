@@ -1,4 +1,4 @@
-// Monaco に Lunex Script（.cs）をつなぐ（PL-4。SCRIPT_LANGUAGE.md §8.2）。
+// Monaco に Lunex Script（.cs）をつなぐ（PL-4。DESIGN_PLAN.md B §8.2）。
 //
 // Monaco からは色分け（Monarch）と表示だけを使う。JS／TS の言語サービスは使わない（独自の言語 ID "lunex" で登録するので、
 // TS の診断・補完は動かない）。診断・補完・説明は Java（script_analyze / script_complete / script_hover）が返す。

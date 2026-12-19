@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * AI のスクリプトを並列に動かす区間（PE-5。決定 LN の改訂。SCRIPT_LANGUAGE.md §5.5）。
+ * AI のスクリプトを並列に動かす区間（PE-5。決定 LN の改訂。DESIGN_PLAN.md B §5.5）。
  * <p>
  * 主スレッドが {@link #run} を呼ぶと、仕事のある個体（{@link AiAgent#work}）を固定数のワーカーと主スレッドで分けて動かし、
  * 全部終わるまで待つ。区間の間はワールドを触らない（スクリプトの関数はワールドを読まない）ので、主スレッドもワーカーとして働く。

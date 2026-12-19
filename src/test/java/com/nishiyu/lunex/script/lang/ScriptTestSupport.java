@@ -32,7 +32,7 @@ final class ScriptTestSupport {
         return root;
     }
 
-    /** {@code docs/} の Markdown にある {@code ```csharp} の例。 */
+    /** {@code docs/} の設計計画書と {@code docs/guide/} の HTML にある Lunex Script の例。 */
     record DocExample(String file, int line, String code) {
         @Override
         public String toString() {
@@ -43,13 +43,17 @@ final class ScriptTestSupport {
     static List<DocExample> docExamples() throws IOException {
         List<DocExample> out = new ArrayList<>();
         Pattern fence = Pattern.compile("^```csharp\\R(.*?)^```", Pattern.MULTILINE | Pattern.DOTALL);
-        try (Stream<Path> s = Files.list(projectRoot().resolve("docs"))) {
-            for (Path p : s.filter(f -> f.toString().endsWith(".md")).sorted().toList()) {
+        Pattern snippet = Pattern.compile("<pre><code class=\"language-csharp\">(.*?)</code></pre>", Pattern.DOTALL);
+        try (Stream<Path> s = Files.walk(projectRoot().resolve("docs"))) {
+            for (Path p : s.filter(f -> f.toString().endsWith(".md") || f.toString().endsWith(".html")).sorted().toList()) {
                 String text = Files.readString(p, StandardCharsets.UTF_8).replace("\r\n", "\n");
-                Matcher m = fence.matcher(text);
+                boolean html = p.toString().endsWith(".html");
+                Matcher m = (html ? snippet : fence).matcher(text);
                 while (m.find()) {
-                    int line = (int) text.substring(0, m.start()).chars().filter(c -> c == '\n').count() + 2;
-                    out.add(new DocExample(p.getFileName().toString(), line, m.group(1)));
+                    int line = (int) text.substring(0, m.start(1)).chars().filter(c -> c == '\n').count() + 1;
+                    String code = m.group(1);
+                    if (html) code = code.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+                    out.add(new DocExample(p.getFileName().toString(), line, code));
                 }
             }
         }

@@ -79,7 +79,7 @@ class PackageLayoutTest {
 
     @Test
     void scriptLanguageCoreDependsOnlyOnTheJdk() throws IOException {
-        // SCRIPT_LANGUAGE.md §5.1: script/lang/ は Minecraft・NeoForge・MOD の他の領域に依存しない
+        // DESIGN_PLAN.md B §5.1: script/lang/ は Minecraft・NeoForge・MOD の他の領域に依存しない
         Path langRoot = mainRoot().resolve(Path.of("script", "lang"));
         assertTrue(Files.isDirectory(langRoot), "script/lang/ がない");
         List<String> offenders = new ArrayList<>();

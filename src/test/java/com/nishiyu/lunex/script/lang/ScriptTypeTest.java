@@ -58,7 +58,7 @@ class ScriptTypeTest {
     @Test
     void sharedAiExampleInfersTypesFromContext() throws IOException {
         DocExample ex = docExamples().stream()
-                .filter(e -> e.file().endsWith("SCRIPT_LANGUAGE.md") && e.code().contains("Mob mob")).findFirst().orElseThrow();
+                .filter(e -> e.file().endsWith("DESIGN_PLAN.md") && e.code().contains("Mob mob")).findFirst().orElseThrow();
         LunexScript.Analysis a = LunexScript.analyze(ex.code(), LedgerDeclarations.forExample(ex.code()));
         // mob は Main の宣言から、e は sense のハンドラから、name はイベント "command" から決まる
         assertEquals("Mob", typeOfParam(a, "mob"));
@@ -84,7 +84,7 @@ class ScriptTypeTest {
 
     @Test
     void httpExampleRecordsTheJsonBoundary() throws IOException {
-        DocExample ex = docExamples().stream().filter(e -> e.file().endsWith("SCRIPT_LANGUAGE.md") && e.code().contains("http.get")).findFirst().orElseThrow();
+        DocExample ex = docExamples().stream().filter(e -> e.file().endsWith("DESIGN_PLAN.md") && e.code().contains("http.get")).findFirst().orElseThrow();
         LunexScript.Analysis a = LunexScript.analyze(ex.code(), LedgerDeclarations.forExample(ex.code()));
         // int price = data.items[0].price は実行時に int を確かめる
         Map<Ast.Expr, Type> checks = a.check().runtimeChecks();

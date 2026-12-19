@@ -14,7 +14,7 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 関数への切り出しと名前の変更（PL-5。SCRIPT_LANGUAGE.md §8.1）。
+ * 関数への切り出しと名前の変更（PL-5。DESIGN_PLAN.md B §8.1）。
  * <ul>
  *   <li>切り出した結果は診断 0 件で、偽のホストで動かすと元と同じ記録・同じ時刻になる（{@code await} を含む）</li>
  *   <li>意味を保てない範囲（外側への代入、範囲の外へ抜ける文、後で使う宣言、ローカル関数、後で変わる変数の捕捉、書けない型）は理由を示して中止する</li>

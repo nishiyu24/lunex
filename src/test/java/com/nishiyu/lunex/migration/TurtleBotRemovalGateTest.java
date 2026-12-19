@@ -18,7 +18,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * COMPILATION_SPEC.md §10.5 P0 の完了条件 / §10.4 廃止台帳のゲート:
+ * DESIGN_PLAN.md A §10.5 P0 の完了条件 / §10.4 廃止台帳のゲート:
  * TurtleBot 関連のコード・登録・アセット・退避物が 0 件であること。
  */
 class TurtleBotRemovalGateTest {

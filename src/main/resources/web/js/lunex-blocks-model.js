@@ -1,4 +1,4 @@
-// ブロック表示の状態とやり取り（PL-5。SCRIPT_LANGUAGE.md §8.4）。
+// ブロック表示の状態とやり取り（PL-5。DESIGN_PLAN.md B §8.4）。
 //
 // DOM に依存しない（Node で試験する: src/test/js/lunex_script_check.mjs）。ブロックの形・型・変数の範囲・診断の付け先は
 // Java が返す表示用データ（script_analyze の blocks）に入っている。ここでは次だけを受け持つ。

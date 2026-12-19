@@ -3,6 +3,10 @@
 **Inspired by ComputerCraft**  
 Lunex is a programming and automation mod that transforms your Minecraft world into a fully scriptable sandbox.
 
+Read [Lunex Docs](https://nishiyu24.github.io/lunex/) for scripting guides, examples and the behavior tree reference.
+For offline use, open [docs/guide/index.html](docs/guide/index.html) in your browser.
+The [design and implementation plan](docs/DESIGN_PLAN.md) is available in Japanese.
+
 ---
 
 ### Key Features

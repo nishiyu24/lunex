@@ -161,7 +161,7 @@ public class AiSamplesGameTests {
         helper.succeedWhen(() -> {
             helper.assertTrue(stage[0] == 4, "段階 " + stage[0] + ": " + boss.ai.describe());
             helper.assertTrue(usedSkill[0], "第 2 段階で技を使う: " + boss.brain.runningPath());
-            // 判断は約 1 tick 遅れ、bt.run の行動はさらに 1 tick 後に始まる（SCRIPT_LANGUAGE.md §5.5）
+            // 判断は約 1 tick 遅れ、bt.run の行動はさらに 1 tick 後に始まる（DESIGN_PLAN.md B §5.5）
             helper.assertTrue(reaction[0] >= 0 && reaction[0] <= 3, "被害から殴り始めるまで " + reaction[0] + " tick");
             helper.assertTrue(reaction[1] >= 0 && reaction[1] <= 3, "被害から第 2 段階まで " + reaction[1] + " tick");
             Lunex.LOGGER.info("[AiSamples] boss reaction: hurt -> attack_melee {} ticks, hurt -> enraged {} ticks", reaction[0], reaction[1]);

@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Lunex Script の API の宣言 1 つ（レジストリ {@code lunex:script_module}。SCRIPT_LANGUAGE.md §7.2）。
+ * Lunex Script の API の宣言 1 つ（レジストリ {@code lunex:script_module}。DESIGN_PLAN.md B §7.2）。
  * 型・関数・項目・イベントの形（C# 風の文字列）と説明、使えるホスト・必要な機能・権限をまとめて持つ。
  * 型の宣言（{@code Declarations}）・補完・説明・関数の結び付けは、すべてこの宣言から作る（{@code ScriptLedger}）。
  *

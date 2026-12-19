@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Behavior trees · Lunex Docs</title>
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="bar">
+    <a class="brand" href="index.html"><span aria-hidden="true"></span>Lunex <small>Docs</small></a>
+    <nav aria-label="Documentation">
+      <a href="index.html">Overview</a>
+      <a href="language.html">Lunex Script</a>
+      <a href="machines.html">Machines</a>
+      <a href="mob-programs.html">Mob programs</a>
+      <a href="shared-ai.html">Shared AI</a>
+      <a href="behavior-tree.html" aria-current="page">Behavior trees</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<nav class="toc" aria-label="On this page">
+  <strong>On this page</strong>
+  <a href="#stages">Stages and priority</a>
+  <a href="#lifecycle">Node lifecycle</a>
+  <a href="#evaluation">When the tree runs</a>
+  <a href="#memory">Blackboard</a>
+  <a href="#sensors">Sensing and pathfinding</a>
+  <a href="#nodes">Node reference</a>
+  <a href="#behaviors">Built-in behaviors</a>
+  <a href="#addons">Java add-ons</a>
+  <a href="#performance">Performance and limits</a>
+  <a href="#sources">Source map</a>
+</nav>
+<article>
+<p class="eyebrow">Reference</p>
+<h1>Behavior trees</h1>
+<p class="lead">A BioMob uses one behavior tree to decide what to do. Use this reference to trace an interruption, look up a node or register a new Java behavior.</p>
+
+<h2 id="stages">Stages and priority</h2>
+
+<p>The vanilla goal selector keeps <code>FloatGoal</code> and <code>BehaviorTreeRunner</code>. The runner owns movement and looking, calls <code>MobBrain.tick</code> each tick and leaves target selection to leaves such as <code>entity_near</code> and <code>hurt_by</code>. Each mob has one tree and one blackboard. <code>BtRunner</code> decides when to evaluate them.</p>
+
+<p>The root is a priority node. Read the table from the top. When a higher branch becomes active it interrupts the lower one. A fighter can interrupt logging, fight, then return to the tree. The interrupted mining cracks disappear.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Stage</th><th>Purpose</th><th>Built-in behaviors</th></tr></thead>
+<tbody>
+<tr><td><code>SCRIPT</code></td><td>Java trees attached through <code>MobBrain.setScriptTree</code> for add-ons and tests</td><td>—</td></tr>
+<tr><td><code>AI</code></td><td><a href="shared-ai.html">Shared AI</a> assigned by BioPrinter, command or program</td><td>—</td></tr>
+<tr><td><code>SURVIVAL</code></td><td>Escape danger</td><td>timid</td></tr>
+<tr><td><code>COMBAT</code></td><td>Select and fight targets</td><td>hostile, fighter, loyal, berserker, archer, swordsman, hit_and_run, kamikaze</td></tr>
+<tr><td><code>WORK</code></td><td>Perform a job or walk to a destination</td><td>farming, collector, lumberjack, breeder, fisher, mechanical</td></tr>
+<tr><td><code>FOLLOW</code></td><td>Follow a player</td><td>follower</td></tr>
+<tr><td><code>IDLE</code></td><td>Act when other stages have no work</td><td>wander, autonomous</td></tr>
+<tr><td><code>AMBIENT</code></td><td>Run alongside the root, outside its priority order, without movement or mining</td><td>torch_placing</td></tr>
+</tbody></table></div>
+
+<p>The BioPrinter selection order breaks ties within a stage. Select up to three behaviors or <code>mechanical</code> alone. The <code>wait</code> behavior contributes no tree. Individual programs suspend AI during grid mode. <code>mob.setAi</code> and <code>mob.moveTo</code> leave that mode.</p>
+
+<h2 id="lifecycle">Node lifecycle</h2>
+
+<p>Each activation calls <code>start</code>, then <code>update</code> while the node is running, then <code>stop</code> exactly once on completion or interruption. A node returns <code>SUCCESS</code>, <code>FAILURE</code> or <code>RUNNING</code>. Conditions finish immediately and may only write to the blackboard. An exception in a leaf counts as failure for that tick. Each leaf logs the first occurrence of each exception type.</p>
+
+<p>A running leaf is a task. Tasks advance in tree order every tick, including between evaluations. The leaf caches its result for the parent to read in the completion tick. A <code>TaskResult</code> records success, failure or interruption once. A leaf can call <code>fail("out_of_range")</code> to supply a reason.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Interruption</th><th>Cause</th></tr></thead>
+<tbody>
+<tr><td><code>preempted</code></td><td>A higher priority child takes over.</td></tr>
+<tr><td><code>guard_failed</code></td><td>The guard condition becomes false.</td></tr>
+<tr><td><code>timeout</code></td><td>A deadline expires.</td></tr>
+<tr><td><code>parallel_done</code></td><td>The parallel node reaches its result.</td></tr>
+<tr><td><code>halted</code></td><td>The tree stops or is replaced.</td></tr>
+</tbody></table></div>
+
+<p>Only the current owner of <code>MOVE</code> or <code>MINE</code> may clean up that resource. This prevents an interrupted branch from clearing a path that a higher branch just started.</p>
+
+<h3 id="control">Control flow</h3>
+
+<ul>
+  <li><code>sequence</code> and <code>selector</code> resume at the running child. A sequence stops on failure. A selector stops on success. <code>priority</code> starts at the first child on every evaluation and interrupts all children below the first success or running result.</li>
+  <li><code>parallel</code> advances all unfinished children. With <code>all</code>, a single failure ends the group. With <code>any</code>, a single success does. Otherwise it waits for every child. It halts unfinished children when the outcome is known.</li>
+  <li><code>invert</code> swaps success and failure. <code>succeed</code> turns failure into success. Both preserve a running result.</li>
+  <li><code>loop</code> counts successes up to <code>times</code> and fails if its child fails. Zero means unlimited. <code>retry</code> tries at most once per tick until success or <code>times</code> failures.</li>
+  <li><code>cooldown</code> rejects starts for <code>ticks</code> after either success or failure. <code>timeout</code> interrupts an overlong child and fails. Both schedule a wake-up at the deadline.</li>
+  <li><code>guard</code> checks its first child on every evaluation and halts its second when the condition fails. <code>bt.behavior</code> expands a behavior inline up to eight levels deep. Cycles are invalid.</li>
+</ul>
+
+<h2 id="evaluation">When the tree runs</h2>
+
+<p>On a quiet tick, only active tasks advance. Changes wake the tree at its root. This resembles an observer abort in Unreal. Lunex uses <code>priority</code> and <code>guard</code> for interruptions. In a shared script, <code>mob.sense</code> callbacks supply ongoing awareness.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Trigger</th><th>Examples</th></tr></thead>
+<tbody>
+<tr><td>Initialization or resumption</td><td>First tick after building, replacing or stopping a tree, or after a gap in ticking</td></tr>
+<tr><td>Notification</td><td>Damage, player click or commands such as <code>mob.command</code>, <code>mob.moveTo</code> and <code>mob.stop</code></td></tr>
+<tr><td>Sensor change</td><td>An observed target, blackboard value or light threshold changes.</td></tr>
+<tr><td>Scheduled time</td><td>A cooldown expires, a timeout fires, a loop or retry advances, or a <code>chance</code> node is due.</td></tr>
+<tr><td>Task completion</td><td>The parent can act on success or failure in the same tick.</td></tr>
+<tr><td>Unknown dependency</td><td>An immediate leaf without a declared dependency, or a resumed node that finishes, requests another evaluation next tick.</td></tr>
+</tbody></table></div>
+
+<p><code>chance</code> samples the number of ticks until the first success in advance using a geometric distribution. The distribution matches a trial every tick. The timing of random draws changes, so a fixed seed can produce a different sequence. Notifications received during evaluation wait until the next tick.</p>
+
+<p>For comparison, set <code>bioBrainEventDriven = false</code> in <code>lunex-common.toml</code>. <code>BtRunnerTest</code> compares both evaluators on 400 generated trees with matching inputs. A completing task’s blackboard write can be visible to a higher branch one tick earlier in event-driven mode. Sensor polling and optional throttling can delay detection.</p>
+
+<h2 id="memory">Blackboard</h2>
+
+<p>Java leaves pass typed values between actions through a per-mob blackboard. <a href="shared-ai.html#write">Shared scripts</a> use variables instead.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Type</th><th>Values and consumers</th></tr></thead>
+<tbody>
+<tr><td><code>entity</code></td><td><code>entity_near</code>, <code>hurt_by</code> and <code>owner_threat</code> write a selected entity through <code>store</code>.</td></tr>
+<tr><td><code>block</code></td><td><code>find_block</code> and <code>find_water</code> store positions. <code>mob.moveTo</code> writes <code>destination</code>.</td></tr>
+<tr><td><code>number</code>, <code>string</code>, <code>bool</code></td><td>Values supplied by Java add-ons</td></tr>
+<tr><td><code>target</code> (read only)</td><td>An entity or a block for <code>move_to</code>, <code>near</code> or <code>look_at</code></td></tr>
+<tr><td><code>any</code> (read only)</td><td>Any value for <code>has</code> or <code>clear</code></td></tr>
+</tbody></table></div>
+
+<p>Validation checks that each read has a compatible writer. Declare external keys through <code>BehaviorTree.validate(tree, inputs)</code>. The built-in <code>destination</code> key needs no declaration. Reading a dead or removed entity clears it.</p>
+
+<p>The Java tree and blackboard are rebuilt from behaviors on world load. Stopping or rebooting an individual program clears the SCRIPT tree and memory while leaving built-in behaviors intact. Shared AI has <a href="shared-ai.html#limits">separate persistence rules</a>.</p>
+
+<h2 id="sensors">Sensing and pathfinding</h2>
+
+<p>A radius of zero uses the mob’s trait-defined sensing range. Explicit radii are capped at that range. <code>block_near</code> and <code>find_block</code> also cap searches at 16 blocks. A distance of zero in <code>near</code> or <code>move_to</code> uses the mob’s interaction range.</p>
+
+<p>Searches run every 20 ticks, or every 10 for <code>owner_threat</code>. Entity IDs stagger the scans, so the initial search may take up to 19 ticks. Sight checks test at most eight candidates in nearest-first order and exclude obscured targets. See <a href="#filters">entity filters</a>.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Sensor in <code>lunex:sensor</code></th><th>Conditions</th><th>Poll interval in ticks and threshold behavior</th></tr></thead>
+<tbody>
+<tr><td><code>lunex:memory</code></td><td><code>has</code></td><td>1</td></tr>
+<tr><td><code>lunex:entity</code></td><td><code>entity_near</code></td><td>1 to validate the cached target, 20 to search</td></tr>
+<tr><td><code>lunex:threat</code></td><td><code>owner_threat</code></td><td>1 to poll, 10 to check threats</td></tr>
+<tr><td><code>lunex:hurt</code></td><td><code>hurt_by</code>, <code>attacked</code></td><td>1</td></tr>
+<tr><td><code>lunex:distance</code></td><td><code>near</code></td><td>1. Stays near up to half a block past the threshold.</td></tr>
+<tr><td><code>lunex:sight</code></td><td><code>can_see</code></td><td>5</td></tr>
+<tr><td><code>lunex:health</code></td><td><code>health_below</code></td><td>1. Stays below up to two percentage points above the threshold.</td></tr>
+<tr><td><code>lunex:state</code></td><td><code>in_water</code>, <code>on_ground</code>, <code>burning</code>, <code>has_effect</code></td><td>1</td></tr>
+<tr><td><code>lunex:inventory</code></td><td><code>has_item</code></td><td>1</td></tr>
+<tr><td><code>lunex:light</code></td><td><code>dark</code></td><td>5. Stays dark up to one level above the threshold.</td></tr>
+<tr><td><code>lunex:time</code></td><td><code>daytime</code>, <code>time_between</code></td><td>20</td></tr>
+<tr><td><code>lunex:block</code></td><td><code>block_near</code></td><td>1. Searches span multiple ticks and refresh every 20.</td></tr>
+<tr><td><code>lunex:container</code></td><td><code>container_has</code></td><td>10</td></tr>
+<tr><td><code>lunex:target</code></td><td><code>is_type</code></td><td>1</td></tr>
+</tbody></table></div>
+
+<p>Evaluations read current values regardless of polling interval. For example, a follower that reaches three blocks stays near until it passes 3.5 blocks. Light includes skylight. Outside at time 13000 the light level is still 9, above a threshold of 8. At midnight (18000) it is 4.</p>
+
+<ul>
+  <li><code>bioSensorThrottle</code> defaults to false. Enabling it doubles intervals beyond 32 blocks from the nearest player and quadruples them beyond 64 blocks or when no player is present. A decrease in the multiplier refreshes all sensors next tick.</li>
+  <li><code>bioPathStartsPerTick</code> defaults to eight new paths per dimension per tick. Nearby mobs get priority, and waiting requests advance with age. A new request from the same action replaces the old one. Completion, interruption or removal cancels pending work. Time in the queue does not count as stalled movement.</li>
+</ul>
+
+<h2 id="nodes">Node reference</h2>
+
+<p>These are the qualified Java names shown in diagnostics. Use editor completion for the corresponding <a href="shared-ai.html#write">script calls</a>. For example, a condition becomes <code>mob.healthBelow(50)</code> and an action becomes <code>bt.run(() =&gt; mob.attackMelee(target))</code>. Parameters marked “reads” or “writes” name blackboard keys in Java. Scripts pass values or callbacks.</p>
+
+<p><a href="#composites">Composites</a> · <a href="#decorators">Decorators</a> · <a href="#conditions">Conditions</a> · <a href="#actions">Actions</a> · <a href="#filters">Entity filters</a></p>
+
+<!-- BT_NODES:BEGIN -->
+<h3 id="composites">Composites (5)</h3>
+<div class="scroll"><table>
+<thead><tr><th>Node</th><th>Children</th><th>Parameters in order</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>bt.behavior</code></th><td>0</td><td><code>id</code> string (required)</td><td>Expands a behavior's tree (e.g. lunex:follower) here</td></tr>
+<tr><th scope="row"><code>bt.parallel</code></th><td>1+</td><td><code>policy</code> string = <code>"all"</code></td><td>Runs children together (all: succeeds when all succeed, any: when one succeeds)</td></tr>
+<tr><th scope="row"><code>bt.priority</code></th><td>1+</td><td>—</td><td>Re-evaluates children from the top every tick; a higher child that applies interrupts a running lower one</td></tr>
+<tr><th scope="row"><code>bt.selector</code></th><td>1+</td><td>—</td><td>Tries children in order and succeeds with the first that succeeds (resumes at the running child)</td></tr>
+<tr><th scope="row"><code>bt.sequence</code></th><td>1+</td><td>—</td><td>Runs children in order; fails as soon as one fails (resumes at the running child)</td></tr>
+</tbody></table></div>
+<h3 id="decorators">Decorators (7)</h3>
+<div class="scroll"><table>
+<thead><tr><th>Node</th><th>Children</th><th>Parameters in order</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>bt.cooldown</code></th><td>1</td><td><code>ticks</code> int (required)</td><td>Fails without running the child for ticks after it finishes</td></tr>
+<tr><th scope="row"><code>bt.guard</code></th><td>2</td><td>—</td><td>Checks the first child (condition) every tick and interrupts the second when it no longer holds</td></tr>
+<tr><th scope="row"><code>bt.invert</code></th><td>1</td><td>—</td><td>Swaps the child's success and failure</td></tr>
+<tr><th scope="row"><code>bt.loop</code></th><td>1</td><td><code>times</code> int = <code>0</code></td><td>Repeats the child times times on success (0 = forever); fails when the child fails</td></tr>
+<tr><th scope="row"><code>bt.retry</code></th><td>1</td><td><code>times</code> int = <code>3</code></td><td>Tries the child up to times times while it fails</td></tr>
+<tr><th scope="row"><code>bt.succeed</code></th><td>1</td><td>—</td><td>Succeeds even if the child fails</td></tr>
+<tr><th scope="row"><code>bt.timeout</code></th><td>1</td><td><code>ticks</code> int (required)</td><td>Interrupts the child and fails when it runs longer than ticks</td></tr>
+</tbody></table></div>
+<h3 id="conditions">Conditions (20)</h3>
+<div class="scroll"><table>
+<thead><tr><th>Node</th><th>Parameters in order</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>bt.cond.attacked</code></th><td><code>ticks</code> int = <code>100</code></td><td>Was hurt by anything within ticks</td></tr>
+<tr><th scope="row"><code>bt.cond.block_near</code></th><td><code>block</code> string (required)<br><code>radius</code> int = <code>0</code></td><td>block exists within radius (0 = sensing range, max 16; the search spans several ticks, refreshed every 20 ticks)</td></tr>
+<tr><th scope="row"><code>bt.cond.burning</code></th><td>—</td><td>Is burning</td></tr>
+<tr><th scope="row"><code>bt.cond.can_see</code></th><td><code>key</code> string (required) · reads entity</td><td>The entity at key is in sight</td></tr>
+<tr><th scope="row"><code>bt.cond.chance</code></th><td><code>p</code> double (required)</td><td>Succeeds with probability p (0-1) per evaluation (the hit time is drawn ahead and scheduled; same distribution as evaluating every tick)</td></tr>
+<tr><th scope="row"><code>bt.cond.container_has</code></th><td><code>key</code> string (required) · reads block<br><code>item</code> string (required)<br><code>count</code> int = <code>1</code></td><td>The container at key holds at least count of item</td></tr>
+<tr><th scope="row"><code>bt.cond.dark</code></th><td><code>light</code> int = <code>8</code></td><td>Light level at the feet is below light</td></tr>
+<tr><th scope="row"><code>bt.cond.daytime</code></th><td>—</td><td>It is daytime</td></tr>
+<tr><th scope="row"><code>bt.cond.entity_near</code></th><td><code>type</code> string (required)<br><code>radius</code> int = <code>0</code><br><code>store</code> string = <code>""</code> · writes entity<br><code>filter</code> string = <code>""</code></td><td>A visible type (ID or @monster / @animal / @player / @item / @living) is within radius (0 = sensing range); the nearest is written to store. filter: attackable / breedable / pickable</td></tr>
+<tr><th scope="row"><code>bt.cond.has</code></th><td><code>key</code> string (required) · reads any</td><td>The blackboard holds a value for key (removed or dead entities count as none)</td></tr>
+<tr><th scope="row"><code>bt.cond.has_effect</code></th><td><code>effect</code> string (required)</td><td>Has the potion effect effect (an ID)</td></tr>
+<tr><th scope="row"><code>bt.cond.has_item</code></th><td><code>item</code> string (required)<br><code>count</code> int = <code>1</code></td><td>Has at least count of item in the inventory</td></tr>
+<tr><th scope="row"><code>bt.cond.health_below</code></th><td><code>percent</code> double (required)</td><td>Health is at or below percent %</td></tr>
+<tr><th scope="row"><code>bt.cond.hurt_by</code></th><td><code>store</code> string = <code>""</code> · writes entity<br><code>ticks</code> int = <code>100</code></td><td>Was hurt within ticks by an attackable entity; the attacker is written to store</td></tr>
+<tr><th scope="row"><code>bt.cond.in_water</code></th><td>—</td><td>Is in water</td></tr>
+<tr><th scope="row"><code>bt.cond.is_type</code></th><td><code>key</code> string (required) · reads target<br><code>type</code> string (required)</td><td>The entity or block at key is of type (an ID or @monster etc.)</td></tr>
+<tr><th scope="row"><code>bt.cond.near</code></th><td><code>key</code> string (required) · reads target<br><code>distance</code> double = <code>0.0</code></td><td>The entity or block at key is within distance (0 = interact range)</td></tr>
+<tr><th scope="row"><code>bt.cond.on_ground</code></th><td>—</td><td>Is on the ground</td></tr>
+<tr><th scope="row"><code>bt.cond.owner_threat</code></th><td><code>radius</code> int = <code>16</code><br><code>store</code> string = <code>""</code> · writes entity<br><code>ticks</code> int = <code>200</code></td><td>Someone attacked, or was attacked by, the nearest player within radius in the last ticks; written to store</td></tr>
+<tr><th scope="row"><code>bt.cond.time_between</code></th><td><code>from</code> int (required)<br><code>to</code> int (required)</td><td>The time of day (0-24000 ticks; 0 = 6 AM, 6000 = noon, 12000 = 6 PM, 18000 = midnight) is at least from and below to. When from is greater than to the range wraps past midnight (e.g. 22000-2000); equal values never succeed</td></tr>
+</tbody></table></div>
+<h3 id="actions">Actions (25)</h3>
+<div class="scroll"><table>
+<thead><tr><th>Node</th><th>Parameters in order</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>bt.action.attack_melee</code></th><td><code>key</code> string (required) · reads entity<br><code>speed</code> double = <code>1.2</code><br><code>cooldown</code> int = <code>20</code><br><code>hits</code> int = <code>0</code></td><td>Chases and hits the entity at key; succeeds when it falls (or after hits hits when hits &gt; 0)</td></tr>
+<tr><th scope="row"><code>bt.action.breed</code></th><td><code>key</code> string (required) · reads entity</td><td>Feeds the animal at key within interact range from the inventory to breed it</td></tr>
+<tr><th scope="row"><code>bt.action.clear</code></th><td><code>key</code> string (required) · reads any</td><td>Removes key from the blackboard</td></tr>
+<tr><th scope="row"><code>bt.action.container_take</code></th><td><code>key</code> string (required) · reads block<br><code>item</code> string (required)<br><code>count</code> int = <code>1</code></td><td>Takes up to count of item from the container at key</td></tr>
+<tr><th scope="row"><code>bt.action.craft</code></th><td><code>result</code> string (required)<br><code>count</code> int = <code>1</code><br><code>ingredients</code> string (required)</td><td>Crafts count of result from inventory ingredients ("ID*count,...")</td></tr>
+<tr><th scope="row"><code>bt.action.explode</code></th><td><code>key</code> string (required) · reads target<br><code>distance</code> double = <code>3.0</code><br><code>fuse</code> int = <code>30</code><br><code>power</code> double = <code>3.0</code></td><td>Burns a fuse for fuse ticks while key stays within distance, then explodes (fails if it moves away)</td></tr>
+<tr><th scope="row"><code>bt.action.find_block</code></th><td><code>block</code> string (required)<br><code>radius</code> int = <code>0</code><br><code>store</code> string (required) · writes block<br><code>interval</code> int = <code>20</code></td><td>Finds the nearest visible block within radius (0 = sensing range, max 16) and writes it to store (running while searching; after a miss, fails without searching again for interval ticks)</td></tr>
+<tr><th scope="row"><code>bt.action.find_water</code></th><td><code>radius</code> int = <code>8</code><br><code>store</code> string (required) · writes block<br><code>interval</code> int = <code>40</code></td><td>Finds the nearest water source within radius and writes it to store</td></tr>
+<tr><th scope="row"><code>bt.action.fish</code></th><td><code>key</code> string (required) · reads block<br><code>min_wait</code> int = <code>200</code><br><code>max_wait</code> int = <code>600</code></td><td>Waits min_wait to max_wait ticks by the water at key (within 4 blocks) and gets a catch from the fishing loot table</td></tr>
+<tr><th scope="row"><code>bt.action.furnace_put</code></th><td><code>key</code> string (required) · reads block<br><code>item</code> string (required)<br><code>count</code> int = <code>1</code><br><code>slot</code> string = <code>"input"</code></td><td>Puts up to count of item from the inventory into slot (input / fuel) of the furnace at key</td></tr>
+<tr><th scope="row"><code>bt.action.interact</code></th><td><code>key</code> string (required) · reads block</td><td>Right-clicks (uses) the block at key</td></tr>
+<tr><th scope="row"><code>bt.action.look_around</code></th><td>—</td><td>Looks in a random direction for 1-2 seconds</td></tr>
+<tr><th scope="row"><code>bt.action.look_at</code></th><td><code>key</code> string (required) · reads target<br><code>ticks</code> int = <code>40</code></td><td>Looks at the entity or block at key for ticks (0 = one tick)</td></tr>
+<tr><th scope="row"><code>bt.action.mine</code></th><td><code>key</code> string (required) · reads block</td><td>Mines the block at key (succeeds when it breaks and clears key; progress resets when interrupted)</td></tr>
+<tr><th scope="row"><code>bt.action.move_away</code></th><td><code>key</code> string (required) · reads target<br><code>distance</code> double = <code>8.0</code><br><code>speed</code> double = <code>1.5</code></td><td>Moves at least distance away from the entity or block at key</td></tr>
+<tr><th scope="row"><code>bt.action.move_to</code></th><td><code>key</code> string (required) · reads target<br><code>distance</code> double = <code>0.0</code><br><code>speed</code> double = <code>1.0</code></td><td>Moves within distance (0 = interact range) of the entity or block at key; fails when it stops getting closer</td></tr>
+<tr><th scope="row"><code>bt.action.panic</code></th><td><code>speed</code> double = <code>1.25</code></td><td>Runs to a random nearby spot (towards water when burning)</td></tr>
+<tr><th scope="row"><code>bt.action.pick_up</code></th><td><code>key</code> string (required) · reads entity</td><td>Picks up the item at key within interact range</td></tr>
+<tr><th scope="row"><code>bt.action.place_block</code></th><td><code>key</code> string (required) · reads block<br><code>block</code> string (required)</td><td>Places one block from the inventory at key</td></tr>
+<tr><th scope="row"><code>bt.action.place_torch</code></th><td><code>light</code> int = <code>8</code></td><td>Places a torch from the inventory at the feet when the light level there is below light</td></tr>
+<tr><th scope="row"><code>bt.action.shoot</code></th><td><code>key</code> string (required) · reads entity<br><code>speed</code> double = <code>1.0</code><br><code>range</code> double = <code>12.0</code><br><code>cooldown</code> int = <code>30</code><br><code>consume</code> bool = <code>false</code></td><td>Keeps within range of the entity at key and shoots arrows when in sight; succeeds when it falls (consume: uses arrows from the inventory and fails without them)</td></tr>
+<tr><th scope="row"><code>bt.action.skill</code></th><td><code>id</code> string (required)<br><code>key</code> string = <code>""</code> · reads entity</td><td>Uses the skill id (registry lunex:skill, e.g. lunex:slam / lunex:dash / lunex:heal). Stands still facing the entity at key while winding up; a targeted skill fails when the target is out of range at the start</td></tr>
+<tr><th scope="row"><code>bt.action.stop_moving</code></th><td>—</td><td>Stops moving</td></tr>
+<tr><th scope="row"><code>bt.action.wait</code></th><td><code>ticks</code> int = <code>20</code></td><td>Waits for ticks (0 = forever)</td></tr>
+<tr><th scope="row"><code>bt.action.wander</code></th><td><code>speed</code> double = <code>1.0</code><br><code>radius</code> int = <code>10</code></td><td>Walks to a random land spot within radius (succeeds on arrival)</td></tr>
+</tbody></table></div>
+<!-- BT_NODES:END -->
+
+<h3 id="filters">Entity types and filters</h3>
+
+<div class="scroll"><table>
+<thead><tr><th><code>entity_near</code> option</th><th>Matches</th></tr></thead>
+<tbody>
+<tr><td><code>@monster</code></td><td>Hostile mobs implementing <code>Enemy</code></td></tr>
+<tr><td><code>@animal</code></td><td>Animals</td></tr>
+<tr><td><code>@player</code></td><td>Players</td></tr>
+<tr><td><code>@item</code></td><td>Dropped items</td></tr>
+<tr><td><code>@living</code></td><td>Living entities other than BioMobs</td></tr>
+<tr><td><code>minecraft:zombie</code> or another registered ID</td><td>A specific entity type. Unknown IDs fail tree validation.</td></tr>
+<tr><td><code>filter = "attackable"</code></td><td>Living targets excluding players in creative or spectator mode</td></tr>
+<tr><td><code>filter = "breedable"</code></td><td>Adult animals able to breed</td></tr>
+<tr><td><code>filter = "pickable"</code></td><td>Items the inventory can accept</td></tr>
+</tbody></table></div>
+
+<h2 id="behaviors">Built-in behaviors</h2>
+
+<p>Expand a tree with <code>bt.behavior("lunex:follower")</code>. Combat behaviors share the <code>enemy</code> key.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>ID</th><th>Stage</th><th>Behavior</th><th>Unlock</th></tr></thead>
+<tbody>
+<tr><td><code>lunex:follower</code></td><td>FOLLOW</td><td>Choose a player within 10 blocks. Beyond three blocks, close to 2.5.</td><td>Default</td></tr>
+<tr><td><code>lunex:wait</code></td><td>—</td><td>No tree</td><td>Default</td></tr>
+<tr><td><code>lunex:wander</code></td><td>IDLE</td><td>Stroll every 120 ticks on average, otherwise watch players or look around.</td><td>Default</td></tr>
+<tr><td><code>lunex:autonomous</code></td><td>IDLE</td><td>Watch players and occasionally look around.</td><td>Default</td></tr>
+<tr><td><code>lunex:hostile</code></td><td>COMBAT</td><td>Melee visible players.</td><td>Default</td></tr>
+<tr><td><code>lunex:fighter</code></td><td>COMBAT</td><td>Retaliate against attackers, otherwise engage visible monsters.</td><td>Default</td></tr>
+<tr><td><code>lunex:timid</code></td><td>SURVIVAL</td><td>Flee for five seconds after a hit or while burning.</td><td>Default</td></tr>
+<tr><td><code>lunex:loyal</code></td><td>COMBAT</td><td>Attack a nearby player’s attacker or target.</td><td>5 leads</td></tr>
+<tr><td><code>lunex:berserker</code></td><td>COMBAT</td><td>Melee visible living entities except BioMobs.</td><td>3 redstone blocks</td></tr>
+<tr><td><code>lunex:archer</code></td><td>COMBAT</td><td>Shoot fighter targets with a bow.</td><td>5 bows</td></tr>
+<tr><td><code>lunex:swordsman</code></td><td>COMBAT</td><td>Approach fighter targets at speed 1.5 and hit them.</td><td>3 shields</td></tr>
+<tr><td><code>lunex:hit_and_run</code></td><td>COMBAT</td><td>Hit once, retreat for two seconds or eight blocks, then return.</td><td>2 rabbit’s feet</td></tr>
+<tr><td><code>lunex:kamikaze</code></td><td>COMBAT</td><td>Approach a monster and start a 1.5-second fuse within three blocks.</td><td>10 TNT</td></tr>
+<tr><td><code>lunex:torch_placing</code></td><td>AMBIENT</td><td>Check once a second and place a torch at the feet below light level 8.</td><td>5 torches</td></tr>
+<tr><td><code>lunex:farming</code></td><td>WORK</td><td>Harvest wheat within 16 blocks without replanting.</td><td>1 iron hoe</td></tr>
+<tr><td><code>lunex:collector</code></td><td>WORK</td><td>Collect items that fit within an eight-block search radius.</td><td>3 hoppers</td></tr>
+<tr><td><code>lunex:lumberjack</code></td><td>WORK</td><td>Find and break oak logs within 16 blocks.</td><td>3 iron axes</td></tr>
+<tr><td><code>lunex:breeder</code></td><td>WORK</td><td>Use wheat to breed eligible cows within 10 blocks.</td><td>20 wheat</td></tr>
+<tr><td><code>lunex:fisher</code></td><td>WORK</td><td>Fish at a water source within eight blocks.</td><td>3 fishing rods</td></tr>
+<tr><td><code>lunex:mechanical</code></td><td>WORK</td><td>Walk to <code>destination</code> from <code>mob.moveTo</code>. Select alone for <a href="mob-programs.html">program control</a>.</td><td>At least 1 simple machine and 15% mechanical points</td></tr>
+</tbody></table></div>
+
+<h2 id="addons">Java add-ons</h2>
+
+<p>Register specifications through the mod registries. The following excerpt assumes your mod has defined <code>MODID</code>, <code>BEHAVIORS</code> and Japanese localization strings <code>spinNameJa</code> and <code>spinDescriptionJa</code>. See <a href="https://github.com/nishiyu24/lunex/blob/master/src/gametest/java/com/nishiyu/lunex/gametest/addon/GameTestAddon.java">GameTestAddon.java</a> for a complete registration example.</p>
+
+<pre><code class="language-java">private static final DeferredRegister&lt;BtNodeSpec&gt; NODES = DeferredRegister.create(ModRegistries.BT_NODE_KEY, MODID);
+
+// Call from shared AI with bt.run(() =&gt; mob.spin({ degrees: 15.0 }))
+public static final BtNodeSpec.Ref SPIN = BtNodeSpec.register(NODES, BtNodeSpec.action("spin")
+        .param("degrees", Param.DOUBLE, 15.0)           // Omit the default for a required argument.
+        .describe(spinDescriptionJa, "Keeps spinning in place")
+        .create((p, children) -&gt; {
+            float degrees = (float) p.num("degrees");
+            return new BtNode() {
+                @Override
+                protected Status update(Context ctx) {
+                    ctx.mob().setYRot(ctx.mob().getYRot() + degrees);
+                    return Status.RUNNING;
+                }
+            };
+        }));
+
+// Assign the tree to a stage.
+public static final DeferredHolder&lt;BehaviorSpec, BehaviorSpec&gt; IDLE_SPIN = BEHAVIORS.register("idle_spin",
+        () -&gt; BehaviorSpec.builder()
+                .name("Idle Spin", spinNameJa)
+                .describe("Spins in place.", spinDescriptionJa)
+                .unlockedByDefault()
+                .tree(Stage.IDLE, BtNodes.sequence(BtConditions.ON_GROUND.with(), SPIN.with()))
+                .build());
+</code></pre>
+
+<ul>
+  <li>Choose <code>BtNodeSpec.action</code>, <code>condition</code>, <code>decorator</code> or <code>composite</code>. Use snake_case and IDs of the form <code>&lt;modid&gt;:&lt;kind&gt;/&lt;name&gt;</code>, such as <code>lunex:action/move_to</code>.</li>
+  <li>Declare parameters with <code>Param.STRING</code>, <code>INT</code>, <code>DOUBLE</code> or <code>BOOL</code> from <code>script.lang.decl.Param</code>. Counts, ticks and radii use integers. Distances, speeds and percentages use doubles. Declare blackboard access with <code>.reads(param, type)</code> and <code>.writes(param, type)</code>. Set child limits with <code>.children(min, max)</code>.</li>
+  <li><code>ScriptLedger</code> derives camelCase condition and action calls. For a leaf that writes memory, register a <code>ScriptModuleSpec</code> under <code>ModRegistries.SCRIPT_MODULE_KEY</code> and include the node in <code>coversNodes</code>. Otherwise startup warns and scripts cannot call it.</li>
+  <li>Claim movement or mining when starting, for example <code>ctx.claim(Resource.MOVE, this)</code>. Clean up in <code>stop</code> only when <code>ctx.release(…)</code> succeeds. Request a path through <code>PathBudget.request(mob, this, …)</code> to respect the shared budget.</li>
+  <li><code>DeclarationLedger</code> checks duplicate names, reserved names (<code>cond</code>, <code>action</code>, <code>named</code>) and all behavior trees at startup. Invalid declarations stop development builds.</li>
+</ul>
+
+<h3 id="dependencies">Sensors and skills</h3>
+
+<p>Declare dependencies with <code>ctx.sense(sensor)</code> and time changes with <code>ctx.wakeAt(tick)</code>. An immediate leaf with no dependency forces a fresh evaluation next tick. Running tasks already receive <code>update</code> every tick. Create a separate sensor for each node.</p>
+
+<pre><code class="language-java">// Create one stateful sensor per node.
+Sensor wet = Sensor.of("mymod:wet", 1, ctx -&gt; ctx.mob().isInWaterOrRain());
+return new BtNode.Condition(ctx -&gt; Boolean.TRUE.equals(ctx.sense(wet)));
+</code></pre>
+
+<p>Register a custom kind with <code>SensorSpec.of(interval, hysteresis, ja, en)</code> under <code>ModRegistries.SENSOR_KEY</code>. Use it via <code>new Sensor(ref) { … }</code>.</p>
+
+<p>Register a skill with <code>DeferredRegister.create(ModRegistries.SKILL_KEY, MODID)</code> and <code>SkillSpec.builder().timing(windup, active, recovery).target(range).effect(…).describe(ja, en).build()</code>. Its effect receives <code>activate(use)</code> once and <code>during(use, tick)</code> on each active tick. See <code>ModSkills.java</code> for <code>lunex:slam</code>, <code>lunex:dash</code> and <code>lunex:heal</code>.</p>
+
+<ul>
+  <li>In shared AI, call <code>bt.run(() =&gt; mob.skill("mymod:spin", { target: enemy }))</code>.</li>
+  <li>In Java, use <code>BtActions.SKILL.with("id", "mymod:spin", "key", "enemy")</code>.</li>
+</ul>
+
+<h2 id="performance">Performance and limits</h2>
+
+<p>These recorded GameTest results average three runs of 600 ticks on a 64 × 64 floor with <code>LUNEX_BENCH=true ./gradlew runGameTestServer</code>. Each time is in milliseconds per tick. See the design plan for the full comparison.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Scenario</th><th>Mean / p95 / p99</th><th>Pathfinding mean</th><th>Evaluations per tick</th></tr></thead>
+<tbody>
+<tr><td>500 idle wanderers</td><td>0.74 / 1.67 / 2.48</td><td>0.59</td><td>26.6</td></tr>
+<tr><td>500 idle defenders, loggers and followers</td><td>0.35 / 0.46 / 0.55</td><td>0</td><td>25.0</td></tr>
+<tr><td>100 active followers and fighters</td><td>0.12 / 0.40 / 0.85</td><td>0.12</td><td>0.4</td></tr>
+</tbody></table></div>
+
+<p>A single path search peaked at 3.5–5.8 ms. Limiting starts cannot guarantee a fixed tick time. Tree evaluation already cost only 0.3–0.8 microseconds per call, so total AI time improved by 0–30%. Fleeing started one tick after damage. Detecting an enemy took 10 ticks on average and up to 20, mainly due to the scan interval.</p>
+
+<ul>
+  <li>Use cached searches in expensive conditions. A frequently reached immediate leaf such as <code>pick_up</code> can bring evaluation back to every tick.</li>
+  <li><code>attack_melee</code> can stay active until the target dies or disappears. Built-in combat has no timeout. Use <code>bt.timeout</code> and <code>bt.cooldown</code> to free a weak mob from a prolonged fight.</li>
+  <li><code>move_to</code> fails when progress stops. Add a cooldown before retrying an unreachable log or other high target.</li>
+</ul>
+
+<h2 id="sources">Source map</h2>
+
+<p>Paths below start at <a href="https://github.com/nishiyu24/lunex/tree/master/src/main/java/com/nishiyu/lunex/">the Java package root</a>. The tree classes live in <a href="https://github.com/nishiyu24/lunex/tree/master/src/main/java/com/nishiyu/lunex/bio/entity/bt/">bio/entity/bt</a>.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Area</th><th>Classes</th></tr></thead>
+<tbody>
+<tr><td>Evaluation and lifecycle</td><td><code>BtNode</code>, <code>BtRunner</code>, <code>MobEvent</code>, <code>TaskResult</code></td></tr>
+<tr><td>Sensing and pathfinding</td><td><code>Sensor</code>, <code>SensorSpec</code>, <code>ModSensors</code>, <code>BtSensing</code>, <code>PathBudget</code></td></tr>
+<tr><td>Skills and metrics</td><td><code>SkillSpec</code>, <code>ModSkills</code>, <code>BrainMetrics</code></td></tr>
+<tr><td>Node declarations</td><td><code>BtComposites</code>, <code>BtConditions</code>, <code>BtActions</code>, <code>BtNodes</code></td></tr>
+<tr><td>Composition and validation</td><td><code>Blackboard</code>, <code>BehaviorTree</code>, <code>MobBrain</code>, <code>BehaviorTreeRunner</code>, <code>Stage</code></td></tr>
+<tr><td>Built-ins and shared AI</td><td><code>bio/entity/ModBehaviors</code>, <code>script/ai/MobAi</code>, <code>script/ai/AiAgent</code></td></tr>
+</tbody></table></div>
+
+<h3 id="regenerate">Regenerate the node tables</h3>
+
+<p>After changing a node or its English description, run the following from the repository root in a POSIX shell. Review the generated changes and rerun the test without the environment variable. <code>BehaviorTreeDocTest</code> compares both names and full table contents against the registry.</p>
+
+<pre><code>LUNEX_UPDATE_SNAPSHOTS=true ./gradlew test --tests '*BehaviorTreeDocTest.referenceTableMatchesTheLedger'
+./gradlew test --tests '*BehaviorTreeDocTest*'</code></pre>
+</article>
+</main>
+<footer>
+  <a href="index.html">Lunex Docs</a>
+  <a href="https://github.com/nishiyu24/lunex/blob/master/docs/DESIGN_PLAN.md" hreflang="ja">Design plan (Japanese, Markdown)</a>
+  <a href="#top">Back to top ↑</a>
+</footer>
+</body>
+</html>
