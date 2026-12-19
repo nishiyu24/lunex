@@ -12,6 +12,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import com.nishiyu.lunex.bio.menu.bioprinter.BioPrinterMenu;
+import com.nishiyu.lunex.script.ai.AiDefinitions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -83,6 +84,10 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
     /** 選択中のビヘイビア・特性の ID（選択順）。保存・通信も ID 文字列で行う（決定 LK）。 */
     private final List<ResourceLocation> selectedBehaviors = new ArrayList<>();
     private final List<ResourceLocation> selectedTraits = new ArrayList<>();
+    /** 作るモブに載せる共有 AI の ID（PE-6。空ならなし）。 */
+    private String aiId = "";
+    /** 選べる共有 AI の ID（クライアントの写し。サーバーは {@code AiDefinitions} から作って更新タグで送る。保存しない）。 */
+    private final List<String> aiChoices = new ArrayList<>();
     private int currentTotal = 0;
     private int maxMaterials = 100;
     private float failureRate = 0.0f;
@@ -174,6 +179,30 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
         }
     }
 
+    /**
+     * 作るモブに載せる共有 AI を選ぶ（PE-6。サーバー）。空文字ならなし。読み込んだ定義（{@link AiDefinitions}）にない ID は拒む。
+     *
+     * @return 選んだ（拒んだら false）
+     */
+    public boolean selectAi(String id) {
+        String next = id == null ? "" : id.trim();
+        if (!next.isEmpty() && AiDefinitions.get(next) == null) return false;
+        this.aiId = next;
+        syncSelection();
+        return true;
+    }
+
+    /** 選んだ共有 AI の ID（なければ空文字）。 */
+    public String getAiId() {
+        return this.aiId;
+    }
+
+    /** 選べる共有 AI の ID（クライアントは更新タグで受け取った写し。ID の順）。 */
+    public List<String> getAiChoices() {
+        if (this.level != null && !this.level.isClientSide) return List.copyOf(AiDefinitions.all().keySet());
+        return this.aiChoices;
+    }
+
     /** 選択中で、現在も解放されている特性（レジストリ順）。 */
     private List<ResourceLocation> validSelectedTraits() {
         List<ResourceLocation> valid = new ArrayList<>();
@@ -193,7 +222,8 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
             List<ResourceLocation> validBehaviors = new ArrayList<>();
             for (ResourceLocation id : this.selectedBehaviors) if (BehaviorSpec.get(id) != null) validBehaviors.add(id);
 
-            BioMobGenerator.generateMob(this.level, this.worldPosition, this.materialCounts, getTotalFailureRate(), validBehaviors, validSelectedTraits());
+            BioMobGenerator.generateMob(this.level, this.worldPosition, this.materialCounts, getTotalFailureRate(), validBehaviors, validSelectedTraits(),
+                    this.aiId);
             resetPrinter();
         }
     }
@@ -255,6 +285,7 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
         this.failureRate = 0.0f;
         this.selectedBehaviors.clear();
         this.selectedTraits.clear();
+        this.aiId = "";
         this.setChanged();
         if (this.level != null && !this.level.isClientSide) {
             this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), Block.UPDATE_CLIENTS);
@@ -265,6 +296,10 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         CompoundTag tag = super.getUpdateTag(registries);
         saveAdditional(tag, registries);
+        // 選べる共有 AI の一覧（クライアントの選択欄に使う。ワールドには保存しない）
+        ListTag choices = new ListTag();
+        for (String id : AiDefinitions.all().keySet()) choices.add(StringTag.valueOf(id));
+        tag.put("AiChoices", choices);
         return tag;
     }
 
@@ -283,6 +318,7 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
         tag.putInt("Energy", this.energyStorage.getEnergyStored());
         tag.put("SelectedBehaviorIds", idList(this.selectedBehaviors));
         tag.put("SelectedTraitIds", idList(this.selectedTraits));
+        if (!this.aiId.isEmpty()) tag.putString("AiId", this.aiId);
         tag.put("Inventory", this.itemHandler.serializeNBT(registries));
 
         CompoundTag materialsTag = new CompoundTag();
@@ -307,6 +343,13 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
         this.selectedTraits.clear();
         if (tag.contains("SelectedTraitIds")) this.selectedTraits.addAll(readIds(tag.getList("SelectedTraitIds", Tag.TAG_STRING)));
         else if (tag.contains("SelectedTraits")) this.selectedTraits.addAll(LegacyBioIds.traits(tag.getIntArray("SelectedTraits")));
+
+        this.aiId = tag.getString("AiId");
+        if (tag.contains("AiChoices")) {
+            this.aiChoices.clear();
+            ListTag choices = tag.getList("AiChoices", Tag.TAG_STRING);
+            for (int i = 0; i < choices.size(); i++) this.aiChoices.add(choices.getString(i));
+        }
 
         if (tag.contains("Energy")) this.energyStorage.receiveEnergy(tag.getInt("Energy"), false);
         if (tag.contains("Inventory")) this.itemHandler.deserializeNBT(registries, tag.getCompound("Inventory"));
@@ -343,6 +386,7 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
     @Nullable
     @Override
     public AbstractContainerMenu createMenu(int id, Inventory inv, Player player) {
+        syncSelection(); // 開くたびに選べる共有 AI の一覧を送り直す（定義の読み直しに追従する）
         return new BioPrinterMenu(id, inv, this, this.dataAccess);
     }
 }

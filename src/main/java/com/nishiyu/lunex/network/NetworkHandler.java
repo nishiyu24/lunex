@@ -2,6 +2,7 @@ package com.nishiyu.lunex.network;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
+import com.nishiyu.lunex.network.packet.c2s.BioPrinterAiC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.BioPrinterSelectC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.MainframeOverviewActionC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.ProbeUpdateC2SPacket;
@@ -22,6 +23,7 @@ public class NetworkHandler {
         registrar.playToServer(ProbeUpdateC2SPacket.TYPE, ProbeUpdateC2SPacket.STREAM_CODEC, ProbeUpdateC2SPacket::handle);
         registrar.playToServer(SimpleMachineActionC2SPacket.TYPE, SimpleMachineActionC2SPacket.STREAM_CODEC, SimpleMachineActionC2SPacket::handle);
         registrar.playToServer(BioPrinterSelectC2SPacket.TYPE, BioPrinterSelectC2SPacket.STREAM_CODEC, BioPrinterSelectC2SPacket::handle);
+        registrar.playToServer(BioPrinterAiC2SPacket.TYPE, BioPrinterAiC2SPacket.STREAM_CODEC, BioPrinterAiC2SPacket::handle);
         registrar.playToServer(MainframeOverviewActionC2SPacket.TYPE, MainframeOverviewActionC2SPacket.STREAM_CODEC, MainframeOverviewActionC2SPacket::handle);
 
         registrar.playToClient(ErrorToastS2CPacket.TYPE, ErrorToastS2CPacket.STREAM_CODEC, ErrorToastS2CPacket::handle);

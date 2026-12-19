@@ -4,7 +4,7 @@ BioMob（`lunex:custom_bio_mob`）の AI は、**1 体につき 1 本のビヘ�
 
 - **これから木を組む人は、第 1 部（1〜7 章）を順に読んでください。** 考え方・組む手順・つまずきやすい点をまとめています。
 - 第 2 部（8 章以降）はリファレンスです。全ノードの引数は [14 章 命令セット](#14-命令セットノード一覧)。
-- **予定**: 次のフェーズ PE で、Lua の書き方を変えます（値は普通の Lua 変数、条件は Lua の関数、判断はイベント駆動、AI 定義は種類ごとに共有）。この文書は今の（PT の）書き方です。計画は `docs/COMPILATION_SPEC.md` の §10.5 PE。
+- **Lunex Script の共有 AI**: 同じ判断を Lunex Script の定義 1 つで書き、多くのモブで共有できます（PE-5・PE-6）。書き方、同梱の見本（ボス・NPC・メイド）、この文書の Lua の木からの移行は [AI_GUIDE.md](AI_GUIDE.md) にあります。この文書は Lua の `mob.setTree` の書き方です（Lua の木は PL-7 で撤去する予定。計画は [COMPILATION_SPEC.md §10.3](COMPILATION_SPEC.md#plan-roadmap)）。ノードの一覧（[14 章](#14-命令セットノード一覧)）は両方で同じです。
 - 実例: `run/lunex_programs/pt_test/pt_test.lua`（戦う・待つ・拾う・切る・付いて来るを、モードの切り替えなしでこなす「相棒」）。
 
 ---
@@ -513,7 +513,7 @@ BehaviorTreeRunner（モブの唯一の移動・視線の Goal。毎 tick MobBra
 | `lunex:state` | `in_water` / `on_ground` / `burning` / `has_effect` | 1 tick | — |
 | `lunex:inventory` | `has_item` | 1 tick | — |
 | `lunex:light` | `dark` | 5 tick | 境界の 1 段上まで「暗い」のまま |
-| `lunex:time` | `daytime` | 20 tick | — |
+| `lunex:time` | `daytime` / `time_between` | 20 tick | — |
 | `lunex:block` | `block_near` | 1 tick（探索は数 tick に分けて進み、20 tick ごとに更新） | — |
 | `lunex:container` | `container_has` | 10 tick | — |
 | `lunex:target` | `is_type` | 1 tick | — |
@@ -611,7 +611,7 @@ mob.setTree(tree)
 | `bt.succeed` | 1 個 | — | 子が失敗しても成功を返す |
 | `bt.timeout` | 1 個 | `ticks`: num（必須） | 子が ticks を超えて実行中なら中断して失敗する |
 
-### 14.3 条件（`bt.cond.*`）（19）
+### 14.3 条件（`bt.cond.*`）（20）
 
 | ノード | 引数（位置引数の順） | 説明 |
 | :--- | :--- | :--- |
@@ -634,6 +634,7 @@ mob.setTree(tree)
 | `bt.cond.near` | `key`: str（必須）・記憶を読む（target）<br>`distance`: num = `0` | key のエンティティ・ブロックまでが distance 以内（0 で操作可能距離） |
 | `bt.cond.on_ground` | — | 地面に足がついている |
 | `bt.cond.owner_threat` | `radius`: num = `16`<br>`store`: str = `""`・記憶に書く（entity）<br>`ticks`: num = `200` | radius 以内の最寄りのプレイヤーを ticks 以内に攻撃した相手、またはそのプレイヤーが攻撃した相手がいる。相手を store に書く |
+| `bt.cond.time_between` | `from`: num（必須）<br>`to`: num（必須） | 1 日の時刻（0〜24000 の tick。0 は朝 6 時、6000 は正午、12000 は夕方 6 時、18000 は真夜中）が from 以上 to 未満。from が to より大きければ日付をまたぐ（22000〜2000 など）。from と to が同じなら成功しない |
 
 ### 14.4 行動（`bt.action.*`）（25）
 

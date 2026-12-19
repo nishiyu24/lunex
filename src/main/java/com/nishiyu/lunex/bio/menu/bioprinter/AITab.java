@@ -1,6 +1,7 @@
 package com.nishiyu.lunex.bio.menu.bioprinter;
 
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
+import com.nishiyu.lunex.network.packet.c2s.BioPrinterAiC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.BioPrinterSelectC2SPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -38,6 +39,44 @@ public class AITab extends AbstractPrinterTab {
         return BehaviorSpec.toggled(selected, def.id(), this.menu.blockEntity.getMaterialCounts()) != null;
     }
 
+    // 共有 AI の選択欄（PE-6）。左クリックで次、右クリックで前の定義へ
+    private static final int AI_X = 120, AI_Y = 50, AI_W = 130, AI_H = 14;
+
+    /** 共有 AI の選択肢（先頭は「なし」の空文字）。 */
+    private List<String> aiOptions() {
+        List<String> out = new ArrayList<>();
+        out.add("");
+        out.addAll(this.menu.blockEntity.getAiChoices());
+        String current = this.menu.blockEntity.getAiId();
+        if (!current.isEmpty() && !out.contains(current)) out.add(current); // 一覧が古くても今の選択を出す
+        return out;
+    }
+
+    private void renderAiSelector(GuiGraphics guiGraphics, int mouseX, int mouseY, int leftPos, int topPos) {
+        int x = leftPos + AI_X, y = topPos + AI_Y;
+        boolean hover = screen.isHovered(mouseX, mouseY, x, y, AI_W, AI_H);
+        guiGraphics.fill(x, y, x + AI_W, y + AI_H, hover ? 0xFF313244 : 0xFF181825);
+        guiGraphics.renderOutline(x, y, AI_W, AI_H, 0xFF89B4FA);
+        String id = this.menu.blockEntity.getAiId();
+        String name = id.isEmpty() ? Component.translatable(BioPrinterTranslations.AI_SHARED_NONE).getString() : id;
+        String text = screen.getFont().plainSubstrByWidth(Component.translatable(BioPrinterTranslations.AI_SHARED, name).getString(), AI_W - 8);
+        guiGraphics.drawString(screen.getFont(), text, x + 4, y + 3, id.isEmpty() ? 0xFFA6ADC8 : 0xFF89B4FA, false);
+        if (hover) {
+            guiGraphics.renderComponentTooltip(screen.getFont(),
+                    List.of(Component.translatable(BioPrinterTranslations.AI_SHARED_HINT).withStyle(net.minecraft.ChatFormatting.GRAY)), mouseX, mouseY);
+        }
+    }
+
+    private boolean clickAiSelector(double mouseX, double mouseY, int button, int leftPos, int topPos) {
+        if (button != 0 && button != 1) return false;
+        if (!screen.isHovered(mouseX, mouseY, leftPos + AI_X, topPos + AI_Y, AI_W, AI_H)) return false;
+        List<String> options = aiOptions();
+        int at = Math.max(0, options.indexOf(this.menu.blockEntity.getAiId()));
+        int next = Math.floorMod(at + (button == 0 ? 1 : -1), options.size());
+        PacketDistributor.sendToServer(new BioPrinterAiC2SPacket(this.menu.containerId, options.get(next)));
+        return true;
+    }
+
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick, int leftPos, int topPos) {
         guiGraphics.fill(leftPos + 10, topPos + 30, leftPos + 265, topPos + 213, 0xFF11111B);
@@ -62,6 +101,8 @@ public class AITab extends AbstractPrinterTab {
             int thumbY = startY + (int) ((scrollBarH - thumbH) * ((float) this.scrollIndex / maxScroll));
             guiGraphics.fill(scrollBarX, thumbY, scrollBarX + 6, thumbY + thumbH, 0xFFA6ADC8);
         }
+
+        renderAiSelector(guiGraphics, mouseX, mouseY, leftPos, topPos);
 
         BehaviorSpec.Entry hoveredDef = null;
 
@@ -121,6 +162,7 @@ public class AITab extends AbstractPrinterTab {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button, int leftPos, int topPos) {
+        if (clickAiSelector(mouseX, mouseY, button, leftPos, topPos)) return true;
         if (button == 0) {
             int scrollBarX = leftPos + 252;
             int scrollBarY = topPos + 75;

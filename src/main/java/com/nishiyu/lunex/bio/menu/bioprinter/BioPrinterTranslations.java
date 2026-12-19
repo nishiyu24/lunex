@@ -61,6 +61,16 @@ public class BioPrinterTranslations implements ITranslationGatherer {
     @Translatable(en = "Selected: %s / 3", ja = "選択中: %s / 3")
     public static final String AI_SELECTED_COUNT = "gui.lunex.bioprinter.ai.selected_count";
 
+    @Translatable(en = "Shared AI: %s", ja = "共有 AI: %s")
+    public static final String AI_SHARED = "gui.lunex.bioprinter.ai.shared";
+
+    @Translatable(en = "None (behaviors only)", ja = "なし（ビヘイビアだけ）")
+    public static final String AI_SHARED_NONE = "gui.lunex.bioprinter.ai.shared_none";
+
+    @Translatable(en = "Left click: next / Right click: previous. The printed mob runs this AI (lunex_ai) above its behaviors.",
+            ja = "左クリックで次、右クリックで前へ。作ったモブはこの AI（lunex_ai）をビヘイビアより優先して動かします。")
+    public static final String AI_SHARED_HINT = "gui.lunex.bioprinter.ai.shared_hint";
+
     // --- Trait Tab ---
     @Translatable(en = "Unlock Pool (Click to Equip)", ja = "アンロックプール (クリックで装備)")
     public static final String TRAIT_TITLE = "gui.lunex.bioprinter.trait.title";

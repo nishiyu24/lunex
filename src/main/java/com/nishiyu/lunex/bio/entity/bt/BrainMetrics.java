@@ -13,6 +13,7 @@ import java.util.Map;
  *   <li><b>感覚</b>（sense）: センサーの標本化（PE-2）</li>
  *   <li><b>行動</b>（task）: 評価の間に開始済みの行動を進める処理（PE-3）</li>
  *   <li><b>経路</b>: 経路計算の開始数・1 回の最長時間・待ち行列の長さ・最大の待ち tick（PE-1）</li>
+ *   <li><b>共有 AI</b>（script）: tick の終わりの 3 区間（PE-5）。前後の区間（主スレッド）と並列の区間の経過時間、動かした個体と命令の数（PE-6）</li>
  * </ul>
  */
 public final class BrainMetrics {
@@ -45,6 +46,8 @@ public final class BrainMetrics {
 
     private static long decideNanos, senseNanos, taskNanos, mobNanos, pathNanos, pathMaxNanos;
     private static int evaluations, sensorPolls, taskSteps, mobTicks, pathStarts, pathQueue, pathMaxWait;
+    private static long scriptMainNanos, scriptParallelNanos, scriptInstructions;
+    private static int scriptAgents;
     private static final EnumMap<Wake, Integer> wakes = new EnumMap<>(Wake.class);
 
     public static void enable(boolean enabled) {
@@ -55,6 +58,8 @@ public final class BrainMetrics {
     public static void reset() {
         decideNanos = senseNanos = taskNanos = mobNanos = pathNanos = pathMaxNanos = 0;
         evaluations = sensorPolls = taskSteps = mobTicks = pathStarts = pathQueue = pathMaxWait = 0;
+        scriptMainNanos = scriptParallelNanos = scriptInstructions = 0;
+        scriptAgents = 0;
         wakes.clear();
     }
 
@@ -92,21 +97,39 @@ public final class BrainMetrics {
         if (maxWaitTicks > pathMaxWait) pathMaxWait = maxWaitTicks;
     }
 
+    /**
+     * 共有 AI の 1 tick（PE-6）。{@code mainNanos} は主スレッドの前後の区間（ワールドを読む・BT へ渡す）、{@code parallelNanos} は
+     * 並列の区間の経過時間（主スレッドが待つ時間。ワーカーの CPU 時間の合計ではない）、{@code agents} は動かした個体の数。
+     */
+    public static void script(long mainNanos, long parallelNanos, int agents, long instructions) {
+        scriptMainNanos += mainNanos;
+        scriptParallelNanos += parallelNanos;
+        scriptAgents += agents;
+        scriptInstructions += instructions;
+    }
+
     /** 1 tick 分の集計。 */
     public record Tick(long decideNanos, long senseNanos, long taskNanos, long mobNanos, int mobTicks,
                        int evaluations, int sensorPolls, int taskSteps,
                        int pathStarts, long pathNanos, long pathMaxNanos, int pathQueue, int pathMaxWait,
-                       Map<Wake, Integer> wakes) {
-        /** 感覚・判断・行動の合計（AI の時間）。 */
+                       Map<Wake, Integer> wakes,
+                       long scriptMainNanos, long scriptParallelNanos, int scriptAgents, long scriptInstructions) {
+        /** 感覚・判断・行動の合計（BT の時間。共有 AI のスクリプトは含まない）。 */
         public long aiNanos() {
             return decideNanos + senseNanos + taskNanos;
+        }
+
+        /** 共有 AI の 3 区間の経過時間（主スレッドが使った・待った時間）。 */
+        public long scriptNanos() {
+            return scriptMainNanos + scriptParallelNanos;
         }
     }
 
     /** この tick の集計を返し、0 に戻す。 */
     public static Tick takeTick() {
         Tick t = new Tick(decideNanos, senseNanos, taskNanos, mobNanos, mobTicks, evaluations, sensorPolls, taskSteps,
-                pathStarts, pathNanos, pathMaxNanos, pathQueue, pathMaxWait, Map.copyOf(wakes));
+                pathStarts, pathNanos, pathMaxNanos, pathQueue, pathMaxWait, Map.copyOf(wakes),
+                scriptMainNanos, scriptParallelNanos, scriptAgents, scriptInstructions);
         reset();
         return t;
     }

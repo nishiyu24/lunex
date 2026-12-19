@@ -43,7 +43,7 @@ public final class ModSensors {
     public static final SensorSpec.Ref LIGHT = sensor("light", 5, true,
             "足元の明るさ（境界の 1 段上まで暗いとみなす。5 tick ごと）", "Light level at the feet (stays dark until one level above the boundary; every 5 ticks)");
     public static final SensorSpec.Ref TIME = sensor("time", 20, false,
-            "昼か夜か（20 tick ごと）", "Day or night (every 20 ticks)");
+            "昼か夜か・1 日の時刻（20 tick ごと）", "Day or night, and the time of day (every 20 ticks)");
     public static final SensorSpec.Ref BLOCK = sensor("block", 1, false,
             "周辺のブロックの有無（数 tick に分けて探索し、20 tick ごとに更新）", "Whether a block exists around (searched over several ticks; refreshed every 20 ticks)");
     public static final SensorSpec.Ref CONTAINER = sensor("container", 10, false,

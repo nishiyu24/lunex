@@ -7,9 +7,9 @@
 | 分類 | 件数 |
 | --- | ---: |
 | 同等 | 130 |
-| 変更 | 151 |
+| 変更 | 152 |
 | 廃止 | 157 |
-| 計 | 438 |
+| 計 | 439 |
 
 確かめる試験はすべて `ScriptLedgerTest`。同等は名前・引数の数と型・戻り値が Lua と合うこと、変更は移行先が宣言にあること、廃止は理由があることを確かめる。BT のノードから導いた項目（`btNodesAreDerived`）は、ノードの引数・子の数から作る。
 
@@ -123,6 +123,7 @@
 | `fn:bt.cond.near` | (str:key, num:distance) → val:node |  | 変更 | `ai:Mob.near` | 記憶のキーではなく値を渡し、mob の関数として書く（条件は bt.check・bt.when の関数の中で、行動は bt.run の中で使う） | btNodesAreDerived |
 | `fn:bt.cond.on_ground` | () → val:node |  | 変更 | `ai:Mob.onGround` | 記憶のキーではなく値を渡し、mob の関数として書く（条件は bt.check・bt.when の関数の中で、行動は bt.run の中で使う） | btNodesAreDerived |
 | `fn:bt.cond.owner_threat` | (num:radius, str:store, num:ticks) → val:node |  | 変更 | `ai:Mob.on("threat")` | 条件のノードから、相手を受け取るイベントにした | changedItemsPointToDeclaredNames |
+| `fn:bt.cond.time_between` | (num:from, num:to) → val:node |  | 変更 | `ai:Mob.timeBetween` | 記憶のキーではなく値を渡し、mob の関数として書く（条件は bt.check・bt.when の関数の中で、行動は bt.run の中で使う） | btNodesAreDerived |
 | `fn:bt.cooldown` | (num:ticks) → val:node |  | 同等 | `ai:bt.cooldown` |  | btNodesAreDerived |
 | `fn:bt.guard` | () → val:node |  | 変更 | `ai:bt.when` | 条件をノードではなく値を読むだけの関数で書く | changedItemsPointToDeclaredNames |
 | `fn:bt.invert` | () → val:node |  | 同等 | `ai:bt.invert` |  | btNodesAreDerived |

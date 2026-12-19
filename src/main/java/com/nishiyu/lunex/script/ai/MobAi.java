@@ -24,7 +24,6 @@ import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.BitSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,6 +59,8 @@ public final class MobAi {
     private int starts;
 
     private final Map<Integer, AiAgent.ActResult> readyActs = new HashMap<>();
+    /** {@code bt.run} ごとに最後に作った行動の葉（同じ行動なら使い回す。{@link #buildAct}）。 */
+    private final Map<Integer, BuiltAct> builtActs = new HashMap<>();
     private final Map<Integer, SenseTracker> senses = new HashMap<>();
     private final Map<String, Observation> observations = new LinkedHashMap<>();
     @Nullable
@@ -143,6 +144,7 @@ public final class MobAi {
         agent = null;
         uninstall();
         readyActs.clear();
+        builtActs.clear();
         senses.clear();
         observations.clear();
         threat = null;
@@ -178,6 +180,7 @@ public final class MobAi {
         }
         treeInstalled = false;
         readyActs.clear();
+        builtActs.clear();
         senses.clear();
         observations.clear();
         threat = null;
@@ -217,7 +220,7 @@ public final class MobAi {
     }
 
     private boolean subscribed(String event) {
-        return agent != null && agent.state() == AiAgent.State.ACTIVE && agent.subscribed().contains(event);
+        return agent != null && agent.state() == AiAgent.State.ACTIVE && agent.isSubscribed(event);
     }
 
     // ==========================================
@@ -312,7 +315,8 @@ public final class MobAi {
         for (EntityRef r : agent.liveHandles()) {
             Entity e = r.live() instanceof Entity live && !live.isRemoved() ? live : level.getEntity(UUID.fromString(r.hostId()));
             boolean present = e != null && e.isAlive() && !e.isRemoved();
-            String type = e == null ? r.entityType() : BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
+            // 同じエンティティの種類は変わらないので、写した文字をそのまま使う（毎 tick 全個体で文字を作らない）
+            String type = e == null || e == r.live() ? r.entityType() : BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
             double health = e instanceof LivingEntity le ? le.getHealth() : 0;
             changed |= r.update(e, type, health, present);
         }
@@ -351,9 +355,8 @@ public final class MobAi {
             o.evaluate(); // 次の区間で使えるよう、すぐに値を渡す
         }
         for (AiAgent.ActResult a : agent.takeActs()) readyActs.put(a.slot(), a);
-        BitSet changed = agent.takeChangedConditions();
-        if (!changed.isEmpty()) mob.brain.post(new MobEvent(MobEvent.Kind.SCRIPT, mob.tickCount, null, ""));
-        if (agent.subscribed().contains("threat") && threat == null) threat = threatObservation();
+        if (agent.takeAnyConditionChanged()) mob.brain.post(new MobEvent(MobEvent.Kind.SCRIPT, mob.tickCount, null, ""));
+        if (threat == null && agent.isSubscribed("threat")) threat = threatObservation();
     }
 
     private void install(AiTree tree) {
@@ -367,6 +370,7 @@ public final class MobAi {
             return;
         }
         readyActs.clear();
+        builtActs.clear();
         senses.clear();
         observations.clear();
         mob.grid.release(); // AI を使ったらグリッドモードを抜ける（mob.setTree と同じ）
@@ -412,6 +416,11 @@ public final class MobAi {
         return agent != null && agent.state() == AiAgent.State.ACTIVE;
     }
 
+    /** 外からの入力を受けた回数（{@code bt.run} が失敗の後の待ちをやめる目安。{@link AiAgent#inputs()}）。 */
+    long inputs() {
+        return agent == null ? 0 : agent.inputs();
+    }
+
     long requestRun(int slot) {
         if (!running()) return 0;
         readyActs.remove(slot);
@@ -430,7 +439,17 @@ public final class MobAi {
         return r.act();
     }
 
-    /** 行動の葉を作る（記憶のキーの引数は、隠したキーに対象を入れて渡す）。作れなければ null。 */
+    /** {@code bt.run} が作った行動の葉と、作ったときの行動の ID・引数。 */
+    private record BuiltAct(String spec, Map<String, Object> params, BtNode node) {
+    }
+
+    /**
+     * 行動の葉を作る（記憶のキーの引数は、隠したキーに対象を入れて渡す）。作れなければ null。
+     * <p>
+     * 同じ {@code bt.run} が前と同じ行動（ID と引数。対象は隠したキーで渡すので含めない）を返したら、前の葉を使い回す（PE-6）。
+     * BT の木では同じ位置の葉は同じノードなので、葉が持つ状態（{@code find_block} の探し直しの予約など）は次の開始まで残る。
+     * 毎回作り直すと、{@code find_block} は初回の探索をモブごとの位相まで待つ（失敗する）ので、いつまでも探さない。
+     */
     @Nullable
     BtNode buildAct(int slot, AiAgent.Act act) {
         BtNodeSpec spec = BtNodeSpec.get(ResourceLocation.tryParse(act.spec()));
@@ -449,13 +468,19 @@ public final class MobAi {
                 else bb.set(hidden, target);
             }
         }
+        BuiltAct previous = builtActs.get(slot);
+        if (previous != null && previous.spec().equals(act.spec()) && previous.params().equals(values) && !previous.node().isActive()) {
+            return previous.node();
+        }
         List<String> problems = spec.validate(values);
         if (!problems.isEmpty()) {
             warnOnce("act:" + problems, "AI {} の行動を作れません（モブ {}）: {}", id, mob.getUUID(), problems);
             return null;
         }
         try {
-            return spec.create(values, List.of()).label(spec.name());
+            BtNode node = spec.create(values, List.of()).label(spec.name());
+            builtActs.put(slot, new BuiltAct(act.spec(), Map.copyOf(values), node));
+            return node;
         } catch (IllegalArgumentException e) {
             warnOnce("act:" + e.getMessage(), "AI {} の行動を作れません（モブ {}）: {}", id, mob.getUUID(), e.getMessage());
             return null;

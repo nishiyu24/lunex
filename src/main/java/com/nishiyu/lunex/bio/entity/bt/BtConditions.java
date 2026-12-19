@@ -392,6 +392,33 @@ public final class BtConditions {
                 return ctx -> sensed(ctx, time);
             });
 
+    /** 1 日の tick 数（{@code time_between} の範囲）。 */
+    public static final int DAY_TICKS = 24000;
+
+    public static final Ref TIME_BETWEEN = condition(c("time_between")
+            .param("from", Param.INT).param("to", Param.INT)
+            .describe("1 日の時刻（0〜24000 の tick。0 は朝 6 時、6000 は正午、12000 は夕方 6 時、18000 は真夜中）が from 以上 to 未満。"
+                            + "from が to より大きければ日付をまたぐ（22000〜2000 など）。from と to が同じなら成功しない",
+                    "The time of day (0-24000 ticks; 0 = 6 AM, 6000 = noon, 12000 = 6 PM, 18000 = midnight) is at least from and below to. "
+                            + "When from is greater than to the range wraps past midnight (e.g. 22000-2000); equal values never succeed"),
+            p -> {
+                int from = p.integer("from");
+                int to = p.integer("to");
+                for (String name : new String[]{"from", "to"}) {
+                    int v = p.integer(name);
+                    if (v < 0 || v > DAY_TICKS) throw new IllegalArgumentException(p.owner() + ": 引数 " + name + " は 0 以上 " + DAY_TICKS + " 以下（" + v + "）");
+                }
+                Sensor time = sensor(ModSensors.TIME, ctx -> timeBetween(ctx.mob().level().getDayTime(), from, to));
+                return ctx -> sensed(ctx, time);
+            });
+
+    /** {@code dayTime}（{@code Level#getDayTime}。日数を含む）が 1 日の中で {@code from} 以上 {@code to} 未満か（{@code from > to} なら日付をまたぐ）。 */
+    public static boolean timeBetween(long dayTime, int from, int to) {
+        int t = (int) Math.floorMod(dayTime, (long) DAY_TICKS);
+        if (from == to) return false;
+        return from < to ? t >= from && t < to : t >= from || t < to;
+    }
+
     public static final Ref CHANCE = BtNodes.register(c("chance")
             .param("p", Param.DOUBLE)
             .describe("評価のたびに確率 p（0〜1）で成功する（当たる時刻を先に引いて予約する。毎 tick 評価したときと同じ分布）",

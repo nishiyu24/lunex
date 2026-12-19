@@ -35,6 +35,7 @@ public class SharedAiGameTests {
 
     private static final String TEMPLATE = "grid_floor";
     private static final String GUARD = "lunex_gametest:guard";
+    private static final String RETRY = "lunex_gametest:retry";
 
     private static CustomBioMobEntity mob(GameTestHelper helper, BlockPos rel, String ai) {
         CustomBioMobEntity mob = spawn(helper, rel, List.of(), List.of("wander"), 0);
@@ -58,6 +59,29 @@ public class SharedAiGameTests {
     // ==========================================
     // 共有と AI 段
     // ==========================================
+
+    /**
+     * {@code bt.run} の行動がすぐに失敗し、再試行の時刻を予約しなかったら、次の tick以降にまた関数を呼ぶ（PE-6）。
+     * 失敗の後の待ちを「予約がなければ永久」にしていた不具合（NPC の見本で {@code wander} が失敗すると自由の枝が止まった）の回帰試験。
+     */
+    @GameTest(template = TEMPLATE, timeoutTicks = 200)
+    public static void aFailedActWithoutARetryTimeIsTriedAgain(GameTestHelper helper) {
+        CustomBioMobEntity mob = mob(helper, new BlockPos(3, 2, 3), RETRY);
+        int[] attempts = {0};
+        boolean[] inDig = {false};
+        helper.onEachTick(() -> {
+            // 掘る行動は始めた次の tick に失敗するので、実行中の葉で数える（実行中の枝の表示は見回しのまま変わらないことがある）
+            boolean now = "dig".equals(mob.brain.activeLeaf());
+            if (now && !inDig[0]) attempts[0]++;
+            inDig[0] = now;
+        });
+        helper.runAfterDelay(120, () -> {
+            helper.assertTrue(mob.ai.isRunning(), mob.ai.describe());
+            // 失敗は毎回すぐ（予約なし）なので、BT の木と同じく何度も試す。永久に待つ不具合なら 1 回
+            helper.assertTrue(attempts[0] >= 10, "掘る枝を始めた回数 " + attempts[0] + ": " + mob.brain.runningPath());
+            helper.succeed();
+        });
+    }
 
     @GameTest(template = TEMPLATE, timeoutTicks = 100)
     public static void oneDatapackDefinitionIsSharedByManyMobs(GameTestHelper helper) {

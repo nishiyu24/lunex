@@ -57,7 +57,8 @@ class ScriptTypeTest {
 
     @Test
     void sharedAiExampleInfersTypesFromContext() throws IOException {
-        DocExample ex = docExamples().stream().filter(e -> e.code().contains("Mob mob")).findFirst().orElseThrow();
+        DocExample ex = docExamples().stream()
+                .filter(e -> e.file().endsWith("SCRIPT_LANGUAGE.md") && e.code().contains("Mob mob")).findFirst().orElseThrow();
         LunexScript.Analysis a = LunexScript.analyze(ex.code(), LedgerDeclarations.forExample(ex.code()));
         // mob は main の宣言から、e は sense のハンドラから、name はイベント "command" から決まる
         assertEquals("Mob", typeOfParam(a, "mob"));

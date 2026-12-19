@@ -101,6 +101,8 @@ public final class AiScheduler {
         if (ACTIVE.isEmpty()) return;
         if (runner == null) runner = new AiRunner(configuredThreads());
         tick++;
+        boolean metrics = com.nishiyu.lunex.bio.entity.bt.BrainMetrics.on;
+        long t0 = metrics ? System.nanoTime() : 0;
         List<MobAi> all = List.copyOf(ACTIVE);
         List<AiAgent> work = new ArrayList<>();
         Set<AiAgent> seen = new java.util.HashSet<>();
@@ -114,12 +116,19 @@ public final class AiScheduler {
         for (AiAgent a : DEFERRED) if (busy.contains(a) && seen.add(a)) work.add(a);
         for (AiAgent a : gathered) if (seen.add(a)) work.add(a);
         DEFERRED.clear();
+        long t1 = metrics ? System.nanoTime() : 0;
+        AiRunner.Result r = null;
         if (!work.isEmpty()) {
-            AiRunner.Result r = runner.run(work, Limits.DEFAULT);
+            r = runner.run(work, Limits.DEFAULT);
             DEFERRED.addAll(r.deferred());
             last = r;
             passes++;
         }
+        long t2 = metrics ? System.nanoTime() : 0;
         for (MobAi ai : all) ai.publish();
+        if (metrics) {
+            long t3 = System.nanoTime();
+            com.nishiyu.lunex.bio.entity.bt.BrainMetrics.script((t1 - t0) + (t3 - t2), t2 - t1, r == null ? 0 : r.ran(), r == null ? 0 : r.instructions());
+        }
     }
 }

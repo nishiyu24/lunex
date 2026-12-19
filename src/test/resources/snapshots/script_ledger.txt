@@ -263,6 +263,7 @@ function Mob.isType : observe bool (Pos target, string type)  [lunex:condition/i
 function Mob.near : observe bool (Entity target, { double? distance; }? options = null)  [lunex:condition/near]
 function Mob.near : observe bool (Pos target, { double? distance; }? options = null)  [lunex:condition/near]
 function Mob.onGround : observe bool ()  [lunex:condition/on_ground]
+function Mob.timeBetween : observe bool (int from, int to)  [lunex:condition/time_between]
 function bt.cooldown : Node (int ticks, Node child)  [lunex:decorator/cooldown]
 function bt.invert : Node (Node child)  [lunex:decorator/invert]
 function bt.loop : Node (Node child)  [lunex:decorator/loop]

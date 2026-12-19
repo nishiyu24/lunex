@@ -42,7 +42,10 @@ import static com.nishiyu.lunex.gametest.BioMobBehaviorGameTests.spawn;
  *   <li>{@code active}: 追従 50 体（40 tick ごとに動くプレイヤー）と、体力 1000 の動かない敵 10 体を攻める {@code fighter} 50 体</li>
  *   <li>{@code reaction}: {@code timid} 20 体を同時に攻撃したときの {@code panic} 開始までと、{@code fighter} 20 体の前に敵を出したときの
  *       {@code attack_melee} 開始までの tick</li>
+ *   <li>{@code ai_idle_maid}・{@code ai_idle_boss}（PE-6）: 同梱の共有 AI {@code lunex:maid}・{@code lunex:boss} の 500 体（敵・カボチャ・プレイヤーなし）</li>
+ *   <li>{@code ai_active}（PE-6）: {@code lunex:maid} の 100 体と、体力 1000 の動かない敵 10 体（全員が戦う）</li>
  * </ul>
+ * {@code LUNEX_BENCH_ONLY}（シナリオ名の前方一致。{@code ,} 区切り）で一部だけを走らせる（例: {@code ai_}）。
  * 時間はモブの処理（{@code CustomBioMobEntity#tick}）と AI（判断・感覚・行動）を {@link BrainMetrics} で測る。spark ではなく GameTest サーバーでの値。
  */
 @GameTestHolder(Lunex.MODID)
@@ -69,6 +72,14 @@ public class BrainBenchGameTests {
             out.add(test("idle_worker", rep, h -> load(h, "idle_worker", 500, BrainBenchGameTests::idleWorker)));
             out.add(test("active", rep, h -> load(h, "active", 100, BrainBenchGameTests::active)));
             out.add(test("reaction", rep, BrainBenchGameTests::reaction));
+            out.add(test("ai_idle_maid", rep, h -> load(h, "ai_idle_maid", 500, (g, m, o) -> idleAi(g, m, "lunex:maid"))));
+            out.add(test("ai_idle_boss", rep, h -> load(h, "ai_idle_boss", 500, (g, m, o) -> idleAi(g, m, "lunex:boss"))));
+            out.add(test("ai_active", rep, h -> load(h, "ai_active", 100, BrainBenchGameTests::activeAi)));
+        }
+        String only = System.getenv("LUNEX_BENCH_ONLY");
+        if (only != null && !only.isBlank()) {
+            List<String> prefixes = Arrays.stream(only.split(",")).map(String::trim).filter(p -> !p.isEmpty()).toList();
+            out.removeIf(f -> prefixes.stream().noneMatch(p -> f.testName().startsWith("brainbenchgametests.bench_" + p)));
         }
         return out;
     }
@@ -140,6 +151,33 @@ public class BrainBenchGameTests {
             Vec3 p = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos((int) (20 + 12 * Math.cos(a)), 2, (int) (16 + 10 * Math.sin(a)))));
             player.teleportTo(helper.getLevel(), p.x, p.y, p.z, 0, 0);
         };
+    }
+
+    /** 共有 AI の待機（PE-6）。ビヘイビアは載せない（AI 段が失敗したときだけビヘイビアの段が動くので、空にして AI だけを測る）。 */
+    private static Runnable idleAi(GameTestHelper helper, List<CustomBioMobEntity> mobs, String ai) {
+        for (int i = 0; i < 500; i++) {
+            CustomBioMobEntity m = spawn(helper, slot(i, 500), List.of(), List.of(), 18);
+            m.ai.assign(ai);
+            mobs.add(m);
+        }
+        return null;
+    }
+
+    /** 共有 AI の戦闘（PE-6）: lunex:maid 100 体が、体力 1000 の動かない敵 10 体を見つけて攻める。 */
+    private static Runnable activeAi(GameTestHelper helper, List<CustomBioMobEntity> mobs, List<net.minecraft.world.entity.Entity> others) {
+        for (int i = 0; i < 100; i++) {
+            CustomBioMobEntity m = spawn(helper, slot(i, 100), List.of(), List.of(), 18);
+            m.ai.assign("lunex:maid");
+            mobs.add(m);
+        }
+        for (int i = 0; i < 10; i++) {
+            Husk husk = helper.spawnWithNoFreeWill(EntityType.HUSK, slot(i * 10 + 5, 100).offset(1, 0, 1));
+            var maxHealth = husk.getAttribute(Attributes.MAX_HEALTH);
+            if (maxHealth != null) maxHealth.setBaseValue(1000.0);
+            husk.setHealth(1000.0F);
+            others.add(husk);
+        }
+        return null;
     }
 
     private static void load(GameTestHelper helper, String name, int count, Setup setup) {
@@ -260,6 +298,8 @@ public class BrainBenchGameTests {
         double[] ai = new double[n], decide = new double[n], sense = new double[n], task = new double[n], mob = new double[n], path = new double[n];
         double[] evals = new double[n], polls = new double[n], steps = new double[n], paths = new double[n], pathMax = new double[n];
         double[] queue = new double[n], wait = new double[n];
+        double[] scriptMain = new double[n], scriptParallel = new double[n], script = new double[n], total = new double[n];
+        double[] scriptAgents = new double[n], scriptInstr = new double[n];
         Map<BrainMetrics.Wake, Integer> wakes = new EnumMap<>(BrainMetrics.Wake.class);
         int idleTicksWithoutEval = 0;
         for (int i = 0; i < n; i++) {
@@ -277,6 +317,12 @@ public class BrainBenchGameTests {
             pathMax[i] = t.pathMaxNanos() / 1e6;
             queue[i] = t.pathQueue();
             wait[i] = t.pathMaxWait();
+            scriptMain[i] = t.scriptMainNanos() / 1e6;
+            scriptParallel[i] = t.scriptParallelNanos() / 1e6;
+            script[i] = t.scriptNanos() / 1e6;
+            total[i] = ai[i] + script[i];
+            scriptAgents[i] = t.scriptAgents();
+            scriptInstr[i] = t.scriptInstructions();
             t.wakes().forEach((k, v) -> wakes.merge(k, v, Integer::sum));
             if (t.evaluations() == 0) idleTicksWithoutEval++;
         }
@@ -284,10 +330,13 @@ public class BrainBenchGameTests {
                 + ",\"mobs\":" + count + ",\"alive\":" + alive + ",\"warmup\":" + WARMUP + ",\"ticks\":" + n
                 + ",\"env\":" + environment()
                 + ",\"ms\":{" + stats("ai", ai) + "," + stats("decide", decide) + "," + stats("sense", sense) + "," + stats("task", task)
-                + "," + stats("mob", mob) + "," + stats("path", path) + "}"
+                + "," + stats("mob", mob) + "," + stats("path", path)
+                + "," + stats("script_main", scriptMain) + "," + stats("script_parallel", scriptParallel) + "," + stats("script", script)
+                + "," + stats("ai_total", total) + "}"
                 + ",\"per_tick\":{" + stats("evaluations", evals) + "," + stats("sensor_polls", polls) + "," + stats("task_steps", steps)
                 + "," + stats("path_starts", paths) + "," + stats("path_max_ms", pathMax) + "," + stats("path_queue", queue)
-                + "," + stats("path_max_wait", wait) + "}"
+                + "," + stats("path_max_wait", wait) + "," + stats("script_agents", scriptAgents)
+                + "," + stats("script_instructions", scriptInstr) + "}"
                 + ",\"ticks_without_evaluation\":" + idleTicksWithoutEval
                 + ",\"wakes\":" + wakesJson(wakes) + "}";
         write(name, json);
@@ -295,6 +344,15 @@ public class BrainBenchGameTests {
         Lunex.LOGGER.info("[Bench] {}: {} 体（生存 {}）AI 平均 {} ms/tick（1 体 {} µs）、モブ全体 平均 {} ms/tick、評価 平均 {} 回/tick、評価 0 回の tick {}/{}、経路開始 平均 {} 回/tick",
                 name, count, alive, fmt(avgAi), fmt(avgAi * 1000 / Math.max(1, alive)), fmt(Arrays.stream(mob).average().orElse(0)),
                 fmt(Arrays.stream(evals).average().orElse(0)), idleTicksWithoutEval, n, fmt(Arrays.stream(paths).average().orElse(0)));
+        if (Arrays.stream(script).sum() > 0) {
+            double[] sorted = total.clone();
+            Arrays.sort(sorted);
+            Lunex.LOGGER.info("[Bench] {}: 共有 AI 平均 {} ms/tick（主スレッド {}・並列 {}）、動かした個体 平均 {} 体/tick・命令 平均 {}/tick、BT と合わせて 平均 {}（p95 {}・p99 {}）ms/tick",
+                    name, fmt(Arrays.stream(script).average().orElse(0)), fmt(Arrays.stream(scriptMain).average().orElse(0)),
+                    fmt(Arrays.stream(scriptParallel).average().orElse(0)), fmt(Arrays.stream(scriptAgents).average().orElse(0)),
+                    fmt(Arrays.stream(scriptInstr).average().orElse(0)), fmt(Arrays.stream(total).average().orElse(0)),
+                    fmt(percentile(sorted, 0.95)), fmt(percentile(sorted, 0.99)));
+        }
     }
 
     private static String wakesJson(Map<BrainMetrics.Wake, Integer> wakes) {

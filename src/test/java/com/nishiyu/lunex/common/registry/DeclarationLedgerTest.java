@@ -45,8 +45,8 @@ class DeclarationLedgerTest {
         // Lunex 本体の宣言数（同じクラスパスの拡張 MOD lunex_gametest の宣言を除く）
         assertEquals(92, lunex(ModRegistries.BIO_TRAIT_REGISTRY));
         assertEquals(20, lunex(ModRegistries.BIO_BEHAVIOR_REGISTRY));
-        // 組み立て・修飾・展開 12、条件 19、行動 25（PE-3 の skill を含む）
-        assertEquals(56, lunex(ModRegistries.BT_NODE_REGISTRY));
+        // 組み立て・修飾・展開 12、条件 20（PE-6 の time_between を含む）、行動 25（PE-3 の skill を含む）
+        assertEquals(57, lunex(ModRegistries.BT_NODE_REGISTRY));
         assertEquals(5, lunex(ModRegistries.BIO_APPEARANCE_REGISTRY));
         // PE-2 のセンサーの種類 14、PE-3 の技の見本 3
         assertEquals(14, lunex(ModRegistries.SENSOR_REGISTRY));

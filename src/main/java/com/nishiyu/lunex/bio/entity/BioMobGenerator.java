@@ -56,8 +56,15 @@ public class BioMobGenerator {
         return TraitRegistry.applyTraitModifiers(traits, baseStatus);
     }
 
-    public static void generateMob(Level level, BlockPos pos, Map<String, Integer> materialCounts, float failureRate, List<ResourceLocation> selectedBehaviors, List<ResourceLocation> selectedTraits) {
-        if (level == null || level.isClientSide) return;
+    /**
+     * モブを作る（失敗ならスライム）。{@code aiId} が読み込んだ共有 AI の ID なら、作ったモブに載せる（PE-6。空・null・ない ID なら載せない）。
+     *
+     * @return 作った BioMob（失敗・スライムなら null）
+     */
+    @org.jetbrains.annotations.Nullable
+    public static CustomBioMobEntity generateMob(Level level, BlockPos pos, Map<String, Integer> materialCounts, float failureRate, List<ResourceLocation> selectedBehaviors, List<ResourceLocation> selectedTraits,
+                                                 @org.jetbrains.annotations.Nullable String aiId) {
+        if (level == null || level.isClientSide) return null;
 
         double spawnX = pos.getX() + 0.5;
         double spawnY = pos.getY() + 1.0;
@@ -100,7 +107,7 @@ public class BioMobGenerator {
 
                 level.addFreshEntity(slime);
             }
-            return;
+            return null;
         }
 
         List<String> abilities = new ArrayList<>();
@@ -120,7 +127,9 @@ public class BioMobGenerator {
 
             mob.initializeMob(traits, abilities, behaviors, inventorySize, status);
             level.addFreshEntity(mob);
+            if (aiId != null && !aiId.isEmpty() && com.nishiyu.lunex.script.ai.AiDefinitions.get(aiId) != null) mob.ai.assign(aiId);
         }
+        return mob;
     }
 
     public static int getCount(Map<String, Integer> materialCounts, Item item) {

@@ -221,7 +221,7 @@ class AiAgentTest {
     void observationsAreRequestedAndRetriedInsteadOfGuessed() {
         AiDefinition def = define("test:observe", """
                 Node main(Mob mob) {
-                    return bt.when(() => !mob.healthBelow(0.5), bt.run(() => mob.lookAround()));
+                    return bt.when(() => !mob.healthBelow(50), bt.run(() => mob.lookAround()));
                 }
                 """);
         AiAgent a = agent(def, 1);
@@ -231,7 +231,7 @@ class AiAgentTest {
         List<AiAgent.ObsRequest> req = a.takeObservationRequests();
         assertEquals(1, req.size());
         assertEquals("lunex:condition/health_below", req.get(0).spec());
-        assertEquals(0.5, ((Number) req.get(0).params().get("percent")).doubleValue());
+        assertEquals(50.0, ((Number) req.get(0).params().get("percent")).doubleValue());
         assertEquals(AiAgent.State.ACTIVE, a.state(), "値がないのは誤りではない");
         assertTrue(a.needsWork(), "値が届くまで待つ");
         a.setObservation(req.get(0).key(), false);
@@ -244,6 +244,38 @@ class AiAgentTest {
         pass(a);
         assertFalse(a.condition(0));
         assertTrue(a.takeObservationRequests().isEmpty(), "同じ観測は 1 度だけ求める");
+    }
+
+    /** 外からの入力の回数（{@code bt.run} が失敗の後の待ちをやめる目安。PE-6）。行動の関数の呼び出しは数えない。 */
+    @Test
+    void inputsCountOutsideChangesButNotActFunctions() {
+        AiDefinition def = define("test:inputs", """
+                Node main(Mob mob) {
+                    var task = "a";
+                    mob.on("command", name => { task = name; });
+                    return bt.when(() => task == "a" && !mob.healthBelow(50), bt.run(() => mob.lookAround()));
+                }
+                """);
+        AiAgent a = agent(def, 1);
+        pass(a);
+        pass(a);
+        List<AiAgent.ObsRequest> req = a.takeObservationRequests();
+        assertEquals(1, req.size());
+        long before = a.inputs();
+        a.requestRun(0);
+        pass(a);
+        assertEquals(1, a.takeActs().size());
+        assertEquals(before, a.inputs(), "行動の関数の呼び出しは数えない");
+        a.post("click", "x");
+        assertEquals(before, a.inputs(), "購読していないイベントは積まず、数えない");
+        a.post("command", "b");
+        assertEquals(before + 1, a.inputs(), "イベント");
+        a.setObservation(req.get(0).key(), false);
+        assertEquals(before + 2, a.inputs(), "観測の値の変化");
+        a.setObservation(req.get(0).key(), false);
+        assertEquals(before + 2, a.inputs(), "同じ観測の値は数えない");
+        a.markDirty();
+        assertEquals(before + 3, a.inputs(), "取っ手の写しの変化");
     }
 
     // ==========================================

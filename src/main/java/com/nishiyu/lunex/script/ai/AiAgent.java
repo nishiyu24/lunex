@@ -115,6 +115,8 @@ public final class AiAgent implements ScriptHost {
     private final List<RunRequest> runRequests = new ArrayList<>();
     private long nextRequestId = 1;
     private boolean dirty = true;
+    /** 外からの入力（イベント・感知・観測の値・取っ手の写し）を受けた回数。行動の関数の呼び出しは数えない。 */
+    private long inputs;
     private long now;
 
     // ---- 出力（主スレッドが受け取る） ----
@@ -214,9 +216,15 @@ public final class AiAgent implements ScriptHost {
             return;
         }
         events.add(new Event(name, args));
+        inputs++;
     }
 
-    /** 購読しているイベント（{@code mob.on} の名前）。 */
+    /** {@code mob.on(name, …)} で購読しているか（主スレッドが毎 tick 呼ぶので写しを作らない）。 */
+    public boolean isSubscribed(String name) {
+        return subscribed.contains(name);
+    }
+
+    /** 購読しているイベント（{@code mob.on} の名前。写し）。 */
     public Set<String> subscribed() {
         return Set.copyOf(subscribed);
     }
@@ -225,12 +233,14 @@ public final class AiAgent implements ScriptHost {
     public void sensed(int index, boolean found, EntityRef entity) {
         if (state != State.ACTIVE) return;
         events.add(new Event(EVENT_SENSE, new Object[]{index, found, entity}));
+        inputs++;
     }
 
     /** 探す行動（{@code mob.findBlock}）が位置を見つけた。 */
     public void found(int slot, long callback, int x, int y, int z) {
         if (state != State.ACTIVE) return;
         events.add(new Event(EVENT_FOUND, new Object[]{slot, callback, AiValues.pos(x, y, z)}));
+        inputs++;
     }
 
     /** 行動の関数を呼ぶよう求める（{@code bt.run} が始まった）。結果は {@link #takeActs()} に要求の ID 付きで出る。 */
@@ -252,12 +262,22 @@ public final class AiAgent implements ScriptHost {
         if (o.value == null || o.value != value) {
             o.value = value;
             dirty = true;
+            inputs++;
         }
     }
 
     /** 取っ手の写しが変わった・条件を計算し直したい。 */
     public void markDirty() {
         dirty = true;
+        inputs++;
+    }
+
+    /**
+     * 外からの入力（イベント・感知・探す行動の結果・観測の値・取っ手の写しの変化）を受けた回数。行動の関数の呼び出しは数えない。
+     * {@code bt.run} は、失敗の後にこれが増えたら待ちをやめる（PE-6）。主スレッドだけが読み書きする。
+     */
+    public long inputs() {
+        return inputs;
     }
 
     /** UUID の取っ手（同じエンティティには同じ取っ手を返す）。 */
@@ -293,6 +313,13 @@ public final class AiAgent implements ScriptHost {
         BitSet out = (BitSet) changedConditions.clone();
         changedConditions.clear();
         return out;
+    }
+
+    /** 値が変わった条件があったか（あれば忘れる）。毎 tick 全個体で呼ぶので、番号の写しを作らない。 */
+    public boolean takeAnyConditionChanged() {
+        if (changedConditions.isEmpty()) return false;
+        changedConditions.clear();
+        return true;
     }
 
     /** 条件の値（まだ計算できていなければ偽）。 */
