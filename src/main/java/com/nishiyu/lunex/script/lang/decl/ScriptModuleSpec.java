@@ -101,6 +101,7 @@ public final class ScriptModuleSpec {
     private final List<Member> members;
     private final List<EventDecl> events;
     private final List<Migration> migrations;
+    private final java.util.Map<String, com.nishiyu.lunex.script.lang.run.Natives.Function> implementations;
 
     private ScriptModuleSpec(Builder b) {
         this.hosts = Collections.unmodifiableSet(EnumSet.copyOf(b.hosts));
@@ -112,6 +113,17 @@ public final class ScriptModuleSpec {
         this.members = b.members.stream().map(MemberDraft::build).toList();
         this.events = b.events.stream().map(EventDraft::build).toList();
         this.migrations = List.copyOf(b.migrations);
+        java.util.Map<String, com.nishiyu.lunex.script.lang.run.Natives.Function> impl = new java.util.LinkedHashMap<>();
+        for (MemberDraft m : b.members) if (m.implementation != null) impl.put((m.owner == null ? "" : m.owner) + "." + m.name, m.implementation);
+        this.implementations = java.util.Collections.unmodifiableMap(impl);
+    }
+
+    /**
+     * モジュールが自分で持つ関数の実装（{@link Builder#implement}。キーは {@code 入れ物.名前}、一番外側は {@code .名前}）。
+     * ホストが同じ名前を実装していればホストのほうを使う。拡張 MOD はここで自分の関数をつなぐ（PL-6）。
+     */
+    public java.util.Map<String, com.nishiyu.lunex.script.lang.run.Natives.Function> implementations() {
+        return implementations;
     }
 
     public Set<HostKind> hosts() {
@@ -172,6 +184,7 @@ public final class ScriptModuleSpec {
         final String signature;
         Doc doc;
         final List<Origin> origins = new ArrayList<>();
+        com.nishiyu.lunex.script.lang.run.Natives.Function implementation;
 
         MemberDraft(String owner, String name, String signature) {
             this.owner = owner;
@@ -299,6 +312,16 @@ public final class ScriptModuleSpec {
             splitParams(e.params);
             events.add(e);
             last = e;
+            return this;
+        }
+
+        /**
+         * 直前の関数・項目の実装（拡張 MOD 用）。所有スレッド（サーバーの主スレッド）で呼ばれる。ホストは
+         * {@code c.instance().host()} で分かる（マシンなら {@code com.nishiyu.lunex.script.machine.MachineHost}）。
+         */
+        public Builder implement(com.nishiyu.lunex.script.lang.run.Natives.Function fn) {
+            if (!(last instanceof MemberDraft m)) throw new IllegalStateException("実装を付ける関数・項目がない");
+            m.implementation = Objects.requireNonNull(fn);
             return this;
         }
 

@@ -10,12 +10,23 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class MainframeCore {
     public UUID machineId;
+    /**
+     * 旧来の Lua の VM。PL-6 からマシンは Lunex Script（{@link #script()}）で動き、この欄は常に null（Lua の API の
+     * クラスが PL-7 で消えるまで、それらがコンパイルできるように残す）。
+     */
+    @Deprecated
     public CoreMachineServerLuaVM vm;
+    /** このマシンの Lunex Script（サーバーだけ。最初に使うときに作る）。 */
+    private com.nishiyu.lunex.script.machine.MachineHost script;
     public CompoundTag persistentData = new CompoundTag();
 
     // クライアント同期用のログ・サジェスト
     public final List<String> clientTerminalLog = new ArrayList<>();
     public final List<String> clientSuggestions = new ArrayList<>();
+    /** クライアント: サーバーで動いているか・機能・権限（エディタと画面の表示に使う）。 */
+    public boolean clientRunning;
+    public final Set<String> clientScriptFeatures = new HashSet<>();
+    public final Set<String> clientScriptPermissions = new HashSet<>();
 
     // マルチブロックによって有効化された機能（有効な Lua API は Lua モジュール台帳がこの機能から決める）
     public final Set<String> activeFeatures = new HashSet<>();
@@ -96,63 +107,37 @@ public class MainframeCore {
     public void dispose() {
         if (this.disposed) return;
         this.disposed = true;
-        if (this.vm != null) {
-            this.vm.stopProgram();
-            this.vm = null;
-        }
+        if (this.script != null) this.script.dispose();
         this.boundEntity = null;
     }
 
     // ==========================================
-    // VM 実行・停止 制御メソッド
+    // 実行・停止（Lunex Script。PL-6）
     // ==========================================
 
-    public boolean isRunning() {
-        return this.vm != null && this.vm.isRunning;
-    }
-
-    public void setRunning(boolean running) {
-        if (this.vm != null) {
-            this.vm.workspaceId = this.getWorkspaceId();
-            boolean was = this.vm.isRunning;
-
-            if (running) {
-                if (was) this.vm.stopProgram(); // 既に動いていれば一度止める
-
-                String progName = this.getProgramName();
-                if (progName != null && !progName.isEmpty()) {
-                    String runName = progName.replace(".lua", "");
-                    this.vm.startProgram(runName);
-                }
-            } else if (was) {
-                this.vm.stopProgram();
-            }
-
-            // クライアントへ状態を同期
-            if (this.boundEntity != null && this.boundEntity.getLevel() != null && !this.boundEntity.getLevel().isClientSide) {
-                this.boundEntity.setChanged();
-                this.boundEntity.sync();
-            }
+    /** このマシンのスクリプトのホスト（サーバーで、結び付いた BE があるときだけ。なければ null）。 */
+    public com.nishiyu.lunex.script.machine.MachineHost script() {
+        if (this.script == null && this.boundEntity != null && !this.disposed
+                && (this.boundEntity.getLevel() == null || !this.boundEntity.getLevel().isClientSide)) {
+            this.script = new com.nishiyu.lunex.script.machine.MachineHost(this.boundEntity);
         }
+        return this.script;
     }
 
-    // ------------------------------------------------------------------
-    // VM キャッシュ（旧 CoreMachineVMCache）: machineId ごとに 1 つの VM を共有する
-    // ------------------------------------------------------------------
-
-    private static final Map<UUID, CoreMachineServerLuaVM> VM_CACHE = new ConcurrentHashMap<>();
-
-    public static CoreMachineServerLuaVM getOrCreateVM(UUID machineId, SimpleMachineBlockEntity entity) {
-        return VM_CACHE.computeIfAbsent(machineId, id -> {
-            // シンプルマシン用のVMを作成して返す
-            return new CoreMachineServerLuaVM(entity);
-        });
+    public boolean isRunning() {
+        if (this.boundEntity != null && this.boundEntity.getLevel() != null && this.boundEntity.getLevel().isClientSide) return this.clientRunning;
+        return this.script != null && this.script.isRunning();
     }
 
-    public static void removeVM(UUID machineId) {
-        CoreMachineServerLuaVM vm = VM_CACHE.remove(machineId);
-        if (vm != null) {
-            vm.stopProgram();
+    /** 起動プログラムで起動する（動いていれば起動し直す）か、止める。 */
+    public void setRunning(boolean running) {
+        var host = script();
+        if (host == null) return;
+        if (running) host.start("");
+        else host.stop();
+        if (this.boundEntity != null && this.boundEntity.getLevel() != null && !this.boundEntity.getLevel().isClientSide) {
+            this.boundEntity.setChanged();
+            this.boundEntity.sync();
         }
     }
 

@@ -49,6 +49,43 @@ class ScriptTaskTest {
     }
 
     @Test
+    void aNativeThatStopsItsOwnInstanceEndsTheRunSafely() {
+        // マシンの machine.shutdown("self") のように、ホストの関数が自分の実行状態を止める（PL-6）
+        ScriptRunner r = new ScriptRunner(SMALL);
+        r.program = ScriptRunner.compile("""
+                void main() {
+                    on("ping", n => {
+                        echo("stop");
+                        console.log("after in handler");
+                    });
+                    for (int i = 0; i < 3; i++) {
+                        console.log($"loop {i}");
+                    }
+                }
+                """);
+        var natives = com.nishiyu.lunex.script.lang.run.Natives.standard(ScriptRunner.DECLS)
+                .global("on", c -> {
+                    c.subscribe(c.stringArg(0), c.arg(1));
+                    return null;
+                })
+                .global("echo", c -> {
+                    c.instance().stop();
+                    return null;
+                })
+                .build();
+        r.inst = ScriptInstance.create(r.program, natives, r, SMALL);
+        r.inst.start();
+        r.scheduler.add(r.inst);
+        r.ticks(1);
+        r.dispatch("ping", 1);
+        assertDoesNotThrow(() -> r.ticks(2));
+        assertEquals(List.of("loop 0", "loop 1", "loop 2"), r.logs, "止めた後の文は動かない");
+        assertTrue(r.inst.isStopped());
+        assertEquals(0, r.inst.liveTasks());
+        assertEquals(List.of(), r.reported, "止めるのは誤りではない");
+    }
+
+    @Test
     void oneInstanceCannotStarveAnother() {
         Limits limits = SMALL.withTickBudget(1_000).withInstanceBudget(800);
         ScriptRunner busy = ScriptRunner.start("void main() {\n    while (true) {\n    }\n}\n", limits);

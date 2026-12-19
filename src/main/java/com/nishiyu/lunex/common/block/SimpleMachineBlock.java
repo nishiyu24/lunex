@@ -129,13 +129,7 @@ public class SimpleMachineBlock extends Block implements EntityBlock, IMCNetBloc
             if (!level.isClientSide) {
                 triggerDisassembly(level, pos);
 
-                BlockEntity blockEntity = level.getBlockEntity(pos);
-                if (blockEntity instanceof SimpleMachineBlockEntity machineEntity) {
-                    // ★修正: getCore() 経由に変更
-                    if (machineEntity.getCore().machineId != null) {
-                        MainframeCore.removeVM(machineEntity.getCore().machineId);
-                    }
-                }
+                // スクリプトは BE の setRemoved（MainframeCore.dispose）で止まる
             }
             this.updateNetworkOnRemove(state, level, pos, newState);
             super.onRemove(state, level, pos, newState, isMoving);

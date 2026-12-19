@@ -59,7 +59,7 @@ public class LuaGlobalsSnapshotGameTests {
 
     @GameTest(template = "grid_floor", timeoutTicks = 200)
     public static void runningVmGlobalsMatchSnapshot(GameTestHelper helper) {
-        // マシン VM（シンプルマシン単体＝メインフレーム未構成でのプログラム実行）。VM は BE の onLoad（次 tick）で作られる
+        // マシン VM（シンプルマシン単体＝メインフレーム未構成でのプログラム実行）
         helper.setBlock(CENTER, ModRegistries.SIMPLE_MACHINE.get());
         // Entity VM（Lua 制御 BioMob）
         CustomBioMobEntity mob = BioMobBehaviorGameTests.spawn(helper, CENTER.east(2), List.of(), List.of("mechanical"), 0);
@@ -68,8 +68,9 @@ public class LuaGlobalsSnapshotGameTests {
         BaseLuaVM[] machineVm = new BaseLuaVM[1];
         helper.runAfterDelay(2, () -> {
             SimpleMachineBlockEntity machine = (SimpleMachineBlockEntity) helper.getBlockEntity(CENTER);
-            machineVm[0] = machine.getCore().vm;
-            helper.assertTrue(machineVm[0] != null, "シンプルマシンの VM が作られていない");
+            // PL-6 からマシンは Lunex Script で動き、Lua の VM を作らない。移行の対応表が根拠にする旧来の Lua の面を、
+            // Lua のクラスを消す PL-7 まで固定するため、ここで直接作る
+            machineVm[0] = new com.nishiyu.lunex.lua.CoreMachineServerLuaVM(machine);
             machineVm[0].startCode(INTROSPECT, "globals_snapshot.lua");
 
             helper.succeedWhen(() -> {

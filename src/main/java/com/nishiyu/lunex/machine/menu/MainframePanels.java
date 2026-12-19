@@ -61,9 +61,7 @@ public final class MainframePanels {
 
         private void initWidgets() {
             this.toggleButton = Button.builder(Component.literal("Loading..."), btn -> {
-                        boolean currentlyRunning = machineEntity.getCore() != null &&
-                                machineEntity.getCore().vm != null &&
-                                machineEntity.getCore().vm.isRunning;
+                        boolean currentlyRunning = machineEntity.getCore() != null && machineEntity.getCore().isRunning();
 
                         String action = currentlyRunning ? "stop_vm" : "start_vm";
 
@@ -71,8 +69,8 @@ public final class MainframePanels {
                         PacketDistributor.sendToServer(new MainframeOverviewActionC2SPacket(pos, action, ""));
 
                         // クライアント側での即時反映
-                        if (machineEntity.getCore() != null && machineEntity.getCore().vm != null) {
-                            machineEntity.getCore().vm.isRunning = !currentlyRunning;
+                        if (machineEntity.getCore() != null) {
+                            machineEntity.getCore().clientRunning = !currentlyRunning;
                             updateButtonState();
                         }
                     })
@@ -85,14 +83,14 @@ public final class MainframePanels {
         }
 
         private void updateButtonState() {
-            if (machineEntity.getCore() == null || machineEntity.getCore().vm == null) {
+            if (machineEntity.getCore() == null) {
                 this.toggleButton.active = false;
                 this.toggleButton.setMessage(Component.literal("VM Unavailable"));
                 return;
             }
 
             this.toggleButton.active = true;
-            if (machineEntity.getCore().vm.isRunning) {
+            if (machineEntity.getCore().isRunning()) {
                 this.toggleButton.setMessage(Component.literal("Stop VM"));
             } else {
                 this.toggleButton.setMessage(Component.literal("Start VM"));
@@ -117,9 +115,7 @@ public final class MainframePanels {
             if (programName == null || programName.isEmpty()) programName = "None";
             graphics.drawString(font, "Program: " + programName, startX + 10, startY + 55, 0xFFFFFFFF);
 
-            boolean isRunning = machineEntity.getCore() != null &&
-                    machineEntity.getCore().vm != null &&
-                    machineEntity.getCore().vm.isRunning;
+            boolean isRunning = machineEntity.getCore() != null && machineEntity.getCore().isRunning();
             graphics.drawString(font, "Status: " + (isRunning ? "§aRUNNING" : "§cSTOPPED"), startX + 10, startY + 70, 0xFFFFFF);
         }
     }

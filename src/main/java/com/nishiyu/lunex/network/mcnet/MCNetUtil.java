@@ -117,10 +117,7 @@ public class MCNetUtil {
 
         for (BlockPos p : routersToUpdate) {
             if (level.getBlockEntity(p) instanceof SimpleMachineBlockEntity sm) {
-                // ★修正: getCore() 経由に変更
-                if (sm.getCore().vm != null && sm.getCore().vm.isRunning) {
-                    com.nishiyu.lunex.api.LuaEvents.NETWORK_UPDATED.get().fireEvenIfStopped(sm.getCore().vm);
-                }
+                if (sm.getCore().script() != null) sm.getCore().script().fire("network_updated");
             }
         }
     }

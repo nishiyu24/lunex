@@ -256,7 +256,7 @@ Lua の `mob.setTree` で木を組んでいたプログラムは、自動では�
 | `bt.action.find_block{ block, store = "log" }` | `bt.run(() => mob.findBlock(block, p => { log = p; }))` | 見つけた位置を関数で受ける |
 | `bt.cond.daytime` | `mob.daytime()`、時刻の範囲は `mob.timeBetween(from, to)` | `timeBetween` は PE-6 で追加（Lua では `bt.cond.time_between{ from, to }`） |
 | `bt.behavior("lunex:farming")` | `bt.behavior("lunex:farming")` | 同じ |
-| `mob.setBlackboard("stay_at", …)` で命令を伝える | 送る側は `/lunex ai command <モブ> stay`（個体のプログラムからの `mob.command("stay")` は PL-6 でつなぐ）、受ける側は `mob.on("command", name => { … })` | 命令は変数を書き換えるイベント |
+| `mob.setBlackboard("stay_at", …)` で命令を伝える | 送る側は `/lunex ai command <モブ> stay`（個体のプログラムからの `mob.command("stay")` は PL-6b でつなぐ）、受ける側は `mob.on("command", name => { … })` | 命令は変数を書き換えるイベント |
 | `function on_click() … end` | `mob.on("click", player => { … })` | 押したプレイヤーを受け取る |
 | `bt.cond.owner_threat{ store }` | `mob.on("threat", attacker => { … })` | 相手を受け取るイベント |
 | `mob.getBlackboard("enemy")` で中身を見る | `/lunex ai status <モブ>`（実行中の枝と状態） | 変数の中身を外から読む方法はまだない |

@@ -119,6 +119,8 @@ public final class ScriptLedger {
     /** イベントの受け取る値の名前（{@code 宣言元|Mob.on("hurt")} → {@code [amount, source, attacker]}。ブロックのひな形に使う）。 */
     private final Map<String, List<String>> eventParamNames = new java.util.HashMap<>();
     private final List<String> buildProblems = new ArrayList<>();
+    /** モジュールが持つ実装（{@code ホスト|入れ物.名前}）。 */
+    private final Map<String, Natives.Function> implementations = new java.util.HashMap<>();
     private final Map<HostKind, Declarations> fullDeclarations = new java.util.EnumMap<>(HostKind.class);
 
     private ScriptLedger(List<Module> modules, List<Node> nodes, LuaSurface lua) {
@@ -181,6 +183,9 @@ public final class ScriptLedger {
                 ev.origins().forEach(o -> claimed.add(o.lua()));
             }
             s.migrations().forEach(mg -> claimed.add(mg.lua()));
+            for (var impl : s.implementations().entrySet()) {
+                for (HostKind h : s.hosts()) implementations.putIfAbsent(h + "|" + impl.getKey(), impl.getValue());
+            }
         }
         for (Node n : nodes) {
             String key = Migration.key("entity", "fn", n.spec().luaName());
@@ -458,7 +463,12 @@ public final class ScriptLedger {
     // 関数の結び付け
     // ==========================================
 
-    /** ホストの関数の実装（{@code Owner.member}・{@code .name}）を返す。null なら {@link #unconnected}。 */
+    /** モジュールが持つ {@code key}（{@code 入れ物.名前}）の実装（{@link ScriptModuleSpec#implementations}。なければ null）。 */
+    public Natives.Function implementation(HostKind host, String key) {
+        return implementations.get(host + "|" + key);
+    }
+
+    /** ホストの関数の実装（{@code Owner.member}・{@code .name}）を返す。null ならモジュールの実装、それもなければ {@link #unconnected}。 */
     @FunctionalInterface
     public interface Binder {
         Natives.Function bind(String key);
@@ -486,6 +496,7 @@ public final class ScriptLedger {
             String key = (owner == null ? "" : owner) + "." + member;
             if (e.kind() == Kind.TYPE || e.kind() == Kind.NAMESPACE || !done.add(key)) continue;
             Natives.Function fn = binder == null ? null : binder.bind(key);
+            if (fn == null) fn = implementations.get(ctx.host() + "|" + key);
             if (fn == null) fn = unconnected(key);
             if (owner == null) b.global(member, fn);
             else if (e.kind() == Kind.PROPERTY) b.property(owner, member, fn);

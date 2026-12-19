@@ -41,6 +41,7 @@ public class Lunex {
         com.nishiyu.lunex.script.ai.AiDefinitions.register();
         com.nishiyu.lunex.script.ai.AiScheduler.register();
         com.nishiyu.lunex.script.ai.AiCommands.register();
+        com.nishiyu.lunex.script.machine.MachineScripts.register();
     }
 
     private void setup(final FMLCommonSetupEvent event) {

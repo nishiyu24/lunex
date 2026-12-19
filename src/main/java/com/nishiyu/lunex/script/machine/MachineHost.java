@@ -1,0 +1,645 @@
+package com.nishiyu.lunex.script.machine;
+
+import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.network.ProgramSync;
+import com.nishiyu.lunex.script.ScriptDirections;
+import com.nishiyu.lunex.script.ScriptLedger;
+import com.nishiyu.lunex.script.lang.LunexScript;
+import com.nishiyu.lunex.script.lang.Source;
+import com.nishiyu.lunex.script.lang.decl.Permission;
+import com.nishiyu.lunex.script.lang.run.HostValue;
+import com.nishiyu.lunex.script.lang.run.Limits;
+import com.nishiyu.lunex.script.lang.run.ScriptError;
+import com.nishiyu.lunex.script.lang.run.ScriptHost;
+import com.nishiyu.lunex.script.lang.run.ScriptInstance;
+import com.nishiyu.lunex.script.lang.run.Snapshot;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+
+/**
+ * マシン 1 台の Lunex Script（PL-6。SCRIPT_LANGUAGE.md §5.6）。旧来の Lua の VM（{@code CoreMachineServerLuaVM}）に代わる。
+ *
+ * <ul>
+ *   <li><b>起動</b>: ワークスペースの起動プログラム（{@code .lx}）を検査・コンパイルし、{@code void main()} をタスクとして始める。誤りがあれば
+ *       動かさず、位置付きの誤りを端末に出す。Lua のプログラム（{@code .lua}）は動かさず、書き直しを案内する（原文はそのまま残す）</li>
+ *   <li><b>実行</b>: スクリプトはサーバーの tick の終わりに主スレッドで進む（{@link MachineScripts}）。ホストの関数はその場でワールドを読み書きする。
+ *       実行時の誤りは起きた処理（{@code main} かイベントの関数）だけを止め、端末と、起動した人へ通知する</li>
+ *   <li><b>保存</b>: ワールドの保存で実行状態を BE の NBT に書き、読み込み後に続きから動かす（{@code main} をやり直さない）。戻せないとき
+ *       （プログラムが変わった・壊れた・形式が違う）は動かさず、理由を端末に出し、元のデータを次に起動するまで残す（副作用のある {@code main}
+ *       を勝手にやり直さない）</li>
+ *   <li><b>端末</b>: 1 行を Lunex Script の文（または式）として動かす。行ごとに別のプログラムで、変数は次の行に残らない</li>
+ * </ul>
+ */
+public final class MachineHost implements ScriptHost {
+
+    public enum State {
+        /** 動いていない。 */
+        STOPPED,
+        /** プログラムが動いている（{@code main} が終わっても、購読や待ちがあれば動き続ける）。 */
+        RUNNING
+    }
+
+    /** 端末の行の上限。 */
+    public static final int MAX_LOG = 200;
+    /** 同時に動かせる端末の行（購読して残るもの）の上限。 */
+    public static final int MAX_CONSOLE = 4;
+    static final String TAG = "LunexScript";
+
+    private final SimpleMachineBlockEntity machine;
+    private State state = State.STOPPED;
+    private ScriptInstance instance;
+    private Source source;
+    private String program = "";
+    private ScriptLedger.Context context;
+    private final List<ScriptInstance> console = new ArrayList<>();
+    private final Deque<String> log = new ArrayDeque<>();
+    private final List<String> history = new ArrayList<>();
+    private boolean logDirty;
+    private UUID operator;
+    /** 読み込んだが、まだ戻していない実行状態（ワールドを読めるようになってから戻す）。 */
+    private CompoundTag pendingRestore;
+    /** 戻せなかった実行状態（次に起動するまで NBT に残す）。 */
+    private CompoundTag rejected;
+    private boolean disposed;
+    private com.nishiyu.lunex.network.mcnet.ScreenSessionManager screens;
+    /** スピーカーを結び付けた画面（止めたときに外す）。 */
+    private final Set<net.minecraft.core.BlockPos> linkedScreens = new java.util.HashSet<>();
+
+    public MachineHost(SimpleMachineBlockEntity machine) {
+        this.machine = machine;
+        log.add("Lunex Script");
+        MachineScripts.track(this);
+    }
+
+    public SimpleMachineBlockEntity machine() {
+        return machine;
+    }
+
+    public State state() {
+        return state;
+    }
+
+    public boolean isRunning() {
+        return state == State.RUNNING;
+    }
+
+    /** 動いているプログラムのファイル名（止まっていれば最後に動かしたもの）。 */
+    public String program() {
+        return program;
+    }
+
+    /** 動いているプログラムの実行状態（試験用。止まっていれば null）。 */
+    public ScriptInstance instance() {
+        return instance;
+    }
+
+    /** 動いている端末の行の数。 */
+    public int consoleCount() {
+        return console.size();
+    }
+
+    /** 戻せなかった実行状態があるか。 */
+    public boolean hasRejectedState() {
+        return rejected != null;
+    }
+
+    public List<String> log() {
+        return List.copyOf(log);
+    }
+
+    /** 端末で動かせた行（書き出しに使う）。 */
+    public List<String> history() {
+        return List.copyOf(history);
+    }
+
+    /** 誤りを知らせる相手（最後に起動・操作したプレイヤー）。 */
+    public void setOperator(UUID player) {
+        this.operator = player;
+    }
+
+    static Locale locale() {
+        return Locale.getDefault().getLanguage().equals("ja") ? Locale.JAPANESE : Locale.ENGLISH;
+    }
+
+    private static String t(String ja, String en) {
+        return locale() == Locale.JAPANESE ? ja : en;
+    }
+
+    // ==========================================
+    // 機能と権限
+    // ==========================================
+
+    /** このマシンの今の機能（メインフレームの部品）。 */
+    public Set<String> features() {
+        if (machine.getCore() == null || !machine.isMainframeMaster) return Set.of();
+        return Set.copyOf(new TreeSet<>(machine.getCore().activeFeatures));
+    }
+
+    /** このマシンの今の権限（{@link MachineScripts#permissions}）。 */
+    public Set<Permission> permissions() {
+        boolean upgrade = machine.getCore() != null && machine.getCore().persistentData.getBoolean("HasCommandUpgrade");
+        return MachineScripts.permissions(upgrade);
+    }
+
+    public ScriptLedger.Context currentContext() {
+        return MachineScripts.context(features(), permissions());
+    }
+
+    // ==========================================
+    // 起動と停止
+    // ==========================================
+
+    /** 起動プログラムの名前を、読むファイルの名前にする（拡張子がなければ {@code .lx}）。 */
+    public static String fileName(String name) {
+        if (name == null || name.isBlank()) return "startup" + LunexScript.FILE_EXTENSION;
+        String n = name.trim();
+        String lower = n.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(LunexScript.FILE_EXTENSION) || lower.endsWith(".lua")) return n;
+        return n + LunexScript.FILE_EXTENSION;
+    }
+
+    private String workspace() {
+        return machine.getCore() == null ? "" : machine.getCore().getWorkspaceId();
+    }
+
+    private MinecraftServer server() {
+        return machine.getLevel() == null ? null : machine.getLevel().getServer();
+    }
+
+    private String read(String file) {
+        String ws = workspace();
+        if (ws == null || ws.isEmpty()) return "";
+        return ProgramSync.read(server(), ws, file);
+    }
+
+    /**
+     * プログラムを始める（動いていれば止めてから）。{@code name} が空なら設定した起動プログラム（なければ {@code startup}）。
+     *
+     * @return 動き始めたら true
+     */
+    public boolean start(String name) {
+        stop();
+        rejected = null;
+        pendingRestore = null;
+        String file = fileName(name == null || name.isBlank() ? machine.getCore().getProgramName() : name);
+        program = file;
+        if (file.toLowerCase(Locale.ROOT).endsWith(".lua")) {
+            legacy(file);
+            return false;
+        }
+        String text = read(file);
+        if (text.isEmpty()) {
+            String base = file.substring(0, file.length() - LunexScript.FILE_EXTENSION.length());
+            if (!read(base + ".lua").isEmpty()) {
+                legacy(base + ".lua");
+            } else {
+                error(t("プログラム " + file + " がありません（ワークスペース " + display(workspace()) + "）",
+                        "Program " + file + " not found (workspace " + display(workspace()) + ")"));
+            }
+            return false;
+        }
+        context = currentContext();
+        MachineScripts.Compiled c = MachineScripts.compile(text, context);
+        if (!c.ok()) {
+            error(t(file + " に誤りがあるので起動しません:", file + " has errors and was not started:"));
+            for (String e : c.errors()) error("  " + e);
+            return false;
+        }
+        source = c.source();
+        try {
+            instance = ScriptInstance.create(c.program(), MachineScripts.natives(context), this, Limits.DEFAULT);
+        } catch (ScriptInstance.LinkException e) {
+            error(t(file + " はこのマシンで使えない名前を使っています: ", file + " uses names this machine does not provide: ") + e.missing());
+            return false;
+        } catch (ScriptError e) {
+            reportError(e);
+            return false;
+        }
+        instance.start();
+        MachineScripts.add(this, instance);
+        state = State.RUNNING;
+        openScreens();
+        info(t("[System] " + file + " を起動しました", "[System] Started " + file));
+        changed();
+        return true;
+    }
+
+    private static String display(String ws) {
+        return ws == null || ws.isEmpty() ? "-" : ws;
+    }
+
+    private void legacy(String file) {
+        error(t("[System] " + file + " は Lua のプログラムです。Lua はもう動きません。Lunex Script（.lx）に書き直してください（docs/MACHINE_GUIDE.md）。元のファイルはそのまま残っています。",
+                "[System] " + file + " is a Lua program. Lua no longer runs; rewrite it in Lunex Script (.lx) (docs/MACHINE_GUIDE.md). The original file is kept."));
+    }
+
+    /** 止める（購読・待ち・端末の行も止める）。 */
+    public void stop() {
+        boolean was = state == State.RUNNING;
+        if (instance != null) {
+            MachineScripts.remove(instance);
+            instance.stop();
+            instance = null;
+        }
+        for (ScriptInstance c : console) {
+            MachineScripts.remove(c);
+            c.stop();
+        }
+        console.clear();
+        state = State.STOPPED;
+        releaseScreens();
+        if (was) {
+            info(t("[System] 停止しました", "[System] Stopped"));
+            changed();
+        }
+    }
+
+    /** 止めてから起動し直す（{@code name} が空なら起動プログラム）。 */
+    public boolean reboot(String name) {
+        return start(name);
+    }
+
+    /** BE が消えた・アンロードされた（実行状態は先に NBT へ書いてある）。 */
+    public void dispose() {
+        if (disposed) return;
+        disposed = true;
+        // アンロードの後に保存されても続きから動かせるよう、止める前の状態を残す
+        if (state == State.RUNNING && instance != null && !instance.isStopped()) {
+            CompoundTag out = new CompoundTag();
+            save(out);
+            pendingRestore = out.getCompound(TAG);
+        }
+        if (instance != null) {
+            MachineScripts.remove(instance);
+            instance.stop();
+            instance = null;
+        }
+        for (ScriptInstance c : console) {
+            MachineScripts.remove(c);
+            c.stop();
+        }
+        console.clear();
+        state = State.STOPPED;
+        if (screens != null) screens.onShutdown();
+        screens = null;
+        MachineScripts.forget(this);
+    }
+
+    public boolean isDisposed() {
+        return disposed;
+    }
+
+    // ==========================================
+    // イベント
+    // ==========================================
+
+    /** 購読していればイベントを渡す（次のスクリプトの tick に動く）。 */
+    public boolean fire(String event, Object... args) {
+        boolean any = false;
+        if (instance != null && !instance.isStopped() && instance.isSubscribed(event)) any |= instance.dispatch(event, args);
+        for (ScriptInstance c : console) if (!c.isStopped() && c.isSubscribed(event)) any |= c.dispatch(event, args);
+        return any;
+    }
+
+    /** BE の tick（{@code tick} のイベント）。読み込んだ実行状態があれば、ここで戻す。 */
+    public void tick() {
+        if (pendingRestore != null && machine.getLevel() != null) restore();
+        if (state == State.RUNNING) fire("tick");
+    }
+
+    /** スクリプトの tick の後（{@link MachineScripts#tick}）。終わったプログラム・端末の行を外し、端末をクライアントへ送る。 */
+    void afterTick() {
+        if (state == State.RUNNING && instance != null && (instance.isStopped() || idle(instance))) {
+            // main が終わり、購読・待ちも残っていない
+            MachineScripts.remove(instance);
+            instance.stop();
+            instance = null;
+            state = State.STOPPED;
+            releaseScreens();
+            info(t("[System] " + program + " が終わりました", "[System] " + program + " finished"));
+            changed();
+        }
+        for (var it = console.iterator(); it.hasNext(); ) {
+            ScriptInstance c = it.next();
+            if (c.isStopped() || idle(c)) {
+                MachineScripts.remove(c);
+                c.stop();
+                it.remove();
+            }
+        }
+        if (logDirty) {
+            logDirty = false;
+            machine.sync();
+        }
+    }
+
+    private static boolean idle(ScriptInstance i) {
+        return i.liveTasks() == 0 && i.subscriptionCount() == 0 && i.pendingTimers() == 0 && i.pendingHostOps() == 0 && !i.hasPendingIntake();
+    }
+
+    // ==========================================
+    // 端末
+    // ==========================================
+
+    /**
+     * 端末の 1 行を動かす。式なら値を表示し（{@code console.log(式)}）、文ならそのまま動かす（文末の {@code ;} は省ける）。
+     * 行は別のプログラムとして動かすので、変数は次の行に残らない。
+     *
+     * @return 検査を通って動き始めたら true
+     */
+    public boolean execute(String line) {
+        info("> " + line);
+        String body = line.strip();
+        if (body.isEmpty()) return false;
+        if (console.size() >= MAX_CONSOLE) {
+            error(t("端末で動いている行が多すぎます（上限 " + MAX_CONSOLE + "）。/wipe で止められます", "Too many console lines are running (limit " + MAX_CONSOLE + "). /wipe stops them"));
+            return false;
+        }
+        ScriptLedger.Context ctx = currentContext();
+        String expr = body.endsWith(";") ? body.substring(0, body.length() - 1) : body;
+        MachineScripts.Compiled c = MachineScripts.compile("void main() {\n    console.log(" + expr + ");\n}\n", ctx);
+        String statement = body.endsWith(";") || body.endsWith("}") ? body : body + ";";
+        String kept = "console.log(" + expr + ");";
+        if (!c.ok()) {
+            c = MachineScripts.compile("void main() {\n" + statement + "\n}\n", ctx);
+            kept = statement;
+        }
+        if (!c.ok()) {
+            // 位置はひな形の中の位置なので出さない
+            for (String e : c.errors()) error(e.replaceFirst("^\\d+:\\d+ ", ""));
+            return false;
+        }
+        ScriptInstance inst;
+        try {
+            inst = ScriptInstance.create(c.program(), MachineScripts.natives(ctx), this, Limits.DEFAULT);
+        } catch (ScriptInstance.LinkException e) {
+            error(t("このマシンで使えない名前: ", "Not available on this machine: ") + e.missing());
+            return false;
+        } catch (ScriptError e) {
+            reportError(e);
+            return false;
+        }
+        inst.start();
+        console.add(inst);
+        MachineScripts.add(this, inst);
+        history.add(kept);
+        return true;
+    }
+
+    /** 端末で動かせた行を {@code void main()} にまとめた書き出し用のプログラム（なければ空）。 */
+    public String exportProgram() {
+        if (history.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder("void main() {\n");
+        for (String l : history) sb.append("    ").append(l).append('\n');
+        sb.append("}\n");
+        try {
+            return LunexScript.format(Source.of(sb.toString()));
+        } catch (RuntimeException e) {
+            return sb.toString();
+        }
+    }
+
+    public void clearLog() {
+        log.clear();
+        changed();
+    }
+
+    /** 端末を消して、動いている行とプログラムを止める（{@code /wipe}）。 */
+    public void wipe() {
+        stop();
+        history.clear();
+        rejected = null;
+        log.clear();
+        info(t("[System] 止めて消去しました", "[System] Stopped and wiped"));
+        changed();
+    }
+
+    /** メインフレームの構成が変わった（機能の増減）。動いているプログラムは続ける。 */
+    public void reconfigured() {
+        if (state == State.RUNNING && context != null && !context.equals(currentContext())) {
+            info(t("[System] 構成が変わりました。新しい部品の API は再起動すると使えます", "[System] Configuration changed; reboot to use the APIs of new parts"));
+        }
+        changed();
+    }
+
+    // ==========================================
+    // ScriptHost
+    // ==========================================
+
+    @Override
+    public void log(String text) {
+        for (String line : text.split("\n", -1)) append(line);
+        changed();
+    }
+
+    @Override
+    public void reportError(ScriptError error) {
+        String where = error.function() == null ? "" : " (" + error.function() + ")";
+        String pos = error.span() != null && source != null && error.span().start() <= source.text().length()
+                ? source.position(error.span().start()) + " " : "";
+        String msg = pos + error.message(locale()) + where;
+        error(msg);
+        Lunex.LOGGER.debug("[Lunex Script] {} {}: {}", machine.getBlockPos(), program, msg);
+        if (operator != null && server() != null) {
+            ServerPlayer p = server().getPlayerList().getPlayer(operator);
+            if (p != null) {
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(p,
+                        new com.nishiyu.lunex.network.packet.s2c.S2CPackets.ErrorToastS2CPacket("File: " + program + "\nLine: " + pos.trim() + "\nError: " + error.message(locale())));
+            }
+        }
+    }
+
+    @Override
+    public HostValue resolve(String hostType, String hostId) {
+        return ScriptDirections.resolve(hostType, hostId);
+    }
+
+    /** システムの行を端末に出す（メインフレームの組み立てなど）。 */
+    public void system(String text) {
+        append(text);
+        changed();
+    }
+
+    /** 画面のセッション（最初に使うときに作る）。 */
+    public com.nishiyu.lunex.network.mcnet.ScreenSessionManager screens() {
+        if (screens == null) {
+            screens = new com.nishiyu.lunex.network.mcnet.ScreenSessionManager(this, () -> machine,
+                    (player, requestId, endpoint, payload) -> fire("fetch_request", player, requestId, endpoint, payload));
+        }
+        return screens;
+    }
+
+    /** 画面の部品があれば、起動したときにセッションを開く（画面からの fetch を受け取れるように）。 */
+    private void openScreens() {
+        if (context != null && context.features().contains(com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants.FEATURE_SCREEN)) screens();
+    }
+
+    void linkedScreen(net.minecraft.core.BlockPos pos) {
+        linkedScreens.add(pos);
+    }
+
+    private void releaseScreens() {
+        if (screens != null) {
+            screens.onShutdown();
+            screens = null;
+        }
+        if (!linkedScreens.isEmpty() && machine.getLevel() != null) {
+            for (var pos : linkedScreens) {
+                if (machine.getLevel().getBlockEntity(pos) instanceof com.nishiyu.lunex.common.block.ScreenBlockEntity sbe) sbe.setLinkedSpeakers(new ArrayList<>());
+            }
+        }
+        linkedScreens.clear();
+    }
+
+    private void info(String text) {
+        append(text);
+    }
+
+    private void error(String text) {
+        append("§c" + text + "§r");
+        changed();
+    }
+
+    private void append(String line) {
+        log.addLast(line);
+        while (log.size() > MAX_LOG) log.removeFirst();
+    }
+
+    private void changed() {
+        logDirty = true;
+    }
+
+    // ==========================================
+    // 保存と復元
+    // ==========================================
+
+    /** BE の保存。動いていれば実行状態を書く。 */
+    public void save(CompoundTag out) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("Program", program);
+        if (state == State.RUNNING && instance != null && !instance.isStopped()) {
+            try {
+                tag.putByteArray("State", instance.save());
+                tag.putBoolean("Running", true);
+            } catch (RuntimeException e) {
+                // 保存できない値（大きすぎるなど）。読み込み後は動かさず、理由を出す
+                tag.putBoolean("Running", true);
+                tag.putString("SaveError", String.valueOf(e.getMessage()));
+            }
+        } else if (pendingRestore != null) {
+            tag = pendingRestore.copy(); // まだ戻していない（ワールドを読む前に保存された）
+        }
+        if (rejected != null) tag.put("Rejected", rejected.copy());
+        out.put(TAG, tag);
+    }
+
+    /** BE の読み込み。実行状態は、ワールドを読めるようになった最初の tick で戻す。 */
+    public void load(CompoundTag in) {
+        if (!in.contains(TAG, Tag.TAG_COMPOUND)) return;
+        CompoundTag tag = in.getCompound(TAG);
+        program = tag.getString("Program");
+        rejected = tag.contains("Rejected", Tag.TAG_COMPOUND) ? tag.getCompound("Rejected").copy() : null;
+        pendingRestore = tag.getBoolean("Running") ? tag.copy() : null;
+    }
+
+    private void restore() {
+        CompoundTag tag = pendingRestore;
+        pendingRestore = null;
+        if (state == State.RUNNING) return;
+        String file = tag.getString("Program");
+        program = file;
+        if (tag.contains("SaveError")) {
+            reject(tag, "SAVE_FAILED", tag.getString("SaveError"));
+            return;
+        }
+        String text = read(file);
+        if (text.isEmpty()) {
+            reject(tag, "PROGRAM_MISSING", file);
+            return;
+        }
+        context = currentContext();
+        MachineScripts.Compiled c = MachineScripts.compile(text, context);
+        if (!c.ok()) {
+            reject(tag, "PROGRAM_CHANGED", String.join("; ", c.errors()));
+            return;
+        }
+        Snapshot.Result r;
+        try {
+            r = ScriptInstance.restore(c.program(), MachineScripts.natives(context), this, Limits.DEFAULT, tag.getByteArray("State"));
+        } catch (ScriptInstance.LinkException e) {
+            reject(tag, "LINK", String.valueOf(e.missing()));
+            return;
+        }
+        if (r instanceof Snapshot.Rejected rej) {
+            reject(tag, rej.reason().name(), rej.detail());
+            return;
+        }
+        source = c.source();
+        instance = ((Snapshot.Restored) r).instance();
+        MachineScripts.add(this, instance);
+        state = State.RUNNING;
+        openScreens();
+        info(t("[System] " + file + " を続きから動かします", "[System] Resumed " + file));
+        changed();
+    }
+
+    private void reject(CompoundTag tag, String reason, String detail) {
+        CompoundTag kept = new CompoundTag();
+        kept.putString("Program", tag.getString("Program"));
+        if (tag.contains("State")) kept.putByteArray("State", tag.getByteArray("State"));
+        kept.putString("Reason", reason);
+        kept.putString("Detail", detail == null ? "" : detail);
+        rejected = kept;
+        state = State.STOPPED;
+        error(t("[System] " + tag.getString("Program") + " を続きから動かせません（" + reason + (detail == null || detail.isEmpty() ? "" : ": " + detail)
+                        + "）。止めたままにします。起動し直すと main から始まります",
+                "[System] Could not resume " + tag.getString("Program") + " (" + reason + (detail == null || detail.isEmpty() ? "" : ": " + detail)
+                        + "). It stays stopped; starting it again runs main from the beginning"));
+        machine.setChanged();
+    }
+
+    /** 戻せなかった理由（なければ空）。 */
+    public String rejectedReason() {
+        return rejected == null ? "" : rejected.getString("Reason");
+    }
+
+    // ==========================================
+    // クライアントへの同期
+    // ==========================================
+
+    /** 端末の行・補完・機能と権限を BE の更新の NBT に書く（クライアントの画面とエディタが使う）。 */
+    public void writeClientData(CompoundTag tag) {
+        ListTag logTag = new ListTag();
+        for (String line : log) logTag.add(StringTag.valueOf(line));
+        tag.put("TerminalLog", logTag);
+        ListTag suggest = new ListTag();
+        for (String s : suggestions()) suggest.add(StringTag.valueOf(s));
+        tag.put("Suggestions", suggest);
+        ListTag feats = new ListTag();
+        for (String f : features()) feats.add(StringTag.valueOf(f));
+        tag.put("ScriptFeatures", feats);
+        ListTag perms = new ListTag();
+        for (Permission p : permissions()) perms.add(StringTag.valueOf(p.name()));
+        tag.put("ScriptPermissions", perms);
+        tag.putBoolean("ScriptRunning", isRunning());
+    }
+
+    /** 端末の補完の候補（台帳から。このマシンで使える関数）。 */
+    public List<String> suggestions() {
+        return MachineScripts.suggestions(currentContext());
+    }
+}

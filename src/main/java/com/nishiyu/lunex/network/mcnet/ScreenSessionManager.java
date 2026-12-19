@@ -23,23 +23,39 @@ import java.util.concurrent.ConcurrentHashMap;
  * Enderframe から切り離している間は {@link ScreenSession}（内容を保持するだけの仮置き）を使う。
  */
 public class ScreenSessionManager {
-    private static final Map<ServerLuaVM, ScreenSessionManager> MANAGERS = new ConcurrentHashMap<>();
+    /** 画面スクリプトの fetch を受け取る側（Lua の VM か、Lunex Script のマシン。PL-6）。 */
+    @FunctionalInterface
+    public interface FetchHandler {
+        void onFetch(String playerName, String requestId, String endpoint, String payload);
+    }
 
-    private final ServerLuaVM vm;
+    private static final Map<Object, ScreenSessionManager> MANAGERS = new ConcurrentHashMap<>();
+
+    /** セッションの持ち主（Lua の VM か、Lunex Script のマシンのホスト）。 */
+    private final Object owner;
+    private final java.util.function.Supplier<SimpleMachineBlockEntity> machine;
+    private final FetchHandler fetchHandler;
     private final String fallbackSessionId;
     private final Map<String, ScreenSession> sessions = new ConcurrentHashMap<>();
 
     public ScreenSessionManager(ServerLuaVM vm) {
-        this.vm = vm;
+        this(vm, () -> (vm instanceof CoreMachineServerLuaVM cvm) ? cvm.simpleMachine : null,
+                (player, requestId, endpoint, payload) -> com.nishiyu.lunex.api.LuaEvents.FETCH_REQUEST.get().fireEvenIfStopped(vm, player, requestId, endpoint, payload));
+    }
 
-        ScreenSessionManager oldManager = MANAGERS.put(vm, this);
+    public ScreenSessionManager(Object owner, java.util.function.Supplier<SimpleMachineBlockEntity> machine, FetchHandler fetchHandler) {
+        this.owner = owner;
+        this.machine = machine;
+        this.fetchHandler = fetchHandler;
+
+        ScreenSessionManager oldManager = MANAGERS.put(owner, this);
         if (oldManager != null) {
             oldManager.onShutdown();
         }
 
         String determinedId = UUID.randomUUID().toString();
 
-        SimpleMachineBlockEntity sm = (vm instanceof CoreMachineServerLuaVM cvm) ? cvm.simpleMachine : null;
+        SimpleMachineBlockEntity sm = machine.get();
         if (sm != null) {
             CompoundTag data = sm.getCore().persistentData;
             if (data.contains("NetworkId")) {
@@ -68,14 +84,14 @@ public class ScreenSessionManager {
     public static void handleFetchRequest(ServerPlayer player, String sessionId, String requestId, String endpoint, String jsonPayload) {
         for (ScreenSessionManager manager : MANAGERS.values()) {
             if (manager.isSessionMatch(sessionId)) {
-                com.nishiyu.lunex.api.LuaEvents.FETCH_REQUEST.get().fireEvenIfStopped(manager.vm, player.getName().getString(), requestId, endpoint, jsonPayload);
+                manager.fetchHandler.onFetch(player.getName().getString(), requestId, endpoint, jsonPayload);
                 return;
             }
         }
     }
 
     public String getUniversalSessionId() {
-        SimpleMachineBlockEntity sm = (vm instanceof CoreMachineServerLuaVM cvm) ? cvm.simpleMachine : null;
+        SimpleMachineBlockEntity sm = machine.get();
         if (sm != null && sm.getLevel() != null) {
             if (sm.getCore().persistentData.contains("RouterPos")) {
                 BlockPos routerPos = BlockPos.of(sm.getCore().persistentData.getLong("RouterPos"));
@@ -156,12 +172,12 @@ public class ScreenSessionManager {
             session.clear();
         }
         sessions.clear();
-        MANAGERS.remove(vm, this);
+        MANAGERS.remove(owner, this);
     }
 
     public List<ScreenBlockEntity> getScreensFast(String targetStr) {
         List<ScreenBlockEntity> screens = new ArrayList<>();
-        SimpleMachineBlockEntity sm = (vm instanceof CoreMachineServerLuaVM cvm) ? cvm.simpleMachine : null;
+        SimpleMachineBlockEntity sm = machine.get();
         if (sm == null || sm.getLevel() == null) return screens;
 
         if (targetStr != null && targetStr.matches("^\\d+\\.\\d+\\.\\d+\\.\\d+$")) {

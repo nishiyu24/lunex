@@ -5,7 +5,7 @@ import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeComponentData;
 import com.nishiyu.lunex.machine.frame.MainframeActionProviders.IMainframeActionProvider;
 import com.nishiyu.lunex.machine.frame.MainframeExtensions.IMainframeExtension;
-import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
+import com.nishiyu.lunex.script.machine.MachineConsole;
 import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
 import com.nishiyu.lunex.common.block.PrinterBlockEntity;
 import com.nishiyu.lunex.common.block.ProbeBlock;
@@ -63,81 +63,7 @@ public final class MachineC2SPackets {
                     BlockEntity be = level.getBlockEntity(packet.pos());
 
                     if (be instanceof SimpleMachineBlockEntity machineEntity) {
-                        switch (packet.action()) {
-                            case "execute":
-                                if (machineEntity.getCore().vm instanceof CoreMachineServerLuaVM simpleVm) {
-                                    simpleVm.executeString(packet.payload());
-                                }
-                                break;
-                            case "clear":
-                                if (machineEntity.getCore().vm instanceof CoreMachineServerLuaVM simpleVm) {
-                                    simpleVm.terminalLog.clear();
-                                    simpleVm.syncClient();
-                                }
-                                break;
-                            case "wipe":
-                                if (machineEntity.getCore().machineId != null) {
-                                    MainframeCore.removeVM(machineEntity.getCore().machineId);
-                                    machineEntity.getCore().vm = MainframeCore.getOrCreateVM(machineEntity.getCore().machineId, machineEntity);
-                                    if (machineEntity.getCore().vm instanceof CoreMachineServerLuaVM newVm) {
-                                        newVm.syncClient();
-                                    }
-                                }
-                                break;
-                            case "help":
-                                if (machineEntity.getCore().vm instanceof CoreMachineServerLuaVM simpleVm) {
-                                    simpleVm.terminalLog.add("§e--- Available Commands ---§r");
-                                    simpleVm.terminalLog.add("  /help     - Show this help message");
-                                    simpleVm.terminalLog.add("  /clear    - Clear the screen");
-                                    simpleVm.terminalLog.add("  /wipe     - Wipe memory and reboot VM");
-                                    simpleVm.terminalLog.add("  /assemble - Attempt to assemble the mainframe");
-                                    simpleVm.terminalLog.add("  /exit     - Close the terminal");
-                                    simpleVm.syncClient();
-                                }
-                                break;
-                            case "assemble":
-                                if (machineEntity.getCore().vm instanceof CoreMachineServerLuaVM simpleVm) {
-                                    if (machineEntity.isMainframeMaster) {
-                                        simpleVm.terminalLog.add("§cMainframe is already assembled.§r");
-                                    } else {
-                                        boolean success = MainframeScanner.attemptFormMainframe(level, packet.pos(), context.player());
-                                        if (!success) {
-                                            simpleVm.terminalLog.add("§cFailed to assemble mainframe. Invalid structure.§r");
-                                        }
-                                    }
-                                    simpleVm.syncClient();
-                                }
-                                break;
-                            case "unknown_cmd":
-                                if (machineEntity.getCore().vm instanceof CoreMachineServerLuaVM simpleVm) {
-                                    simpleVm.terminalLog.add("§cUnknown command: " + packet.payload() + "§r");
-                                    simpleVm.syncClient();
-                                }
-                                break;
-                            case "export":
-                                if (machineEntity.getCore().vm instanceof CoreMachineServerLuaVM simpleVm) {
-                                    List<String> toExport = new ArrayList<>(simpleVm.successfulPrograms);
-                                    String finalCode = String.join("\n", toExport);
-
-                                    if (finalCode.isEmpty()) {
-                                        simpleVm.terminalLog.add("§cNo valid program to export.§r");
-                                        simpleVm.syncClient();
-                                        break;
-                                    }
-
-                                    for (Direction dir : Direction.values()) {
-                                        BlockEntity neighbor = level.getBlockEntity(packet.pos().relative(dir));
-                                        if (neighbor instanceof PrinterBlockEntity printer) {
-                                            if (printer.createDisc(packet.name(), finalCode)) {
-                                                simpleVm.terminalLog.add("§a[Success] Program '" + packet.name() + "' exported to disk.§r");
-                                                simpleVm.syncClient();
-                                                break;
-                                            }
-                                        }
-                                    }
-                                }
-                                break;
-                        }
+                        MachineConsole.handle(machineEntity, player, packet.action(), packet.name(), packet.payload());
                     }
                 }
             });

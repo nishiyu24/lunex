@@ -81,6 +81,13 @@ public class ProbeBlock extends Block implements EntityBlock, IMCNetBlock {
         this.updateNetworkOnPlace(state, level, pos, oldState);
     }
 
+    /** 隣の赤石の入力が変わったら、メインフレームのスクリプトへ {@code redstone(side, power)} を出す（PL-6）。 */
+    @Override
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighbor, BlockPos neighborPos, boolean movedByPiston) {
+        super.neighborChanged(state, level, pos, neighbor, neighborPos, movedByPiston);
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof ProbeBlockEntity probe) probe.checkRedstoneInputs();
+    }
+
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
         if (!level.isClientSide && state.getBlock() != newState.getBlock()) {

@@ -84,7 +84,7 @@ class ScriptTypeTest {
 
     @Test
     void httpExampleRecordsTheJsonBoundary() throws IOException {
-        DocExample ex = docExamples().stream().filter(e -> e.code().contains("http.get")).findFirst().orElseThrow();
+        DocExample ex = docExamples().stream().filter(e -> e.file().endsWith("SCRIPT_LANGUAGE.md") && e.code().contains("http.get")).findFirst().orElseThrow();
         LunexScript.Analysis a = LunexScript.analyze(ex.code(), LedgerDeclarations.forExample(ex.code()));
         // int price = data.items[0].price は実行時に int を確かめる
         Map<Ast.Expr, Type> checks = a.check().runtimeChecks();

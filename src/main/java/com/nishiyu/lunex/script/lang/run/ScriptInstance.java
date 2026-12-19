@@ -345,6 +345,12 @@ public final class ScriptInstance {
         return instructions;
     }
 
+    /** {@code event} を購読しているか（ホストが通知を省く判断に使う。所有スレッドから呼ぶ。PL-6）。 */
+    public boolean isSubscribed(String event) {
+        for (Subscription s : subscriptions) if (s.event().equals(event)) return true;
+        return false;
+    }
+
     // ==================================================================
     // ホストが持ち続ける値（PE-5）
     // ==================================================================

@@ -39,6 +39,8 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
     public BlockState disguiseState = null;
 
     public BlockPos mainframeMasterPos = null;
+    /** 面ごとの最後に見た赤石の入力（-1 はまだ見ていない。保存しない）。 */
+    private final int[] lastInputs = {-1, -1, -1, -1, -1, -1};
 
     public ProbeBlockEntity(BlockPos pos, BlockState state) {
         super(ModRegistries.PROBE_BE.get(), pos, state);
@@ -58,6 +60,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, ProbeBlockEntity be) {
+        if (be.lastInputs[0] < 0) be.checkRedstoneInputs(); // 赤石の入力の基準を取る
         if (!state.getValue(com.nishiyu.lunex.common.block.ProbeBlock.ASSEMBLED) || !be.isDetected || be.mainframeMasterPos == null) return;
         if (level.getGameTime() % 20L != 0L) return;
 
@@ -145,6 +148,25 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
                 net.minecraft.world.item.ItemStack actuallyExtracted = from.extractItem(i, amountToMove, false);
                 net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(to, actuallyExtracted, false);
                 break;
+            }
+        }
+    }
+
+    /**
+     * 面ごとの赤石の入力を見直し、変わった面をメインフレームのスクリプトへ {@code redstone(side, power)} として出す（PL-6）。
+     * 初めて見たときは基準を取るだけで出さない（読み込みの直後に全部の面が「変わった」ことにならないように）。
+     */
+    public void checkRedstoneInputs() {
+        if (this.level == null || this.level.isClientSide) return;
+        com.nishiyu.lunex.script.machine.MachineHost host = null;
+        if (this.mainframeMasterPos != null && this.level.getBlockEntity(this.mainframeMasterPos) instanceof SimpleMachineBlockEntity master
+                && master.getCore() != null) host = master.getCore().script();
+        for (Direction dir : Direction.values()) {
+            int power = this.level.getSignal(this.worldPosition.relative(dir), dir);
+            int before = lastInputs[dir.ordinal()];
+            lastInputs[dir.ordinal()] = power;
+            if (before >= 0 && before != power && host != null && host.isRunning()) {
+                host.fire("redstone", com.nishiyu.lunex.script.ScriptDirections.of(dir), power);
             }
         }
     }

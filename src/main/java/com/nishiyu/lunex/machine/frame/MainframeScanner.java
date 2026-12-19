@@ -37,9 +37,9 @@ public class MainframeScanner {
 
     private static void logToVM(SimpleMachineBlockEntity master, String message) {
         // ★修正: getCore() 経由に変更
-        if (master.getCore().vm instanceof CoreMachineServerLuaVM cvm) {
-            cvm.terminalLog.add(message);
-            cvm.syncClient();
+        if (master.getCore().script() != null) {
+            master.getCore().script().system(message);
+            master.sync();
         }
     }
 

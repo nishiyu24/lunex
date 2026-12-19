@@ -37,6 +37,8 @@ import java.util.*;
 public class SimpleMachineBlockEntity extends BlockEntity implements IMainframePart, IMCNetDevice {
 
     private MainframeCore core;
+    /** getUpdateTag の中（スクリプトの実行状態を書かない）。 */
+    private boolean writingUpdateTag;
 
     public boolean isMainframeMaster = false;
     public BlockPos masterPos = null;
@@ -162,6 +164,8 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
     public String getWorkspaceId() { return this.core.getWorkspaceId(); }
     public void setWorkspaceId(String id) { this.core.setWorkspaceId(id); }
     public CompoundTag getPersistentData() { return this.core.persistentData; }
+    /** @deprecated PL-6 からマシンは Lunex Script で動く（{@link MainframeCore#script()}）。常に null。 */
+    @Deprecated
     public CoreMachineServerLuaVM getVM() { return this.core.vm; }
 
     public boolean isValidSlot(int luaSlot) {
@@ -257,11 +261,10 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
             ext.onAssembled(this);
         }
 
-        if (this.core.vm instanceof CoreMachineServerLuaVM cvm) {
-            cvm.terminalLog.add("[System] Mainframe assembled.");
-            cvm.terminalLog.add("[System] CPUs: " + this.mainframeMachines + ", Item Capacity: " + itemCap);
-            cvm.upgradeToMainframe(this.core.activeFeatures);
-            cvm.syncClient();
+        if (this.core.script() != null) {
+            this.core.script().system("[System] Mainframe assembled.");
+            this.core.script().system("[System] CPUs: " + this.mainframeMachines + ", Item Capacity: " + itemCap);
+            this.core.script().reconfigured();
         }
 
         this.setChanged();
@@ -275,10 +278,8 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
             ext.onDisassembled(this);
         }
 
-        if (this.core.vm instanceof CoreMachineServerLuaVM cvm) {
-            cvm.terminalLog.add("[System] CRITICAL: Mainframe connection lost. Disassembled.");
-            cvm.downgradeToInteractive();
-            cvm.syncClient();
+        if (this.core.script() != null) {
+            this.core.script().system("[System] CRITICAL: Mainframe connection lost. Disassembled.");
         }
 
         MainframeScanner.updateMainframeVisuals(level, this.mainframeParts, false);
@@ -359,14 +360,7 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
     @Override
     public void onLoad() {
         super.onLoad();
-        if (this.level != null && !this.level.isClientSide) {
-            // ※ MainframeCore.getOrCreateVM の引数がこのブロックエンティティを要求している場合はthisを渡します。
-            // 将来的にはthis.coreを渡すようリファクタリングすると依存が綺麗になります。
-            this.core.vm = MainframeCore.getOrCreateVM(this.core.machineId, this);
-            if (this.core.vm instanceof CoreMachineServerLuaVM cvm) {
-                cvm.syncClient();
-            }
-        }
+        // スクリプトの実行状態は loadAdditional で受け取り、最初の tick で戻す（MachineHost）
     }
 
     public static void tick(Level level, BlockPos pos, BlockState state, SimpleMachineBlockEntity entity) {
@@ -381,12 +375,8 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
             }
         }
 
-        if (entity.core.vm != null) {
-            entity.core.vm.tick();
-            if (entity.core.vm.isRunning) {
-                com.nishiyu.lunex.api.LuaEvents.MACHINE_TICK.get().fire(entity.core.vm);
-            }
-        }
+        var script = entity.core.script();
+        if (script != null) script.tick();
     }
 
     @Override
@@ -433,6 +423,8 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         tag.put("ComponentPositions", posTag);
 
         if (this.masterPos != null) tag.putLong("MasterPos", this.masterPos.asLong());
+        // スクリプトの実行状態（クライアントへの更新には載せない）
+        if (!this.writingUpdateTag && this.core != null && this.core.script() != null) this.core.script().save(tag);
         tag.put("MainframeStorage", this.mainframeStorage.serializeNBT(registries));
         tag.put("Energy", this.energyStorage.serializeNBT(registries));
 
@@ -469,6 +461,8 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         }
 
         updateDataFromTag(tag);
+        // 実行状態はサーバーの保存データにだけある（クライアントへの更新には載せない）
+        if (tag.contains("LunexScript") && this.core.script() != null) this.core.script().load(tag);
 
         long itemCap = this.core.resourceCapacities.getOrDefault("item", 0L);
         this.mainframeStorage.updateCapacity((int) Math.min(Integer.MAX_VALUE, itemCap));
@@ -504,17 +498,13 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
     @Override
     public CompoundTag getUpdateTag(HolderLookup.@NotNull Provider provider) {
         CompoundTag tag = super.getUpdateTag(provider);
-        saveAdditional(tag, provider);
-
-        if (this.core != null && this.core.vm instanceof CoreMachineServerLuaVM cvm) {
-            ListTag logTag = new ListTag();
-            for (String line : cvm.terminalLog) logTag.add(StringTag.valueOf(line));
-            tag.put("TerminalLog", logTag);
-
-            ListTag suggestTag = new ListTag();
-            for (String s : cvm.suggestions) suggestTag.add(StringTag.valueOf(s));
-            tag.put("Suggestions", suggestTag);
+        this.writingUpdateTag = true;
+        try {
+            saveAdditional(tag, provider);
+        } finally {
+            this.writingUpdateTag = false;
         }
+        if (this.core != null && this.core.script() != null) this.core.script().writeClientData(tag);
         return tag;
     }
 
@@ -548,6 +538,17 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
             this.core.clientSuggestions.clear();
             ListTag suggestTag = tag.getList("Suggestions", 8);
             for (int i = 0; i < suggestTag.size(); i++) this.core.clientSuggestions.add(suggestTag.getString(i));
+        }
+        if (tag.contains("ScriptRunning")) this.core.clientRunning = tag.getBoolean("ScriptRunning");
+        if (tag.contains("ScriptFeatures")) {
+            this.core.clientScriptFeatures.clear();
+            ListTag l = tag.getList("ScriptFeatures", 8);
+            for (int i = 0; i < l.size(); i++) this.core.clientScriptFeatures.add(l.getString(i));
+        }
+        if (tag.contains("ScriptPermissions")) {
+            this.core.clientScriptPermissions.clear();
+            ListTag l = tag.getList("ScriptPermissions", 8);
+            for (int i = 0; i < l.size(); i++) this.core.clientScriptPermissions.add(l.getString(i));
         }
         if (tag.contains("PersistentData")) this.core.persistentData.merge(tag.getCompound("PersistentData"));
 

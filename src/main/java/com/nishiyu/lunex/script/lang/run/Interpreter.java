@@ -69,6 +69,7 @@ final class Interpreter {
             Fiber f = start;
             while (true) {
                 Outcome o = step(f, b);
+                if (inst.isStopped()) return;
                 if (o == Outcome.SPAWN) {
                     Fiber child = f.spawned;
                     f.spawned = null;
@@ -114,6 +115,8 @@ final class Interpreter {
             deliver(f, v);
         }
         while (true) {
+            // ホストの関数が自分の実行状態を止めた（stop がタスクの枠を消す）。続けずに終える
+            if (f.frames.isEmpty() || inst.isStopped()) return Outcome.DONE;
             Frame top = f.top();
             if (b.remaining <= 0 && safePoint(top)) return Outcome.PREEMPTED;
             b.remaining--;

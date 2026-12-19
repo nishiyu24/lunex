@@ -129,18 +129,18 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     master.sync();
                     break;
                 case "boot":
-                    if (master.getCore().vm != null) master.getCore().vm.isRunning = true;
+                    master.getCore().setRunning(true);
                     master.setChanged();
                     master.sync();
                     break;
                 case "stop":
                 case "kill":
-                    if (master.getCore().vm != null) master.getCore().vm.stopProgram();
+                    master.getCore().setRunning(false);
                     master.setChanged();
                     master.sync();
                     break;
                 case "reboot":
-                    if (master.getCore().vm != null) master.getCore().vm.restartProgram(master.getCore().getProgramName());
+                    if (master.getCore().script() != null) master.getCore().script().reboot("");
                     master.setChanged();
                     master.sync();
                     break;

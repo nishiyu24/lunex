@@ -94,12 +94,13 @@ public final class GameTestAddon {
     public static final DeferredHolder<AppearanceSpec, AppearanceSpec> ROBOT = APPEARANCES.register("robot",
             () -> AppearanceSpec.of(AppearanceSpec.Access.MECHANICAL));
 
-    /** 7. Lunex Script の宣言: 1 の gtaddon と 2 のイベントの型と移行（同等）。関数の実装は PL-6 でホストにつなぐ。 */
+    /** 7. Lunex Script の宣言: 1 の gtaddon と 2 のイベントの型と移行（同等）。関数の実装もモジュールが持つ（implement。PL-6）。 */
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> SCRIPT = SCRIPT_MODULES.register("gtaddon",
             () -> ScriptModuleSpec.builder(HostKind.MACHINE, HostKind.MOB)
                     .describe("GameTest の拡張 MOD", "GameTest addon")
                     .namespace("gtaddon")
                     .function("ping", "string (string text)").same("machine/fn:gtaddon.ping", "entity/fn:gtaddon.ping")
+                    .implement(c -> "pong:" + c.stringArg(0))
                     .build());
 
     /** 7'. モブのイベントは Mob 型があるホスト（個別プログラム・AI）だけに宣言する。 */
