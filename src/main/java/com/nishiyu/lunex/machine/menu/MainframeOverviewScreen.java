@@ -133,6 +133,13 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
         editBtn.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open this mainframe's programs in the browser editor")));
         this.addRenderableWidget(editBtn);
 
+        // 端末を開く（組み立て後の右クリックはこの画面を開くので、出力と 1 行の実行はここから）
+        Button terminalBtn = Button.builder(Component.literal("Terminal"), btn -> net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                        new com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.SimpleMachineActionC2SPacket(this.menu.getMasterPos(), "terminal", "", "")))
+                .bounds(closeBtnX - 40 - 58, closeBtnY, 54, 16).build();
+        terminalBtn.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open the core terminal (program output and one-line commands)")));
+        this.addRenderableWidget(terminalBtn);
+
         // パーツリスト構築
         refreshPartsList();
 
@@ -621,8 +628,13 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (super.mouseClicked(mouseX, mouseY, button)) return true;
+        // 上の帯のボタンと検索欄は、リスト・右パネルと重ならない。AbstractContainerScreen.mouseClicked は
+        // スロットの処理のためにいつも true を返すので、先に呼ぶとリストと右パネルに届かない
+        if (handlePanelClick(mouseX, mouseY, button)) return true;
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
 
+    private boolean handlePanelClick(double mouseX, double mouseY, int button) {
         // スクロールバードラッグ
         int maxScroll = getMaxListScroll();
         if (maxScroll > 0) {

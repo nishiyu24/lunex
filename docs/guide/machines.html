@@ -43,10 +43,11 @@
 <h2 id="boot">Boot a machine</h2>
 
 <ol>
+  <li>Place a machine frame next to a simple machine and type <code>/assemble</code> in the machine’s terminal. The buttons that start a file program are on the assembled mainframe. Afterwards, using the machine opens the <strong>Mainframe Overview</strong> instead of the terminal.</li>
   <li>Type <code>/edit</code> in the terminal. On an assembled mainframe, the <strong>Edit</strong> button in the overview opens the same editor. Start with the <a href="language.html#starter">hello program</a>.</li>
   <li>Save the file in <code>&lt;game&gt;/&lt;workspaceDir&gt;/&lt;workspace ID&gt;/</code>. The machine creates a workspace from its ID if necessary. Program disks and <code>fs.saveFile</code> can also populate it.</li>
   <li>Select <code>BootProgram</code> or call <code>machine.setBootProgram</code>. A blank setting selects <code>startup.cs</code>. Names without an extension receive <code>.cs</code>, including files imported from a program disk.</li>
-  <li>Use <strong>Start</strong> or <strong>Stop</strong> on the mainframe, or send <code>boot</code>, <code>stop</code> or <code>reboot</code> remotely. Boot compiles the selected program each time. The terminal shows up to five errors with their line and column if compilation fails.</li>
+  <li>In the overview, select <strong>Mainframe Core</strong> in the parts list and press <strong>Start VM</strong> or <strong>Stop VM</strong>, or send <code>boot</code>, <code>stop</code> or <code>reboot</code> remotely. The status returns to STOPPED when the program finishes. Press <strong>Terminal</strong> in the overview to read its output. Boot compiles the selected program each time. The terminal shows up to five errors with their line and column if compilation fails.</li>
 </ol>
 
 <p>The machine calls <code>public override void Main()</code> once. Fields retain values between events. When <code>Main</code> returns, outstanding waits and <code>on</code> subscriptions keep the program running. With neither, it finishes.</p>

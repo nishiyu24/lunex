@@ -10,7 +10,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
  * マシンの端末の操作（{@code SimpleMachineActionC2SPacket}。PL-6）。1 行の実行・消去・{@code /wipe}・{@code /help}・
- * {@code /assemble}・書き出し（プリンターのディスク）・{@code /edit}（ブラウザのエディタをこのマシンに結び付けて開く。PL-6c）。
+ * {@code /assemble}・書き出し（プリンターのディスク）・{@code /edit}（ブラウザのエディタをこのマシンに結び付けて開く。PL-6c）・
+ * 組み立て後の端末を開く（Overview の「Terminal」）。
  */
 public final class MachineConsole {
 
@@ -45,6 +46,7 @@ public final class MachineConsole {
                 }
             }
             case "edit" -> openEditor(machine, host, player, payload);
+            case "terminal" -> openTerminal(machine, player);
             case "unknown_cmd" -> host.system("§cUnknown command: " + payload + "§r");
             case "export" -> {
                 String code = host.exportProgram();
@@ -94,6 +96,20 @@ public final class MachineConsole {
     public static void grantOnOpen(SimpleMachineBlockEntity machine, ServerPlayer player) {
         if (machine.getCore() == null || !mayUse(machine, player)) return;
         com.nishiyu.lunex.network.WorkspaceAccess.grant(player, ensureWorkspace(machine));
+    }
+
+    /**
+     * Overview の「Terminal」: 組み立てた後も端末を開く（右クリックは Overview を開くため）。
+     * このマシンの Overview を開いている人だけ（右クリックで開けた人と同じ）。
+     */
+    private static void openTerminal(SimpleMachineBlockEntity machine, ServerPlayer player) {
+        net.minecraft.core.BlockPos pos = machine.getBlockPos();
+        if (!(player.containerMenu instanceof com.nishiyu.lunex.machine.menu.MachineMenus.MainframeOverviewMenu overview)
+                || !overview.getMasterPos().equals(pos)) return;
+        grantOnOpen(machine, player);
+        player.openMenu(new net.minecraft.world.SimpleMenuProvider(
+                (id, inventory, p) -> new com.nishiyu.lunex.machine.menu.MachineMenus.SimpleMachineMenu(id, inventory, pos),
+                net.minecraft.network.chat.Component.literal("Core Terminal")), pos);
     }
 
     /** {@code /edit [file]}: エディタをこのマシンに結び付けて、プレイヤーのブラウザで開く（機能・権限は補完と検査に使う）。 */
