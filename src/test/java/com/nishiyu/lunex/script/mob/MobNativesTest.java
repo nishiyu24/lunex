@@ -60,7 +60,6 @@ class MobNativesTest {
         assertNull(MobHost.fileName(null));
         assertEquals("miner.lx", MobHost.fileName("miner"));
         assertEquals("dir/miner.lx", MobHost.fileName(" dir/miner.lx "));
-        assertEquals("old.lua", MobHost.fileName("old.lua"), ".lua はそのまま（動かさずに案内する）");
     }
 
     @Test
@@ -75,7 +74,7 @@ class MobNativesTest {
 
     @Test
     void countArgumentsCanBeOmittedOrGiven() {
-        // PE-0 で直した回帰（Lua では数値の count を渡すと変換の誤りになっていた）を、新しい言語の型で確かめる
+        // PE-0 で直した回帰（数値の count を渡すと変換の誤りになっていた）を、言語の型で確かめる
         String ok = """
                 async Task main(Mob mob) {
                     int a = mob.refuel(1);

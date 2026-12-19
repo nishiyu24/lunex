@@ -67,8 +67,6 @@ import com.nishiyu.lunex.bio.AppearanceSpec;
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
 import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec;
 import com.nishiyu.lunex.bio.entity.traits.TraitSpec;
-import com.nishiyu.lunex.lua.LuaEventSpec;
-import com.nishiyu.lunex.lua.LuaModuleSpec;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -282,18 +280,11 @@ public final class ModRegistries {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> HAS_CAMERA_ATTACHMENT = ATTACHMENTS.register("has_camera",
             () -> AttachmentType.builder(() -> false).serialize(Codec.BOOL).build());
 
-    // ---- 宣言台帳（COMPILATION_SPEC §10.5 PX・決定 LJ / LK。PL-3 で script_module を加えて 9 つ）----
+    // ---- 宣言台帳（COMPILATION_SPEC §10.5 PX・決定 LJ / LK。PL-3 で script_module を加えた。7 つ）----
     // 拡張点の宣言（Spec）を ID = ResourceLocation で登録するカスタムレジストリ。宣言は各ドメインの宣言クラス
-    // （api/LuaModules・api/LuaEvents など）から、ここの DeferredRegister へ 1 行で登録する。
-    // 他 MOD（アドオン）も自分の DeferredRegister.create(ModRegistries.LUA_MODULE_KEY, modid) から追加できる。
+    // （script/ScriptModules・bio/entity/bt/BtNodes など）から、ここの DeferredRegister へ 1 行で登録する。
+    // 他 MOD（アドオン）も自分の DeferredRegister.create(ModRegistries.SCRIPT_MODULE_KEY, modid) から追加できる。
 
-    public static final ResourceKey<Registry<LuaModuleSpec>> LUA_MODULE_KEY = ResourceKey.createRegistryKey(id("lua_module"));
-    public static final DeferredRegister<LuaModuleSpec> LUA_MODULES = DeferredRegister.create(LUA_MODULE_KEY, Lunex.MODID);
-    public static final Registry<LuaModuleSpec> LUA_MODULE_REGISTRY = LUA_MODULES.makeRegistry(b -> b.sync(false));
-
-    public static final ResourceKey<Registry<LuaEventSpec>> LUA_EVENT_KEY = ResourceKey.createRegistryKey(id("lua_event"));
-    public static final DeferredRegister<LuaEventSpec> LUA_EVENTS = DeferredRegister.create(LUA_EVENT_KEY, Lunex.MODID);
-    public static final Registry<LuaEventSpec> LUA_EVENT_REGISTRY = LUA_EVENTS.makeRegistry(b -> b.sync(false));
 
     public static final ResourceKey<Registry<TraitSpec>> BIO_TRAIT_KEY = ResourceKey.createRegistryKey(id("bio_trait"));
     public static final DeferredRegister<TraitSpec> BIO_TRAITS = DeferredRegister.create(BIO_TRAIT_KEY, Lunex.MODID);
@@ -322,7 +313,7 @@ public final class ModRegistries {
     public static final DeferredRegister<com.nishiyu.lunex.bio.entity.bt.SkillSpec> SKILLS = DeferredRegister.create(SKILL_KEY, Lunex.MODID);
     public static final Registry<com.nishiyu.lunex.bio.entity.bt.SkillSpec> SKILL_REGISTRY = SKILLS.makeRegistry(b -> b.sync(false));
 
-    /** Lunex Script の API の宣言（PL-3。型・説明・権限・Lua からの移行をまとめて持つ。ScriptLedger が型の宣言・補完・対応表を作る）。 */
+    /** Lunex Script の API の宣言（PL-3。型・説明・権限をまとめて持つ。ScriptLedger が型の宣言・補完・関数の結び付けを作る）。 */
     public static final ResourceKey<Registry<com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec>> SCRIPT_MODULE_KEY = ResourceKey.createRegistryKey(id("script_module"));
     public static final DeferredRegister<com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec> SCRIPT_MODULES = DeferredRegister.create(SCRIPT_MODULE_KEY, Lunex.MODID);
     public static final Registry<com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec> SCRIPT_MODULE_REGISTRY = SCRIPT_MODULES.makeRegistry(b -> b.sync(false));
@@ -333,13 +324,12 @@ public final class ModRegistries {
     }
 
     /**
-     * 保存データ・通信の ID 文字列を読む。名前空間の無い旧形式（{@code vitality}）は {@code lunex:} として読む（決定 LK）。
-     * 書式が不正なら null。
+     * 保存データ・通信の ID 文字列を読む。名前空間が必要（{@code lunex:vitality}）。名前空間のない名前と書式の誤りは null。
      */
     @Nullable
     public static ResourceLocation parseId(@Nullable String text) {
-        if (text == null || text.isEmpty()) return null;
-        return text.indexOf(':') < 0 ? ResourceLocation.tryBuild(Lunex.MODID, text) : ResourceLocation.tryParse(text);
+        if (text == null || text.indexOf(':') <= 0) return null;
+        return ResourceLocation.tryParse(text);
     }
 
     private ModRegistries() {
@@ -356,15 +346,11 @@ public final class ModRegistries {
         ATTACHMENTS.register(modEventBus);
 
         // 宣言台帳: 宣言クラスを読み込んで DeferredRegister へ登録させてから、レジストリをバスへ結び付ける
-        com.nishiyu.lunex.api.LuaModules.bootstrap();
-        com.nishiyu.lunex.api.LuaEvents.bootstrap();
         com.nishiyu.lunex.bio.entity.traits.ModTraits.bootstrap();
         com.nishiyu.lunex.bio.entity.bt.BtNodes.bootstrap(); // ビヘイビアの木が参照するため、ビヘイビアより先に（センサー・技も読み込む）
         com.nishiyu.lunex.bio.entity.ModBehaviors.bootstrap();
         com.nishiyu.lunex.bio.ModAppearances.bootstrap();
         com.nishiyu.lunex.script.ScriptModules.bootstrap();
-        LUA_MODULES.register(modEventBus);
-        LUA_EVENTS.register(modEventBus);
         BIO_TRAITS.register(modEventBus);
         BIO_BEHAVIORS.register(modEventBus);
         BIO_APPEARANCES.register(modEventBus);
@@ -383,7 +369,7 @@ public final class ModRegistries {
 
     /** Capability の登録（旧 {@code Lunex#registerCapabilities}・{@code event/ModCapabilitiesEvent} から集約）。 */
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {
-        // Lua 制御 BioMob の稼働エネルギー（旧タートルの FE 受電口を移植）
+        // mechanical の BioMob の稼働エネルギー（旧タートルの FE 受電口を移植）
         event.registerEntity(Capabilities.EnergyStorage.ENTITY, CUSTOM_BIO_MOB.get(), (mob, side) -> mob.isMechanical() ? mob.energy : null);
 
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, PRINTER_BE.get(), (be, side) -> be.itemHandler);

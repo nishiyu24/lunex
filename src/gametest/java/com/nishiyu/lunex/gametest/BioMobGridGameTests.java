@@ -256,7 +256,7 @@ public class BioMobGridGameTests {
     public static void energyCapabilityAcceptsExternalPower(GameTestHelper helper) {
         CustomBioMobEntity mob = spawnMechanical(helper, Direction.NORTH, 0);
         IEnergyStorage cap = mob.getCapability(Capabilities.EnergyStorage.ENTITY, null);
-        helper.assertTrue(cap != null, "Lua 制御モブは FE 受電口を公開する");
+        helper.assertTrue(cap != null, "mechanical のモブは FE 受電口を公開する");
         helper.assertTrue(cap.receiveEnergy(5_000, false) == 1_000, "受電レートは 1,000 FE/回");
         helper.assertTrue(mob.getSyncedEnergy() == 1_000, "同期値へ反映");
         helper.succeed();
@@ -312,7 +312,7 @@ public class BioMobGridGameTests {
         helper.assertTrue(copy.grid.getFacing() == Direction.WEST, "向きを復元: " + copy.grid.getFacing());
         helper.assertTrue(copy.energy.getEnergyStored() == 12_345, "エネルギーを復元");
         helper.assertTrue(copy.isNoGravity(), "ロック中の無重力を復元");
-        helper.assertTrue(copy.inventory.getContainerSize() == 18, "Lua 制御モブのインベントリは最低 18");
+        helper.assertTrue(copy.inventory.getContainerSize() == 18, "mechanical のモブのインベントリは最低 18");
         helper.succeed();
     }
     // Lunex Script の個別プログラムからの統合（グリッドの動作・個数の引数・moveTo）は MobScriptGameTests（PL-6b）

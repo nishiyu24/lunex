@@ -228,7 +228,7 @@ public final class BehaviorSpec {
 
         /** 段 {@code stage} に木を載せる（1 つのビヘイビアが複数の段に木を持ってよい）。 */
         public Builder tree(Stage stage, TreeSpec tree) {
-            if (stage == Stage.SCRIPT) throw new IllegalArgumentException("SCRIPT 段は Lua の mob.setTree 専用");
+            if (stage == Stage.SCRIPT) throw new IllegalArgumentException("SCRIPT 段は Java から載せる木（MobBrain.setScriptTree）専用");
             if (stage == Stage.AI) throw new IllegalArgumentException("AI 段は Lunex Script の共有 AI 専用");
             this.trees.add(new StageTree(stage, Objects.requireNonNull(tree)));
             return this;

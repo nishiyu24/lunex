@@ -8,8 +8,8 @@ import java.util.*;
  * 木の宣言（不変の純データ。COMPILATION_SPEC §10.5 PT・決定 LG / LM）。
  * <p>
  * ノードの ID（レジストリ {@code lunex:bt_node} の ID）・引数（String / Double / Boolean）・子・表示名だけを持つ。
- * Java のビヘイビア宣言（{@link BtNodes} の組み立て関数）と Lua の {@code bt.*}（Lua スレッドで作る）の両方がこの形を作り、
- * メインスレッドの {@link MobBrain} が {@link BehaviorTree#compile} で実行時のノードへ変換する。Lua の値（{@code LuaTable}）は持たない。
+ * Java のビヘイビア宣言（{@link BtNodes} の組み立て関数）がこの形を作り、
+ * メインスレッドの {@link MobBrain} が {@link BehaviorTree#compile} で実行時のノードへ変換する。ゲームの値は持たない。
  * Codec 化できる形（ID＋純データ）にしてあり、木のデータパック化は将来の拡張とする。
  */
 public record TreeSpec(ResourceLocation node, Map<String, Object> params, List<TreeSpec> children, String label) {
@@ -56,7 +56,7 @@ public record TreeSpec(ResourceLocation node, Map<String, Object> params, List<T
     @Override
     public String toString() {
         BtNodeSpec spec = BtNodeSpec.get(node);
-        StringBuilder sb = new StringBuilder(spec != null ? spec.luaName() : node.toString());
+        StringBuilder sb = new StringBuilder(spec != null ? spec.qualifiedName() : node.toString());
         if (!params.isEmpty()) sb.append(params);
         if (!children.isEmpty()) {
             sb.append('{');

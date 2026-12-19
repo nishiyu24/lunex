@@ -34,11 +34,11 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Lua 制御 BioMob のグリッドスナップ動作（旧タートル機能の移植先）。
+ * mechanical の BioMob のグリッドスナップ動作（旧タートル機能の移植先）。
  * <p>
  * <b>AI との調停規約</b>: グリッド命令（移動・旋回・採掘・設置）を受けるとモブは「グリッドロック」状態になり、
  * 現在のブロック中心へアンカーされる。ロック中は重力・ナビゲーション・AI ゴール（{@code MachineMove} を含む）が停止し、
- * {@link #release()}（Lua の {@code mob.releaseGrid()} / {@code mob.moveTo()} / {@code mob.setTree()}、
+ * {@link #release()}（個別プログラムの {@code mob.releaseGrid()} / {@code mob.moveTo()} / {@code mob.setAi()}、
  * または UI の Release ボタン）で通常 AI へ戻る。最後に使った API 系統が優先される。
  * プログラムの停止・再起動では進行中の動作のみ中断し（{@link #abortActions()}）、アンカーは維持する。
  * <p>
@@ -107,7 +107,7 @@ public class MobGridController {
         this.anchor = new Vec3(Mth.floor(this.mob.getX()) + 0.5, this.mob.getY(), Mth.floor(this.mob.getZ()) + 0.5);
         this.locked = true;
 
-        // 木（目的地への移動・Lua の木）との競合を断つ。木はロック中は動かず、解除後に根から始め直す
+        // 木（目的地への移動・SCRIPT 段の木）との競合を断つ。木はロック中は動かず、解除後に根から始め直す
         this.mob.brain.blackboard().remove(com.nishiyu.lunex.bio.entity.bt.BehaviorTree.DESTINATION);
         this.mob.brain.halt();
         this.mob.getNavigation().stop();
@@ -116,7 +116,7 @@ public class MobGridController {
         this.mob.onGridStateChanged();
     }
 
-    /** 進行中の移動・旋回・採掘を中断し、待機中の Lua へ失敗を返す。ロック状態は維持する。 */
+    /** 進行中の移動・旋回・採掘を中断し、待っているプログラムへ失敗を返す。ロック状態は維持する。 */
     public void abortActions() {
         cancelDig();
         if (this.motion != null) {

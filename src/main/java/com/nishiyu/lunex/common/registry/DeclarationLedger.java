@@ -7,10 +7,6 @@ import com.nishiyu.lunex.bio.entity.bt.BehaviorTree;
 import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import com.nishiyu.lunex.bio.entity.traits.TraitSpec;
-import com.nishiyu.lunex.lua.LuaBinder;
-import com.nishiyu.lunex.lua.LuaEventSpec;
-import com.nishiyu.lunex.lua.LuaModuleSpec;
-import com.nishiyu.lunex.lua.VmKind;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Items;
@@ -20,7 +16,7 @@ import java.util.*;
 import java.util.function.Function;
 
 /**
- * 宣言台帳（9 つのカスタムレジストリ。PT で goal_component / goal_preset を bt_node に置き換え、PE で sensor・skill を、
+ * 宣言台帳（7 つのカスタムレジストリ。PT で goal_component / goal_preset を bt_node に置き換え、PE で sensor・skill を、
  * PL-3 で script_module を加えた）の起動時検証（COMPILATION_SPEC §10.5 PX・決定 LH）。
  * <p>
  * 全 MOD の登録と共通セットアップが終わった後（{@code FMLLoadCompleteEvent}）に、宣言どうしの参照を解決する。
@@ -48,8 +44,6 @@ public final class DeclarationLedger {
     /** すべての検査を行い、問題を列挙する（空なら妥当）。 */
     public static List<String> validate() {
         List<String> problems = new ArrayList<>();
-        problems.addAll(validateLuaModules());
-        problems.addAll(validateLuaEvents());
         problems.addAll(validateTraits());
         problems.addAll(validateBtNodes());
         problems.addAll(validateBehaviors());
@@ -60,13 +54,23 @@ public final class DeclarationLedger {
     }
 
     /**
-     * Lunex Script の台帳（PL-3）: 宣言の型が読めること、日英の説明、移行元の実在、同等とした項目の形、Lunex 本体の Lua の項目に未分類がないこと。
+     * Lunex Script の台帳（PL-3）: 宣言の型が読めること、日英の説明、本体の BT のノードがすべて Lunex Script に出ること、
+     * 必要な機能を提供するメインフレームの部品があること。
      */
     public static List<String> validateScriptModules() {
-        return com.nishiyu.lunex.script.ScriptLedger.fromRegistries().validate();
+        List<String> problems = new ArrayList<>(com.nishiyu.lunex.script.ScriptLedger.fromRegistries().validate());
+        Set<String> features = new HashSet<>();
+        MainframeComponentRegistry.getAll().values().forEach(d -> features.addAll(d.getFeatures()));
+        for (var e : ModRegistries.SCRIPT_MODULE_REGISTRY.entrySet()) {
+            String feature = e.getValue().requiredFeature();
+            if (!feature.isEmpty() && !features.contains(feature)) {
+                problems.add("script_module: " + e.getKey().location() + " の必要機能 " + feature + " を提供するメインフレーム部品がない");
+            }
+        }
+        return problems;
     }
 
-    /** アドオンの Lua の項目のうち、Lunex Script への移行先を宣言していないもの（起動は止めず警告する）。 */
+    /** アドオンの BT のノードのうち、Lunex Script に出せないもの（起動は止めず警告する）。 */
     public static List<String> validateScriptWarnings() {
         return com.nishiyu.lunex.script.ScriptLedger.fromRegistries().warnings();
     }
@@ -83,59 +87,6 @@ public final class DeclarationLedger {
             if (spec.doc().ja().isBlank() || spec.doc().en().isBlank()) problems.add("skill: " + id + " の説明が空");
             if (spec.needsTarget() && spec.range() <= 0) problems.add("skill: " + id + " は相手を取るのに範囲が 0 以下");
             if (spec.windup() + spec.active() + spec.recovery() <= 0) problems.add("skill: " + id + " の時間が 0（タスクにならない）");
-        }
-        return problems;
-    }
-
-    // ==========================================
-    // Lua モジュール・イベント
-    // ==========================================
-
-    /** VM 種別ごとのグローバル名の一意性・必要機能の提供元・前処理スクリプトの存在。 */
-    public static List<String> validateLuaModules() {
-        List<String> problems = new ArrayList<>();
-        Set<String> features = new HashSet<>();
-        MainframeComponentRegistry.getAll().values().forEach(d -> features.addAll(d.getFeatures()));
-        for (VmKind kind : VmKind.values()) {
-            Map<String, ResourceLocation> owners = new HashMap<>();
-            for (LuaModuleSpec spec : LuaBinder.modulesFor(kind)) {
-                ResourceLocation id = ModRegistries.LUA_MODULE_REGISTRY.getKey(spec);
-                for (String global : definedGlobals(spec)) {
-                    ResourceLocation prev = owners.putIfAbsent(global, id);
-                    if (prev != null) problems.add("lua_module: " + kind.id() + " VM のグローバル " + global + " を " + prev + " と " + id + " が定義している");
-                }
-            }
-        }
-        for (LuaModuleSpec spec : ModRegistries.LUA_MODULE_REGISTRY) {
-            ResourceLocation id = ModRegistries.LUA_MODULE_REGISTRY.getKey(spec);
-            if (!spec.requiredFeature().isEmpty() && !features.contains(spec.requiredFeature())) {
-                problems.add("lua_module: " + id + " の必要機能 " + spec.requiredFeature() + " を提供するメインフレーム部品がない");
-            }
-            if (spec.prelude() != null && LuaBinder.preludeSource(spec.prelude().resourcePath()) == null) {
-                problems.add("lua_module: " + id + " の前処理スクリプト " + spec.prelude().resourcePath() + " が見つからない");
-            }
-        }
-        return problems;
-    }
-
-    /** 結び付けと前処理スクリプトが実際に定義するグローバル名（予約するだけの名前は除く）。 */
-    private static Set<String> definedGlobals(LuaModuleSpec spec) {
-        Set<String> out = new TreeSet<>();
-        for (LuaModuleSpec.Binding b : spec.bindings()) {
-            if (!b.global().isEmpty()) out.add(b.global().split("\\.")[0]);
-        }
-        if (spec.prelude() != null) out.addAll(spec.prelude().definesGlobals());
-        return out;
-    }
-
-    /** VM 種別ごとのハンドラ名・リスナー名の一意性。 */
-    public static List<String> validateLuaEvents() {
-        List<String> problems = new ArrayList<>();
-        for (VmKind kind : VmKind.values()) {
-            problems.addAll(unique("lua_event(" + kind.id() + ") のハンドラ名", LuaBinder.eventsFor(kind), LuaEventSpec::handlerName,
-                    e -> ModRegistries.LUA_EVENT_REGISTRY.getKey(e)));
-            problems.addAll(unique("lua_event(" + kind.id() + ") のリスナー名", LuaBinder.eventsFor(kind), LuaEventSpec::listenerName,
-                    e -> ModRegistries.LUA_EVENT_REGISTRY.getKey(e)));
         }
         return problems;
     }
@@ -173,13 +124,13 @@ public final class DeclarationLedger {
         return false;
     }
 
-    /** Lua の bt テーブルに予約された名前（組み立て・修飾ノードの名前に使えない）。 */
+    /** BT のノードの名前で、組み立て・修飾ノードに使えない名前（{@code bt.cond.*}・{@code bt.action.*}・{@code bt.named} と重なる）。 */
     public static final Set<String> BT_RESERVED = Set.of("cond", "action", "named");
 
-    /** ノード名の Lua の名前空間ごとの一意性・予約名・引数の既定値の型。 */
+    /** ノード名の一意性・予約名・引数の既定値の型。 */
     public static List<String> validateBtNodes() {
-        List<String> problems = new ArrayList<>(unique("bt_node の Lua 名", ModRegistries.BT_NODE_REGISTRY.stream().toList(),
-                BtNodeSpec::luaName, BtNodeSpec::idOf));
+        List<String> problems = new ArrayList<>(unique("bt_node の名前", ModRegistries.BT_NODE_REGISTRY.stream().toList(),
+                BtNodeSpec::qualifiedName, BtNodeSpec::idOf));
         for (BtNodeSpec spec : ModRegistries.BT_NODE_REGISTRY) {
             ResourceLocation id = BtNodeSpec.idOf(spec);
             if (!spec.kind().isLeaf() && BT_RESERVED.contains(spec.name())) {

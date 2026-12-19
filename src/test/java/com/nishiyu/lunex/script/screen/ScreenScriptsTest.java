@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *   <li>台帳が画面に宣言した名前に、どれも実装があること。ひな形が通ること</li>
  *   <li>{@code fetch} の応答を {@code await} で待つ・知らない応答と閉じた後の応答を捨てる</li>
  *   <li>イベント（{@code action}・{@code server_event}）は購読したときだけ届く</li>
- *   <li>誤り（検査・実行時）は位置付きで出し、Lua は書き直しを案内する。入れ替え・閉じる・終わらないループ</li>
+ *   <li>誤り（検査・実行時）は位置付きで出す。入れ替え・閉じる・終わらないループ</li>
  * </ul>
  */
 class ScreenScriptsTest {
@@ -133,15 +133,10 @@ class ScreenScriptsTest {
     }
 
     @Test
-    void errorsAreReportedWithPositionsAndLuaGetsANotice() {
+    void errorsAreReportedWithPositions() {
         assertFalse(scripts.load("s", "void main() {\n    int x = \"a\";\n}\n"));
         assertTrue(logged("2:"), "位置付き: " + log);
-        assertFalse(logged("Lua"), "Lua らしくなければ案内しない");
         assertEquals(Set.of(), scripts.sessions());
-
-        log.clear();
-        assertFalse(scripts.load("s", "-- old\nfunction on_click()\n    print(\"x\")\nend\n"));
-        assertTrue(logged("Lua"), "Lua の書き直しを案内する: " + log);
 
         log.clear();
         assertTrue(scripts.load("s", "void main() {\n    int[] a = [];\n    console.log(a[3]);\n}\n"));

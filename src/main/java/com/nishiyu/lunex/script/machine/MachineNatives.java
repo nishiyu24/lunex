@@ -74,12 +74,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * マシンのホストの関数（PL-6。台帳 {@link ScriptLedger} のマシンの項目に結び付ける）。Lua の {@code api/machine/} の各 API と同じ処理を、
- * スクリプトの所有スレッド（サーバーの主スレッド）でその場で行う。Lua の VM のような「主スレッドに頼んで待つ」処理と、動作ごとの待ち時間
- * （{@code dig} の 1 秒など）はない。待つときはスクリプトが {@code await wait(ticks)} を書く。
+ * マシンのホストの関数（PL-6。台帳 {@link ScriptLedger} のマシンの項目に結び付ける）。
+ * スクリプトの所有スレッド（サーバーの主スレッド）でその場で行う。別のスレッドから主スレッドに頼んで待つ処理と、動作ごとの待ち時間はない。待つときはスクリプトが {@code await wait(ticks)} を書く。
  *
- * <p>対象（{@code target}）の文字列の規則は Lua と同じ: {@code "self"}・{@code "localhost"}・メインフレームの部品のネットワークタグ・
- * {@code "タグ:方向"}（{@code "self:north"}）。見つからなければ失敗の値（false・0・空）を返す（誤りにしない。Lua と同じ）。
+ * <p>対象（{@code target}）の文字列の規則: {@code "self"}・{@code "localhost"}・メインフレームの部品のネットワークタグ・
+ * {@code "タグ:方向"}（{@code "self:north"}）。見つからなければ失敗の値（false・0・空）を返す（誤りにしない）。
  * 型で防げる誤り（方向に相対方向を渡すなど）と、値の範囲の誤りは位置付きの誤りにする。
  */
 final class MachineNatives implements ScriptLedger.Binder {
@@ -153,7 +152,7 @@ final class MachineNatives implements ScriptLedger.Binder {
         };
     }
 
-    /** 操作の位置（Lua の {@code DeviceAPI.getActionTargetPos}）。プローブなら有効な最初の面の先。 */
+    /** 操作の位置。プローブなら有効な最初の面の先。 */
     static BlockPos actionPos(SimpleMachineBlockEntity machine, String target) {
         Level level = machine.getLevel();
         if (level == null || target == null) return null;
@@ -804,7 +803,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             CompoundTag d = beData(m);
             String subnet = d.contains("SubnetMask") ? d.getString("SubnetMask") : "0.0.0.0";
             if (!MCNetUtil.isSameSubnet(myIp, targetIp, subnet)) {
-                // WAN（別のサブネット）はない（PL-6c で宣言から外した。Lua の版でも届いたことがない）
+                // WAN（別のサブネット）はない（PL-6c で宣言から外した）
                 return false;
             }
             Level level = router.getLevel();
@@ -1213,7 +1212,7 @@ final class MachineNatives implements ScriptLedger.Binder {
         });
     }
 
-    /** マシンのワークスペースのフォルダ（なければマシンの ID で作る。Lua の {@code FileAPI} と同じ）。 */
+    /** マシンのワークスペースのフォルダ（なければマシンの ID で作る）。 */
     private static Path workspaceDir(NativeCall c) {
         SimpleMachineBlockEntity m = machine(c);
         String ws = m.getCore().getWorkspaceId();
@@ -1347,7 +1346,7 @@ final class MachineNatives implements ScriptLedger.Binder {
         return op.task();
     }
 
-    /** HTTP を送る（Lua の {@code HttpAPI.executeRequest} と同じ制限: http・https だけ、既定でローカルの宛先を拒む、5 秒の期限）。 */
+    /** HTTP を送る（制限: http・https だけ、既定でローカルの宛先を拒む、5 秒の期限）。 */
     static Map<String, Object> send(String urlStr, String method, String body, Map<String, String> headers) {
         try {
             URL url = URI.create(urlStr).toURL();

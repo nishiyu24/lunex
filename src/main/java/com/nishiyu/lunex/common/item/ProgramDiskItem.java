@@ -5,7 +5,7 @@ import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider;
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGatherer;
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
-import com.nishiyu.lunex.lua.ServerProgramData;
+import com.nishiyu.lunex.network.ServerProgramData;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -91,7 +91,7 @@ public class ProgramDiskItem extends Item {
         String programName = customData.copyTag().getString("ProgramName");
         String programCode = customData.copyTag().getString("ProgramCode");
 
-        // 拡張子のない名前は Lunex Script（PL-6）。.lua の名前はそのまま（旧来のディスクの原文を残す。動かすことはない）
+        // 拡張子のない名前は Lunex Script（.lx）
         programName = com.nishiyu.lunex.script.machine.MachineHost.fileName(programName);
 
         BlockEntity be = level.getBlockEntity(pos);

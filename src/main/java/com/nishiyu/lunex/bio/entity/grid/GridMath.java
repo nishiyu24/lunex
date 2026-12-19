@@ -44,7 +44,7 @@ public final class GridMath {
      *
      * @param burnTicksPerItem 1 個あたりの燃焼 tick（0 以下は燃料ではない）
      * @param available        スロット内の個数
-     * @param requested        Lua から要求された最大個数
+     * @param requested        プログラムが要求した最大個数
      * @param space            バッファの空き容量
      */
     public static int fuelItemsToBurn(int burnTicksPerItem, int available, int requested, int space) {
@@ -69,34 +69,34 @@ public final class GridMath {
         return Math.max(1, (int) Math.ceil(bbHeight - 1.0e-4f));
     }
 
-    /** Lua 制御（mechanical）モブに保証する最小インベントリ（旧タートルの 16 スロットを 9 の倍数へ切り上げ）。 */
+    /** mechanical のモブに保証する最小インベントリ（旧タートルの 16 スロットを 9 の倍数へ切り上げ）。 */
     public static final int MECHANICAL_MIN_INVENTORY = 18;
     public static final int MAX_INVENTORY = 54;
 
     /**
-     * モブのインベントリサイズ。9 の倍数へ切り上げ、上限 54。Lua 制御モブは最低 {@link #MECHANICAL_MIN_INVENTORY}。
+     * モブのインベントリサイズ。9 の倍数へ切り上げ、上限 54。mechanical のモブは最低 {@link #MECHANICAL_MIN_INVENTORY}。
      */
     public static int inventorySize(int requested, boolean mechanical) {
         int size = requested > 0 ? Math.min((int) Math.ceil(requested / 9.0) * 9, MAX_INVENTORY) : 0;
         return mechanical ? Math.max(size, MECHANICAL_MIN_INVENTORY) : size;
     }
 
-    /** Lua の 1 始まりスロット番号を 0 始まりへ変換する。範囲外なら -1。 */
-    public static int toSlotIndex(int luaSlot, int containerSize) {
-        int index = luaSlot - 1;
+    /** プログラムの 1 始まりスロット番号を 0 始まりへ変換する。範囲外なら -1。 */
+    public static int toSlotIndex(int slot, int containerSize) {
+        int index = slot - 1;
         return (index >= 0 && index < containerSize) ? index : -1;
     }
 
     /**
      * BioMob のグリッド動作（旧タートル API 互換）で使う方向指定の解決ロジック。
      * <p>
-     * Lua からは {@code Direction.FRONT} などの文字列定数で方向を受け取り、
+     * Lunex Script の {@code Direction.FRONT} など（ホストが小文字の名前にする）で方向を受け取り、
      * モブの現在のグリッド向き（水平 4 方向）を基準にワールド上の {@link Direction} へ変換する。
      */
     public static final class GridDirection {
 
-        /** Lua 側へ公開する {@code Direction} テーブルのキー（値は小文字化した文字列）。 */
-        public static final List<String> LUA_CONSTANTS = List.of(
+        /** 方向の名前（{@code Direction} の値。解決には小文字にして渡す）。 */
+        public static final List<String> CONSTANTS = List.of(
                 "UP", "DOWN", "LEFT", "RIGHT", "FRONT", "BACK", "NORTH", "SOUTH", "EAST", "WEST");
 
         private GridDirection() {
@@ -144,16 +144,6 @@ public final class GridMath {
             return facing.toYRot();
         }
 
-        /** Lua グローバル {@code Direction} を定義するチャンク。 */
-        public static String luaEnumDefinition() {
-            StringBuilder sb = new StringBuilder("Direction = { ");
-            for (int i = 0; i < LUA_CONSTANTS.size(); i++) {
-                String key = LUA_CONSTANTS.get(i);
-                if (i > 0) sb.append(", ");
-                sb.append(key).append("='").append(key.toLowerCase(Locale.ROOT)).append('\'');
-            }
-            return sb.append(" }").toString();
-        }
     }
 
     /**
@@ -199,7 +189,7 @@ public final class GridMath {
 
     /**
      * BioMob インベントリ（{@link Container}）のスロット指定操作。
-     * スロット番号はすべて 0 始まり（Lua からの 1 始まり変換は呼び出し側で行う）。
+     * スロット番号はすべて 0 始まり（プログラムからの 1 始まり変換は呼び出し側で行う）。
      */
     public static final class GridInventory {
 

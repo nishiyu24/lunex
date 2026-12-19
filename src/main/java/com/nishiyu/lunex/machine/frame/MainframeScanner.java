@@ -7,7 +7,6 @@ import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeCompo
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;

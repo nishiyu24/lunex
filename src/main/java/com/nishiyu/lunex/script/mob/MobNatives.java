@@ -37,14 +37,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 /**
- * モブの個別プログラムのホストの関数（PL-6b。台帳 {@link ScriptLedger} のモブの項目に結び付ける）。Lua の {@code MobEntityAPI}・
- * {@code EntitySystemAPI} と同じ処理を、スクリプトの所有スレッド（サーバーの主スレッド）でその場で行う。
+ * モブの個別プログラムのホストの関数（PL-6b。台帳 {@link ScriptLedger} のモブの項目に結び付ける）。
+ * 処理は、スクリプトの所有スレッド（サーバーの主スレッド）でその場で行う。
  *
  * <ul>
  *   <li>グリッドの動作（{@code forward}・{@code back}・{@code up}・{@code down}・{@code turnLeft}・{@code turnRight}・{@code dig}・{@code place}）は
  *       外部の処理（{@link HostOp}）として始め、{@code Task<bool>} を返す。動作はモブの tick で進み、終わると次のスクリプトの tick に結果が届く。
  *       {@code place} は即時に終わるが、形をそろえて同じく {@code Task<bool>}</li>
- *   <li>スロット番号は 1 から（Lua と同じ）。範囲外は失敗の値（0・{@code false}・{@code null}）。個数が負なら位置付きの誤り</li>
+ *   <li>スロット番号は 1 から。範囲外は失敗の値（0・{@code false}・{@code null}）。個数が負なら位置付きの誤り</li>
  *   <li>関数はホストのモブに対して働く（受け手の {@code mob} はこのモブだけ）</li>
  * </ul>
  */

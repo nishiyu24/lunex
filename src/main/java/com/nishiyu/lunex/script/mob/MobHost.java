@@ -32,12 +32,11 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * モブ 1 体の個別プログラム（ホスト {@code mob}。PL-6b。SCRIPT_LANGUAGE.md §5.7）。旧来の Lua の VM（{@code EntityServerLuaVM}）に代わる。
+ * モブ 1 体の個別プログラム（ホスト {@code mob}。PL-6b。SCRIPT_LANGUAGE.md §5.7）。
  *
  * <ul>
  *   <li><b>起動</b>: モブのワークスペースのプログラム（{@code .lx}）を検査・コンパイルし、{@code async Task main(Mob mob)} をタスクとして始める。
- *       {@code mechanical} のモブだけが動かせる。誤りがあれば動かさず、位置付きの誤りを {@code LastError} に書く。Lua のプログラム（{@code .lua}）は
- *       動かさず、書き直しを案内する（原文はそのまま残す）</li>
+ *       {@code mechanical} のモブだけが動かせる。誤りがあれば動かさず、位置付きの誤りを {@code LastError} に書く</li>
  *   <li><b>実行</b>: スクリプトはサーバーの tick の終わりに主スレッドで進む（{@link MobScripts}）。ホストの関数はその場でモブを読み書きする。
  *       グリッドの動作は {@code Task<bool>} を返し、モブの tick で動作が終わると結果が届く</li>
  *   <li><b>保存</b>: ワールドの保存で実行状態をエンティティの NBT に書き、読み込み後に続きから動かす（{@code main} をやり直さない）。戻せないときは
@@ -68,8 +67,6 @@ public final class MobHost implements ScriptHost {
     private EntityRef self;
     /** 読み込んだが、まだ戻していない実行状態（ワールドに参加した最初の tick に戻す）。 */
     private CompoundTag pendingRestore;
-    /** 旧ワールド（Lua の版）で動いていたプログラム。最初の tick に 1 度だけ起動を試みる（{@code .lua} なら案内を出す）。 */
-    private String pendingStart;
     /** 戻せなかった実行状態（次に起動するまで NBT に残す）。 */
     private CompoundTag rejected;
     private boolean disposed;
@@ -146,7 +143,7 @@ public final class MobHost implements ScriptHost {
         if (name == null || name.isBlank()) return null;
         String n = name.trim();
         String lower = n.toLowerCase(Locale.ROOT);
-        if (lower.endsWith(LunexScript.FILE_EXTENSION) || lower.endsWith(".lua")) return n;
+        if (lower.endsWith(LunexScript.FILE_EXTENSION)) return n;
         return n + LunexScript.FILE_EXTENSION;
     }
 
@@ -172,7 +169,6 @@ public final class MobHost implements ScriptHost {
         stop();
         rejected = null;
         pendingRestore = null;
-        pendingStart = null;
         String file = fileName(name == null || name.isBlank() ? mob.programName : name);
         if (file == null) {
             error(t("動かすプログラムが選ばれていません", "No program is selected"));
@@ -183,19 +179,10 @@ public final class MobHost implements ScriptHost {
             error(t("個別プログラムは mechanical のモブだけが動かせます", "Only mechanical mobs can run programs"));
             return false;
         }
-        if (file.toLowerCase(Locale.ROOT).endsWith(".lua")) {
-            legacy(file);
-            return false;
-        }
         String text = read(file);
         if (text.isEmpty()) {
-            String base = file.substring(0, file.length() - LunexScript.FILE_EXTENSION.length());
-            if (!read(base + ".lua").isEmpty()) {
-                legacy(base + ".lua");
-            } else {
-                error(t("プログラム " + file + " がありません（ワークスペース " + workspace() + "）",
-                        "Program " + file + " not found (workspace " + workspace() + ")"));
-            }
+            error(t("プログラム " + file + " がありません（ワークスペース " + workspace() + "）",
+                    "Program " + file + " not found (workspace " + workspace() + ")"));
             return false;
         }
         MobScripts.Compiled c = MobScripts.compile(text);
@@ -223,11 +210,6 @@ public final class MobHost implements ScriptHost {
         return true;
     }
 
-    private void legacy(String file) {
-        error(t("[System] " + file + " は Lua のプログラムです。Lua はもう動きません。Lunex Script（.lx）に書き直してください（docs/MOB_PROGRAM_GUIDE.md）。元のファイルはそのまま残っています。",
-                "[System] " + file + " is a Lua program. Lua no longer runs; rewrite it in Lunex Script (.lx) (docs/MOB_PROGRAM_GUIDE.md). The original file is kept."));
-    }
-
     /** 止める（購読・待ちも止め、進行中のグリッドの動作・目的地を消す）。 */
     public void stop() {
         boolean was = state == State.RUNNING;
@@ -248,7 +230,6 @@ public final class MobHost implements ScriptHost {
         stop();
         rejected = null;
         pendingRestore = null;
-        pendingStart = null;
         mob.resetForProgram();
     }
 
@@ -278,19 +259,13 @@ public final class MobHost implements ScriptHost {
     /** モブのサーバーの tick。読み込んだ実行状態があれば、ここで戻す（ワールドに参加した後の最初の tick）。 */
     public void tick() {
         if (disposed) return;
-        if (pendingRestore != null) {
-            restore();
-        } else if (pendingStart != null) {
-            String p = pendingStart;
-            pendingStart = null;
-            start(p);
-        }
+        if (pendingRestore != null) restore();
     }
 
     /** スクリプトの tick の後（{@link MobScripts#tick}）。終わったプログラムを外す。 */
     void afterTick() {
         if (state == State.RUNNING && instance != null && (instance.isStopped() || idle(instance))) {
-            // main が終わり、購読・待ちも残っていない（グリッドのロックと目的地は残す。Lua の版と同じ）
+            // main が終わり、購読・待ちも残っていない（グリッドのロックと目的地は残す）
             MobScripts.remove(instance);
             instance.stop();
             instance = null;
@@ -407,7 +382,7 @@ public final class MobHost implements ScriptHost {
             for (String line : text.split("\n")) lines.add(Component.literal("§c" + line));
             broadcastNearby(lines);
         }
-        com.nishiyu.lunex.network.web.LocalWebSocketServer.sendVmError(com.nishiyu.lunex.lua.VmKind.ENTITY, "biomob_" + mob.getId(), text);
+        com.nishiyu.lunex.network.web.LocalWebSocketServer.sendVmError(com.nishiyu.lunex.network.web.VmKind.ENTITY, "biomob_" + mob.getId(), text);
     }
 
     private void broadcastNearby(List<Component> lines) {
@@ -442,30 +417,22 @@ public final class MobHost implements ScriptHost {
             }
         } else if (pendingRestore != null) {
             tag = pendingRestore.copy();
-        } else if (pendingStart != null) {
-            tag.putString("Program", pendingStart);
-            tag.putBoolean("Start", true);
         }
         if (rejected != null) tag.put("Rejected", rejected.copy());
         out.put(TAG, tag);
     }
 
     /**
-     * エンティティの読み込み。実行状態は、ワールドに参加した最初の tick で戻す。{@code LunexScript} がなく、旧来の {@code WasRunning}
-     * （Lua の版で動いていた）があれば、最初の tick に 1 度だけ起動を試みる（{@code .lua} なら案内を出して止めたまま）。
+     * エンティティの読み込み。実行状態は、ワールドに参加した最初の tick で戻す。
      */
     public void load(CompoundTag in) {
         pendingRestore = null;
-        pendingStart = null;
         rejected = null;
         if (in.contains(TAG, Tag.TAG_COMPOUND)) {
             CompoundTag tag = in.getCompound(TAG);
             program = tag.getString("Program");
             rejected = tag.contains("Rejected", Tag.TAG_COMPOUND) ? tag.getCompound("Rejected").copy() : null;
             if (tag.getBoolean("Running")) pendingRestore = tag.copy();
-            else if (tag.getBoolean("Start") && !program.isEmpty()) pendingStart = program;
-        } else if (in.getBoolean("WasRunning") && mob.programName != null && !mob.programName.isEmpty()) {
-            pendingStart = mob.programName;
         }
     }
 

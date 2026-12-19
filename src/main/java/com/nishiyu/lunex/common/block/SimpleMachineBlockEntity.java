@@ -14,7 +14,6 @@ import com.nishiyu.lunex.machine.frame.MainframeItemHandler;
 import com.nishiyu.lunex.machine.frame.MainframeScanner;
 import com.nishiyu.lunex.machine.frame.MainframeCore.IResourceProvider;
 import com.nishiyu.lunex.network.mcnet.IMCNetDevice;
-import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -164,12 +163,9 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
     public String getWorkspaceId() { return this.core.getWorkspaceId(); }
     public void setWorkspaceId(String id) { this.core.setWorkspaceId(id); }
     public CompoundTag getPersistentData() { return this.core.persistentData; }
-    /** @deprecated PL-6 からマシンは Lunex Script で動く（{@link MainframeCore#script()}）。常に null。 */
-    @Deprecated
-    public CoreMachineServerLuaVM getVM() { return this.core.vm; }
 
-    public boolean isValidSlot(int luaSlot) {
-        return luaSlot >= 1 && luaSlot <= this.mainframeStorage.getSlots();
+    public boolean isValidSlot(int slot) {
+        return slot >= 1 && slot <= this.mainframeStorage.getSlots();
     }
 
     public void updateResourceUsages() {

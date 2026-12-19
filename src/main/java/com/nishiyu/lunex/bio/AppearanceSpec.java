@@ -27,7 +27,7 @@ public final class AppearanceSpec {
         ANYONE,
         /** 変身（shapeshifter）特性を持つモブ。 */
         SHAPESHIFTER,
-        /** 変身特性を持つか、Lua 制御（機械系の外観）。 */
+        /** 変身特性を持つか、mechanical（機械系の外観）。 */
         MECHANICAL
     }
 

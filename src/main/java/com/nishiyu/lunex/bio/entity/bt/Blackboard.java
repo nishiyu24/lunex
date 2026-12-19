@@ -14,7 +14,7 @@ import java.util.*;
  * 旧方式の「モブに 1 つのターゲット欄を全 Goal で共有する」作りを置き換える。葉は読む／書くキーを宣言し
  * （{@link BtNodeSpec.Builder#reads} / {@link BtNodeSpec.Builder#writes}）、構築時に「読むキーをどこかで書いているか」を検証する。
  * <p>
- * メインスレッド専用。Lua スレッドからの読み書きは {@code mob.getBlackboard} / {@code mob.setBlackboard} が複製して受け渡す（決定 LG）。
+ * メインスレッド専用。
  * 保存はしない（ビヘイビア・スクリプトから毎回組み直す）。
  */
 public final class Blackboard {

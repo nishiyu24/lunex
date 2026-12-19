@@ -23,7 +23,7 @@ import static com.nishiyu.lunex.gametest.BioMobBehaviorGameTests.spawn;
  *   <li>被害の通知から 2 tick 以内に逃げ始める</li>
  *   <li>作業（移動）を逃走が中断し（理由 {@code preempted}。結末はタスクごとに 1 度）、逃走の後に作業へ戻る</li>
  *   <li>技の見本 3 種（叩きつけ・突進・回復）の発動 tick と効果</li>
- *   <li>命令（Lua の記憶の書き換え・移動の指示）で見回りを待たずに起きる</li>
+ *   <li>命令（記憶の書き換え・移動の指示）で見回りを待たずに起きる</li>
  * </ul>
  */
 @GameTestHolder(Lunex.MODID)

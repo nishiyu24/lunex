@@ -3,7 +3,7 @@ package com.nishiyu.lunex.network.packet.c2s;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.network.mcnet.ScreenSessionManager;
-import com.nishiyu.lunex.lua.ServerProgramData;
+import com.nishiyu.lunex.network.ServerProgramData;
 import com.nishiyu.lunex.network.packet.s2c.S2CPackets.AppMessageS2CPacket;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
 import com.nishiyu.lunex.network.packet.s2c.S2CPackets.ErrorToastS2CPacket;
@@ -329,7 +329,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     break;
                 case "boot":
                 case "reboot": {
-                    // Lunex Script の個別プログラム（PL-6b）。.lua は動かさず、LastError に書き直しの案内を出す
+                    // Lunex Script の個別プログラム（PL-6b）。誤りは LastError に書く
                     com.nishiyu.lunex.script.mob.MobHost host = bioMob.script();
                     String progName = dat.isEmpty() ? bioMob.programName : dat;
                     if (host != null && progName != null && !progName.isEmpty()) {
@@ -516,6 +516,10 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             reply.putString("revision", revision);
             reply.putString("reason", reason);
             PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "save_result", reply));
+        } else if (!status.equals("saved")) {
+            // 版を渡さない保存（.lx 以外の文字のファイル）はブラウザに結果が届かないので、保存しなかったことをチャットで知らせる（PL-7）
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§c[Lunex] " + target[0] + "/" + target[1]
+                    + " was not saved (" + (reason.isEmpty() ? status : reason) + ")."));
         }
     }
 

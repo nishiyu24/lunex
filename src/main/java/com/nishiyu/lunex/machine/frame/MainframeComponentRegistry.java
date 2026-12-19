@@ -171,8 +171,8 @@ public class MainframeComponentRegistry {
     }
 
     public static final class MainframeConstants {
-        // 機能（feature）: 構成パーツが提供し、Lua モジュール台帳（LuaModuleSpec#requiredFeature）が要求する。
-        // Lua API の名前空間は台帳（api/LuaModules）が持つため、ここには置かない。
+        // 機能（feature）: 構成パーツが提供し、Lunex Script の宣言（ScriptModuleSpec#requiredFeature）が要求する。
+        // API の名前空間は宣言（script/ScriptModules）が持つため、ここには置かない。
         public static final String FEATURE_DATABASE = "lunex:database";
         public static final String FEATURE_ROUTER   = "lunex:router";
         public static final String FEATURE_PROBE    = "lunex:probe";

@@ -288,7 +288,7 @@ class ScriptEditorServiceTest {
                 "ws1/C:x.lx", "../ws1/x.lx", "ws1/", "ws1", "")) {
             assertEquals("bad_name", reason(service.handle(s, req("script_open", "docId", bad))), bad);
         }
-        assertEquals("not_lunex_script", reason(service.handle(s, req("script_open", "docId", "ws1/a.lua"))));
+        assertEquals("not_lunex_script", reason(service.handle(s, req("script_open", "docId", "ws1/a.txt"))));
         assertEquals("outside_workspace", reason(service.handle(s, req("script_open", "docId", "other/a.lx"))));
         assertEquals("host_not_allowed", reason(service.handle(s, req("script_open", "docId", "ws1/a.lx", "host", "ai"))), "マシンのページで AI");
         assertEquals("host_not_allowed", reason(service.handle(s, req("script_open", "docId", "ws1/a.lx", "host", "nope"))));

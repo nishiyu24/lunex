@@ -13,7 +13,7 @@ import java.util.*;
  * <p>
  * 根は {@link Stage} の順の {@code priority}（SCRIPT → AI → SURVIVAL → COMBAT → WORK → FOLLOW → IDLE）。各段には、モブのビヘイビアのうち
  * その段の木を持つものを選んだ順に並べる。Lunex Script の共有 AI（PE-5）は AI 段に載る（{@link #setAiTree}）。
- * Lua の {@code mob.setTree(tree)} は SCRIPT 段に載り（{@code replace = true} なら根を置き換え）、
+ * Java から載せる木（{@link #setScriptTree}。アドオンと試験用）は SCRIPT 段に載り（{@code replace = true} なら根を置き換え）、
  * {@link Stage#AMBIENT} の木は根の外で毎 tick 並行に動く。
  * <p>
  * {@link BehaviorTreeRunner}（モブの唯一の移動・視線の Goal）が毎 tick {@link #tick} を呼ぶ。評価するかどうかは {@link BtRunner}
@@ -96,7 +96,7 @@ public final class MobBrain extends BtRunner {
         rebuild();
     }
 
-    /** Lua の木を載せる（{@code replace} なら根をこの木だけにする）。木は検証済みであること。 */
+    /** SCRIPT 段に木を載せる（{@code replace} なら根をこの木だけにする）。木は検証済みであること。 */
     public void setScriptTree(TreeSpec tree, boolean replace) {
         this.scriptTree = tree.named(tree.label().isEmpty() ? "script" : tree.label());
         this.scriptReplaces = replace;
@@ -138,8 +138,8 @@ public final class MobBrain extends BtRunner {
         rootSpec = assemble();
         if (rootSpec != null) root = compileOrLog(rootSpec);
         if (rootSpec != null && root == null && scriptTree != null) {
-            // Lua の木は setTree の時点で検証済み。それでも組み立てられなければ Lua の木だけを外し、ビヘイビアの木は動かし続ける
-            Lunex.LOGGER.error("[BioMob] mob.setTree の木を外します（モブ {}）", mob.getUUID());
+            // SCRIPT 段の木は載せる前に検証済み。それでも組み立てられなければその木だけを外し、ビヘイビアの木は動かし続ける
+            Lunex.LOGGER.error("[BioMob] SCRIPT 段の木を外します（モブ {}）", mob.getUUID());
             scriptTree = null;
             scriptReplaces = false;
             rootSpec = assemble();
@@ -195,7 +195,7 @@ public final class MobBrain extends BtRunner {
         try {
             return BehaviorTree.compile(spec);
         } catch (IllegalArgumentException e) {
-            // 宣言は起動時（ビヘイビア）・setTree の時点（Lua）で検証済み。ここに来るのは検証の漏れ
+            // 宣言は起動時（ビヘイビア）・載せる前（SCRIPT 段）で検証済み。ここに来るのは検証の漏れ
             errorCount++;
             Lunex.LOGGER.error("[BioMob] 木を組み立てられません（モブ {}）: {}", mob.getUUID(), e.getMessage());
             return null;
@@ -325,7 +325,7 @@ public final class MobBrain extends BtRunner {
         super.taskEnded(leaf, result);
     }
 
-    /** 命令（Lua の記憶の書き換え・移動の指示など）を通知する。 */
+    /** 命令（記憶の書き換え・移動の指示など）を通知する。 */
     public void command(String what) {
         post(new MobEvent(MobEvent.Kind.COMMAND, mob.tickCount, null, what));
     }

@@ -1,7 +1,6 @@
 import {API} from './api.js';
 import {TextEditor} from './text-editor.js';
 import {Templates} from './templates.js';
-import {NodeEditor} from './node-editor.js';
 import {LunexEditor} from './lunex-editor.js';
 
 let currentWorkspace = "default";
@@ -54,7 +53,7 @@ async function createNewFile() {
 }
 
 /** 拡張子を足さない名前に .lx を足す（サーバーの ProgramFiles.withKnownExtension と同じ規則。PL-6c）。 */
-const KNOWN_EXTENSIONS = [".lx", ".lua", ".html", ".css", ".json", ".txt"];
+const KNOWN_EXTENSIONS = [".lx", ".html", ".css", ".json", ".txt"];
 
 function withKnownExtension(name) {
     if (!name || name.endsWith("/")) return name;
@@ -79,16 +78,10 @@ function isLunexName(name) {
     return !!name && name.toLowerCase().endsWith('.lx');
 }
 
-/** エンティティのページ: .lx なら文字とブロックの編集器、それ以外は BT のノードの画面を見せる。 */
-function showLunexWorkspace(on) {
-    if (!isEntityMode) return;
-    const nodes = document.getElementById('node-editor-area');
-    const area = document.getElementById('editor-area');
+/** エンティティのページ: .lx のときだけホストの選択を見せる（それ以外のファイルはふつうの文字の編集）。 */
+function showLunexHost(on) {
     const host = document.getElementById('lunex-host-select');
-    if (nodes) nodes.classList.toggle('hidden', on);
-    if (area) area.classList.toggle('hidden', !on);
     if (host) host.classList.toggle('hidden', !on);
-    if (on && TextEditor.editorInstance) setTimeout(() => TextEditor.editorInstance.layout(), 0);
 }
 
 /** エンティティのページで選んだホスト（mob: この個体のプログラム、ai: AI の定義）。マシンのページは既定（machine）。 */
@@ -117,7 +110,7 @@ async function openLunex(fullName, {keepText = null} = {}) {
         showToast("The text editor is not ready yet.", "error");
         return false;
     }
-    showLunexWorkspace(true);
+    showLunexHost(true);
     TextEditor.updateLanguage(fullName);
     if (keepText === null) LunexEditor.unbind(); // 明示的に読み込む: 同じ文書でも開き直す
     let opened;
@@ -203,16 +196,8 @@ async function bootstrap() {
     }
 
     LunexEditor.notify = showToast;
-    const payload = await API.fetchSuggestions();
-    if (payload && payload.suggestions) {
-        if (isEntityMode) {
-            NodeEditor.init(payload);
-            // .lx の文字・ブロックの編集器（PL-5）。Lua の一覧は使わない
-            if (document.getElementById('editor-container')) await TextEditor.init([], payload.mcLang || "en_us");
-        } else {
-            await TextEditor.init(payload.suggestions, payload.mcLang || "en_us");
-        }
-    }
+    const payload = await API.fetchApiData();
+    if (payload) await TextEditor.init(payload.mcLang || "en_us");
 
     isEditorInitialized = true;
 
@@ -243,12 +228,18 @@ function bindEditorEvents() {
     });
 
     const nameInput = document.getElementById('program-name-input');
+    if (nameInput) {
+        nameInput.addEventListener('input', (e) => {
+            TextEditor.updateLanguage(e.target.value);
+        });
+    }
     if (nameInput && isEntityMode) {
-        // .lx の名前に決まったら、その文書を開く（BT のノードの内容は Lunex Script ではないので持ち込まない）
+        // .lx の名前に決まったら、その文書を開く（エンティティのページは入力中の文字を持ち込まない）
         nameInput.addEventListener('change', () => {
             const name = normalizedNameInput();
+            TextEditor.updateLanguage(name);
             if (isLunexName(name)) openLunex(`${currentWorkspace}/${name}`);
-            else showLunexWorkspace(false);
+            else showLunexHost(false);
         });
     }
     const hostSelect = document.getElementById('lunex-host-select');
@@ -262,9 +253,6 @@ function bindEditorEvents() {
         });
     }
     if (nameInput && !isEntityMode) {
-        nameInput.addEventListener('input', (e) => {
-            TextEditor.updateLanguage(e.target.value);
-        });
         // .lx の名前に決まったら文書を開く（入力中の文字は保つ）。保存の基準の版と Java の診断はこの文書のもの。拡張子がなければ .lx（PL-6c）
         nameInput.addEventListener('change', () => {
             const name = normalizedNameInput();
@@ -321,22 +309,11 @@ function bindEditorEvents() {
                 return;
             }
 
-            let code = "";
-            if (isEntityMode) {
-                try {
-                    code = NodeEditor.generateLua();
-                } catch (err) {
-                    console.error("Node Generation Error:", err);
-                    showToast(err.message, "error");
-                    return;
-                }
-            } else {
-                if (TextEditor.hasErrors()) {
-                    showToast("Syntax error!\nPlease fix the red underlined/highlighted areas before saving.", "error");
-                    return;
-                }
-                code = TextEditor.getCode();
+            if (TextEditor.hasErrors()) {
+                showToast("Syntax error!\nPlease fix the red underlined/highlighted areas before saving.", "error");
+                return;
             }
+            const code = TextEditor.getCode();
 
             try {
                 const res = await API.saveProgram(programName, code);
@@ -410,7 +387,7 @@ function bindVmEvents() {
 
             if (!isSameVm || !hasDraft) {
                 await loadSpecificProgram(`${currentWorkspace}/${activeLockedFile}`);
-            } else if (nameInput && (!isEntityMode || isLunexName(nameInput.value))) {
+            } else if (nameInput) {
                 await resumeEditing(nameInput.value);
             }
         } else {
@@ -432,7 +409,7 @@ function bindVmEvents() {
                 if (nameInput && nameInput.value) {
                     await loadSpecificProgram(`${currentWorkspace}/${nameInput.value}`);
                 }
-            } else if (nameInput && (!isEntityMode || isLunexName(nameInput.value))) {
+            } else if (nameInput) {
                 await resumeEditing(nameInput.value);
             }
         }
@@ -445,6 +422,7 @@ function bindVmEvents() {
             await openLunex(`${currentWorkspace}/${name}`, {keepText: TextEditor.getCode()});
         } else {
             TextEditor.updateLanguage(name);
+            if (isEntityMode) showLunexHost(false);
         }
     }
 
@@ -652,13 +630,10 @@ async function loadSpecificProgram(fullName) {
         const data = await API.loadProgram(fullName);
 
         if (data.content !== undefined) {
-            if (isEntityMode) {
-                showLunexWorkspace(false);
-                NodeEditor.loadLua(data.content);
-            } else {
-                TextEditor.setCode(data.content);
-                TextEditor.updateLanguage(fullName);
-            }
+            // .lx 以外はふつうの文字として開く。言語を先に替えて .lx の文書を閉じる（その下書きに入れない）
+            if (isEntityMode) showLunexHost(false);
+            TextEditor.updateLanguage(fullName);
+            TextEditor.setCode(data.content);
 
             sessionStorage.setItem("currentFilePath", fullName);
             console.log(`[Load] Loaded file: ${fullName}`);

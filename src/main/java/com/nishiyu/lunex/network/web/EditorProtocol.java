@@ -4,12 +4,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.nishiyu.lunex.common.util.ProgramFiles;
-import com.nishiyu.lunex.lua.VmKind;
+import com.nishiyu.lunex.network.web.VmKind;
 import com.nishiyu.lunex.script.editor.EditorSession;
 import com.nishiyu.lunex.script.editor.ScriptEditorService;
 
 /**
- * ブラウザのエディタからの要求を振り分ける（PL-4）。旧来の Lua 編集の要求（{@code get_api_data}・{@code get_files}・{@code load_file}・
+ * ブラウザのエディタからの要求を振り分ける（PL-4）。ファイルの要求（{@code get_api_data}・{@code get_files}・{@code load_file}・
  * {@code save_file}・{@code delete_file}・{@code get_link_info}）と、Lunex Script の {@code script_*}（{@link ScriptEditorService}）。
  * ゲームへの依存は {@link Backend} に分けたので、通信なしで試験できる。
  *

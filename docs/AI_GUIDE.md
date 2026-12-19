@@ -2,8 +2,8 @@
 
 BioMob（`lunex:custom_bio_mob`）の判断を、**Lunex Script のプログラム 1 本**で書けます。これを **共有 AI** と呼びます。同じ AI を載せたモブは、命令列を共有しながら、変数はそれぞれのモブが持ちます。
 
-- この文書は、共有 AI の書き方・載せ方と、Lua のビヘイビアツリー（[BEHAVIOR_TREE.md](BEHAVIOR_TREE.md)）からの移行ガイドです。同梱の見本（ボス・NPC・メイド）を全文載せています。
-- 言語の規則は [SCRIPT_LANGUAGE.md](SCRIPT_LANGUAGE.md)、AI の実行の規則は [§5.5](SCRIPT_LANGUAGE.md#pe5-rules)、API の一覧と Lua からの対応は [SCRIPT_API_MIGRATION.md](SCRIPT_API_MIGRATION.md) にあります。
+- この文書は、共有 AI の書き方・載せ方のガイドです。ノードの動きの細部は [BEHAVIOR_TREE.md](BEHAVIOR_TREE.md)（Java 側の仕様）にあります。同梱の見本（ボス・NPC・メイド）を全文載せています。
+- 言語の規則は [SCRIPT_LANGUAGE.md](SCRIPT_LANGUAGE.md)、AI の実行の規則は [§5.5](SCRIPT_LANGUAGE.md#pe5-rules) にあります。
 - この文書の `lunex` の例は、すべて試験（台帳の型検査・書式化・ブロック表示・コンパイル）を通ります。見本は同梱のファイルと同じ文字です（`AiSamplesTest`）。
 
 | 章 | 内容 |
@@ -11,7 +11,7 @@ BioMob（`lunex:custom_bio_mob`）の判断を、**Lunex Script のプログラ�
 | [1](#1-共有-ai-の置き場所と載せ方) | 置き場所と載せ方（BioPrinter・コマンド・NBT・Java） |
 | [2](#2-書き方の要点) | 書き方の要点（木・条件・行動・イベント・感知） |
 | [3](#3-同梱の見本) | 同梱の見本（ボス・NPC・メイド） |
-| [4](#4-lua-のビヘイビアツリーからの移行) | Lua のビヘイビアツリーからの移行 |
+| [4](#4-例-相棒右クリックで待てとついて来いを切り替える) | 例: 相棒（右クリックで待て・ついて来い） |
 | [5](#5-注意点と制約) | 注意点と制約 |
 
 ---
@@ -38,11 +38,12 @@ BioMob（`lunex:custom_bio_mob`）の判断を、**Lunex Script のプログラ�
 | 召喚の NBT | `/summon lunex:custom_bio_mob ~ ~ ~ {LunexAi:{Id:"lunex:maid"}}` |
 | Java（アドオン） | `mob.ai.assign("lunex:maid")`（`CustomBioMobEntity#ai` は `MobAi`） |
 
-- AI を載せたモブの木は `root > AI > …` から始まります。AI 段は、ビヘイビアの段より前です（その前の SCRIPT 段は Lua の `mob.setTree` が使っていた段で、PL-6b から個別プログラムが Lunex Script になり、ゲームの中から載せる道はなくなりました）。AI が何もしない・止まったときは、ビヘイビアの木が動きます。
+- AI を載せたモブの木は `root > AI > …` から始まります。AI 段は、ビヘイビアの段より前です（その前の SCRIPT 段は、Java から木を載せる入口です。アドオンと試験だけが使い、ゲームの中から載せる道はありません）。AI が何もしない・止まったときは、ビヘイビアの木が動きます。
 - 状態は `/lunex ai status <モブ>` で見られます（版・状態・止めた理由・実行中の枝）。止まった AI は `/lunex ai reset <モブ>` でやり直せます。
-- 命令は `/lunex ai command <モブ> <名前>` で送れます。AI は `mob.on("command", …)` で受けます。
+- 命令は `/lunex ai command <モブ> <名前>`、または個別プログラムの `mob.command("名前")`（[MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md#33-共有-ai-を載せて命令を送る)）で送れます。AI は `mob.on("command", …)` で受けます。
+- AI の変数の中身を外から読む方法は、まだありません。
 
-BioMob は自然には湧かず、「種類」もないので、種類ごとの既定の AI はありません。載せるのは上の 4 つの方法だけです。
+BioMob は自然には湧かず、「種類」もないので、種類ごとの既定の AI はありません。載せるのは上の 4 つの方法と、個別プログラムの `mob.setAi("ID")`（外すのは `mob.clearAi()`）だけです。
 
 ---
 
@@ -52,7 +53,7 @@ BioMob は自然には湧かず、「種類」もないので、種類ごとの�
 
 | 書くもの | 書き方 | 動き |
 | :--- | :--- | :--- |
-| 木 | `bt.priority(…)`・`bt.sequence(…)`・`bt.selector(…)`・`bt.parallel(…)`、修飾 `bt.timeout(ticks, …)` など | BT のノードと同じ（[BEHAVIOR_TREE.md 14 章](BEHAVIOR_TREE.md#14-命令セットノード一覧)） |
+| 木 | `bt.priority(…)`・`bt.sequence(…)`・`bt.selector(…)`・`bt.parallel(…)`、修飾 `bt.timeout(ticks, …)` など | BT のノードと同じ（[BEHAVIOR_TREE.md 6 章](BEHAVIOR_TREE.md#6-命令セットノード一覧)） |
 | 条件 | `bt.when(() => 条件, 子)`・`bt.check(() => 条件)` | 条件の関数は値を読むだけ（代入できない）。条件が偽になると子を中断する |
 | 行動 | `bt.run(() => mob.moveTo(…))` | 始めるたびに関数を呼び、返した行動（`Act`）を動かす |
 | 観測 | `mob.healthBelow(50)`・`mob.timeBetween(1000, 9000)`・`mob.near(target)` など | 条件・行動の関数の中で使う。値は主スレッドが用意する |
@@ -235,38 +236,17 @@ Node main(Mob mob) {
 ```
 
 - **割り込みの後に戻れるのは、仕事の状態を変数に持っているからです。** 戦闘（`defend`）は上の枝なので、敵が来ると仕事を中断します。敵が去ると `bt.priority` が下の枝を選び直し、変数 `task` が `"work"` のままなので収穫に戻ります。掘りかけのカボチャは元に戻りますが、残ったカボチャは見つけ直して続けます。
-- 命令は変数を書き換えるだけで、木は変えません（Lua の `mob.setBlackboard` で記憶を書き換えていた書き方の置き換え）。
+- 命令は変数を書き換えるだけで、木は変えません。
 - 確かめた試験: `AiSamplesTest#maidSwitchesOnCommandsAndResumesItsWorkAfterAnInterruption`（命令の切り替え、付き添う相手、敵が去った後に同じカボチャへ戻る）、`AiSamplesGameTests#maidResumesHarvestingAfterCommandsAndAnInterruption`（ワールドで 1 つ収穫 → 待機の間は収穫しない → 再開 → 敵と戦う間は収穫しない → 敵が去ると残りを収穫しきる）。
 
 ---
 
-## 4. Lua のビヘイビアツリーからの移行
+## 4. 例: 相棒（右クリックで「待て」と「ついて来い」を切り替える）
 
-Lua の `mob.setTree` で木を組んでいたプログラムは、自動では変換しません。次の表に沿って書き直してください（全項目の対応は [SCRIPT_API_MIGRATION.md](SCRIPT_API_MIGRATION.md)）。PL-6b から Lua の個別プログラムは動かないので、Lua の木はもう使えません（コードの撤去は PL-7）。個別プログラムから共有 AI を載せるには `mob.setAi("ID")` を使います（[MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md)）。
-
-| Lua（[BEHAVIOR_TREE.md](BEHAVIOR_TREE.md)） | Lunex Script の共有 AI | 違い |
-| :--- | :--- | :--- |
-| モブごとのプログラムで `mob.setTree(木)` | 定義ファイル 1 つ（`Node main(Mob mob)` が木を返す）を、モブに載せる（[1.2](#12-モブに載せる)） | 定義は全員で共有。変数はモブごと |
-| 記憶（`store = "enemy"`・`key = "enemy"`） | `main` の中の変数（`Entity? enemy = null;`） | 記憶のキーの打ち間違いは、変数の未宣言として型検査で分かる |
-| `bt.cond.entity_near{ type, radius, store }` | `mob.sense(type, { radius }, { found: e => { enemy = e; }, lost: … })` | 見つけた・見失ったを関数で受ける |
-| `bt.cond.has{ key = "enemy" }` | `bt.when(() => enemy != null, …)` | 条件は値を読むだけの関数 |
-| `bt.action.clear{ key }` | 変数に `null` を入れる（イベント・行動の関数の中で） | |
-| `bt.guard{ 条件, 子 }`・条件のノード | `bt.when(() => 条件, 子)`・`bt.check(() => 条件)` | 条件の葉は `mob.healthBelow(50)` のような関数になる |
-| `bt.action.attack_melee{ key = "enemy" }` | `bt.run(() => mob.attackMelee(target))` | キーではなく値（`Entity`・`Pos`）を渡す。省ける引数は最後のオブジェクト `{ speed: 1.2 }` |
-| `bt.action.find_block{ block, store = "log" }` | `bt.run(() => mob.findBlock(block, p => { log = p; }))` | 見つけた位置を関数で受ける |
-| `bt.cond.daytime` | `mob.daytime()`、時刻の範囲は `mob.timeBetween(from, to)` | `timeBetween` は PE-6 で追加（Lua では `bt.cond.time_between{ from, to }`） |
-| `bt.behavior("lunex:farming")` | `bt.behavior("lunex:farming")` | 同じ |
-| `mob.setBlackboard("stay_at", …)` で命令を伝える | 送る側は `/lunex ai command <モブ> stay`、または個別プログラムの `mob.command("stay")`（[MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md#33-共有-ai-を載せて命令を送る)）、受ける側は `mob.on("command", name => { … })` | 命令は変数を書き換えるイベント |
-| `function on_click() … end` | `mob.on("click", player => { … })` | 押したプレイヤーを受け取る |
-| `bt.cond.owner_threat{ store }` | `mob.on("threat", attacker => { … })` | 相手を受け取るイベント |
-| `mob.getBlackboard("enemy")` で中身を見る | `/lunex ai status <モブ>`（実行中の枝と状態） | 変数の中身を外から読む方法はまだない |
-
-### 4.1 例: 「相棒」（BEHAVIOR_TREE.md 3.4）を移す
-
-[BEHAVIOR_TREE.md 3.4](BEHAVIOR_TREE.md#34-命令を聞く木は替えず記憶を書き換える) の「右クリックで待て ⇔ ついて来い」を書き直したものです。
+近くのプレイヤーに付いて歩き、右クリックされるたびに「その場で待つ」と「付いて来る」を切り替えます。敵が来たら戦い、300 tick で打ち切ります。同梱の見本ではありません（使うときはデータパックかワールドのフォルダに書きます。[1.1](#11-置き場所と-id)）。
 
 ```lunex
-// BEHAVIOR_TREE.md 3.4 の「相棒」を共有 AI に移したもの。右クリックで「待て」と「ついて来い」を切り替える
+// 相棒。右クリックで「待て」と「ついて来い」を切り替える
 Node main(Mob mob) {
     Entity? enemy = null;
     Entity? leader = null;
@@ -314,10 +294,8 @@ Node main(Mob mob) {
 }
 ```
 
-Lua 版との違い:
-
-- **記憶のキーと `inputs` が要らなくなりました。** `leader`・`enemy` は変数です。Lua 版は木の外から書くキー（`stay_at`）を `inputs` で宣言していました。
-- **「待て」はその場で止まります。** Lua 版は待つ場所（プレイヤーの座標）を記憶させ、戦った後にそこへ戻りました。共有 AI はエンティティの座標を読めない（取っ手は体力と種類だけ）ので、同じ動きは書けません。場所に戻したいときは、目印のブロックを置いて `mob.findBlock` で探します（[3.2](#32-npclunexnpc-時刻で予定を変える)）。
+- **記憶のキーは要りません。** `leader`・`enemy`・`staying` は `main` の中の変数です。打ち間違いは未宣言の変数として型検査で分かります。
+- **「待て」はその場で止まります。** 共有 AI はエンティティの座標を読めない（取っ手は体力と種類だけ）ので、待つ場所を覚えて、戦った後にそこへ戻る動きは書けません。場所に戻したいときは、目印のブロックを置いて `mob.findBlock` で探します（[3.2](#32-npclunexnpc-時刻で予定を変える)）。
 - **`bt.when` が見張る条件は、値が変わったときだけ計算し直します。** `mob.near(l, …)` は主スレッドが毎 tick 調べ、変わったときだけスクリプトを動かします。
 
 ---

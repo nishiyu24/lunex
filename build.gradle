@@ -176,9 +176,6 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
-    // ==== 変更: 超軽量で拡張性抜群の LuaJ エンジン ====
-    jarJar(implementation('org.luaj:luaj-jse:3.0.1'))
-    additionalRuntimeClasspath 'org.luaj:luaj-jse:3.0.1'
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:19.+"
     runtimeOnly "mezz.jei:jei-1.21.1-neoforge:19.+"
     // ===================================================

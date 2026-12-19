@@ -5,9 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.lua.EditorCatalog;
-import com.nishiyu.lunex.lua.ServerProgramData;
-import com.nishiyu.lunex.lua.VmKind;
+import com.nishiyu.lunex.network.ServerProgramData;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.editor.EditorSession;
@@ -38,7 +36,7 @@ import java.util.concurrent.TimeUnit;
  *       応答は要求した接続にだけ返し、書き込みは接続ごとに 1 つずつ行う</li>
  *   <li>編集対象の切り替え（{@link #setActiveVm}）で、開いている Lunex Script の文書を無効にする（ブラウザは開き直す）</li>
  *   <li>フレーム: 1 メッセージ 8 MiB まで、分割・ping に対応（{@link WebSocketFrames}）</li>
- *   <li>要求の振り分けは {@link EditorProtocol}（旧来の Lua の要求と {@code script_*}）</li>
+ *   <li>要求の振り分けは {@link EditorProtocol}（ファイルの要求と {@code script_*}）</li>
  * </ul>
  */
 public class LocalWebSocketServer {
@@ -302,30 +300,18 @@ public class LocalWebSocketServer {
         }
     }
 
-    /** ゲーム側の処理（旧来の Lua 編集の要求）。 */
+    /** ゲーム側の処理（ファイルの一覧・読み書きと、エディタの言語）。 */
     private static final class GameBackend implements EditorProtocol.Backend {
         @Override
         public JsonObject apiData(VmKind kind) {
             JsonObject res = new JsonObject();
-            // 補完・ツリーエディタのノードはセッションの VM 種別に応じて台帳から生成する
-            EditorCatalog.toJson(kind).entrySet().forEach(e -> res.add(e.getKey(), e.getValue()));
+            // 補完と説明は script_* が返すので、ここでは翻訳だけを送る
             String mcLang = "en_us";
             try {
                 mcLang = net.minecraft.client.Minecraft.getInstance().options.languageCode;
             } catch (Throwable ignored) {
             }
             res.addProperty("mcLang", mcLang);
-            JsonObject registries = new JsonObject();
-            JsonArray entities = new JsonArray();
-            net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.keySet().forEach(rl -> entities.add(rl.toString()));
-            registries.add("entities", entities);
-            JsonArray blocks = new JsonArray();
-            net.minecraft.core.registries.BuiltInRegistries.BLOCK.keySet().forEach(rl -> blocks.add(rl.toString()));
-            registries.add("blocks", blocks);
-            JsonArray items = new JsonArray();
-            net.minecraft.core.registries.BuiltInRegistries.ITEM.keySet().forEach(rl -> items.add(rl.toString()));
-            registries.add("items", items);
-            res.add("registries", registries);
             return res;
         }
 

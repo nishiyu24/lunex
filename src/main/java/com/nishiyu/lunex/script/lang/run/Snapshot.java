@@ -39,10 +39,9 @@ public final class Snapshot {
 
     /**
      * 保存形式の版（形を変えたら上げる）。版 2（PE-5）でホストが持ち続ける値（{@link ScriptInstance#pin}）を末尾に足した。
-     * 版 1 はその並びがないだけなので読める（結び付けた値なし）。それより古い・新しい版は読まない。
+     * この版だけを読む（PL-7 で版 1 の読み込みをやめた）。
      */
     public static final int FORMAT_VERSION = 2;
-    private static final int OLDEST_READABLE_VERSION = 1;
     private static final int MAGIC = 0x4C58534E; // "LXSN"
 
     public enum Reason {
@@ -416,8 +415,8 @@ public final class Snapshot {
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(data));
             if (data.length < 8 || in.readInt() != MAGIC) return new Rejected(Reason.NOT_A_SNAPSHOT, "bad magic", raw);
             int version = in.readInt();
-            if (version < OLDEST_READABLE_VERSION || version > FORMAT_VERSION) {
-                return new Rejected(Reason.FORMAT_VERSION, "format " + version + " (expected " + OLDEST_READABLE_VERSION + ".." + FORMAT_VERSION + ")", raw);
+            if (version != FORMAT_VERSION) {
+                return new Rejected(Reason.FORMAT_VERSION, "format " + version + " (expected " + FORMAT_VERSION + ")", raw);
             }
             String id = in.readUTF();
             if (!id.equals(program.id())) {
@@ -437,7 +436,7 @@ public final class Snapshot {
             } catch (ScriptInstance.LinkException e) {
                 return new Rejected(Reason.LINK, e.getMessage(), raw);
             }
-            new Reader(inst, payload, version).read();
+            new Reader(inst, payload).read();
             reattach(inst);
             return new Restored(inst);
         } catch (RejectException e) {
@@ -485,11 +484,9 @@ public final class Snapshot {
         final Map<Long, Fiber> fibersById = new HashMap<>();
         final List<long[]> waiterLinks = new ArrayList<>(); // [heap index of task, fiber id]
         final BitSet[] boundaries;
-        final int version;
 
-        Reader(ScriptInstance inst, byte[] payload, int version) {
+        Reader(ScriptInstance inst, byte[] payload) {
             this.inst = inst;
-            this.version = version;
             this.program = inst.program();
             this.in = new DataInputStream(new ByteArrayInputStream(payload));
             this.total = payload.length;
@@ -642,13 +639,11 @@ public final class Snapshot {
                 for (int k = 0; k < n; k++) args[k] = resolve(rawValue());
                 inst.restoreIntake(new ScriptInstance.EventIntake(event, args));
             }
-            if (version >= 2) {
-                int pins = size();
-                if (pins > inst.limits().maxTasks()) throw corrupt("pin count");
-                for (int i = 0; i < pins; i++) {
-                    String tag = in.readUTF();
-                    inst.pins.add(new ScriptInstance.Pin(tag, resolve(rawValue())));
-                }
+            int pins = size();
+            if (pins > inst.limits().maxTasks()) throw corrupt("pin count");
+            for (int i = 0; i < pins; i++) {
+                String tag = in.readUTF();
+                inst.pins.add(new ScriptInstance.Pin(tag, resolve(rawValue())));
             }
             if (in.available() != 0) throw corrupt("trailing data");
         }

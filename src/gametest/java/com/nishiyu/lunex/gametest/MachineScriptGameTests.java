@@ -5,7 +5,7 @@ import com.nishiyu.lunex.common.block.ProbeBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
-import com.nishiyu.lunex.lua.ServerProgramData;
+import com.nishiyu.lunex.network.ServerProgramData;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.script.machine.MachineHost;
@@ -27,11 +27,11 @@ import java.nio.file.Path;
 import java.util.UUID;
 
 /**
- * マシンの Lunex Script（PL-6a）。旧来の Lua の VM に代わり、マシンは {@code .lx} のプログラムを {@link MachineHost} で動かす。
+ * マシンの Lunex Script（PL-6a）。マシンは {@code .lx} のプログラムを {@link MachineHost} で動かす。
  * <ul>
  *   <li>起動・{@code console.log} が端末に出る・{@code tick} のイベント・自分への {@code net.send}（{@code net_receive}）</li>
  *   <li>チェストの中身を読む・動かす（{@code "self:east"} の対象）、赤石の入力と、プローブからの {@code redstone} のイベント</li>
- *   <li>実行時の誤りは起きた処理だけを止めて端末に出す。検査の誤り・Lua のプログラム・権限のない名前では動かさない</li>
+ *   <li>実行時の誤りは起きた処理だけを止めて端末に出す。検査の誤り・ないプログラム・権限のない名前では動かさない</li>
  *   <li>BE の保存と読み込みで続きから動く（{@code main} をやり直さない）。除去で止まる。{@code shutdown}・{@code reboot}</li>
  *   <li>終わらないループがあっても他のマシンが進む。端末の 1 行の実行と書き出し。拡張 MOD のモジュールの実装</li>
  * </ul>
@@ -241,22 +241,6 @@ public class MachineScriptGameTests {
         helper.assertTrue(!h.isRunning(), "誤りのあるプログラムは動かさない");
         helper.assertTrue(h.log().stream().anyMatch(l -> l.contains("2:")), "位置付きの誤り: " + h.log());
         cleanup(helper.getLevel().getServer(), ws);
-        helper.succeed();
-    }
-
-    @GameTest(template = TEMPLATE, timeoutTicks = 20)
-    public static void legacyLuaProgramsDoNotRunAndAreKept(GameTestHelper helper) {
-        String ws = freshWorkspace();
-        MinecraftServer server = helper.getLevel().getServer();
-        SimpleMachineBlockEntity m = place(helper, POS, ws, "startup.lua", "print('hi')");
-        m.getCore().setProgramName("startup"); // 拡張子のない起動プログラム（旧来の既定）
-        MachineHost h = m.getCore().script();
-        helper.assertTrue(!h.start(""), "Lua のプログラムは動かさない");
-        helper.assertTrue(!h.isRunning(), "止まったまま");
-        helper.assertTrue(logged(h, "startup.lua") && logged(h, "MACHINE_GUIDE"), "書き直しを案内する: " + h.log());
-        helper.assertTrue(ProgramSync.read(server, ws, "startup.lua").equals("print('hi')"), "原文はそのまま残す");
-        helper.assertTrue(!h.start("startup.lua"), "名前を直接指定しても動かさない");
-        cleanup(server, ws);
         helper.succeed();
     }
 

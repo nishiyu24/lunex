@@ -20,8 +20,8 @@ import java.util.*;
  * <p>
  * 組み立てノード（{@code bt.sequence} など）・修飾ノード（{@code bt.invert} など）・葉（条件 {@code bt.cond.*}・行動 {@code bt.action.*}）を
  * 同じ台帳に宣言する。引数は {@link ParamList}（型は Lunex Script の {@code int}・{@code double}・{@code string}・{@code bool}）、
- * 黒板のキーを指す引数は {@link KeyUse}（読む／書く・型）で宣言し、構築時（Lua の呼び出し時・起動時）に {@link BehaviorTree#validate} が検証する（決定 LH）。
- * Lua の型名（{@code num} など）は Lua の側で型から導く。Lunex Script の呼び方（{@code mob.moveTo(target)} など）は
+ * 記憶のキーを指す引数は {@link KeyUse}（読む／書く・型）で宣言し、構築時（Java から木を載せるとき・起動時）に {@link BehaviorTree#validate} が検証する（決定 LH）。
+ * Lunex Script の呼び方（{@code mob.moveTo(target)} など）は
  * {@code ScriptLedger} がこの宣言から導く（PL-3。アドオンの葉も同じ規則で型検査できる）。
  * {@link #create} が実行時のノード（{@link BtNode}）をモブの木 1 つにつき 1 つ作る。
  * <p>
@@ -29,23 +29,23 @@ import java.util.*;
  */
 public final class BtNodeSpec {
 
-    /** ノードの種別。{@link #luaPrefix()} は Lua から見える名前の接頭辞。 */
+    /** ノードの種別。{@link #namePrefix()} は完全な名前の接頭辞（{@code bt.cond}）。 */
     public enum Kind {
         COMPOSITE("bt", "組み立て"),
         DECORATOR("bt", "修飾"),
         CONDITION("bt.cond", "条件"),
         ACTION("bt.action", "行動");
 
-        private final String luaPrefix;
+        private final String namePrefix;
         private final String label;
 
-        Kind(String luaPrefix, String label) {
-            this.luaPrefix = luaPrefix;
+        Kind(String namePrefix, String label) {
+            this.namePrefix = namePrefix;
             this.label = label;
         }
 
-        public String luaPrefix() {
-            return luaPrefix;
+        public String namePrefix() {
+            return namePrefix;
         }
 
         public String label() {
@@ -111,14 +111,14 @@ public final class BtNodeSpec {
         return kind;
     }
 
-    /** Lua から見える名前（{@code move_to}）。Lua の名前空間（{@link Kind#luaPrefix()}）ごとに一意。 */
+    /** ノードの名前（{@code move_to}）。接頭辞（{@link Kind#namePrefix()}）ごとに一意。 */
     public String name() {
         return name;
     }
 
-    /** Lua での完全な名前（{@code bt.action.move_to}）。誤りの文・エディタに出す。 */
-    public String luaName() {
-        return kind.luaPrefix() + "." + name;
+    /** 完全な名前（{@code bt.action.move_to}）。誤りの文・文書に出し、Lunex Script の名前を導く元にする。 */
+    public String qualifiedName() {
+        return kind.namePrefix() + "." + name;
     }
 
     public ParamList params() {
@@ -147,18 +147,18 @@ public final class BtNodeSpec {
 
     /** 引数の値を検証する（空なら妥当）。値は String / Double / Boolean。 */
     public List<String> validate(Map<String, ?> values) {
-        return params.check(luaName(), values);
+        return params.check(qualifiedName(), values);
     }
 
     /** 子の数を検証する（空なら妥当）。 */
     public List<String> validateChildren(int count) {
-        if (count < minChildren) return List.of(luaName() + ": 子が " + count + " 個（" + minChildren + " 個以上必要）");
-        if (count > maxChildren) return List.of(luaName() + ": 子が " + count + " 個（" + maxChildren + " 個まで）");
+        if (count < minChildren) return List.of(qualifiedName() + ": 子が " + count + " 個（" + minChildren + " 個以上必要）");
+        if (count > maxChildren) return List.of(qualifiedName() + ": 子が " + count + " 個（" + maxChildren + " 個まで）");
         return List.of();
     }
 
     public Params paramsOf(Map<String, ?> values) {
-        return new Params(luaName(), params, values);
+        return new Params(qualifiedName(), params, values);
     }
 
     /** 実行時のノードを作る。値は {@link #validate} 済みであること。 */
@@ -224,27 +224,27 @@ public final class BtNodeSpec {
     // レジストリへの問い合わせ
     // ==========================================
 
-    private static volatile Map<String, BtNodeSpec> byLuaName;
+    private static volatile Map<String, BtNodeSpec> byQualifiedName;
 
     private static Map<String, BtNodeSpec> index() {
-        Map<String, BtNodeSpec> m = byLuaName;
+        Map<String, BtNodeSpec> m = byQualifiedName;
         if (m != null) return m;
         Map<String, BtNodeSpec> built = new TreeMap<>();
-        for (BtNodeSpec spec : ModRegistries.BT_NODE_REGISTRY) built.putIfAbsent(spec.luaName(), spec);
-        if (!built.isEmpty()) byLuaName = built;
+        for (BtNodeSpec spec : ModRegistries.BT_NODE_REGISTRY) built.putIfAbsent(spec.qualifiedName(), spec);
+        if (!built.isEmpty()) byQualifiedName = built;
         return built;
     }
 
-    /** Lua での名前（{@code bt.action.move_to}）から引く。未登録なら null。 */
+    /** 完全な名前（{@code bt.action.move_to}）から引く。未登録なら null。 */
     @Nullable
-    public static BtNodeSpec byLuaName(String luaName) {
-        return index().get(luaName);
+    public static BtNodeSpec byQualifiedName(String qualifiedName) {
+        return index().get(qualifiedName);
     }
 
-    /** 種別と名前から引く。組み立てと修飾は Lua の名前空間が同じ（{@code bt.}）。 */
+    /** 種別と名前から引く。組み立てと修飾は接頭辞が同じ（{@code bt.}）。 */
     @Nullable
     public static BtNodeSpec byName(Kind kind, String name) {
-        return byLuaName(kind.luaPrefix() + "." + name);
+        return byQualifiedName(kind.namePrefix() + "." + name);
     }
 
     @Nullable
@@ -257,7 +257,7 @@ public final class BtNodeSpec {
         return ModRegistries.BT_NODE_REGISTRY.getKey(spec);
     }
 
-    /** 全ノード（Lua での名前順）。 */
+    /** 全ノード（完全な名前の順）。 */
     public static Collection<BtNodeSpec> all() {
         return Collections.unmodifiableCollection(index().values());
     }
@@ -311,7 +311,7 @@ public final class BtNodeSpec {
             return this;
         }
 
-        /** ノードの引数は Lua と Java の木から数・文字列・真偽値で届くので、基本の型だけを使う。 */
+        /** ノードの引数は Java の木から数・文字列・真偽値で届くので、基本の型だけを使う。 */
         private Param primitive(Param p) {
             if (!p.isPrimitive()) throw new IllegalArgumentException(this.name + ": 引数 " + p.name() + " の型は " + Param.PRIMITIVES + " のどれか: " + p.type());
             return p;

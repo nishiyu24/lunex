@@ -246,18 +246,18 @@ public final class ModBehaviors {
             .build());
 
     public static final DeferredHolder<BehaviorSpec, BehaviorSpec> MECHANICAL = behavior("mechanical", () -> BehaviorSpec.builder()
-            .name("Lua Control", "Lua Control")
-            .describe("Controlled by a Lua program.", "Luaプログラムによって行動を制御されます。")
+            .name("Program Control", "プログラム制御")
+            .describe("Controlled by its own Lunex Script program (.lx).", "個別プログラム（Lunex Script の .lx）によって行動を制御されます。")
             .exclusive()
-            .unlockWhen(ModRegistries.SIMPLE_MACHINE_ITEM, ModBehaviors::luaControlUnlocked)
-            // mob.moveTo(x, y, z) の目的地（黒板の destination。mob.stop() まで保持する）へ向かう
+            .unlockWhen(ModRegistries.SIMPLE_MACHINE_ITEM, ModBehaviors::programControlUnlocked)
+            // mob.moveTo(x, y, z) の目的地（記憶の destination。mob.stop() まで保持する）へ向かう
             .tree(Stage.WORK, sequence(
                     HAS.with("key", BehaviorTree.DESTINATION),
                     MOVE_TO.with("key", BehaviorTree.DESTINATION, "distance", 1.0)))
             .build());
 
-    /** Lua 制御の解放条件: シンプルマシン 1 個以上、かつ機械ポイントが全ポイントの 15% 以上。 */
-    private static boolean luaControlUnlocked(Map<String, Integer> counts) {
+    /** プログラム制御（mechanical）の解放条件: シンプルマシン 1 個以上、かつ機械ポイントが全ポイントの 15% 以上。 */
+    private static boolean programControlUnlocked(Map<String, Integer> counts) {
         Item machineItem = ModRegistries.SIMPLE_MACHINE_ITEM.get();
         int machineBlocks = BioMobGenerator.getCount(counts, machineItem);
         if (machineBlocks < 1) return false;

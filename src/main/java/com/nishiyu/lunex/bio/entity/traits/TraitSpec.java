@@ -348,7 +348,11 @@ public final class TraitSpec {
 
         /** 前提特性（{@code "vitality"} は {@code lunex:vitality}。他 MOD の特性は {@code "modid:path"}）。 */
         public Builder requires(String... traitIds) {
-            for (String id : traitIds) prerequisites.add(Objects.requireNonNull(ModRegistries.parseId(id), "不正な特性 ID: " + id));
+            for (String id : traitIds) {
+                // 宣言の書き方の短縮（名前空間を省けば lunex）。保存データの ID は parseId で名前空間を必ず求める
+                ResourceLocation rl = id.indexOf(':') < 0 ? ResourceLocation.tryBuild(com.nishiyu.lunex.Lunex.MODID, id) : ModRegistries.parseId(id);
+                prerequisites.add(Objects.requireNonNull(rl, "不正な特性 ID: " + id));
+            }
             return this;
         }
 

@@ -9,7 +9,7 @@ import java.util.*;
 /**
  * 木の宣言（{@link TreeSpec}）の検証と、実行時のノードへの変換（COMPILATION_SPEC §10.5 PT・決定 LH）。
  * <p>
- * 検証は宣言の時点（Lua の {@code mob.setTree}・起動時の台帳検証）で行い、誤りはノード名・引数名・キー名を含む文で返す。
+ * 検証は宣言の時点（SCRIPT 段に載せる前・起動時の台帳検証）で行い、誤りはノード名・引数名・キー名を含む文で返す。
  * <ul>
  *   <li>ノードが登録されている、引数の名前・型・必須、子の数</li>
  *   <li>{@code bt.behavior} の展開先がある（循環・深すぎる展開は誤り）</li>
@@ -26,7 +26,7 @@ public final class BehaviorTree {
     /** {@code bt.behavior} の展開の深さの上限。 */
     public static final int MAX_EXPANSION_DEPTH = 8;
 
-    /** 木の外（システム・Lua の API）が書く黒板のキー。 */
+    /** 木の外（システム・ホストの関数）が書く記憶のキー。 */
     public static final String DESTINATION = "destination";
     public static final Map<String, Type> SYSTEM_KEYS = Map.of(DESTINATION, Type.BLOCK);
 
@@ -84,17 +84,17 @@ public final class BehaviorTree {
             String key = value == null ? "" : String.valueOf(value);
             if (key.isEmpty()) {
                 boolean optional = node.params().get(use.param()).map(p -> p.defaultValue() != null).orElse(false);
-                if (!use.write() && !optional) problems.add(node.luaName() + ": 引数 " + use.param() + "（黒板のキー）が空");
+                if (!use.write() && !optional) problems.add(node.qualifiedName() + ": 引数 " + use.param() + "（黒板のキー）が空");
                 continue;
             }
             if (use.write()) writes.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(use.type());
-            else reads.add(new Read(node.luaName(), use.param(), key, use.type()));
+            else reads.add(new Read(node.qualifiedName(), use.param(), key, use.type()));
         }
 
         if (node.isExpander()) {
-            String what = node.luaName() + spec.params();
+            String what = node.qualifiedName() + spec.params();
             if (depth >= MAX_EXPANSION_DEPTH || expanding.contains(what)) {
-                problems.add(node.luaName() + ": 展開が循環しているか深すぎる（" + String.join(" → ", expanding) + " → " + what + "）");
+                problems.add(node.qualifiedName() + ": 展開が循環しているか深すぎる（" + String.join(" → ", expanding) + " → " + what + "）");
                 return;
             }
             TreeSpec expanded;
@@ -105,7 +105,7 @@ public final class BehaviorTree {
                 return;
             }
             if (expanded == null) {
-                problems.add(node.luaName() + ": 展開先がない（" + spec.params() + "）");
+                problems.add(node.qualifiedName() + ": 展開先がない（" + spec.params() + "）");
                 return;
             }
             expanding.push(what);
@@ -128,9 +128,9 @@ public final class BehaviorTree {
         BtNodeSpec node = BtNodeSpec.get(spec.node());
         if (node == null) throw new IllegalArgumentException("未登録のノード " + spec.node());
         if (node.isExpander()) {
-            if (depth >= MAX_EXPANSION_DEPTH) throw new IllegalArgumentException(node.luaName() + ": 展開が深すぎる");
+            if (depth >= MAX_EXPANSION_DEPTH) throw new IllegalArgumentException(node.qualifiedName() + ": 展開が深すぎる");
             TreeSpec expanded = node.expand(spec.params());
-            if (expanded == null) throw new IllegalArgumentException(node.luaName() + ": 展開先がない（" + spec.params() + "）");
+            if (expanded == null) throw new IllegalArgumentException(node.qualifiedName() + ": 展開先がない（" + spec.params() + "）");
             BtNode inner = compile(expanded, depth + 1);
             if (!spec.label().isEmpty()) inner.label(spec.label());
             return inner;

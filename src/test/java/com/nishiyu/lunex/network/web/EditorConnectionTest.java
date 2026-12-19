@@ -3,7 +3,7 @@ package com.nishiyu.lunex.network.web;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.nishiyu.lunex.common.util.ProgramFiles;
-import com.nishiyu.lunex.lua.VmKind;
+import com.nishiyu.lunex.network.web.VmKind;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.editor.EditorSession;
 import com.nishiyu.lunex.script.editor.ScriptEditorService;
@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * <ul>
  *   <li>フレーム: マスク必須、分割と ping、16/64 ビットの長さ、大きすぎるメッセージと制御フレームの拒否</li>
  *   <li>名前: ワークスペースの外を指す名前を拒み、{@code .lx} を保つ</li>
- *   <li>旧来の Lua 編集の要求（回帰）: 応答の形が変わらず、外を指す名前だけを拒む</li>
+ *   <li>ファイルの編集の要求（get_files・load_file・save_file・delete_file。回帰）: 応答の形が変わらず、外を指す名前だけを拒む</li>
  *   <li>実際のソケット: 接続元の検査、新しい接続による置き換え、応答が要求した接続にだけ届くこと、ping、大きすぎるメッセージ</li>
  * </ul>
  */
@@ -126,17 +126,18 @@ class EditorConnectionTest {
 
     @Test
     void programNamesStayInsideTheWorkspace() {
-        for (String ok : List.of("boot.lua", "a/b/c.lx", "日本語.lx", "folder/", "x y.txt")) assertTrue(ProgramFiles.isValidProgram(ok), ok);
-        for (String bad : List.of("", "/abs.lua", "../x.lua", "a/../../x.lua", "a//b.lua", "./x.lua", ".hidden", "a/.git/x",
-                "a\\b.lua", "C:x.lua", "x.lua.", "x ", "a\u0000b", "a/..", "/")) {
+        for (String ok : List.of("boot.txt", "a/b/c.lx", "日本語.lx", "folder/", "x y.txt")) assertTrue(ProgramFiles.isValidProgram(ok), ok);
+        for (String bad : List.of("", "/abs.txt", "../x.txt", "a/../../x.txt", "a//b.txt", "./x.txt", ".hidden", "a/.git/x",
+                "a\\b.txt", "C:x.txt", "x.txt.", "x ", "a\u0000b", "a/..", "/")) {
             assertFalse(ProgramFiles.isValidProgram(bad), bad);
         }
         for (String ok : List.of("default", "biomob_1a2b3c4d", "0f8e6a5c-1111-2222-3333-444455556666")) assertTrue(ProgramFiles.isValidWorkspace(ok), ok);
         for (String bad : List.of("", "..", ".x", "a/b", "a\\b", "a b", "C:")) assertFalse(ProgramFiles.isValidWorkspace(bad), bad);
-        assertEquals("a.lx", ProgramFiles.withKnownExtension("a.lx"), "PL-4 から .lx を保つ（以前は a.lx.lua）");
+        assertEquals("a.lx", ProgramFiles.withKnownExtension("a.lx"), ".lx を保つ");
         assertEquals("a.LX", ProgramFiles.withKnownExtension("a.LX"));
-        assertEquals("boot.lx", ProgramFiles.withKnownExtension("boot"), "PL-6c から足すのは .lx（以前は .lua）");
-        assertEquals("old.lua", ProgramFiles.withKnownExtension("old.lua"), ".lua の名前はそのまま");
+        assertEquals("boot.lx", ProgramFiles.withKnownExtension("boot"), "拡張子のない名前には .lx を足す");
+        assertEquals("page.html", ProgramFiles.withKnownExtension("page.html"));
+        assertEquals("old.bin.lx", ProgramFiles.withKnownExtension("old.bin"), "知らない拡張子には .lx を足す");
         assertEquals("dir/", ProgramFiles.withKnownExtension("dir/"));
         assertArrayEquals(new String[]{"ws", "a/b.lx"}, ProgramFiles.split("ws/a/b.lx"));
         assertNull(ProgramFiles.split("ws/../b.lx"));
@@ -146,7 +147,7 @@ class EditorConnectionTest {
     }
 
     // ==========================================
-    // 旧来の Lua 編集の要求（回帰）
+    // ファイルの編集の要求（旧来の形。回帰）
     // ==========================================
 
     /** ゲームの代わり。呼ばれた操作を記録する。 */
@@ -164,14 +165,14 @@ class EditorConnectionTest {
         @Override
         public JsonObject workspaces() {
             JsonObject o = new JsonObject();
-            o.add("ws1", JsonParser.parseString("[\"boot.lua\"]"));
+            o.add("ws1", JsonParser.parseString("[\"page.html\"]"));
             return o;
         }
 
         @Override
         public String load(String fullName) {
             calls.add("load " + fullName);
-            return "print('hi')";
+            return "<p>hi</p>";
         }
 
         @Override
@@ -190,11 +191,11 @@ class EditorConnectionTest {
     }
 
     @Test
-    void legacyLuaRequestsKeepTheirShape() {
+    void fileRequestsKeepTheirShape() {
         FakeBackend backend = new FakeBackend();
         EditorProtocol p = new EditorProtocol(backend, new ScriptEditorService(ScriptLedger::fromRegistries, null));
         EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "");
-        EditorProtocol.Link link = new EditorProtocol.Link("vm_ws1", "ws1", "", "boot.lua");
+        EditorProtocol.Link link = new EditorProtocol.Link("vm_ws1", "ws1", "", "page.html");
 
         JsonObject api = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"get_api_data\",\"msgId\":1}"));
         assertEquals("api_data", api.get("type").getAsString());
@@ -203,33 +204,33 @@ class EditorConnectionTest {
 
         JsonObject files = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"get_files\",\"msgId\":2}"));
         assertEquals("file_list", files.get("type").getAsString());
-        assertEquals("boot.lua", files.getAsJsonObject("workspaces").getAsJsonArray("ws1").get(0).getAsString());
+        assertEquals("page.html", files.getAsJsonObject("workspaces").getAsJsonArray("ws1").get(0).getAsString());
 
-        JsonObject load = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"load_file\",\"msgId\":3,\"programName\":\"ws1/boot.lua\"}"));
+        JsonObject load = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"load_file\",\"msgId\":3,\"programName\":\"ws1/page.html\"}"));
         assertEquals("file_data", load.get("type").getAsString());
-        assertEquals("ws1/boot.lua", load.get("programName").getAsString());
-        assertEquals("print('hi')", load.get("content").getAsString());
+        assertEquals("ws1/page.html", load.get("programName").getAsString());
+        assertEquals("<p>hi</p>", load.get("content").getAsString());
         assertFalse(load.has("error"));
 
-        JsonObject save = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"save_file\",\"msgId\":4,\"programName\":\"ws1/boot.lua\",\"content\":\"x = 1\"}"));
+        JsonObject save = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"save_file\",\"msgId\":4,\"programName\":\"ws1/page.html\",\"content\":\"x = 1\"}"));
         assertEquals("saved", save.get("type").getAsString());
-        JsonObject del = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"delete_file\",\"msgId\":5,\"programName\":\"ws1/old.lua\"}"));
+        JsonObject del = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"delete_file\",\"msgId\":5,\"programName\":\"ws1/old.txt\"}"));
         assertEquals("deleted", del.get("type").getAsString());
 
         JsonObject info = p.handle(s, VmKind.ENTITY, link, json("{\"action\":\"get_link_info\",\"msgId\":6}"));
         assertEquals("linked_vm", info.get("type").getAsString());
         assertEquals("vm_ws1", info.get("vmId").getAsString());
-        assertEquals("boot.lua", info.get("defaultFile").getAsString());
+        assertEquals("page.html", info.get("defaultFile").getAsString());
         assertTrue(info.get("isEntity").getAsBoolean());
-        assertEquals(List.of("load ws1/boot.lua", "save ws1/boot.lua x = 1", "delete ws1/old.lua"), backend.calls);
+        assertEquals(List.of("load ws1/page.html", "save ws1/page.html x = 1", "delete ws1/old.txt"), backend.calls);
     }
 
     @Test
-    void legacyRequestsRejectNamesOutsideTheWorkspace() {
+    void fileRequestsRejectNamesOutsideTheWorkspace() {
         FakeBackend backend = new FakeBackend();
         EditorProtocol p = new EditorProtocol(backend, new ScriptEditorService(ScriptLedger::fromRegistries, null));
         EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "");
-        for (String bad : List.of("ws1/../../mods/evil.jar", "../x/a.lua", "ws1/a\\\\..\\\\b.lua", "ws1/.hidden")) {
+        for (String bad : List.of("ws1/../../mods/evil.jar", "../x/a.txt", "ws1/a\\\\..\\\\b.txt", "ws1/.hidden")) {
             JsonObject save = p.handle(s, VmKind.MACHINE, EditorProtocol.Link.NONE,
                     json("{\"action\":\"save_file\",\"programName\":\"" + bad + "\",\"content\":\"x\"}"));
             assertEquals("save_rejected", save.get("type").getAsString(), bad);

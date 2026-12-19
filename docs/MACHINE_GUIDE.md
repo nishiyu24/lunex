@@ -1,9 +1,9 @@
 # マシンのプログラムのガイド（Lunex Script）
 
-マシン（シンプルマシンとメインフレーム）は、**Lunex Script（`.lx`）のプログラム**で動きます。PL-6 から Lua のプログラム（`.lua`）は動きません。
+マシン（シンプルマシンとメインフレーム）は、**Lunex Script（`.lx`）のプログラム**で動きます。
 
-- この文書は、マシンのプログラムの書き方・動かし方と、Lua のプログラムからの移行ガイドです。
-- 言語の規則は [SCRIPT_LANGUAGE.md](SCRIPT_LANGUAGE.md)、マシンの実行の規則は [§5.6](SCRIPT_LANGUAGE.md#pl6-rules)、API の一覧と Lua からの対応は [SCRIPT_API_MIGRATION.md](SCRIPT_API_MIGRATION.md) にあります。
+- この文書は、マシンのプログラムの書き方・動かし方のガイドです。
+- 言語の規則は [SCRIPT_LANGUAGE.md](SCRIPT_LANGUAGE.md)、マシンの実行の規則は [§5.6](SCRIPT_LANGUAGE.md#pl6-rules) にあります。API の一覧はエディタの補完と説明で見られます。
 - この文書の `lunex` の例は、すべて試験（台帳の型検査・書式化・ブロック表示・コンパイル）を通ります。
 
 | 章 | 内容 |
@@ -11,9 +11,8 @@
 | [1](#1-動かし方) | 動かし方（起動プログラム・端末・保存・エディタ） |
 | [2](#2-書き方の要点) | 書き方の要点（入口・イベント・待ち・対象の文字列・方向） |
 | [3](#3-例) | 例（倉庫の監視・赤石・ネットワーク・HTTP・画面のスクリプト） |
-| [4](#4-lua-のプログラムからの移行) | Lua のプログラムからの移行 |
-| [5](#5-使える-api-と権限) | 使える API と権限 |
-| [6](#6-注意点と制約) | 注意点と制約 |
+| [4](#4-使える-api-と権限) | 使える API と権限 |
+| [5](#5-注意点と制約) | 注意点と制約 |
 
 ---
 
@@ -61,7 +60,7 @@
 | :--- | :--- |
 | 編集する場所 | このマシンのワークスペース。まだなければマシンの ID で作る |
 | 補完と検査 | このマシンの機能（部品）と権限で使える名前だけを出す。結び付ける前のページは、仮にすべての機能・権限を持つものとして補完する（起動の検査が最終の判定） |
-| 新しいファイル | 既定は Lunex Script。拡張子のない名前には `.lx` を足す（`.lua` の名前はそのまま読み書きできるが、動かない）。ひな形（Templates）は Lunex Script |
+| 新しいファイル | 既定は Lunex Script。拡張子のない名前には `.lx` を足す。ひな形（Templates）は Lunex Script |
 | 読み書きできる人 | OP（権限 2 以上）、1 人用のワールドの持ち主、**ゲームの中でそのマシンの画面を開いた人**（サーバーが動いている間だけ覚える）。他人の個人用（Private）のマシンは、画面を開いても読み書きできない |
 
 マルチプレイで OP でない人は、サーバーを再起動した後に一度ゲームの中でマシンの画面を開かないと、ブラウザから読み書きできません（「You cannot edit this workspace」と出る）。
@@ -74,16 +73,16 @@
 
 | 書くもの | 書き方 | 動き |
 | :--- | :--- | :--- |
-| 出力 | `console.log(値)` | 端末に 1 行出す（Lua の `print`） |
+| 出力 | `console.log(値)` | 端末に 1 行出す |
 | イベント | `on("tick", () => { … })`、`on("net_receive", (ip, port, data) => { … })` | 届いたときに関数を呼ぶ。引数の型はイベントの宣言から決まる |
 | 待ち | `async Task` の関数の中で `await wait(20);` | 20 tick（1 秒）後に続きから動く。`void main()` の中では待てない |
-| 繰り返し | `async Task` の関数で `while (true) { …; await wait(n); }` | Lua の `setInterval`・`sleep` の代わり |
+| 繰り返し | `async Task` の関数で `while (true) { …; await wait(n); }` | 決まった間隔で処理をくり返す |
 | HTTP | `var res = await http.get(url);` | 終わるまで tick を止めずに待つ。失敗は `res.ok` が偽、`res.error` に理由 |
 | JSON | `var data = JSON.parse(text); int n = data.count;` | 型を書いた変数に入れるときに確かめる（違えば位置付きの誤り） |
 
 ### 2.1 対象の文字列
 
-ほとんどの関数は、最初の引数に **対象**（`target`）の文字列を取ります。規則は Lua と同じです。
+ほとんどの関数は、最初の引数に **対象**（`target`）の文字列を取ります。
 
 | 書き方 | 指すもの |
 | :--- | :--- |
@@ -96,7 +95,7 @@
 
 ### 2.2 方向
 
-プローブの面は `Direction` 型で渡します（`Direction.NORTH` など）。Lua の文字列（`"north"`）は使えません。プローブの面に使えるのはワールドの 6 方向だけで、`FRONT`・`BACK`・`LEFT`・`RIGHT` を渡すと位置付きの誤りになります。
+プローブの面は `Direction` 型で渡します（`Direction.NORTH` など）。文字列（`"north"`）は使えません。プローブの面に使えるのはワールドの 6 方向だけで、`FRONT`・`BACK`・`LEFT`・`RIGHT` を渡すと位置付きの誤りになります。
 
 ---
 
@@ -154,7 +153,7 @@ void main() {
 }
 ```
 
-`net.send` が届くのは、同じルーターにつながった、プログラムが動いているマシンです。`127.0.0.1` と自分の IP は自分に届きます。別のサブネット（WAN）の宛先はありません。Lua の版でも WAN の IP を割り当てる処理と届け先の登録がなく、届いたことがなかったので、PL-6c でイベント `net_wan_receive` と `router.getWanIp` を宣言から外しました。
+`net.send` が届くのは、同じルーターにつながった、プログラムが動いているマシンです。`127.0.0.1` と自分の IP は自分に届きます。別のサブネット（WAN）の宛先はありません（WAN の IP を割り当てる処理と届け先の登録がないため。WAN 向けのイベントと関数もありません）。
 
 ### 3.4 HTTP と JSON
 
@@ -180,11 +179,9 @@ void main() {
 
 この例は毎 tick に HTTP を送ります。実際には `async Task` の関数と `await wait(…)` で間隔を空けてください。
 
----
-
 ### 3.5 画面のスクリプト（クライアント）
 
-スクリーンに表示する画面のスクリプト（マシンの `screen.load(target, html, css, script)` の `script`）は、プレイヤーのクライアントで動く **Lunex Script**（ホスト `screen`）です（PL-6c。以前はクライアントの Lua）。入口は `void main()`、使える名前は `fetch`・`on`・`Direction` と言語の標準（`console`・`JSON`・`Math`・`wait`）です。
+スクリーンに表示する画面のスクリプト（マシンの `screen.load(target, html, css, script)` の `script`）は、プレイヤーのクライアントで動く **Lunex Script**（ホスト `screen`）です（PL-6c）。入口は `void main()`、使える名前は `fetch`・`on`・`Direction` と言語の標準（`console`・`JSON`・`Math`・`wait`）です。
 
 ```lunex
 void main() {
@@ -208,79 +205,16 @@ async Task refresh() {
 | 名前 | 働き |
 | :--- | :--- |
 | `await fetch(endpoint)` | サーバーのマシンへ要求を送り、応答の文字列を待つ。マシンは `on("fetch_request", …)` で受け、`screen.sendFetchResponse(requestId, json)` で返す。応答がなければ待ち続ける（画面を閉じると捨てる） |
-| `on("action", (name, value) => …)` | 画面の操作（ボタンなど）。Lua の版は操作の名前の関数を呼んだ |
+| `on("action", (name, value) => …)` | 画面の操作（ボタンなど） |
 | `on("server_event", (name, json) => …)` | マシンの `screen.broadcastEvent` で届いたイベント |
 
-- 出力（`console.log`）と誤り（位置付き）は、クライアントのログに出ます。検査で誤りがあれば動かしません。Lua らしい内容なら書き直しを案内します。
+- 出力（`console.log`）と誤り（位置付き）は、クライアントのログに出ます。検査で誤りがあれば動かしません。
 - 実行はクライアントの tick の終わり（クライアントの主スレッド）。保存はしません（画面を開き直すと最初から）。
 - **今のビルドでは、画面のスクリプトを読み込む所がありません。** 画面の HTML を描く Enderframe の連携を退避しているためです（`src/enderframe-parked`）。連携を戻すと、`ClientScreenScripts.loadClientScript` から動きます。
 
-## 4. Lua のプログラムからの移行
-
-### 4.1 古いプログラムの扱い
-
-- Lua のプログラムは**動かしません**。起動プログラムが `.lua` のとき、または `startup.lx` がなく `startup.lua` があるときは、端末に書き直しの案内を出して止めたままにします。
-- **元のファイルはそのまま残ります**（消さない・書き換えない・自動で変換しない）。エディタで開いて、隣に `.lx` を書いてください。
-- Lua の VM の状態（変数）はもともとワールドに保存していなかったので、引き継ぐものはありません。
-
-### 4.2 対応表
-
-| Lua | Lunex Script |
-| :--- | :--- |
-| ファイルの一番外側の処理 | `void main() { … }` の中 |
-| `print(x)`・`system.print(x)` | `console.log(x)` |
-| `function on_tick() … end` | `on("tick", () => { … });` |
-| `function on_net_receive(ip, port, data) … end` | `on("net_receive", (ip, port, data) => { … });` |
-| `system.addEventListener("x", "fn")` | `on("x", 関数);` |
-| `system.sleep(1000)` | `await wait(20);`（`async Task` の関数の中。1 秒 = 20 tick） |
-| `system.setInterval("fn", 500)` | `while (true) { fn(); await wait(10); }` |
-| `http.get(url)` の戻り値の表 | `var res = await http.get(url);`（`res.ok`・`res.status`・`res.body`・`res.error`） |
-| `http.requestAsync(…, "callback")` | `await http.request(url, method, body, headers)` |
-| `fs.readFile(path)`（JSON を自動で表にした） | `string? text = fs.readFile(path);` の後で `JSON.parse(text)` |
-| `system.parseJson(s)` | `JSON.parse(s)` |
-| `tostring(x)`・`tonumber(s)` | `$"{x}"`・`JSON.parse(s)` を `int`・`double` の変数に入れる |
-| `probe.getRedstone("p", "north")` | `probe.getRedstone("p", Direction.NORTH)` |
-| `device.get(…)` の表 | 各 API の関数に対象の文字列を渡す（`inventory.listItems("chest")`） |
-| `machine.execRemoteCode(target, code)` | なし。`machine.runRemoteProgram(target, "name")` でワークスペースのプログラムを動かす |
-| `require("lib")` | なし（1 ファイルが 1 つのプログラム） |
-
-全項目の対応（同等・変更・廃止と理由）は [SCRIPT_API_MIGRATION.md](SCRIPT_API_MIGRATION.md#マシンmachine) にあります。
-
-### 4.3 例: Lua の監視を移す
-
-Lua:
-
-```lua
-local count = 0
-function on_tick()
-  count = count + 1
-  if count % 20 == 0 then
-    local n = inventory.getItemCount("self:east", 1)
-    print("slot1: " .. n)
-  end
-end
-```
-
-Lunex Script:
-
-```lunex
-void main() {
-    int count = 0;
-    on("tick", () => {
-        count++;
-        if (count % 20 == 0) {
-            int n = inventory.getItemCount("self:east", 1);
-            console.log($"slot1: {n}");
-        }
-    });
-}
-```
-
-`count` は `main` の中の変数で、`on` の関数が捕まえます（一番外側には関数と `const` しか書けない）。
-
 ---
 
-## 5. 使える API と権限
+## 4. 使える API と権限
 
 マシンで使える名前は、**部品（機能）と権限**で決まります。使えない名前は宣言にないので、起動の検査で誤りになります（動いてから失敗することはない）。
 
@@ -297,19 +231,20 @@ void main() {
 
 メインフレームの部品を組み替えても、動いているプログラムの名前は変わりません（端末に「再起動すると使えます」と出る）。
 
-メインフレームの全体画面には、使える名前空間（Script APIs）と権限（Permissions）が出ます（PL-6c。以前は Lua の API の一覧）。部品の説明には、その部品の機能で使えるようになる名前空間が出ます。権限 `command` を与える道具はまだありません（NBT `HasCommandUpgrade` を直接書く）。
+メインフレームの全体画面には、使える名前空間（Script APIs）と権限（Permissions）が出ます（PL-6c）。部品の説明には、その部品の機能で使えるようになる名前空間が出ます。権限 `command` を与える道具はまだありません（NBT `HasCommandUpgrade` を直接書く）。
 
 拡張 MOD は、宣言（`ScriptModuleSpec`）に `.implement(c -> …)` で関数の実装を付けられます。マシンのホストは `c.instance().host()` が `MachineHost` です。
 
 ---
 
-## 6. 注意点と制約
+## 5. 注意点と制約
 
-- **端末の変数は行をまたがない**。Lua の対話のように変数を貯めて試すことはできません。続けて試すときは、プログラムに書いて起動してください。
-- **時間の単位は tick**です（Lua はミリ秒）。サーバーが重いと実時間では遅れます。
+- **端末の変数は行をまたがない**。変数を貯めて試すことはできません。続けて試すときは、プログラムに書いて起動してください。
+- **時間の単位は tick**です（ミリ秒ではない）。サーバーが重いと実時間では遅れます。
 - **1 tick の予算**: すべてのマシンを合わせて 1 tick に 200,000 命令、1 台 20,000 命令、1 つの処理 5,000 命令まで。使い切った処理は次の tick に続きから動きます。終わらないループがあっても、サーバーと他のマシンは止まりません（そのマシンの他の処理は遅れます）。
 - **実行時の誤り**は、起きた処理（`main` かイベントの関数）だけを止めます。端末に位置付きで出し、最後に操作したプレイヤーへ通知します。購読している他の関数は動き続けます。
-- **ホストの関数の待ち時間はない**: Lua の版の `dig` の 1 秒のような待ちはありません。間隔が要るときは `await wait(n)` を書いてください。
+- **ホストの関数はすぐ戻る**: 決まった時間を待つ関数はありません。間隔が要るときは `await wait(n)` を書いてください。
+- **1 ファイルが 1 つのプログラム**です。ほかのファイルを読み込む方法はありません。別のマシンでプログラムを動かすときは `machine.runRemoteProgram(target, "name")` でワークスペースのプログラムを指します（コードの文字列を渡して動かす方法はない）。
 - `machine.shutdown`・`machine.reboot`・`machine.runRemoteProgram` は、その tick のスクリプトが終わった後に効きます。
 - ブラウザのエディタは、`/edit` で結び付けるまでは全部の機能・権限があるものとして補完します。起動の検査が最終の判定です。
 - ブラウザのエディタのファイル一覧は、サーバーと同じ JVM（1 人用・LAN を開いた人）でしか出ません（以前から同じ）。

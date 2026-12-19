@@ -2,8 +2,6 @@ package com.nishiyu.lunex.network.mcnet;
 
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
-import com.nishiyu.lunex.lua.ServerLuaVM;
-import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 import com.nishiyu.lunex.common.util.TargetUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -23,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Enderframe から切り離している間は {@link ScreenSession}（内容を保持するだけの仮置き）を使う。
  */
 public class ScreenSessionManager {
-    /** 画面スクリプトの fetch を受け取る側（Lua の VM か、Lunex Script のマシン。PL-6）。 */
+    /** 画面スクリプトの fetch を受け取る側（Lunex Script のマシン。PL-6）。 */
     @FunctionalInterface
     public interface FetchHandler {
         void onFetch(String playerName, String requestId, String endpoint, String payload);
@@ -31,17 +29,12 @@ public class ScreenSessionManager {
 
     private static final Map<Object, ScreenSessionManager> MANAGERS = new ConcurrentHashMap<>();
 
-    /** セッションの持ち主（Lua の VM か、Lunex Script のマシンのホスト）。 */
+    /** セッションの持ち主（Lunex Script のマシンのホスト）。 */
     private final Object owner;
     private final java.util.function.Supplier<SimpleMachineBlockEntity> machine;
     private final FetchHandler fetchHandler;
     private final String fallbackSessionId;
     private final Map<String, ScreenSession> sessions = new ConcurrentHashMap<>();
-
-    public ScreenSessionManager(ServerLuaVM vm) {
-        this(vm, () -> (vm instanceof CoreMachineServerLuaVM cvm) ? cvm.simpleMachine : null,
-                (player, requestId, endpoint, payload) -> com.nishiyu.lunex.api.LuaEvents.FETCH_REQUEST.get().fireEvenIfStopped(vm, player, requestId, endpoint, payload));
-    }
 
     public ScreenSessionManager(Object owner, java.util.function.Supplier<SimpleMachineBlockEntity> machine, FetchHandler fetchHandler) {
         this.owner = owner;

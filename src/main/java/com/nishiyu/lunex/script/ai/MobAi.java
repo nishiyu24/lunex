@@ -392,7 +392,7 @@ public final class MobAi {
         if (spec == null) throw new IllegalArgumentException("unknown node " + t.kind());
         if (spec.isExpander()) {
             TreeSpec expanded = spec.expand(t.params());
-            if (expanded == null) throw new IllegalArgumentException(spec.luaName() + ": nothing to expand " + t.params());
+            if (expanded == null) throw new IllegalArgumentException(spec.qualifiedName() + ": nothing to expand " + t.params());
             BtNode inner = BehaviorTree.compile(expanded);
             String name = t.params().get("id") instanceof String s ? s.substring(s.indexOf(':') + 1) : spec.name();
             return inner.label(t.label().isEmpty() ? name : t.label());

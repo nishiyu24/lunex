@@ -33,7 +33,7 @@ import static com.nishiyu.lunex.gametest.BioMobBehaviorGameTests.spawn;
  *   <li>段の割り込み: 敵が来たら伐採を中断し（掘りかけは元に戻る）、敵がいなくなったら伐採に戻る</li>
  *   <li>そばにいるプレイヤーへの追従は、仕事（伐採）を妨げない</li>
  *   <li>プログラムの再起動はビヘイビアの木を残す（旧実装は Goal を全部消し、mechanical の移動が止まっていた）</li>
- *   <li>実行中の枝が設定画面へ同期される・旧 NBT（素のビヘイビアキー）から木が組まれる</li>
+ *   <li>実行中の枝が設定画面へ同期される・保存したビヘイビアの ID から木が組まれる</li>
  * </ul>
  */
 @GameTestHolder(Lunex.MODID)
@@ -146,24 +146,23 @@ public class BehaviorTreeGameTests {
         helper.succeed();
     }
 
-    // Lua の mob.setTree・黒板の読み書きは PL-6b で廃止した（個別プログラムは Lunex Script。木は共有 AI の setAi）。
-    // SCRIPT 段そのものは Java から載せる試験（上の試験・BioMobBehaviorGameTests）が確かめる。プログラムの再起動で SCRIPT 段が外れることは
+    // SCRIPT 段は Java から載せる試験（上の試験・BioMobBehaviorGameTests）が確かめる。プログラムの再起動で SCRIPT 段が外れることは
     // MobScriptGameTests
 
     // ==========================================
-    // 旧 NBT・段の並び
+    // 保存したビヘイビア・段の並び
     // ==========================================
 
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
-    public static void legacyNbtBuildsTreesInStageOrder(GameTestHelper helper) {
+    public static void savedBehaviorsBuildTreesInStageOrder(GameTestHelper helper) {
         CustomBioMobEntity mob = spawn(helper, CENTER, List.of(), List.of("wait"), 0);
         CompoundTag tag = mob.saveWithoutId(new CompoundTag());
-        // 旧形式: 名前空間の無いビヘイビアキー。選んだ順（follower → lumberjack → fighter）に関係なく、段の順に並ぶ
+        // 選んだ順（follower → lumberjack → fighter）に関係なく、段の順に並ぶ
         ListTag behaviors = new ListTag();
-        behaviors.add(StringTag.valueOf("follower"));
-        behaviors.add(StringTag.valueOf("lumberjack"));
-        behaviors.add(StringTag.valueOf("fighter"));
-        behaviors.add(StringTag.valueOf("torch_placing"));
+        behaviors.add(StringTag.valueOf("lunex:follower"));
+        behaviors.add(StringTag.valueOf("lunex:lumberjack"));
+        behaviors.add(StringTag.valueOf("lunex:fighter"));
+        behaviors.add(StringTag.valueOf("lunex:torch_placing"));
         tag.put("Behaviors", behaviors);
         mob.load(tag);
 

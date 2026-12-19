@@ -12,9 +12,6 @@ import com.nishiyu.lunex.common.block.BioPrinterBlockEntity;
 import com.nishiyu.lunex.common.registry.DeclarationLedger;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.gametest.addon.GameTestAddon;
-import com.nishiyu.lunex.lua.EditorCatalog;
-import com.nishiyu.lunex.lua.LuaBinder;
-import com.nishiyu.lunex.lua.VmKind;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
@@ -39,10 +36,7 @@ import java.util.Set;
 /**
  * 宣言台帳（COMPILATION_SPEC §10.5 PX）のワールド上テスト。
  * <ul>
- *   <li>拡張 MOD（{@code lunex_gametest:}）の 7 種類の宣言が、VM・エディタカタログ・BioPrinter UI の一覧・生成・Lunex Script の台帳に現れる（PX-5・PL-3）</li>
- *   <li>旧 NBT（BioPrinter の int 配列・モブの素の特性キー）が同じ選択・同じ特性で読める（決定 LK）</li>
- *   <li>{@code on_hurt} と {@code "hurt"} リスナーの両方が呼ばれる（PX-2）</li>
- *   <li>{@code bt.*}・{@code mob.setTree} の誤りが、ノード名・引数名・キー名を含む LuaError として呼び出し元へ返る（PT・決定 LH）</li>
+ *   <li>拡張 MOD（{@code lunex_gametest:}）の 5 種類の宣言が、BioPrinter UI の一覧・生成・Lunex Script の台帳（補完・型の宣言・関数の結び付け）に現れる（PX-5・PL-3）</li>
  * </ul>
  */
 @GameTestHolder(Lunex.MODID)
@@ -69,35 +63,12 @@ public class LedgerAddonGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = TEMPLATE, timeoutTicks = 20)
-    public static void addonAppearsInEditorCatalogAndReservedNames(GameTestHelper helper) {
-        boolean hasPing = EditorCatalog.suggestions(VmKind.ENTITY).stream().anyMatch(d -> "gtaddon".equals(d.module) && "ping".equals(d.name));
-        helper.assertTrue(hasPing, "Entity VM の補完に gtaddon.ping");
-        boolean machinePing = EditorCatalog.suggestions(VmKind.MACHINE).stream().anyMatch(d -> "gtaddon".equals(d.module) && "ping".equals(d.name));
-        helper.assertTrue(machinePing, "マシン VM の補完に gtaddon.ping");
-        boolean hasEvent = EditorCatalog.suggestions(VmKind.ENTITY).stream().anyMatch(d -> "event".equals(d.type) && "on_gt_ping".equals(d.name));
-        helper.assertTrue(hasEvent, "Entity VM の補完にイベント on_gt_ping");
-
-        Set<String> reserved = LuaBinder.reservedGlobals(VmKind.ENTITY);
-        helper.assertTrue(reserved.contains("gtaddon") && reserved.contains("on_gt_ping"), "予約名（メモリ保存から除外）");
-
-        boolean hasSpin = false;
-        for (JsonElement e : EditorCatalog.toJson(VmKind.ENTITY).getAsJsonArray("btNodes")) {
-            if (e.getAsJsonObject().get("lua").getAsString().equals("bt.action.spin")) hasSpin = true;
-        }
-        helper.assertTrue(hasSpin, "ツリーエディタのノード一覧に bt.action.spin");
-        helper.assertTrue(BtNodeSpec.byName(BtNodeSpec.Kind.ACTION, "spin") != null, "Lua 名で引ける");
-        boolean suggested = EditorCatalog.suggestions(VmKind.ENTITY).stream().anyMatch(d -> "bt.action".equals(d.module) && "spin".equals(d.name));
-        helper.assertTrue(suggested, "コードエディタの補完に bt.action.spin");
-        helper.succeed();
-    }
-
-    /** Lunex Script の台帳（PL-3）: 拡張 MOD の宣言と BT の葉が、型の宣言・補完・関数の結び付け・対応表に現れる。 */
+    /** Lunex Script の台帳（PL-3）: 拡張 MOD の宣言と BT の葉が、型の宣言・補完・関数の結び付けに現れる。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void addonJoinsTheScriptLedger(GameTestHelper helper) {
         ScriptLedger ledger = ScriptLedger.fromRegistries();
         helper.assertTrue(ledger.validate().isEmpty(), "台帳の検証: " + ledger.validate());
-        helper.assertTrue(ledger.warnings().isEmpty(), "拡張 MOD の Lua の項目も分類済み: " + ledger.warnings());
+        helper.assertTrue(ledger.warnings().isEmpty(), "拡張 MOD のノードもすべて Lunex Script に出る: " + ledger.warnings());
         for (HostKind host : List.of(HostKind.MACHINE, HostKind.MOB)) {
             boolean listed = ledger.catalog(ledger.full(host)).stream().anyMatch(c -> c.qualified().equals("gtaddon.ping"));
             helper.assertTrue(listed, host.id() + " の補完に gtaddon.ping");
@@ -109,9 +80,11 @@ public class LedgerAddonGameTests {
         helper.assertTrue(analysis.diagnostics().isEmpty(), "AI の例の診断: " + analysis.diagnostics());
         Natives natives = ledger.natives(ledger.full(HostKind.AI), null);
         helper.assertTrue(natives.keys().contains("Mob.spin") && natives.keys().contains("Mob.on"), "関数の結び付けに Mob.spin・Mob.on");
-        boolean classified = ledger.migration().stream().anyMatch(r -> r.lua().key().equals("entity/fn:bt.action.spin")
-                && r.classified() && "ai:Mob.spin".equals(r.target()));
-        helper.assertTrue(classified, "対応表で bt.action.spin → ai:Mob.spin");
+        boolean event = ledger.catalog(ledger.full(HostKind.MOB)).stream().anyMatch(c -> c.qualified().equals("Mob.on(\"gt_ping\")"));
+        helper.assertTrue(event, "個別プログラムの補完にイベント gt_ping");
+        boolean spin = ledger.catalog(ledger.full(HostKind.AI)).stream().anyMatch(c -> c.qualified().equals("Mob.spin") && c.source().equals("lunex_gametest:action/spin"));
+        helper.assertTrue(spin, "AI の補完に Mob.spin（ノード lunex_gametest:action/spin から導く）");
+        helper.assertTrue(BtNodeSpec.byName(BtNodeSpec.Kind.ACTION, "spin") != null, "ノードの名前で引ける");
         helper.succeed();
     }
 
@@ -122,7 +95,7 @@ public class LedgerAddonGameTests {
         helper.assertTrue(TraitRegistry.isUnlocked(GameTestAddon.STURDY.getId(), Map.of("minecraft:flint", 1)), "素材で解放");
         helper.assertTrue(!TraitRegistry.isUnlocked(GameTestAddon.STURDY.getId(), Map.of()), "素材が無ければ未解放");
         helper.assertTrue(BehaviorSpec.unlocked(Map.of()).contains(GameTestAddon.IDLE_SPIN.getId()), "AI タブに idle_spin（既定で解放）");
-        helper.assertTrue(AppearanceSpec.available(false, true).contains("lunex_gametest:robot"), "Lua 制御モブのモデルタブに robot");
+        helper.assertTrue(AppearanceSpec.available(false, true).contains("lunex_gametest:robot"), "mechanical のモブのモデルタブに robot");
         helper.assertTrue(!AppearanceSpec.available(false, false).contains("lunex_gametest:robot"), "通常のモブには出ない");
         helper.assertTrue(AppearanceSpec.isAllowed("lunex_gametest:robot", false, true), "サーバー側の許可判定");
 
@@ -163,49 +136,4 @@ public class LedgerAddonGameTests {
     }
 
     // 個別プログラムから拡張モジュール・拡張イベントを使う試験は MobScriptGameTests（PL-6b）
-
-    // ==========================================
-    // 旧 NBT（決定 LK）
-    // ==========================================
-
-    @GameTest(template = TEMPLATE, timeoutTicks = 20)
-    public static void legacyBioPrinterIntArraysLoad(GameTestHelper helper) {
-        helper.setBlock(CENTER, ModRegistries.BIO_PRINTER_BLOCK.get());
-        BioPrinterBlockEntity be = (BioPrinterBlockEntity) helper.getBlockEntity(CENTER);
-        CompoundTag legacy = new CompoundTag();
-        legacy.putIntArray("SelectedTraits", new int[]{0, 1});
-        legacy.putIntArray("SelectedBehaviors", new int[]{19, 0});
-        be.loadCustomOnly(legacy, helper.getLevel().registryAccess());
-        helper.assertTrue(be.getSelectedTraits().equals(List.of(ModTraits.BIO_CORE.getId(), ModTraits.VITALITY.getId())),
-                "旧添字 0, 1 → bio_core, vitality: " + be.getSelectedTraits());
-        helper.assertTrue(be.getSelectedBehaviors().equals(List.of(ModBehaviors.MECHANICAL.getId(), ModBehaviors.FOLLOWER.getId())),
-                "旧 ID 19, 0 → mechanical, follower: " + be.getSelectedBehaviors());
-
-        CompoundTag saved = be.saveCustomOnly(helper.getLevel().registryAccess());
-        helper.assertTrue(!saved.contains("SelectedTraits") && saved.getList("SelectedTraitIds", Tag.TAG_STRING).getString(0).equals("lunex:bio_core"),
-                "新形式で保存: " + saved);
-        be.loadCustomOnly(saved, helper.getLevel().registryAccess());
-        helper.assertTrue(be.getSelectedBehaviors().size() == 2, "新形式の往復");
-        helper.succeed();
-    }
-
-    @GameTest(template = TEMPLATE, timeoutTicks = 20)
-    public static void bareTraitAndBehaviorKeysLoadAsLunexIds(GameTestHelper helper) {
-        CustomBioMobEntity mob = spawn(helper, List.of(), List.of(ModBehaviors.WAIT.getId()));
-        CompoundTag tag = mob.saveWithoutId(new CompoundTag());
-        ListTag traits = new ListTag();
-        traits.add(StringTag.valueOf("vitality"));
-        traits.add(StringTag.valueOf("lunex_gametest:sturdy"));
-        tag.put("Traits", traits);
-        ListTag behaviors = new ListTag();
-        behaviors.add(StringTag.valueOf("wander"));
-        tag.put("Behaviors", behaviors);
-        mob.load(tag);
-        helper.assertTrue(mob.traits.equals(Set.of(ModTraits.VITALITY.getId(), GameTestAddon.STURDY.getId())), "素の特性キーは lunex: として読む: " + mob.traits);
-        helper.assertTrue(mob.behaviors.equals(List.of(ModBehaviors.WANDER.getId())), "素のビヘイビアキー: " + mob.behaviors);
-        ListTag resaved = mob.saveWithoutId(new CompoundTag()).getList("Traits", Tag.TAG_STRING);
-        helper.assertTrue(resaved.getString(0).contains(":") && resaved.getString(1).contains(":"), "保存は ID 全体: " + resaved);
-        mob.discard();
-        helper.succeed();
-    }
 }

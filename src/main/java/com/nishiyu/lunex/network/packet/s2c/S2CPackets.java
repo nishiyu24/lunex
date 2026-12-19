@@ -56,7 +56,7 @@ public final class S2CPackets {
                         } catch (IllegalArgumentException ignored) {
                         }
                     }
-                    com.nishiyu.lunex.network.web.LocalWebSocketServer.setActiveVm(com.nishiyu.lunex.lua.VmKind.MACHINE, payload.getString("vmId"),
+                    com.nishiyu.lunex.network.web.LocalWebSocketServer.setActiveVm(com.nishiyu.lunex.network.web.VmKind.MACHINE, payload.getString("vmId"),
                             payload.getString("workspaceId"), "", payload.getString("file"),
                             new com.nishiyu.lunex.network.web.LocalWebSocketServer.Capabilities(features, perms));
                     com.nishiyu.lunex.common.client.ClientUtil.launchEditor("machine.html");

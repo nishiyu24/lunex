@@ -48,7 +48,7 @@ authors="nishiyu"
 # === 変更箇所: 純粋にMODの魅力を伝えるワクワクする説明文 ===
 description='''
 Lunex is a programming and automation mod that transforms your Minecraft world into a fully scriptable sandbox.
-Harness the raw power of Lua to control custom mobs, orchestrate complex logistics, and seamlessly automate machines.
+Write Lunex Script, a typed scripting language with text and block editing, to control custom mobs, orchestrate complex logistics, and seamlessly automate machines.
 Push the boundaries of in-game interfaces by designing beautiful, interactive UIs using HTML and CSS.
 Connect every element of your world, unleash your coding creativity, and build the ultimate automated nexus!
 '''

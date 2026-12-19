@@ -31,11 +31,11 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 /**
- * マシン 1 台の Lunex Script（PL-6。SCRIPT_LANGUAGE.md §5.6）。旧来の Lua の VM（{@code CoreMachineServerLuaVM}）に代わる。
+ * マシン 1 台の Lunex Script（PL-6。SCRIPT_LANGUAGE.md §5.6）。
  *
  * <ul>
  *   <li><b>起動</b>: ワークスペースの起動プログラム（{@code .lx}）を検査・コンパイルし、{@code void main()} をタスクとして始める。誤りがあれば
- *       動かさず、位置付きの誤りを端末に出す。Lua のプログラム（{@code .lua}）は動かさず、書き直しを案内する（原文はそのまま残す）</li>
+ *       動かさず、位置付きの誤りを端末に出す</li>
  *   <li><b>実行</b>: スクリプトはサーバーの tick の終わりに主スレッドで進む（{@link MachineScripts}）。ホストの関数はその場でワールドを読み書きする。
  *       実行時の誤りは起きた処理（{@code main} かイベントの関数）だけを止め、端末と、起動した人へ通知する</li>
  *   <li><b>保存</b>: ワールドの保存で実行状態を BE の NBT に書き、読み込み後に続きから動かす（{@code main} をやり直さない）。戻せないとき
@@ -168,7 +168,7 @@ public final class MachineHost implements ScriptHost {
         if (name == null || name.isBlank()) return "startup" + LunexScript.FILE_EXTENSION;
         String n = name.trim();
         String lower = n.toLowerCase(Locale.ROOT);
-        if (lower.endsWith(LunexScript.FILE_EXTENSION) || lower.endsWith(".lua")) return n;
+        if (lower.endsWith(LunexScript.FILE_EXTENSION)) return n;
         return n + LunexScript.FILE_EXTENSION;
     }
 
@@ -197,19 +197,10 @@ public final class MachineHost implements ScriptHost {
         pendingRestore = null;
         String file = fileName(name == null || name.isBlank() ? machine.getCore().getProgramName() : name);
         program = file;
-        if (file.toLowerCase(Locale.ROOT).endsWith(".lua")) {
-            legacy(file);
-            return false;
-        }
         String text = read(file);
         if (text.isEmpty()) {
-            String base = file.substring(0, file.length() - LunexScript.FILE_EXTENSION.length());
-            if (!read(base + ".lua").isEmpty()) {
-                legacy(base + ".lua");
-            } else {
-                error(t("プログラム " + file + " がありません（ワークスペース " + display(workspace()) + "）",
-                        "Program " + file + " not found (workspace " + display(workspace()) + ")"));
-            }
+            error(t("プログラム " + file + " がありません（ワークスペース " + display(workspace()) + "）",
+                    "Program " + file + " not found (workspace " + display(workspace()) + ")"));
             return false;
         }
         context = currentContext();
@@ -240,11 +231,6 @@ public final class MachineHost implements ScriptHost {
 
     private static String display(String ws) {
         return ws == null || ws.isEmpty() ? "-" : ws;
-    }
-
-    private void legacy(String file) {
-        error(t("[System] " + file + " は Lua のプログラムです。Lua はもう動きません。Lunex Script（.lx）に書き直してください（docs/MACHINE_GUIDE.md）。元のファイルはそのまま残っています。",
-                "[System] " + file + " is a Lua program. Lua no longer runs; rewrite it in Lunex Script (.lx) (docs/MACHINE_GUIDE.md). The original file is kept."));
     }
 
     /** 止める（購読・待ち・端末の行も止める）。 */
@@ -454,6 +440,11 @@ public final class MachineHost implements ScriptHost {
         String msg = pos + error.message(locale()) + where;
         error(msg);
         Lunex.LOGGER.debug("[Lunex Script] {} {}: {}", machine.getBlockPos(), program, msg);
+        // /edit で結び付けたマシンのページに行の印を出す（vmId は MachineConsole の open_editor と同じ。1 人用のワールドだけ届く。PL-7）
+        String ws = machine.getWorkspaceId();
+        if (ws != null && !ws.isEmpty()) {
+            com.nishiyu.lunex.network.web.LocalWebSocketServer.sendVmError(com.nishiyu.lunex.network.web.VmKind.MACHINE, "machine_" + ws, program + " " + msg);
+        }
         if (operator != null && server() != null) {
             ServerPlayer p = server().getPlayerList().getPlayer(operator);
             if (p != null) {

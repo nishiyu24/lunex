@@ -76,8 +76,8 @@ class MachineNativesTest {
     }
 
     @Test
-    void screensListLunexScriptNamespacesNotLuaGlobals() {
-        // マシンの全体画面の「Script APIs」（PL-6c で Lua の API の一覧から替えた）
+    void screensListLunexScriptNamespaces() {
+        // マシンの全体画面の「Script APIs」
         java.util.List<String> bare = MachineScripts.namespaces(Set.of(), Set.of());
         assertTrue(bare.contains("machine") && bare.contains("net"), bare.toString());
         assertFalse(bare.contains("fs") || bare.contains("http"), "権限がなければ出さない: " + bare);
@@ -101,7 +101,6 @@ class MachineNativesTest {
         assertEquals("startup.lx", MachineHost.fileName(null));
         assertEquals("miner.lx", MachineHost.fileName("miner"));
         assertEquals("miner.lx", MachineHost.fileName(" miner.lx "));
-        assertEquals("old.lua", MachineHost.fileName("old.lua"), ".lua はそのまま（動かさずに案内する）");
         assertEquals("dir/x.lx", MachineHost.fileName("dir/x"));
     }
 

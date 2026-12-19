@@ -70,13 +70,13 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
     public final MobTraitManager traitManager = new MobTraitManager(this);
     public final MobFakePlayerContext fakePlayerContext = new MobFakePlayerContext(this);
-    /** Lua 制御時の稼働エネルギー（旧タートルの FE バッファ）。 */
+    /** mechanical のときの稼働エネルギー（旧タートルの FE バッファ）。 */
     public final MobEnergyBuffer energy = new MobEnergyBuffer(this::onEnergyChanged);
     /** グリッドスナップ移動・旋回・採掘・設置（旧タートル機能）。 */
     public final MobGridController grid = new MobGridController(this);
 
     /**
-     * ビヘイビアツリー（PT・決定 LM）。ビヘイビアの木と Lua の木（{@code mob.setTree}）を 1 本の木として動かし、
+     * ビヘイビアツリー（PT・決定 LM）。ビヘイビアの木・共有 AI の木・SCRIPT 段の木を 1 本の木として動かし、
      * 黒板（{@link MobBrain#blackboard}）で行動の間の値を受け渡す。旧 {@code targetPos} / {@code targetEntity} / {@code aiBlackboard} を置き換える。
      */
     public final MobBrain brain = new MobBrain(this);
@@ -202,7 +202,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         return j.toString();
     }
 
-    /** ID 文字列の並びを読む。名前空間の無い旧形式（{@code vitality}）は {@code lunex:} として読む（決定 LK）。重複・空・不正は捨てる。 */
+    /** ID 文字列の並びを読む（名前空間の付いた ID だけ）。重複・空・名前空間のない名前・不正は捨てる。 */
     static List<ResourceLocation> parseIds(Collection<String> raw) {
         List<ResourceLocation> out = new ArrayList<>();
         for (String s : raw) {
@@ -683,7 +683,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         syncDataToClient();
 
         // 個別プログラムの実行状態は読み込み処理中ではなく、ワールドに参加した後の最初の tick で戻す（決定 LI。PL-6b）
-        if (!this.level().isClientSide && (tag.contains(com.nishiyu.lunex.script.mob.MobHost.TAG) || tag.getBoolean("WasRunning"))) {
+        if (!this.level().isClientSide && tag.contains(com.nishiyu.lunex.script.mob.MobHost.TAG)) {
             com.nishiyu.lunex.script.mob.MobHost host = script();
             if (host != null) host.load(tag);
         }

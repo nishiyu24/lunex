@@ -11,14 +11,14 @@ public class Config {
             .comment("Enable YouTube video playback support (will download yt-dlp automatically in the background).")
             .define("enableYouTubeSupport", false);
     public static final ModConfigSpec.BooleanValue ENABLE_HTTP_API = BUILDER
-            .comment("Enable or disable the HTTP API for Lua scripts.")
+            .comment("Enable or disable the HTTP API (http.*) for machine programs.")
             .define("enableHttpApi", true);
     public static final ModConfigSpec.BooleanValue HTTP_ALLOW_LOCAL_IP = BUILDER
             .comment("Allow HTTP requests to local/private IP addresses (e.g. localhost, 192.168.x.x).",
                     "Set to false to prevent SSRF (Server-Side Request Forgery) attacks on multiplayer servers.")
             .define("httpAllowLocalIp", false);
     public static final ModConfigSpec.ConfigValue<String> WORKSPACE_DIR = BUILDER
-            .comment("The directory where Lua scripts, UI files, and JSON data are stored.",
+            .comment("The directory where programs, UI files, and JSON data are stored.",
                     "Relative to the 'run' directory (the game's root folder).")
             .define("workspaceDirectory", "lunex_programs");
     // -----------------------------------------------------------------
@@ -32,10 +32,10 @@ public class Config {
                     "FULL: Shows all information including stats and abilities.")
             .defineEnum("traitVisibility", TraitVisibility.SILHOUETTE);
     // -----------------------------------------------------------------
-    // Lua 制御 BioMob のグリッド動作コスト（旧タートルの稼働コスト）
+    // mechanical の BioMob のグリッド動作コスト（旧タートルの稼働コスト）
     // -----------------------------------------------------------------
     public static final ModConfigSpec.DoubleValue BIO_GRID_ACTION_COST_MULTIPLIER = BUILDER
-            .comment("Energy cost multiplier for Lua-controlled Bio Mob grid actions (mob.forward / turn / dig / place).",
+            .comment("Energy cost multiplier for mechanical Bio Mob grid actions (mob.forward / turn / dig / place).",
                     "Base costs: move 200 FE, turn 50 FE, dig 150 FE, place 50 FE. Set to 0 to make grid actions free.")
             .defineInRange("bioGridActionCostMultiplier", 1.0, 0.0, 100.0);
     // -----------------------------------------------------------------

@@ -7,13 +7,13 @@ Lunex is a programming and automation mod that transforms your Minecraft world i
 
 ### Key Features
 
-**Scripting & Automation (Powered by LuaJ)**  
-Harness the robust LuaJ engine. Write custom Lua scripts to automate machines and bring your code to life in the game.  
-Lua natively supports JavaScript-style DOM syntax for seamless web control.
+**Scripting & Automation (Lunex Script)**  
+Write programs in Lunex Script (`.lx`), Lunex's own statically typed language with a C#-like syntax (`;`, `main`, `int` / `double`, `async` / `await`).  
+Programs are type-checked and compiled before they run, so most mistakes are reported with a line and column instead of failing mid-run.
 
 **Custom Mob Engine**  
 Build unique creatures from the ground up.  
-Use a skill-tree style Trait system — insert materials to unlock deeper traits — and script complex AI behaviors with a combination of JSON and Lua.  
+Use a skill-tree style Trait system — insert materials to unlock deeper traits — and script complex AI behaviors as shared Lunex Script programs that build behavior trees.  
 The system is event-driven / subscription-based, so you don’t need to write loops for most tasks.
 
 **Advanced Logistics & Storage**  
@@ -35,7 +35,7 @@ Parse JSON and TXT files directly in-game for real-time data synchronization wit
 **Developer-Friendly Environment**  
 - Built-in Monaco editor with code completion, saving, and integrated API documentation  
 - Templates included for quick start  
-- Everything runs asynchronously by default (virtual threads + Lua coroutines)
+- `async` / `await` and events instead of busy loops; every script runs within a per-tick instruction budget, so a runaway loop does not freeze the server
 
 **High Customizability**  
 - Blocks can change appearance freely (chameleon system)  
@@ -46,8 +46,7 @@ Parse JSON and TXT files directly in-game for real-time data synchronization wit
 
 ### Design Philosophy
 
-Lunex is built around **Lua as the core**.  
-The name comes from **Lua + Nexus / Next**.
+Lunex is built around **its own scripting language, Lunex Script**, as the core.
 
 - No forced polling — only automatic block entity sync and event-driven messaging  
 - Loop-heavy code is discouraged by design (though still possible)  

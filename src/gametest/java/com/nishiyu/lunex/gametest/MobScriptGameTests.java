@@ -32,11 +32,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * モブの個別プログラム（Lunex Script。PL-6b。SCRIPT_LANGUAGE.md §5.7）のワールド上の試験。Lua の版の試験（グリッド・個数の引数・moveTo・除去・
- * 誤り・読み込み・SCRIPT 段の再起動・拡張のイベント）を新しいホストで書き直し、移行で決めた規則（{@code .lua} を動かさない、続きから動かす、
- * {@code setAi}・{@code command}）を足した。
+ * モブの個別プログラム（Lunex Script。PL-6b。SCRIPT_LANGUAGE.md §5.7）のワールド上の試験。グリッド・個数の引数・moveTo・除去・
+ * 誤り・読み込み（続きから動かす）・SCRIPT 段の再起動・拡張のイベント・{@code setAi}・{@code command}。
  * <p>
- * スクリプトは主スレッドでサーバーの tick の終わりに進む（Lua の版のような実時間のスレッドはない）ので、tick 数の余裕は小さくてよい。
+ * スクリプトは主スレッドでサーバーの tick の終わりに進む（実時間のスレッドはない）ので、tick 数の余裕は小さくてよい。
  * テンプレート {@code lunex:grid_floor}（7×6×7 の石床。床は相対 y=1）。
  */
 @GameTestHolder(Lunex.MODID)
@@ -134,7 +133,7 @@ public class MobScriptGameTests {
             helper.assertTrue(mob.grid.getFacing() == Direction.EAST && !mob.grid.isBusy(), "東向きで止まっている");
             helper.assertTrue(mob.energy.getEnergyStored() == 10_000 + 16_000 - 2 * GridActionCost.MOVE.cost() - GridActionCost.TURN.cost(), "コスト集計");
             helper.assertTrue(host.state() == MobHost.State.STOPPED, "main が終わり、待ちも購読もなければ止まる");
-            helper.assertTrue(mob.isGridLocked(), "終わってもグリッドのロックは残す（Lua の版と同じ）");
+            helper.assertTrue(mob.isGridLocked(), "終わってもグリッドのロックは残す");
             mob.discard();
         });
     }
@@ -278,16 +277,13 @@ public class MobScriptGameTests {
     }
 
     @GameTest(template = TEMPLATE, timeoutTicks = 40)
-    public static void luaProgramsAndBrokenProgramsDoNotStart(GameTestHelper helper) {
+    public static void missingAndBrokenProgramsDoNotStart(GameTestHelper helper) {
         CustomBioMobEntity mob = spawn(helper, START, Direction.NORTH, 10_000, true);
-        program(helper, mob, "old.lua", "mob.forward()\n");
+        program(helper, mob, "notes.txt", "memo\n");
         MobHost host = mob.script();
-        helper.assertTrue(!host.start("old.lua"), ".lua は動かさない");
+        helper.assertTrue(!host.start("missing"), "ないプログラムは動かさない");
         String err = mob.getPersistentData().getString("LastError");
-        helper.assertTrue(err.contains("Lua") && err.contains("MOB_PROGRAM_GUIDE"), "書き直しを案内する: " + err);
-        helper.assertTrue(ProgramSync.read(helper.getLevel().getServer(), mob.workspaceId, "old.lua").equals("mob.forward()\n"), "原文は残す");
-        helper.assertTrue(!host.start("old"), "拡張子がなく .lx がなければ、同じ名前の .lua を案内する");
-        helper.assertTrue(mob.getPersistentData().getString("LastError").contains("old.lua"), mob.getPersistentData().getString("LastError"));
+        helper.assertTrue(err.contains("missing.lx"), "拡張子のない名前は .lx を探す: " + err);
 
         ProgramSync.save(helper.getLevel().getServer(), mob.workspaceId, "bad.lx", "async Task main(Mob mob) {\n    machine.getLabel();\n}\n", null);
         helper.assertTrue(!host.start("bad.lx"), "型の誤りがあれば動かさない");
@@ -354,30 +350,6 @@ public class MobScriptGameTests {
             h.stop();
             helper.assertTrue(again.getCompound(MobHost.TAG).getBoolean("Running"), "復元後も実行中として保存");
             helper.assertTrue(!copy.saveWithoutId(new CompoundTag()).getCompound(MobHost.TAG).getBoolean("Running"), "停止後は再開しない");
-            copy.discard();
-        });
-    }
-
-    @GameTest(template = TEMPLATE, timeoutTicks = 60)
-    public static void anOldWorldWithALuaProgramShowsTheNoticeOnce(GameTestHelper helper) {
-        CustomBioMobEntity mob = spawn(helper, START, Direction.NORTH, 10_000, true);
-        program(helper, mob, "auto.lua", "while true do system.sleep(1000) end\n");
-        CompoundTag tag = mob.saveWithoutId(new CompoundTag());
-        tag.remove(MobHost.TAG);
-        tag.putBoolean("WasRunning", true); // Lua の版が書いた形
-        mob.discard();
-        CustomBioMobEntity copy = ModRegistries.CUSTOM_BIO_MOB.get().create(helper.getLevel());
-        helper.assertTrue(copy != null, "エンティティ生成");
-        copy.load(tag);
-        helper.assertTrue(helper.getLevel().addFreshEntity(copy), "ワールドへ追加");
-        helper.succeedWhen(() -> {
-            String err = copy.getPersistentData().getString("LastError");
-            helper.assertTrue(err.contains("auto.lua") && err.contains("Lua"), "最初の tick に案内を出す: " + err);
-            helper.assertTrue(!copy.script().isRunning(), "動かさない");
-            CompoundTag again = copy.saveWithoutId(new CompoundTag());
-            helper.assertTrue(!again.getCompound(MobHost.TAG).getBoolean("Running") && !again.getCompound(MobHost.TAG).getBoolean("Start"),
-                    "次の読み込みでは案内を繰り返さない");
-            helper.assertTrue(!again.contains("WasRunning"), "旧来の印は書かない");
             copy.discard();
         });
     }

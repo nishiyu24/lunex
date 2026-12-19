@@ -18,7 +18,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * <ul>
  *   <li>クライアントの tick の終わりに進める（クライアントの主スレッド）</li>
  *   <li>fetch はサーバーへ {@code fetch_request} を送り、{@code fetch_response} で応答を受ける</li>
- *   <li>出力と誤りはクライアントのログに出す（Lua の版は標準エラーに出した）</li>
+ *   <li>出力と誤りはクライアントのログに出す</li>
  *   <li>ワールドから出るとすべて閉じる</li>
  * </ul>
  */

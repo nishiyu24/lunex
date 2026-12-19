@@ -4,8 +4,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 引数 1 つの宣言（PL-3 で {@code LuaSchema.Param} から分けた）。型は Lunex Script の書き方（{@code int}・{@code double}・
- * {@code string}・{@code bool}・{@code Entity?} など）で持ち、Lua の型名（{@code num} など）は Lua の側で導く。
+ * 引数 1 つの宣言。型は Lunex Script の書き方（{@code int}・{@code double}・
+ * {@code string}・{@code bool}・{@code Entity?} など）で持つ。
  *
  * <p>{@code defaultValue} が null なら必須。既定値は型に合わせて {@code int} なら Integer、{@code double} なら Double、
  * {@code bool} なら Boolean、{@code string} なら String にそろえる（{@code int} に小数は渡せない）。
@@ -47,9 +47,9 @@ public record Param(String name, String type, Object defaultValue) {
     }
 
     /**
-     * 値がこの型として受け付けられるか（BT のノードの引数の検証。値は Lua や Java の木から複製した String / Number / Boolean）。
-     * Lua の自動変換にそろえ、文字列の型は数を、数の型は数として読める文字列を受け付ける。int と double は区別しない
-     * （Lua の数は 1 種類なので、小数を渡すと int の引数では切り捨てる。これまでと同じ）。基本の型でなければ何でも受け付ける。
+     * 値がこの型として受け付けられるか（BT のノードの引数の検証。値は Java の木から複製した String / Number / Boolean）。
+     * 文字列の型は数を、数の型は数として読める文字列を受け付ける。int と double は区別しない
+     * （小数を渡すと int の引数では切り捨てる）。基本の型でなければ何でも受け付ける。
      */
     public boolean accepts(Object value) {
         if (value == null) return false;

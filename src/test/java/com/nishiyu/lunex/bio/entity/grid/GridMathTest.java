@@ -58,7 +58,7 @@ class GridMathTest {
     }
 
     @Test
-    void luaSlotsAreOneBased() {
+    void scriptSlotsAreOneBased() {
         assertEquals(0, GridMath.toSlotIndex(1, 18));
         assertEquals(17, GridMath.toSlotIndex(18, 18));
         assertEquals(-1, GridMath.toSlotIndex(0, 18));

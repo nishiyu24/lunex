@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 引数の並び（順序付き・名前は一意。PL-3 で {@code LuaSchema.ParamSchema} から分けた）。
+ * 引数の並び（順序付き・名前は一意）。
  */
 public record ParamList(List<Param> params) {
 

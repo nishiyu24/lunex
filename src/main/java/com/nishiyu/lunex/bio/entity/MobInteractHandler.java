@@ -48,7 +48,7 @@ public class MobInteractHandler {
         InteractionResult traitResult = mob.traitManager.onInteract(player, hand, stackInHand);
         if (traitResult != InteractionResult.PASS) return traitResult;
 
-        // Lua 制御（旧タートル相当のスロット操作）のモブはスニーク右クリックでインベントリを開く
+        // mechanical（旧タートル相当のスロット操作）のモブはスニーク右クリックでインベントリを開く
         if (mob.isMechanical() && mob.inventorySize > 0 && player.isShiftKeyDown()) {
             if (hand == InteractionHand.MAIN_HAND) {
                 if (!mob.level().isClientSide) {

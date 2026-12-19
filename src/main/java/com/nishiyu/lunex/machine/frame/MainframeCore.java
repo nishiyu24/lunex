@@ -1,6 +1,5 @@
 package com.nishiyu.lunex.machine.frame;
 
-import com.nishiyu.lunex.lua.CoreMachineServerLuaVM;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.network.mcnet.VirtualStorage;
 import net.minecraft.nbt.CompoundTag;
@@ -10,12 +9,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class MainframeCore {
     public UUID machineId;
-    /**
-     * 旧来の Lua の VM。PL-6 からマシンは Lunex Script（{@link #script()}）で動き、この欄は常に null（Lua の API の
-     * クラスが PL-7 で消えるまで、それらがコンパイルできるように残す）。
-     */
-    @Deprecated
-    public CoreMachineServerLuaVM vm;
     /** このマシンの Lunex Script（サーバーだけ。最初に使うときに作る）。 */
     private com.nishiyu.lunex.script.machine.MachineHost script;
     public CompoundTag persistentData = new CompoundTag();
@@ -31,7 +24,7 @@ public class MainframeCore {
     // マルチブロックによって有効化された機能（使える Lunex Script の名前は台帳がこの機能から決める）
     public final Set<String> activeFeatures = new HashSet<>();
 
-    /** 有効な機能で使える Lunex Script の名前空間（台帳から派生。表示用。PL-6c で Lua の API の一覧から替えた）。 */
+    /** 有効な機能で使える Lunex Script の名前空間（台帳から派生。表示用）。 */
     public List<String> activeScriptApis() {
         return com.nishiyu.lunex.script.machine.MachineScripts.namespaces(Set.copyOf(activeFeatures), clientPermissions());
     }

@@ -8,7 +8,7 @@ package com.nishiyu.lunex.bio.entity.bt;
  * （松明置きのように、移動を伴わず他の行動を妨げない行動のため。§10.5 PT の逸脱）。
  */
 public enum Stage {
-    /** Lua の {@code mob.setTree} で載せた木。 */
+    /** Java から載せた木（{@code MobBrain.setScriptTree}。アドオンと試験用）。 */
     SCRIPT,
     /** Lunex Script の共有 AI（PE-5。{@code lunex_ai} の定義）。ビヘイビアの段より優先し、失敗・何もしないときはビヘイビアの段が動く。 */
     AI,

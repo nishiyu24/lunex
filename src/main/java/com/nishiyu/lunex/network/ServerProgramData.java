@@ -1,4 +1,4 @@
-package com.nishiyu.lunex.lua;
+package com.nishiyu.lunex.network;
 
 import com.nishiyu.lunex.Lunex;
 import net.neoforged.fml.loading.FMLPaths;

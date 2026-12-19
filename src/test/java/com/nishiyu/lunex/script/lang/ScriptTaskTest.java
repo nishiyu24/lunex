@@ -501,7 +501,7 @@ class ScriptTaskTest {
     }
 
     @Test
-    void pinsSurviveSaveAndVersionOneSnapshotsStillLoad() throws java.io.IOException {
+    void pinsSurviveSaveAndOtherFormatVersionsAreRejected() throws java.io.IOException {
         String src = "async Task main() {\n    await wait(100);\n}\n";
         ScriptRunner r = ScriptRunner.start(src);
         r.ticks(1);
@@ -512,7 +512,7 @@ class ScriptTaskTest {
         assertEquals("tree", back.instance().pins().get(0).tag());
         assertNotNull(back.instance().pinned("tree"));
 
-        // 形式 1（PL-2〜PL-5）: 留めた値の欄がない。今の版でも読める
+        // 形式 2 以外は読まない（形式 1 は留めた値の欄がないだけでも拒む）
         ScriptRunner plain = ScriptRunner.start(src);
         plain.ticks(1);
         java.io.DataInputStream in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(plain.inst.save()));
@@ -532,9 +532,9 @@ class ScriptTaskTest {
         java.util.zip.CRC32 crc = new java.util.zip.CRC32();
         crc.update(v1);
         out.writeLong(crc.getValue());
-        Snapshot.Restored old = assertInstanceOf(Snapshot.Restored.class,
+        Snapshot.Rejected old = assertInstanceOf(Snapshot.Rejected.class,
                 ScriptInstance.restore(plain.program, plain.natives, plain, plain.limits, bytes.toByteArray()));
-        assertTrue(old.instance().pins().isEmpty());
+        assertEquals(Snapshot.Reason.FORMAT_VERSION, old.reason());
     }
 
     @Test

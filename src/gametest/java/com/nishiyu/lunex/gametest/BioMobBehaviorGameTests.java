@@ -52,7 +52,7 @@ public class BioMobBehaviorGameTests {
     // ヘルパー
     // ==========================================
 
-    /** 特性・ビヘイビアは名前空間を省いたキー（{@code "wander"} → {@code lunex:wander}）で指定する。 */
+    /** 特性・ビヘイビアは名前空間を省いたキー（{@code "wander"} → {@code lunex:wander}）で指定する（試験の書き方の短縮）。 */
     static CustomBioMobEntity spawn(GameTestHelper helper, BlockPos rel, List<String> traits, List<String> behaviors, int inventorySize) {
         CustomBioMobEntity mob = helper.spawn(ModRegistries.CUSTOM_BIO_MOB.get(), new Vec3(rel.getX() + 0.5, rel.getY(), rel.getZ() + 0.5));
         List<ResourceLocation> traitIds = ids(traits);
@@ -61,7 +61,7 @@ public class BioMobBehaviorGameTests {
     }
 
     static List<ResourceLocation> ids(List<String> keys) {
-        return keys.stream().map(ModRegistries::parseId).toList();
+        return keys.stream().map(k -> k.indexOf(':') < 0 ? ModRegistries.id(k) : ModRegistries.parseId(k)).toList();
     }
 
     /** 保存して元を除去し、同じ UUID の新しいエンティティとして読み込み直す（チャンクの再読込に相当）。 */
@@ -154,8 +154,8 @@ public class BioMobBehaviorGameTests {
         TreeSpec wanderOnly = mob.brain.rootSpec();
         CompoundTag tag = mob.saveWithoutId(new CompoundTag());
         net.minecraft.nbt.ListTag behaviors = new net.minecraft.nbt.ListTag();
-        behaviors.add(net.minecraft.nbt.StringTag.valueOf("removed_behavior"));
-        behaviors.add(net.minecraft.nbt.StringTag.valueOf("wander"));
+        behaviors.add(net.minecraft.nbt.StringTag.valueOf("lunex:removed_behavior"));
+        behaviors.add(net.minecraft.nbt.StringTag.valueOf("lunex:wander"));
         tag.put("Behaviors", behaviors);
         mob.load(tag); // 未登録のビヘイビアは WARN を出して無視し、読み込み自体は成功する
         helper.assertTrue(Objects.equals(mob.brain.rootSpec(), wanderOnly), "wander の木だけが組まれる: " + mob.brain.rootSpec());
@@ -168,13 +168,12 @@ public class BioMobBehaviorGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 40)
     public static void invalidTreesFailClosed(GameTestHelper helper) {
-        // Lua からの木は mob.setTree の時点で LuaError にする（LedgerAddonGameTests）。ここでは検証を通さずに Java から直接
-        // 載せた不正な木でも、モブが壊れず、組み立てられない木だけを外す（ビヘイビアの木は残す）ことを確かめる
+        // 検証を通さずに Java から直接載せた不正な木でも、モブが壊れず、組み立てられない木だけを外す（ビヘイビアの木は残す）ことを確かめる
         CustomBioMobEntity mob = spawn(helper, CENTER, List.of(), List.of("wander"), 0);
         TreeSpec before = mob.brain.rootSpec();
         mob.brain.setScriptTree(sequence(ENTITY_NEAR.with("type", "minecraft:no_such_mob")), false);
         helper.assertTrue(mob.brain.errorCount() == 1, "組み立ての失敗を数える: " + mob.brain.errorCount());
-        helper.assertTrue(!mob.brain.hasScriptTree(), "組み立てられない Lua の木は外す");
+        helper.assertTrue(!mob.brain.hasScriptTree(), "組み立てられない木は外す");
         helper.assertTrue(Objects.equals(mob.brain.rootSpec(), before), "ビヘイビアの木は動かし続ける");
 
         // near の distance は省略可能（0 = 操作可能距離）
@@ -209,7 +208,7 @@ public class BioMobBehaviorGameTests {
         helper.succeed();
     }
 
-    // 個別プログラムの寿命（除去・誤り・読み込み）は MobScriptGameTests（PL-6b。Lua の VM のスレッドはなくなった）
+    // 個別プログラムの寿命（除去・誤り・読み込み）は MobScriptGameTests（PL-6b）
 
     // ==========================================
     // 代表動作（PB-1）

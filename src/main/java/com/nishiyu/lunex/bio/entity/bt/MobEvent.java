@@ -19,7 +19,7 @@ public record MobEvent(Kind kind, int tick, @Nullable Entity source, String deta
         HURT,
         /** プレイヤーにクリックされた。 */
         INTERACT,
-        /** Lua などからの命令（木の差し替え・記憶の書き換え・移動の指示）。 */
+        /** プログラムなどからの命令（木の差し替え・記憶の書き換え・移動の指示）。 */
         COMMAND,
         /** Lunex Script の AI の条件の値が変わった（PE-5。並列の区間の後に届く）。 */
         SCRIPT

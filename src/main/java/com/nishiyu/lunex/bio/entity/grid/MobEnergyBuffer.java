@@ -6,7 +6,7 @@ import net.neoforged.neoforge.energy.IEnergyStorage;
 import java.util.function.IntConsumer;
 
 /**
- * Lua 制御 BioMob の稼働用エネルギーバッファ（旧タートルの FE バッファを移植）。
+ * mechanical の BioMob の稼働用エネルギーバッファ（旧タートルの FE バッファを移植）。
  * <p>
  * 外部からは受電のみ可能（{@code Capabilities.EnergyStorage.ENTITY} として公開）、
  * 取り出しはグリッド動作のコスト消費 {@link #consume(int)} のみで行う。

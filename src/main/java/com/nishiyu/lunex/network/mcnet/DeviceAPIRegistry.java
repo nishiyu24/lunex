@@ -1,60 +1,37 @@
 package com.nishiyu.lunex.network.mcnet;
 
-import com.nishiyu.lunex.api.machine.DeviceAPI;
-import org.luaj.vm2.LuaTable;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
-public class DeviceAPIRegistry {
-    private static final Map<String, DeviceBuilder> BUILDERS = new HashMap<>();
-    private static boolean initialized = false;
+/**
+ * ネットワーク機器の種類の名前（{@code net.getDevices} などの {@code type}）。ブロックの ID に種類の名前が含まれていれば、その種類とみなす。
+ * 名前の決め方は、{@link HashMap} の並びで最初に当たった種類。
+ */
+public final class DeviceAPIRegistry {
+    private static final Map<String, Boolean> TYPES = new HashMap<>();
 
-    public static void register(String type, DeviceBuilder builder) {
-        BUILDERS.put(type.toLowerCase(), builder);
+    static {
+        // 判定の並びを変えないため、名前をすべてこの順に入れる（default・self は判定に使わない）
+        for (String type : new String[]{"default", "screen", "portable_screen", "ar_glasses", "speaker", "self", "probe", "printer", "database", "camera"}) {
+            TYPES.put(type, Boolean.TRUE);
+        }
     }
 
-    public static DeviceBuilder getBuilder(String type) {
-        if (!initialized) init();
-        return BUILDERS.get(type.toLowerCase());
-    }
-
-    public static void init() {
-        if (initialized) return;
-
-        register("default", DeviceAPI::buildInventoryWrapper);
-        register("screen", DeviceAPI::buildScreenWrapper);
-        register("portable_screen", DeviceAPI::buildScreenWrapper);
-        register("ar_glasses", DeviceAPI::buildScreenWrapper);
-        register("speaker", DeviceAPI::buildSpeakerWrapper);
-        register("self", DeviceAPI::buildMachineWrapper);
-        register("probe", DeviceAPI::buildProbeWrapper);
-        register("printer", DeviceAPI::buildPrinterWrapper);
-        register("database", DeviceAPI::buildDatabaseWrapper);
-        register("camera", DeviceAPI::buildMachineWrapper);
-
-        initialized = true;
+    private DeviceAPIRegistry() {
     }
 
     public static Set<String> getRegisteredTypes() {
-        if (!initialized) init();
-        return BUILDERS.keySet();
+        return TYPES.keySet();
     }
 
     public static String getDeviceTypeFromBlockName(String blockName) {
-        if (!initialized) init();
         String lowerName = blockName.toLowerCase();
-
-        for (String type : BUILDERS.keySet()) {
+        for (String type : TYPES.keySet()) {
             if (!type.equals("default") && !type.equals("self") && lowerName.contains(type)) {
                 return type;
             }
         }
         return blockName;
-    }
-
-    public interface DeviceBuilder {
-        void build(DeviceAPI api, LuaTable wrapper, String target);
     }
 }

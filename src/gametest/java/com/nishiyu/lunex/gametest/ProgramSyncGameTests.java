@@ -3,7 +3,7 @@ package com.nishiyu.lunex.gametest;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
-import com.nishiyu.lunex.lua.ServerProgramData;
+import com.nishiyu.lunex.network.ServerProgramData;
 import com.nishiyu.lunex.network.ProgramSync;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -19,7 +19,7 @@ import java.util.UUID;
  * サーバー側のプログラムの保存（PL-4。{@link ProgramSync}）。エディタの保存は版を比べ、ワークスペースの外には書かない。
  * <ul>
  *   <li>基準の版が今の版と同じなら保存し、新しい版を返す。違えば保存せず、今の版を返す（{@code conflict}）</li>
- *   <li>版を渡さない保存（旧来の Lua の編集）は従来どおり上書きする</li>
+ *   <li>版を渡さない保存（.lx 以外のファイルの編集）は上書きする</li>
  *   <li>{@code ..}・隠しファイル・不正なワークスペース ID は読み書きしない。{@code .lx} は拡張子を保つ</li>
  * </ul>
  */
@@ -43,8 +43,7 @@ public class ProgramSyncGameTests {
             helper.assertTrue(first.status() == ProgramSync.Status.SAVED, "新しいファイルは空の版を基準に保存できる: " + first);
             helper.assertTrue(first.revision().equals(ProgramFiles.revision("void main() {}\n")), "新しい版");
             helper.assertTrue(ProgramSync.read(server, ws, "a.lx").equals("void main() {}\n"), "読み直せる");
-            helper.assertTrue(ServerProgramData.getPrograms(ws).containsKey("a.lx"), ".lx のまま保存（a.lx.lua にならない）");
-            helper.assertTrue(!ServerProgramData.getPrograms(ws).containsKey("a.lx.lua"), "a.lx.lua を作らない");
+            helper.assertTrue(ServerProgramData.getPrograms(ws).containsKey("a.lx"), ".lx のまま保存");
 
             // 別の編集が先に保存した後、古い版を基準にした保存は拒む
             ProgramSync.SaveResult stale = ProgramSync.save(server, ws, "a.lx", "void main() { }\n", empty);
@@ -55,11 +54,10 @@ public class ProgramSyncGameTests {
             ProgramSync.SaveResult next = ProgramSync.save(server, ws, "a.lx", "void main() {\n}\n", first.revision());
             helper.assertTrue(next.status() == ProgramSync.Status.SAVED, "今の版を基準にすれば保存できる: " + next);
 
-            // 版を渡さない保存（旧来の Lua）は上書きする
-            ProgramSync.SaveResult legacy = ProgramSync.save(server, ws, "boot", "void main() {\n}\n", null);
-            helper.assertTrue(legacy.status() == ProgramSync.Status.SAVED, "旧来の保存");
-            helper.assertTrue(ProgramSync.read(server, ws, "boot.lx").equals("void main() {\n}\n"), "拡張子のない名前は .lx（PL-6c。以前は .lua）");
-            helper.assertTrue(ProgramSync.read(server, ws, "boot.lua").isEmpty(), ".lua にはしない");
+            // 版を渡さない保存は上書きする
+            ProgramSync.SaveResult plain = ProgramSync.save(server, ws, "boot", "void main() {\n}\n", null);
+            helper.assertTrue(plain.status() == ProgramSync.Status.SAVED, "版を渡さない保存");
+            helper.assertTrue(ProgramSync.read(server, ws, "boot.lx").equals("void main() {\n}\n"), "拡張子のない名前は .lx");
             helper.succeed();
         } finally {
             cleanup(server, ws);
@@ -72,13 +70,13 @@ public class ProgramSyncGameTests {
         String ws = freshWorkspace();
         Path base = WorkspaceManager.getBaseDir(server);
         try {
-            for (String bad : new String[]{"../escape.lua", "a/../../escape.lua", ".hidden.lua", "a\\..\\escape.lua", "/abs.lua"}) {
+            for (String bad : new String[]{"../escape.txt", "a/../../escape.txt", ".hidden.txt", "a\\..\\escape.txt", "/abs.txt"}) {
                 ProgramSync.SaveResult r = ProgramSync.save(server, ws, bad, "x", null);
                 helper.assertTrue(r.status() == ProgramSync.Status.REJECTED && r.reason().equals("bad_name"), bad + ": " + r);
                 helper.assertTrue(ProgramSync.read(server, ws, bad).isEmpty(), bad + " は読まない");
                 helper.assertTrue(!ProgramSync.delete(server, ws, bad), bad + " は消さない");
             }
-            helper.assertTrue(!Files.exists(base.resolve("escape.lua")), "ワークスペースの外に書いていない");
+            helper.assertTrue(!Files.exists(base.resolve("escape.txt")), "ワークスペースの外に書いていない");
             ProgramSync.SaveResult badWs = ProgramSync.save(server, "../" + ws, "a.lx", "x", null);
             helper.assertTrue(badWs.status() == ProgramSync.Status.REJECTED, "ワークスペース ID に .. : " + badWs);
             helper.succeed();

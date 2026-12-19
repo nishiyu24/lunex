@@ -31,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 全マシンで共有する実行の順番（{@link ScriptScheduler}）を持つ。
  *
  * <p>スクリプトはサーバーの主スレッドで、すべてのワールドの tick の後（{@link ServerTickEvent.Post}）に進める。ホストの関数はワールドを
- * その場で読み書きする（Lua の VM のように別のスレッドから主スレッドへ頼まない）。全体の予算（既定 200,000 命令／tick）を使い切ったら、
+ * その場で読み書きする（別のスレッドから主スレッドへ頼まない）。全体の予算（既定 200,000 命令／tick）を使い切ったら、
  * 進めていないマシンを次の tick の先頭に回す。
  */
 public final class MachineScripts {
@@ -77,7 +77,7 @@ public final class MachineScripts {
     /**
      * マシンに与える権限（決定。PL-6）。{@code file} は自分のワークスペースの中だけなので常に与える。{@code network}（ゲームの外への HTTP）は
      * 設定 {@code enableHttpApi} が真のとき。{@code command} はコマンドのアップグレード（{@code HasCommandUpgrade}。クリエイティブ専用）を
-     * 載せたマシンだけ（Lua の {@code commands.execCommand} が実行時に確かめていた条件を、読み込みの条件に上げた）。
+     * 載せたマシンだけ（名前を読み込みの時点で絞る）。
      */
     public static Set<Permission> permissions(boolean commandUpgrade) {
         EnumSet<Permission> out = EnumSet.of(Permission.FILE);
@@ -118,7 +118,7 @@ public final class MachineScripts {
         });
     }
 
-    /** 名前空間（{@code machine}・{@code inventory}・{@code http} など。画面の表示用。PL-6c で Lua の API の一覧から替えた）。 */
+    /** 名前空間（{@code machine}・{@code inventory}・{@code http} など。画面の表示用）。 */
     public static List<String> namespaces(Set<String> features) {
         return namespaces(features, EnumSet.allOf(Permission.class));
     }

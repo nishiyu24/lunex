@@ -4,9 +4,6 @@ import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.luaj.vm2.Globals;
-import org.luaj.vm2.LuaValue;
-import org.luaj.vm2.lib.jse.JsePlatform;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection;
@@ -66,16 +63,10 @@ class GridDirectionTest {
     }
 
     @Test
-    void luaEnumDefinitionDefinesEveryConstant() {
-        Globals globals = JsePlatform.standardGlobals();
-        globals.load(GridDirection.luaEnumDefinition()).call();
-        LuaValue table = globals.get("Direction");
-        assertTrue(table.istable());
-        assertEquals(10, GridDirection.LUA_CONSTANTS.size());
-        for (String key : GridDirection.LUA_CONSTANTS) {
-            String value = table.get(key).tojstring();
-            assertEquals(key.toLowerCase(), value);
-            assertNotNull(GridDirection.resolve(Direction.NORTH, value), "Lua 定数の値はすべて解決できる: " + value);
+    void everyDirectionConstantResolves() {
+        assertEquals(10, GridDirection.CONSTANTS.size());
+        for (String key : GridDirection.CONSTANTS) {
+            assertNotNull(GridDirection.resolve(Direction.NORTH, key.toLowerCase()), "方向の名前はすべて解決できる: " + key);
         }
     }
 }

@@ -25,7 +25,7 @@ class TurtleBotRemovalGateTest {
 
     /** 旧タートル一式を指す識別子。BioMob の "turtle" 外観プリセット（bio_turtle）は対象外。 */
     private static final Pattern FORBIDDEN = Pattern.compile(
-            "TurtleBot|turtle_bot|TURTLE_BOT|TURTLE_SETTINGS|TurtleCore|TurtleTaskManager|TurtleServerLuaVM|TurtleAPI"
+            "TurtleBot|turtle_bot|TURTLE_BOT|TURTLE_SETTINGS|TurtleCore|TurtleTaskManager|TurtleAPI"
                     + "|TurtleSettings|turtle_ide|turtle_inventory|error_turtle_only|menu\\.turtle|machine\\.turtle|server\\.turtle"
                     + "|\"turtle_\"");
 
@@ -102,7 +102,7 @@ class TurtleBotRemovalGateTest {
     }
 
     private static boolean isText(String name) {
-        return name.endsWith(".java") || name.endsWith(".json") || name.endsWith(".html") || name.endsWith(".lua")
+        return name.endsWith(".java") || name.endsWith(".json") || name.endsWith(".html")
                 || name.endsWith(".js") || name.endsWith(".css") || name.endsWith(".toml") || name.endsWith(".mcmeta")
                 || name.endsWith(".txt") || name.endsWith(".md");
     }

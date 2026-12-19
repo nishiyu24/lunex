@@ -189,7 +189,6 @@ public class BioFileManagerTab implements IMachineTab {
             String typeText;
             if (item.isDir) typeText = item.name.equals("..") ? "Up" : "Folder";
             else if (item.name.endsWith(".lx")) typeText = "Lunex Script";
-            else if (item.name.endsWith(".lua")) typeText = "Lua (not run)";
             else if (item.name.endsWith(".html")) typeText = "HTML";
             else if (item.name.endsWith(".css")) typeText = "CSS";
             else if (item.name.endsWith(".json")) typeText = "JSON";
@@ -267,7 +266,7 @@ public class BioFileManagerTab implements IMachineTab {
         }
 
         // モブ（個別プログラム）と共有 AI には機能・権限がない（PL-6c で補完と検査をそれに合わせた）
-        LocalWebSocketServer.setActiveVm(com.nishiyu.lunex.lua.VmKind.ENTITY, vmId, workspaceId, "", targetFile, LocalWebSocketServer.Capabilities.NONE);
+        LocalWebSocketServer.setActiveVm(com.nishiyu.lunex.network.web.VmKind.ENTITY, vmId, workspaceId, "", targetFile, LocalWebSocketServer.Capabilities.NONE);
         ClientUtil.launchEditor("entity.html");
     }
 

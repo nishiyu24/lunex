@@ -5,14 +5,11 @@ import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.script.lang.Diagnostic;
 import com.nishiyu.lunex.script.lang.decl.Doc;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
-import com.nishiyu.lunex.script.lang.decl.Migration;
-import com.nishiyu.lunex.script.lang.decl.Migration.Status;
 import com.nishiyu.lunex.script.lang.decl.Param;
 import com.nishiyu.lunex.script.lang.decl.Permission;
 import com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec;
 import com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec.EventDecl;
 import com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec.Member;
-import com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec.Origin;
 import com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec.TypeDecl;
 import com.nishiyu.lunex.script.lang.run.Natives;
 import com.nishiyu.lunex.script.lang.run.RuntimeCode;
@@ -38,17 +35,17 @@ import java.util.TreeSet;
 
 /**
  * Lunex Script の型付き台帳（PL-3。SCRIPT_LANGUAGE.md §7）。レジストリ {@code lunex:script_module} の宣言と BT のノード台帳から、
- * ホストごとの型の宣言（{@link Declarations}）・補完と説明（{@link #catalog}）・関数の結び付け（{@link #natives}）・
- * 現行の Lua からの対応表（{@link #migration}）を作る。どれも同じ宣言から作るので、候補・呼び出し・説明が食い違わない。
+ * ホストごとの型の宣言（{@link Declarations}）・補完と説明（{@link #catalog}）・関数の結び付け（{@link #natives}）を作る。
+ * どれも同じ宣言から作るので、候補・呼び出し・説明が食い違わない。
  *
  * <p><b>BT のノードからの導出</b>（アドオンの葉も同じ規則。宣言を二重に書かない）:
  * <ul>
  *   <li>組み立て・修飾（{@code bt.sequence} など）は {@code Node bt.<名前>(引数…, 子)}。子は組み立てなら {@code params Node[] children}、
- *       修飾なら {@code Node child}。省ける引数は、後ろから省いた呼び方を足す（{@code bt.loop(child)}・{@code bt.loop(3, child)}）。同等に分類する。</li>
+ *       修飾なら {@code Node child}。省ける引数は、後ろから省いた呼び方を足す（{@code bt.loop(child)}・{@code bt.loop(3, child)}）。</li>
  *   <li>条件の葉は {@code observe bool Mob.<camelCase>(…)}、行動の葉は {@code Act Mob.<camelCase>(…)}。記憶から読むキーの引数は値の引数
  *       （{@code target}。エンティティは {@code Entity}、ブロックは {@code Pos}、どちらでもよいものは両方の呼び方）になる。省ける引数は
- *       最後の {@code options} のオブジェクトにまとめる。変更に分類する（{@code bt.action.move_to{key = "enemy"}} → {@code mob.moveTo(enemy)}）。</li>
- *   <li>記憶へ書く葉と、何でも読む葉（{@code ANY}）は導けない。台帳の宣言で移行先を決める（なければ未分類）。</li>
+ *       最後の {@code options} のオブジェクトにまとめる（ノード {@code bt.action.move_to} → {@code mob.moveTo(enemy)}）。</li>
+ *   <li>記憶へ書く葉と、何でも読む葉（{@code ANY}）は導けない。宣言で書き表して {@code coversNodes} に載せる（本体のノードで載せていなければ検証の誤り）。</li>
  * </ul>
  */
 public final class ScriptLedger {
@@ -84,7 +81,7 @@ public final class ScriptLedger {
      * {@code Entity}。{@code signature} は宣言の型（型なら別名の中身か親の型）。
      */
     public record Entry(String source, Set<HostKind> hosts, String feature, Permission permission, Kind kind,
-                        String owner, String name, String signature, Doc doc, List<Origin> origins, boolean derived) {
+                        String owner, String name, String signature, Doc doc, boolean derived) {
         public String qualified() {
             return switch (kind) {
                 case EVENT -> (owner == null ? "" : owner + ".") + "on(\"" + name + "\")";
@@ -100,21 +97,10 @@ public final class ScriptLedger {
         }
     }
 
-    /**
-     * 対応表の 1 行。{@code migration} が null なら未分類。{@code target} は {@code ai:Mob.moveTo} のようにホストを付けた名前。
-     * {@code derived} は BT のノードから導いた移行先。
-     */
-    public record Row(LuaSurface.Item lua, Migration migration, String target, String source, boolean derived) {
-        public boolean classified() {
-            return migration != null;
-        }
-    }
-
     private final List<Module> modules;
     private final List<Node> nodes;
-    private final LuaSurface lua;
     private final List<Entry> entries = new ArrayList<>();
-    /** BT のノードのうち、導けず台帳でも扱っていないもの（Lua 名 → 理由）。 */
+    /** BT のノードのうち、導けず宣言でも書き表していないもの（ノードの名前 → 理由）。 */
     private final Map<String, String> underivable = new LinkedHashMap<>();
     /** イベントの受け取る値の名前（{@code 宣言元|Mob.on("hurt")} → {@code [amount, source, attacker]}。ブロックのひな形に使う）。 */
     private final Map<String, List<String>> eventParamNames = new java.util.HashMap<>();
@@ -123,18 +109,17 @@ public final class ScriptLedger {
     private final Map<String, Natives.Function> implementations = new java.util.HashMap<>();
     private final Map<HostKind, Declarations> fullDeclarations = new java.util.EnumMap<>(HostKind.class);
 
-    private ScriptLedger(List<Module> modules, List<Node> nodes, LuaSurface lua) {
+    private ScriptLedger(List<Module> modules, List<Node> nodes) {
         this.modules = List.copyOf(modules);
-        this.nodes = nodes.stream().sorted(Comparator.comparing(n -> n.spec().luaName())).toList();
-        this.lua = lua;
+        this.nodes = nodes.stream().sorted(Comparator.comparing(n -> n.spec().qualifiedName())).toList();
         collect();
     }
 
-    public static ScriptLedger of(List<Module> modules, List<Node> nodes, LuaSurface lua) {
-        return new ScriptLedger(modules, nodes, lua);
+    public static ScriptLedger of(List<Module> modules, List<Node> nodes) {
+        return new ScriptLedger(modules, nodes);
     }
 
-    /** レジストリ（{@code lunex:script_module}・{@code lunex:bt_node}・Lua の台帳）から作る。 */
+    /** レジストリ（{@code lunex:script_module}・{@code lunex:bt_node}）から作る。 */
     public static ScriptLedger fromRegistries() {
         List<Module> modules = new ArrayList<>();
         for (var e : ModRegistries.SCRIPT_MODULE_REGISTRY.entrySet()) modules.add(new Module(e.getKey().location(), e.getValue()));
@@ -142,12 +127,9 @@ public final class ScriptLedger {
         modules.sort(Comparator.comparing(m -> m.id().toString()));
         List<Node> nodes = new ArrayList<>();
         for (var e : ModRegistries.BT_NODE_REGISTRY.entrySet()) nodes.add(new Node(e.getKey().location(), e.getValue()));
-        return of(modules, nodes, LuaSurface.fromRegistries());
+        return of(modules, nodes);
     }
 
-    public LuaSurface lua() {
-        return lua;
-    }
 
     /** 全項目（宣言の順、導いた BT の項目は後ろ）。 */
     public List<Entry> entries() {
@@ -165,46 +147,34 @@ public final class ScriptLedger {
             String src = m.id().toString();
             for (TypeDecl t : s.types()) {
                 entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.TYPE, null, t.name(),
-                        t.alias() != null ? t.alias() : (t.supertype() == null ? "" : ": " + t.supertype()), t.doc(), List.of(), false));
+                        t.alias() != null ? t.alias() : (t.supertype() == null ? "" : ": " + t.supertype()), t.doc(), false));
             }
             for (String ns : s.namespaces()) {
-                entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.NAMESPACE, null, ns, "", s.doc(), List.of(), false));
+                entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.NAMESPACE, null, ns, "", s.doc(), false));
             }
             for (Member mem : s.members()) {
                 entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), isFunctionSignature(mem.signature()) ? Kind.FUNCTION : Kind.PROPERTY,
-                        mem.owner(), mem.name(), mem.signature(), resolveDoc(mem.doc(), mem.origins()), mem.origins(), false));
-                mem.origins().forEach(o -> claimed.add(o.lua()));
+                        mem.owner(), mem.name(), mem.signature(), mem.doc() == null ? Doc.EMPTY : mem.doc(), false));
             }
             for (EventDecl ev : s.events()) {
                 Entry entry = new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.EVENT, ev.owner(), ev.name(), ev.signature(),
-                        resolveDoc(ev.doc(), ev.origins()), ev.origins(), false);
+                        ev.doc() == null ? Doc.EMPTY : ev.doc(), false);
                 entries.add(entry);
                 eventParamNames.put(src + "|" + entry.qualified(), List.copyOf(ev.paramNames()));
-                ev.origins().forEach(o -> claimed.add(o.lua()));
             }
-            s.migrations().forEach(mg -> claimed.add(mg.lua()));
+            claimed.addAll(s.coveredNodes());
             for (var impl : s.implementations().entrySet()) {
                 for (HostKind h : s.hosts()) implementations.putIfAbsent(h + "|" + impl.getKey(), impl.getValue());
             }
         }
         for (Node n : nodes) {
-            String key = Migration.key("entity", "fn", n.spec().luaName());
-            if (claimed.contains(key)) continue;
+            if (claimed.contains(n.spec().qualifiedName())) continue;
             try {
-                entries.addAll(derive(n, key));
+                entries.addAll(derive(n));
             } catch (Underivable u) {
-                underivable.put(n.spec().luaName(), u.getMessage());
+                underivable.put(n.spec().qualifiedName(), u.getMessage());
             }
         }
-    }
-
-    private Doc resolveDoc(Doc own, List<Origin> origins) {
-        if (own != null) return own;
-        for (Origin o : origins) {
-            LuaSurface.Item item = lua.get(o.lua());
-            if (item != null && !item.doc().isEmpty()) return item.doc();
-        }
-        return Doc.EMPTY;
     }
 
     private static boolean isFunctionSignature(String sig) {
@@ -231,9 +201,7 @@ public final class ScriptLedger {
         }
     }
 
-    private static final String LEAF_REASON = "記憶のキーではなく値を渡し、mob の関数として書く（条件は bt.check・bt.when の関数の中で、行動は bt.run の中で使う）";
-
-    private List<Entry> derive(Node n, String key) throws Underivable {
+    private List<Entry> derive(Node n) throws Underivable {
         BtNodeSpec spec = n.spec();
         String src = n.id().toString();
         Set<HostKind> ai = EnumSet.of(HostKind.AI);
@@ -250,13 +218,12 @@ public final class ScriptLedger {
             List<Param> params = spec.params().params();
             int firstOptionalSuffix = params.size();
             while (firstOptionalSuffix > 0 && !params.get(firstOptionalSuffix - 1).isRequired()) firstOptionalSuffix--;
-            Origin origin = new Origin(key, Status.SAME, "");
             for (int keep = firstOptionalSuffix; keep <= params.size(); keep++) {
                 List<String> parts = new ArrayList<>();
                 for (int i = 0; i < keep; i++) parts.add(params.get(i).type() + " " + camel(params.get(i).name()));
                 if (children != null) parts.add(children);
                 out.add(new Entry(src, ai, "", null, Kind.FUNCTION, "bt", spec.name(), "Node (" + String.join(", ", parts) + ")",
-                        spec.doc(), keep == firstOptionalSuffix ? List.of(origin) : List.of(), true));
+                        spec.doc(), true));
             }
             return out;
         }
@@ -301,10 +268,8 @@ public final class ScriptLedger {
         } else {
             variants.add(result + " (" + String.join(", ", required) + ")");
         }
-        Origin origin = new Origin(key, Status.CHANGED, LEAF_REASON);
         for (int i = 0; i < variants.size(); i++) {
-            out.add(new Entry(src, ai, "", null, Kind.FUNCTION, "Mob", camel(spec.name()), variants.get(i), spec.doc(),
-                    i == 0 ? List.of(origin) : List.of(), true));
+            out.add(new Entry(src, ai, "", null, Kind.FUNCTION, "Mob", camel(spec.name()), variants.get(i), spec.doc(), true));
         }
         return out;
     }
@@ -505,80 +470,7 @@ public final class ScriptLedger {
         return b.build();
     }
 
-    // ==========================================
-    // 対応表
-    // ==========================================
-
-    /** Lua の項目から見た移行先のホスト（先にあるものを優先する。BT の関数は AI、ほかの Entity の項目は個別プログラム）。 */
-    static List<HostKind> hostsFor(LuaSurface.Item item) {
-        return switch (item.vm()) {
-            case "machine" -> List.of(HostKind.MACHINE);
-            case "entity" -> item.name().startsWith("bt.") || item.name().equals("bt") ? List.of(HostKind.AI, HostKind.MOB) : List.of(HostKind.MOB, HostKind.AI);
-            case "client" -> List.of(HostKind.SCREEN);
-            default -> List.of();
-        };
-    }
-
-    /** 現行の Lua の全項目と移行先（キーの順）。 */
-    public List<Row> migration() {
-        Map<String, List<Row>> found = classify();
-        List<Row> out = new ArrayList<>();
-        for (LuaSurface.Item item : lua.items().values()) {
-            List<Row> rows = found.get(item.key());
-            out.add(rows == null || rows.isEmpty() ? new Row(item, null, null, null, false) : rows.get(0));
-        }
-        return out;
-    }
-
-    private Map<String, List<Row>> classify() {
-        Map<String, List<Row>> out = new LinkedHashMap<>();
-        for (Entry e : entries) {
-            for (Origin o : e.origins()) {
-                LuaSurface.Item item = lua.get(o.lua());
-                if (item == null) continue;
-                HostKind host = hostFor(item, e.hosts());
-                String target = host == null ? null : host.id() + ":" + e.qualified();
-                Migration m = new Migration(o.lua(), o.status(), target == null ? "?" : target, o.reason(), null);
-                out.computeIfAbsent(o.lua(), k -> new ArrayList<>()).add(new Row(item, m, target, e.source(), e.derived()));
-            }
-        }
-        for (Module m : modules) {
-            for (Migration mg : m.spec().migrations()) {
-                LuaSurface.Item item = lua.get(mg.lua());
-                if (item == null) continue;
-                String target = null;
-                if (mg.target() != null && !mg.target().isBlank()) {
-                    HostKind host = hostHaving(item, mg.target());
-                    target = (host == null ? "?" : host.id()) + ":" + mg.target();
-                }
-                out.computeIfAbsent(mg.lua(), k -> new ArrayList<>()).add(new Row(item, mg, target, m.id().toString(), false));
-            }
-        }
-        // グローバル名: 移行先のホストに同じ名前があれば同等（モジュールの入れ物 system・http など）
-        for (LuaSurface.Item item : lua.items().values()) {
-            if (!item.kind().equals("global") || out.containsKey(item.key())) continue;
-            for (HostKind h : hostsFor(item)) {
-                if (fullDeclarations(h).globals().containsKey(item.name())) {
-                    Migration mg = new Migration(item.key(), Status.SAME, h.id() + ":" + item.name(), "", null);
-                    out.computeIfAbsent(item.key(), k -> new ArrayList<>()).add(new Row(item, mg, h.id() + ":" + item.name(), "(同じ名前)", false));
-                    break;
-                }
-            }
-        }
-        return out;
-    }
-
-    private static HostKind hostFor(LuaSurface.Item item, Set<HostKind> hosts) {
-        for (HostKind h : hostsFor(item)) if (hosts.contains(h)) return h;
-        return null;
-    }
-
-    /** {@code target}（{@code console.log}・{@code Mob.on}・{@code Math}）がある移行先のホスト。 */
-    private HostKind hostHaving(LuaSurface.Item item, String target) {
-        for (HostKind h : hostsFor(item)) if (exists(fullDeclarations(h), target)) return h;
-        return null;
-    }
-
+    /** 宣言に名前があるか（{@code http.get}・{@code Mob.moveTo}・{@code wait}。試験が使う）。 */
     static boolean exists(Declarations d, String name) {
         int dot = name.indexOf('.');
         if (dot < 0) return d.globals().containsKey(name) || d.namedTypes().containsKey(name);
@@ -589,76 +481,14 @@ public final class ScriptLedger {
         return t instanceof Type.Opaque o && o.member(member) != null;
     }
 
-    /** 対応表の「確かめる試験」の列（試験の名前は {@code ScriptLedgerTest} と合わせる）。 */
-    static String verifiedBy(Row r) {
-        if (!r.classified()) return "—";
-        if (r.derived()) return "btNodesAreDerived";
-        return switch (r.migration().status()) {
-            case SAME -> r.lua().kind().equals("global") ? "globalNamesExistInTheHost" : "sameItemsKeepTheirShape";
-            case CHANGED -> "changedItemsPointToDeclaredNames";
-            case REMOVED -> "removedItemsGiveAReason";
-        };
-    }
-
-    /**
-     * 対応表の Markdown（{@code docs/SCRIPT_API_MIGRATION.md}。試験が生成して比べる）。Lunex 本体の項目だけを載せ、
-     * VM ごとに「現行の名前・引数と戻り値・必要な機能・分類・移行先・理由と代わりの手段・確かめる試験」を並べる。
-     */
-    public String migrationMarkdown() {
-        List<Row> rows = migration().stream().filter(r -> r.lua().isLunex()).toList();
-        StringBuilder sb = new StringBuilder();
-        sb.append("# Lua から Lunex Script への API 対応表\n\n");
-        sb.append("<!-- 生成物: ScriptLedgerTest が宣言台帳から作る。手で直さず、LUNEX_UPDATE_SNAPSHOTS=true で再生成する -->\n\n");
-        sb.append("[SCRIPT_LANGUAGE.md §7](SCRIPT_LANGUAGE.md#language) の対応表。現行の Lua の公開項目（`@LuaFunction` のほか、前処理の関数・`bt`・定数・イベント・予約名）を、")
-                .append("宣言台帳（`lunex:script_module` と BT のノード台帳）から数えて分類した。移行先の `ホスト:名前` のホストは ")
-                .append("`machine`（マシン）・`mob`（モブの個別プログラム）・`ai`（BioMob の AI）・`screen`（画面）。\n\n");
-        Map<Status, Integer> counts = new java.util.EnumMap<>(Status.class);
-        for (Row r : rows) counts.merge(r.migration().status(), 1, Integer::sum);
-        sb.append("| 分類 | 件数 |\n| --- | ---: |\n");
-        for (Status st : Status.values()) sb.append("| ").append(st.label()).append(" | ").append(counts.getOrDefault(st, 0)).append(" |\n");
-        sb.append("| 計 | ").append(rows.size()).append(" |\n\n");
-        sb.append("確かめる試験はすべて `ScriptLedgerTest`。同等は名前・引数の数と型・戻り値が Lua と合うこと、変更は移行先が宣言にあること、")
-                .append("廃止は理由があることを確かめる。BT のノードから導いた項目（`btNodesAreDerived`）は、ノードの引数・子の数から作る。\n");
-        String vm = null;
-        for (Row r : rows) {
-            if (!r.lua().vm().equals(vm)) {
-                vm = r.lua().vm();
-                sb.append("\n## ").append(switch (vm) {
-                    case "machine" -> "マシン（machine）";
-                    case "entity" -> "BioMob（entity）";
-                    default -> "画面（client）";
-                }).append("\n\n");
-                sb.append("| 現行 | 引数 → 戻り値 | 機能 | 分類 | 移行先 | 理由・代わりの手段 | 試験 |\n");
-                sb.append("| --- | --- | --- | --- | --- | --- | --- |\n");
-            }
-            LuaSurface.Item item = r.lua();
-            Migration mg = r.migration();
-            String shape = item.kind().equals("fn") || item.kind().equals("event")
-                    ? "(" + String.join(", ", item.args()) + ")" + (item.rets().isEmpty() ? "" : " → " + String.join(", ", item.rets()))
-                    : "";
-            String target = r.target() == null ? "—" : "`" + r.target() + "`";
-            String note = mg.reason() == null ? "" : mg.reason();
-            if (mg.alternative() != null && !mg.alternative().isBlank()) note += (note.isEmpty() ? "" : "。") + "代わり: " + mg.alternative();
-            sb.append("| `").append(item.kind()).append(":").append(item.name()).append("` | ").append(cell(shape)).append(" | ")
-                    .append(item.feature().isEmpty() ? "" : "`" + item.feature() + "`").append(" | ")
-                    .append(mg.status().label()).append(" | ").append(target).append(" | ").append(cell(note)).append(" | ")
-                    .append(verifiedBy(r)).append(" |\n");
-        }
-        return sb.toString();
-    }
-
-    private static String cell(String text) {
-        return text.replace("|", "\\|").replace("\n", " ");
-    }
-
     // ==========================================
     // 検証
     // ==========================================
 
     /**
-     * 台帳の検証（起動時の {@code DeclarationLedger} と試験）。宣言の型が読めること、日英の説明、移行元が実在すること、
-     * 同等とした項目の形が Lua と合うこと、1 つの Lua の項目を 2 か所で分類していないこと、Lunex 本体の Lua の項目に未分類がないこと。
-     * アドオンの未分類は {@link #warnings()} に出す（起動は止めない）。
+     * 台帳の検証（起動時の {@code DeclarationLedger} と試験）。宣言の型が読めること、日英の説明、
+     * Lunex 本体の BT のノードがすべて導けるか宣言で書き表されていること（{@link ScriptModuleSpec#coveredNodes}）。
+     * アドオンのノードで導けないものは {@link #warnings()} に出す（起動は止めない）。
      */
     public List<String> validate() {
         List<String> problems = new ArrayList<>(buildProblems);
@@ -672,115 +502,32 @@ public final class ScriptLedger {
         }
         for (Entry e : entries) {
             if (!e.doc().isComplete()) problems.add("script: " + e.source() + " " + e.qualified() + " の説明（日英）がそろっていない");
-            for (Origin o : e.origins()) {
-                LuaSurface.Item item = lua.get(o.lua());
-                if (item == null) {
-                    problems.add("script: " + e.source() + " " + e.qualified() + " の移行元 " + o.lua() + " がない");
-                    continue;
-                }
-                if (hostFor(item, e.hosts()) == null) problems.add("script: " + o.lua() + " の移行先 " + e.qualified() + " は " + item.vm() + " に対応するホストにない");
-                if (o.status() == Status.SAME && !e.derived()) {
-                    String why = sameShape(item, e);
-                    if (why != null) problems.add("script: " + o.lua() + " を同等としたが形が違う（" + why + "）");
-                }
-            }
         }
+        Set<String> nodeNames = new java.util.HashSet<>();
+        for (Node n : nodes) nodeNames.add(n.spec().qualifiedName());
         for (Module m : modules) {
-            for (Migration mg : m.spec().migrations()) {
-                LuaSurface.Item item = lua.get(mg.lua());
-                if (item == null) {
-                    problems.add("script: " + m.id() + " の移行元 " + mg.lua() + " がない");
-                } else if (mg.target() != null && !mg.target().isBlank() && hostHaving(item, mg.target()) == null) {
-                    problems.add("script: " + mg.lua() + " の移行先 " + mg.target() + " がない");
-                }
+            for (String covered : m.spec().coveredNodes()) {
+                if (!nodeNames.contains(covered)) problems.add("script: " + m.id() + " が書き表すノード " + covered + " がない");
             }
         }
-        for (Map.Entry<String, List<Row>> e : classify().entrySet()) {
-            if (e.getValue().size() > 1) {
-                problems.add("script: " + e.getKey() + " を 2 か所で分類している（" + e.getValue().stream().map(Row::source).toList() + "）");
+        for (Node n : nodes) {
+            String reason = underivable.get(n.spec().qualifiedName());
+            if (reason != null && n.id().getNamespace().equals(com.nishiyu.lunex.Lunex.MODID)) {
+                problems.add("script: BT のノード " + n.spec().qualifiedName() + " を導けない（" + reason + "）。宣言で書き表して coversNodes に載せる");
             }
-        }
-        for (Row r : migration()) {
-            if (!r.classified() && r.lua().isLunex()) problems.add("script: Lua の項目 " + r.lua().key() + " が未分類" + why(r.lua()));
         }
         return problems;
     }
 
-    /** アドオンの未分類の Lua の項目（起動時に警告する。PL-3 の決定: アドオンは自分の宣言で移行先を書く）。 */
+    /** アドオンの BT のノードで、導けず宣言でも書き表していないもの（起動時に警告する。Lunex Script からは使えない）。 */
     public List<String> warnings() {
         List<String> out = new ArrayList<>();
-        List<Row> rows;
-        try {
-            rows = migration();
-        } catch (IllegalArgumentException e) {
-            return out; // 宣言を作れないことは validate が報告する
-        }
-        for (Row r : rows) {
-            if (!r.classified() && !r.lua().isLunex()) out.add("script: アドオン " + r.lua().namespace() + " の Lua の項目 " + r.lua().key() + " が未分類" + why(r.lua()));
+        for (Node n : nodes) {
+            String reason = underivable.get(n.spec().qualifiedName());
+            if (reason != null && !n.id().getNamespace().equals(com.nishiyu.lunex.Lunex.MODID)) {
+                out.add("script: アドオン " + n.id().getNamespace() + " の BT のノード " + n.spec().qualifiedName() + " を導けない（" + reason + "）");
+            }
         }
         return out;
-    }
-
-    private String why(LuaSurface.Item item) {
-        if (item.kind().equals("fn") && item.vm().equals("entity") && item.name().startsWith("bt.")) {
-            String reason = underivable.get(item.name());
-            if (reason != null) return "（" + reason + "）";
-        }
-        return "";
-    }
-
-    /** 同等と言えるか。言えなければ理由（言えれば null）。 */
-    private String sameShape(LuaSurface.Item item, Entry e) {
-        Declarations d = fullDeclarations(hostFor(item, e.hosts()));
-        String luaName = item.name().substring(item.name().lastIndexOf('.') + 1);
-        switch (item.kind()) {
-            case "event" -> {
-                if (e.kind() != Kind.EVENT) return "イベントではない";
-                if (!luaName.equals(e.name())) return "名前 " + luaName + " → " + e.name();
-                Type.Function on = (Type.Function) resolve(d, e.signature());
-                Type.Function handler = (Type.Function) on.params().get(1).type();
-                if (handler.params().size() != item.args().size()) return "値の数 " + item.args().size() + " → " + handler.params().size();
-                for (int i = 0; i < item.args().size(); i++) {
-                    if (!compatible(item.args().get(i), handler.params().get(i).type())) return "値 " + item.args().get(i) + " → " + Types.display(handler.params().get(i).type());
-                }
-                return null;
-            }
-            case "const", "global" -> {
-                if (!luaName.equals(e.name())) return "名前 " + luaName + " → " + e.name();
-                if (item.kind().equals("const")) {
-                    Type t = resolve(d, e.signature());
-                    if (!compatible(item.rets().get(0), t)) return "型 " + item.rets().get(0) + " → " + Types.display(t);
-                }
-                return null;
-            }
-            default -> {
-                if (!luaName.equals(e.name())) return "名前 " + luaName + " → " + e.name();
-                Type t = resolve(d, e.signature());
-                if (!(t instanceof Type.Function f)) return "関数ではない";
-                int n = item.args().size();
-                if (n < f.requiredCount() || n > f.params().size() || f.hasRest()) return "引数の数 " + n + " → " + Types.display(f);
-                for (int i = 0; i < n; i++) {
-                    if (!compatible(item.args().get(i), f.params().get(i).type())) return "引数 " + item.args().get(i) + " → " + Types.display(f.params().get(i).type());
-                }
-                if (f.result() instanceof Type.Task) return "戻り値が Task になる";
-                if (item.rets().isEmpty()) return f.result() == Types.VOID ? null : "戻り値がなかった";
-                if (item.rets().size() > 1) return "戻り値が " + item.rets().size() + " 個";
-                if (f.result() == Types.VOID) return "戻り値がなくなる";
-                return compatible(item.rets().get(0), f.result()) ? null : "戻り値 " + item.rets().get(0) + " → " + Types.display(f.result());
-            }
-        }
-    }
-
-    /** Lua の型名（{@code "num:x"} の型の部分）と Lunex Script の型が同じ値を表すか。 */
-    static boolean compatible(String legacy, Type t) {
-        String code = legacy.contains(":") ? legacy.substring(0, legacy.indexOf(':')) : "str";
-        Type base = Types.nonNull(t);
-        return switch (code.toLowerCase(Locale.ROOT)) {
-            case "num" -> base == Types.INT || base == Types.DOUBLE;
-            case "str" -> base == Types.STRING || base instanceof Type.StringLiteral;
-            case "bool" -> base == Types.BOOL;
-            case "table" -> base instanceof Type.Array || base instanceof Type.Obj || base instanceof Type.MapOf || base == Types.JSON;
-            default -> true; // any・val
-        };
     }
 }

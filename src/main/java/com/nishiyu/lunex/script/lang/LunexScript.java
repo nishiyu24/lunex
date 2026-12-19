@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * Lunex Script（拡張子 {@code .lx}）の入口。構文解析・書式化・名前解決と型検査をまとめる。
  *
- * <p>{@code script/lang/} は Minecraft・NeoForge・LuaJ に依存しない（{@code PackageLayoutTest} で検査する）。
+ * <p>{@code script/lang/} は Minecraft・NeoForge・MOD の他の領域に依存しない（{@code PackageLayoutTest} で検査する）。
  * ゲームへの接続と保存形式の変換は {@code script/} の側に置く（PL-6 以降）。
  *
  * <p>段の対応: 構文解析・書式化（PL-0、{@code syntax/}）、名前解決・型検査（PL-1、{@code check/}・{@code types/}）、

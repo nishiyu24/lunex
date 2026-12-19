@@ -5,7 +5,6 @@ import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
-import com.nishiyu.lunex.bio.entity.LegacyBioIds;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -335,14 +334,12 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
         this.maxMaterials = tag.getInt("MaxMaterials");
         this.failureRate = tag.getFloat("FailureRate");
 
-        // 選択は ID 文字列で保存する。PX 以前の int 配列（リストの添字）は固定の対応表で読み替える（決定 LK）
+        // 選択は ID 文字列で保存する（名前空間の付いた ID だけを読む）
         this.selectedBehaviors.clear();
         if (tag.contains("SelectedBehaviorIds")) this.selectedBehaviors.addAll(readIds(tag.getList("SelectedBehaviorIds", Tag.TAG_STRING)));
-        else if (tag.contains("SelectedBehaviors")) this.selectedBehaviors.addAll(LegacyBioIds.behaviors(tag.getIntArray("SelectedBehaviors")));
 
         this.selectedTraits.clear();
         if (tag.contains("SelectedTraitIds")) this.selectedTraits.addAll(readIds(tag.getList("SelectedTraitIds", Tag.TAG_STRING)));
-        else if (tag.contains("SelectedTraits")) this.selectedTraits.addAll(LegacyBioIds.traits(tag.getIntArray("SelectedTraits")));
 
         this.aiId = tag.getString("AiId");
         if (tag.contains("AiChoices")) {

@@ -10,8 +10,8 @@ import java.util.Set;
 
 /**
  * Lunex Script の API の宣言 1 つ（レジストリ {@code lunex:script_module}。SCRIPT_LANGUAGE.md §7.2）。
- * 型・関数・項目・イベントの形（C# 風の文字列）と説明、使えるホスト・必要な機能・権限、現行の Lua の項目からの移行（対応表）をまとめて持つ。
- * 型の宣言（{@code Declarations}）・補完・説明・関数の結び付け・対応表は、すべてこの宣言から作る（{@code ScriptLedger}）。
+ * 型・関数・項目・イベントの形（C# 風の文字列）と説明、使えるホスト・必要な機能・権限をまとめて持つ。
+ * 型の宣言（{@code Declarations}）・補完・説明・関数の結び付けは、すべてこの宣言から作る（{@code ScriptLedger}）。
  *
  * <pre>{@code
  * ScriptModuleSpec.builder(HostKind.MACHINE).permission(Permission.NETWORK)
@@ -19,12 +19,10 @@ import java.util.Set;
  *     .alias("HttpResponse", "{ bool ok; int status; string body; string error; }")
  *     .namespace("http")
  *     .function("get", "Task<HttpResponse> (string url)").doc("GET を送る", "Sends a GET request")
- *     .changed("完了を await で待つ", "machine/fn:http.get")
  *     .build();
  * }</pre>
  *
- * <p>説明（{@link #doc}）を省いた項目は、移行元の Lua の項目の説明を使う（同じ機能の説明を二重に持たない。§7.2）。
- * 省いてよいのは移行元がある項目だけで、台帳の検証で日英の両方がそろっていることを確かめる。
+ * <p>関数・項目・イベントには日英の説明（{@link Builder#doc}）を書く。台帳の検証で両方がそろっていることを確かめる。
  */
 public final class ScriptModuleSpec {
 
@@ -32,24 +30,11 @@ public final class ScriptModuleSpec {
     public record TypeDecl(String name, String supertype, String alias, Doc doc) {
     }
 
-    /** 移行元の Lua の項目（{@link Migration#lua} の書き方）と分類。 */
-    public record Origin(String lua, Migration.Status status, String reason) {
-        public Origin {
-            Objects.requireNonNull(lua);
-            if (status == Migration.Status.REMOVED) throw new IllegalArgumentException("宣言の移行元は同等か変更");
-            if (status == Migration.Status.CHANGED && (reason == null || reason.isBlank())) throw new IllegalArgumentException(lua + ": 変更の理由がない");
-        }
-    }
-
     /**
      * 関数・項目 1 つ。{@code owner} は API の入れ物か型の名前で、null なら一番外側。{@code signature} は C# 風の型
-     * （{@code Task<HttpResponse> (string url)}・{@code double}）。{@code doc} が null なら移行元の説明を使う。
+     * （{@code Task<HttpResponse> (string url)}・{@code double}）。{@code doc} が null なら説明がない（台帳の検証で誤り）。
      */
-    public record Member(String owner, String name, String signature, Doc doc, List<Origin> origins) {
-        public Member {
-            origins = List.copyOf(origins);
-        }
-
+    public record Member(String owner, String name, String signature, Doc doc) {
         /** {@code http.get}・{@code Mob.forward}・{@code wait}。 */
         public String qualified() {
             return owner == null ? name : owner + "." + name;
@@ -60,11 +45,7 @@ public final class ScriptModuleSpec {
      * イベント 1 つ。{@code owner} が null なら一番外側の {@code on}、型の名前なら {@code Mob.on}。{@code params} は受け取る値
      * （{@code Direction side, int power}）。宣言では {@code void ("名前" event, Action<…> handler)} の呼び方になる。
      */
-    public record EventDecl(String owner, String name, String params, Doc doc, List<Origin> origins) {
-        public EventDecl {
-            origins = List.copyOf(origins);
-        }
-
+    public record EventDecl(String owner, String name, String params, Doc doc) {
         /** {@code on("redstone")}・{@code Mob.on("hurt")}。 */
         public String qualified() {
             return (owner == null ? "" : owner + ".") + "on(\"" + name + "\")";
@@ -100,7 +81,7 @@ public final class ScriptModuleSpec {
     private final List<String> namespaces;
     private final List<Member> members;
     private final List<EventDecl> events;
-    private final List<Migration> migrations;
+    private final List<String> coveredNodes;
     private final java.util.Map<String, com.nishiyu.lunex.script.lang.run.Natives.Function> implementations;
 
     private ScriptModuleSpec(Builder b) {
@@ -112,7 +93,7 @@ public final class ScriptModuleSpec {
         this.namespaces = List.copyOf(b.namespaces);
         this.members = b.members.stream().map(MemberDraft::build).toList();
         this.events = b.events.stream().map(EventDraft::build).toList();
-        this.migrations = List.copyOf(b.migrations);
+        this.coveredNodes = List.copyOf(b.coveredNodes);
         java.util.Map<String, com.nishiyu.lunex.script.lang.run.Natives.Function> impl = new java.util.LinkedHashMap<>();
         for (MemberDraft m : b.members) if (m.implementation != null) impl.put((m.owner == null ? "" : m.owner) + "." + m.name, m.implementation);
         this.implementations = java.util.Collections.unmodifiableMap(impl);
@@ -165,9 +146,9 @@ public final class ScriptModuleSpec {
         return events;
     }
 
-    /** 宣言を伴わない移行（廃止と、既にある名前への変更）。 */
-    public List<Migration> migrations() {
-        return migrations;
+    /** ノード台帳から導かず、このモジュールの宣言で書き表す BT のノードの名前（{@code bt.guard}）。 */
+    public List<String> coveredNodes() {
+        return coveredNodes;
     }
 
     public static Builder builder(HostKind first, HostKind... rest) {
@@ -183,7 +164,6 @@ public final class ScriptModuleSpec {
         final String name;
         final String signature;
         Doc doc;
-        final List<Origin> origins = new ArrayList<>();
         com.nishiyu.lunex.script.lang.run.Natives.Function implementation;
 
         MemberDraft(String owner, String name, String signature) {
@@ -193,7 +173,7 @@ public final class ScriptModuleSpec {
         }
 
         Member build() {
-            return new Member(owner, name, signature, doc, origins);
+            return new Member(owner, name, signature, doc);
         }
     }
 
@@ -202,7 +182,6 @@ public final class ScriptModuleSpec {
         final String name;
         final String params;
         Doc doc;
-        final List<Origin> origins = new ArrayList<>();
 
         EventDraft(String owner, String name, String params) {
             this.owner = owner;
@@ -211,7 +190,7 @@ public final class ScriptModuleSpec {
         }
 
         EventDecl build() {
-            return new EventDecl(owner, name, params, doc, origins);
+            return new EventDecl(owner, name, params, doc);
         }
     }
 
@@ -224,10 +203,10 @@ public final class ScriptModuleSpec {
         private final List<String> namespaces = new ArrayList<>();
         private final List<MemberDraft> members = new ArrayList<>();
         private final List<EventDraft> events = new ArrayList<>();
-        private final List<Migration> migrations = new ArrayList<>();
+        private final List<String> coveredNodes = new ArrayList<>();
         /** {@link #function} の入れ物（null なら一番外側）。 */
         private String current;
-        /** {@link #doc}・{@link #same}・{@link #changed} を付ける先。 */
+        /** {@link #doc} を付ける先。 */
         private Object last;
 
         private Builder(Set<HostKind> hosts) {
@@ -336,38 +315,9 @@ public final class ScriptModuleSpec {
             return this;
         }
 
-        /** 直前の関数・イベントは、これらの Lua の項目と同等（名前と形が同じ）。 */
-        public Builder same(String... lua) {
-            for (String l : lua) origins().add(new Origin(l, Migration.Status.SAME, ""));
-            return this;
-        }
-
-        /** 直前の関数・イベントは、これらの Lua の項目を変えたもの。 */
-        public Builder changed(String reason, String... lua) {
-            for (String l : lua) origins().add(new Origin(l, Migration.Status.CHANGED, reason));
-            return this;
-        }
-
-        private List<Origin> origins() {
-            return switch (last) {
-                case MemberDraft m -> m.origins;
-                case EventDraft e -> e.origins;
-                case null, default -> throw new IllegalStateException("移行元を付ける関数・イベントがない");
-            };
-        }
-
-        /** これらの Lua の項目は移さない。{@code alternative} は代わりの手段（なければ null）。 */
-        public Builder removed(String reason, String alternative, String... lua) {
-            for (String l : lua) migrations.add(new Migration(l, Migration.Status.REMOVED, null, reason, alternative));
-            return this;
-        }
-
-        /**
-         * これらの Lua の項目は、既にある名前（標準の {@code Math}・{@code console.log} など）か書き方に変わる。
-         * {@code target} がなければ {@code alternative} に書き方を書く。
-         */
-        public Builder changedTo(String target, String reason, String alternative, String... lua) {
-            for (String l : lua) migrations.add(new Migration(l, Migration.Status.CHANGED, target, reason, alternative));
+        /** これらの BT のノード（{@code bt.cond.has}）は導かない。このモジュールの宣言で書き表すか、Lunex Script には出さない。 */
+        public Builder coversNodes(String... nodeNames) {
+            coveredNodes.addAll(Arrays.asList(nodeNames));
             return this;
         }
 

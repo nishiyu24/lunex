@@ -2,15 +2,11 @@ package com.nishiyu.lunex.common.registry;
 
 import com.nishiyu.lunex.bio.AppearanceSpec;
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
-import com.nishiyu.lunex.bio.entity.LegacyBioIds;
 import com.nishiyu.lunex.bio.entity.ModBehaviors;
 import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec;
 import com.nishiyu.lunex.bio.entity.traits.ModTraits;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import com.nishiyu.lunex.bio.entity.traits.TraitSpec;
-import com.nishiyu.lunex.lua.LuaBinder;
-import com.nishiyu.lunex.lua.LuaEventSpec;
-import com.nishiyu.lunex.lua.VmKind;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Items;
@@ -22,8 +18,8 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 宣言台帳（9 つのカスタムレジストリ）の整合（COMPILATION_SPEC §10.5 PX・決定 LH / LK）。
- * 起動時検証（{@link DeclarationLedger}）と同じ検査に加え、旧 NBT の読み替え表・BioPrinter の選択規則を固定する。
+ * 宣言台帳（7 つのカスタムレジストリ）の整合（COMPILATION_SPEC §10.5 PX・決定 LH / LK）。
+ * 起動時検証（{@link DeclarationLedger}）と同じ検査に加え、ID の読み方（名前空間が必要）・BioPrinter の選択規則を固定する。
  */
 class DeclarationLedgerTest {
 
@@ -40,8 +36,6 @@ class DeclarationLedgerTest {
 
     @Test
     void everyRegistryIsPopulated() {
-        assertFalse(ModRegistries.LUA_MODULE_REGISTRY.keySet().isEmpty());
-        assertFalse(ModRegistries.LUA_EVENT_REGISTRY.keySet().isEmpty());
         // Lunex 本体の宣言数（同じクラスパスの拡張 MOD lunex_gametest の宣言を除く）
         assertEquals(92, lunex(ModRegistries.BIO_TRAIT_REGISTRY));
         assertEquals(20, lunex(ModRegistries.BIO_BEHAVIOR_REGISTRY));
@@ -51,34 +45,12 @@ class DeclarationLedgerTest {
         // PE-2 のセンサーの種類 14、PE-3 の技の見本 3
         assertEquals(14, lunex(ModRegistries.SENSOR_REGISTRY));
         assertEquals(3, lunex(ModRegistries.SKILL_REGISTRY));
-        // PL-3 の Lunex Script の API の宣言（Lua の実行環境・共通の型・マシン 15・BioMob 3・画面 1）
-        assertEquals(21, lunex(ModRegistries.SCRIPT_MODULE_REGISTRY));
+        // PL-3 の Lunex Script の API の宣言（共通の型・マシン 14・BioMob 3・画面 1）
+        assertEquals(19, lunex(ModRegistries.SCRIPT_MODULE_REGISTRY));
     }
 
     private static long lunex(net.minecraft.core.Registry<?> registry) {
         return registry.keySet().stream().filter(id -> id.getNamespace().equals("lunex")).count();
-    }
-
-    // ==========================================
-    // Lua
-    // ==========================================
-
-    @Test
-    void hurtEventHasSeparateListenerAndHandlerNames() {
-        LuaEventSpec hurt = com.nishiyu.lunex.api.LuaEvents.HURT.get();
-        assertEquals("hurt", hurt.listenerName());
-        assertEquals("on_hurt", hurt.handlerName());
-        assertTrue(hurt.appliesTo(VmKind.ENTITY));
-        assertFalse(hurt.appliesTo(VmKind.MACHINE));
-    }
-
-    @Test
-    void reservedGlobalsCoverEveryModuleAndHandler() {
-        for (VmKind kind : List.of(VmKind.MACHINE, VmKind.ENTITY)) {
-            Set<String> reserved = LuaBinder.reservedGlobals(kind);
-            LuaBinder.eventsFor(kind).forEach(e -> assertTrue(reserved.contains(e.handlerName()), kind + ": " + e.handlerName()));
-            LuaBinder.modulesFor(kind).forEach(m -> assertTrue(reserved.containsAll(m.globals()), kind + ": " + m.globals()));
-        }
     }
 
     // ==========================================
@@ -117,36 +89,17 @@ class DeclarationLedgerTest {
     }
 
     // ==========================================
-    // 旧 NBT の読み替え（決定 LK）
+    // ID の読み方
     // ==========================================
 
     @Test
-    void legacyTablesAreFixedAndResolve() {
-        assertEquals(92, LegacyBioIds.TRAITS.size());
-        assertEquals(20, LegacyBioIds.BEHAVIORS.size());
-        assertEquals("bio_core", LegacyBioIds.TRAITS.get(0));
-        assertEquals("shapeshifter", LegacyBioIds.TRAITS.get(91));
-        assertEquals("follower", LegacyBioIds.BEHAVIORS.get(0));
-        assertEquals("mechanical", LegacyBioIds.BEHAVIORS.get(19));
-        assertEquals(new HashSet<>(LegacyBioIds.TRAITS).size(), LegacyBioIds.TRAITS.size(), "重複なし");
-        for (int i = 0; i < LegacyBioIds.TRAITS.size(); i++) assertTrue(TraitRegistry.exists(LegacyBioIds.trait(i)), "trait " + i);
-        for (int i = 0; i < LegacyBioIds.BEHAVIORS.size(); i++) assertNotNull(BehaviorSpec.get(LegacyBioIds.behavior(i)), "behavior " + i);
-    }
-
-    @Test
-    void legacyArraysReadAsIdsDroppingOutOfRangeValues() {
-        assertEquals(List.of(ModBehaviors.MECHANICAL.getId(), ModBehaviors.FOLLOWER.getId()),
-                LegacyBioIds.behaviors(new int[]{19, 0, 0, 99, -1}));
-        assertEquals(List.of(ModTraits.BIO_CORE.getId()), LegacyBioIds.traits(new int[]{0, 500}));
-    }
-
-    @Test
-    void currentDeclarationOrderStillMatchesTheLegacyTables() {
-        // 宣言順を変えても旧 NBT は表で読めるが、PX の時点では宣言順と表が一致していることを確かめておく
-        List<String> traitPaths = TraitRegistry.all().stream().filter(e -> e.id().getNamespace().equals("lunex")).map(e -> e.id().getPath()).toList();
-        assertEquals(LegacyBioIds.TRAITS, traitPaths);
-        List<String> behaviorPaths = BehaviorSpec.all().stream().filter(e -> e.id().getNamespace().equals("lunex")).map(e -> e.id().getPath()).toList();
-        assertEquals(LegacyBioIds.BEHAVIORS, behaviorPaths);
+    void idsNeedANamespace() {
+        assertEquals(ModTraits.VITALITY.getId(), ModRegistries.parseId("lunex:vitality"));
+        assertNull(ModRegistries.parseId("vitality"), "名前空間のない名前は読まない");
+        assertNull(ModRegistries.parseId(":vitality"));
+        assertNull(ModRegistries.parseId("lunex:Bad Name"));
+        assertNull(ModRegistries.parseId(""));
+        assertNull(ModRegistries.parseId(null));
     }
 
     // ==========================================
@@ -177,7 +130,7 @@ class DeclarationLedgerTest {
     void exclusiveBehaviorIsSelectedAlone() {
         List<ResourceLocation> exclusive = BehaviorSpec.all().stream().filter(e -> e.spec().exclusive()).map(BehaviorSpec.Entry::id).toList();
         assertEquals(List.of(ModBehaviors.MECHANICAL.getId()), exclusive);
-        assertFalse(ModBehaviors.MECHANICAL.get().isUnlocked(Map.of()), "Lua 制御は素材が必要");
+        assertFalse(ModBehaviors.MECHANICAL.get().isUnlocked(Map.of()), "プログラム制御は素材が必要");
         Map<String, Integer> mats = new HashMap<>();
         mats.put(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(ModRegistries.SIMPLE_MACHINE_ITEM.get()).toString(), 1);
         assertFalse(ModBehaviors.MECHANICAL.get().isUnlocked(mats), "機械ポイントが 15% 未満");
@@ -191,7 +144,7 @@ class DeclarationLedgerTest {
     @Test
     void behaviorTranslationKeysAreUnchanged() {
         assertEquals("behavior.lunex.mechanical.name", BehaviorSpec.nameKey(ModBehaviors.MECHANICAL.getId()));
-        assertEquals("Lua Control", ModBehaviors.MECHANICAL.get().nameEn());
+        assertEquals("Program Control", ModBehaviors.MECHANICAL.get().nameEn());
         assertTrue(BehaviorSpec.allMaterials().contains(Items.LEAD));
         assertTrue(BehaviorSpec.allMaterials().contains(ModRegistries.SIMPLE_MACHINE_ITEM.get()));
     }
@@ -201,10 +154,10 @@ class DeclarationLedgerTest {
     // ==========================================
 
     @Test
-    void btNodeLuaNamesAreUniqueAndIdsFollowTheKind() {
+    void btNodeNamesAreUniqueAndIdsFollowTheKind() {
         Set<String> names = new HashSet<>();
         for (BtNodeSpec spec : ModRegistries.BT_NODE_REGISTRY) {
-            assertTrue(names.add(spec.luaName()), spec.luaName());
+            assertTrue(names.add(spec.qualifiedName()), spec.qualifiedName());
             ResourceLocation id = BtNodeSpec.idOf(spec);
             assertEquals(spec.kind().name().toLowerCase(Locale.ROOT) + "/" + spec.name(), Objects.requireNonNull(id).getPath());
             assertFalse(spec.doc().ja().isEmpty() || spec.doc().en().isEmpty(), id + " の説明");

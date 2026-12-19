@@ -1,13 +1,8 @@
 package com.nishiyu.lunex.bio.entity.bt;
 
-import com.nishiyu.lunex.api.bio.BehaviorTreeAPI;
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
 import com.nishiyu.lunex.bio.entity.ModBehaviors;
 import org.junit.jupiter.api.Test;
-import org.luaj.vm2.Globals;
-import org.luaj.vm2.LuaError;
-import org.luaj.vm2.LuaValue;
-import org.luaj.vm2.lib.jse.JsePlatform;
 
 import java.util.List;
 import java.util.Map;
@@ -18,8 +13,8 @@ import static com.nishiyu.lunex.bio.entity.bt.BtNodes.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 木の宣言の検証・組み立てと、Lua の {@code bt} テーブル（COMPILATION_SPEC §10.5 PT-2 / PT-3・決定 LH）。
- * 誤りは宣言の時点で、ノード名・引数名・黒板のキー名を含む文になることを固定する。
+ * 木の宣言の検証・組み立て（COMPILATION_SPEC §10.5 PT-2 / PT-3・決定 LH）。
+ * 誤りは宣言の時点で、ノード名・引数名・記憶のキー名を含む文になることを固定する。
  */
 class BehaviorTreeTest {
 
@@ -140,78 +135,5 @@ class BehaviorTreeTest {
         assertEquals(2.0, spec.params().get("distance"), "数値は Double にそろえる");
         assertThrows(UnsupportedOperationException.class, () -> spec.params().put("x", 1.0));
         assertThrows(UnsupportedOperationException.class, () -> spec.children().add(spec));
-    }
-
-    // ==========================================
-    // Lua の bt テーブル
-    // ==========================================
-
-    private static Globals lua() {
-        Globals g = JsePlatform.standardGlobals();
-        g.set("bt", BehaviorTreeAPI.create());
-        return g;
-    }
-
-    private static TreeSpec eval(String code) {
-        LuaValue v = lua().load("return " + code).call();
-        return BehaviorTreeAPI.toSpec(v, "result");
-    }
-
-    private static String error(String code) {
-        LuaError e = assertThrows(LuaError.class, () -> lua().load("return " + code).call());
-        return e.getMessage();
-    }
-
-    @Test
-    void luaBuildsTreesWithNamedOrPositionalArgs() {
-        TreeSpec named = eval("bt.action.move_to{key = 'leader', distance = 3}");
-        assertEquals(MOVE_TO.id(), named.node());
-        assertEquals(Map.of("key", "leader", "distance", 3.0), named.params());
-        TreeSpec positional = eval("bt.action.move_to('leader', 3)");
-        assertEquals(named.params(), positional.params());
-
-        TreeSpec tree = eval("bt.priority(bt.sequence(bt.cond.hurt_by{store = 'enemy'}, bt.action.attack_melee{key = 'enemy'}),"
-                + " bt.behavior('lunex:follower'))");
-        assertEquals(PRIORITY.id(), tree.node());
-        assertEquals(2, tree.children().size());
-        assertEquals(List.of(), BehaviorTree.validate(tree));
-
-        TreeSpec loop = eval("bt.loop{bt.action.wait(5), times = 3}");
-        assertEquals(3.0, loop.params().get("times"));
-        assertEquals(1, loop.children().size());
-        assertEquals(loop.params(), eval("bt.loop(bt.action.wait(5), 3)").params(), "子は位置引数の数に数えない");
-        assertEquals("guard", eval("bt.named('guard', bt.action.wait())").label());
-    }
-
-    @Test
-    void luaErrorsNameTheNodeAndTheParam() {
-        String unknown = error("bt.action.move_to{key = 'a', distanse = 3}");
-        assertTrue(unknown.contains("bt.action.move_to") && unknown.contains("distanse"), unknown);
-        String type = error("bt.action.wait{ticks = {}}");
-        assertTrue(type.contains("ticks"), type);
-        String children = error("bt.invert()");
-        assertTrue(children.contains("bt.invert"), children);
-        String tooMany = error("bt.action.wait(1, 2)");
-        assertTrue(tooMany.contains("bt.action.wait") && tooMany.contains("位置引数"), tooMany);
-        String behavior = error("bt.behavior('lunex:no_such_behavior')");
-        assertTrue(behavior.contains("bt.behavior"), behavior);
-        String notANode = error("bt.named('x', 3)");
-        assertTrue(notANode.contains("bt.named"), notANode);
-    }
-
-    @Test
-    void luaNodesPrintAsTheirDeclaration() {
-        LuaValue v = lua().load("return tostring(bt.sequence(bt.cond.daytime(), bt.action.wait(3)))").call();
-        assertTrue(v.tojstring().startsWith("bt:bt.sequence{"), v.tojstring());
-        assertTrue(v.tojstring().contains("bt.action.wait{ticks=3.0}"), v.tojstring());
-    }
-
-    @Test
-    void reservedNamesAreNotShadowedByNodes() {
-        Globals g = lua();
-        assertTrue(g.get("bt").get("cond").istable());
-        assertTrue(g.get("bt").get("action").istable());
-        assertTrue(g.get("bt").get("named").isfunction());
-        assertTrue(g.get("bt").get("loop").isfunction(), "repeat は Lua の予約語のため loop");
     }
 }

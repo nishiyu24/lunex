@@ -64,7 +64,7 @@ export const API = {
         });
     },
 
-    async fetchSuggestions() {
+    async fetchApiData() {
         return await this.sendRequest("get_api_data");
     },
 

@@ -2,7 +2,7 @@ package com.nishiyu.lunex.network;
 
 import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
-import com.nishiyu.lunex.lua.ServerProgramData;
+import com.nishiyu.lunex.network.ServerProgramData;
 import net.minecraft.server.MinecraftServer;
 
 import java.io.IOException;
@@ -17,7 +17,7 @@ import java.nio.file.Path;
  *   <li>ワークスペースの ID と名前は {@link ProgramFiles} の規則で確かめ、外を指す名前は読み書きしない（以前は {@code ../} で
  *       ワークスペースの外に書けた）</li>
  *   <li>{@code baseRevision} を渡した保存は、保存されている内容の版と同じときだけ書く。比べる処理と書く処理はサーバーのスレッドで
- *       続けて行うので、間に他の保存は入らない。版を渡さない保存（旧来の Lua の編集）は従来どおり上書きする</li>
+ *       続けて行うので、間に他の保存は入らない。版を渡さない保存（.lx 以外の文字のファイル）は従来どおり上書きする</li>
  * </ul>
  */
 public final class ProgramSync {

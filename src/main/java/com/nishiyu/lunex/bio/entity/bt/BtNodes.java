@@ -18,7 +18,7 @@ import java.util.Map;
  * 組み立てノード・修飾ノード・ビヘイビアの展開ノードの宣言（レジストリ {@code lunex:bt_node}。COMPILATION_SPEC §10.5 PT）。
  * 葉は {@link BtConditions}（条件）と {@link BtActions}（行動）に宣言する。
  * <p>
- * Lua では {@code bt.<名前>} で作る。{@code repeat} は Lua の予約語のため {@code bt.loop} とする（§10.5 PT の逸脱）。
+ * 名前は {@code bt.<名前>}。くり返しの修飾は {@code bt.loop}（§10.5 PT の {@code repeat}）。
  */
 public final class BtNodes {
 
@@ -85,7 +85,7 @@ public final class BtNodes {
 
     public static final Ref LOOP = register(BtNodeSpec.decorator("loop")
             .param("times", Param.INT, 0)
-            .describe("子の成功を times 回くり返す（0 で無限）。子が失敗したら失敗する（仕様の repeat。Lua の予約語のため loop）",
+            .describe("子の成功を times 回くり返す（0 で無限）。子が失敗したら失敗する（仕様の repeat。名前は loop）",
                     "Repeats the child times times on success (0 = forever); fails when the child fails")
             .create((p, c) -> new Loop(c.get(0), p.integer("times"))));
 

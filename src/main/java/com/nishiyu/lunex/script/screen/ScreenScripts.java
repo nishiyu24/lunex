@@ -31,8 +31,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * 画面（スクリーン）のクライアント側のスクリプト（ホスト {@code screen}。PL-6c。SCRIPT_LANGUAGE.md §5.8）。旧来の Lua の
- * {@code ClientScriptManager}・{@code ClientLuaVM} に代わる。
+ * 画面（スクリーン）のクライアント側のスクリプト（ホスト {@code screen}。PL-6c。SCRIPT_LANGUAGE.md §5.8）。
  *
  * <ul>
  *   <li><b>単位</b>: 画面のセッション 1 つに 1 本。{@link #load} で前のプログラムを止めて入れ替える。入口は {@code void main()}</li>
@@ -153,7 +152,6 @@ public final class ScreenScripts {
             }
             bridge.log(sessionId, t("[System] 画面のスクリプトに誤りがあるので動かしません:", "[System] The screen script has errors and was not started:")
                     + "\n  " + String.join("\n  ", errors));
-            if (looksLikeLua(text)) bridge.log(sessionId, LUA_NOTICE.get());
             return false;
         }
         CompiledProgram program;
@@ -304,17 +302,6 @@ public final class ScreenScripts {
     // ==========================================
     // 文言
     // ==========================================
-
-    private static final Supplier<String> LUA_NOTICE = () -> t(
-            "[System] 画面のスクリプトは Lunex Script（void main() { … }）で書きます。Lua はもう動きません（docs/MACHINE_GUIDE.md）。",
-            "[System] Screen scripts are written in Lunex Script (void main() { … }). Lua no longer runs (docs/MACHINE_GUIDE.md).");
-
-    private static final java.util.regex.Pattern LUA_HINT = java.util.regex.Pattern.compile("(?m)^\\s*(--|local\\s|function\\s+\\w+\\s*\\(|end\\s*$)");
-
-    /** Lua らしい内容か（誤りのときに書き直しを案内するだけに使う）。 */
-    static boolean looksLikeLua(String text) {
-        return LUA_HINT.matcher(text).find();
-    }
 
     static Locale locale() {
         return Locale.getDefault().getLanguage().equals("ja") ? Locale.JAPANESE : Locale.ENGLISH;
