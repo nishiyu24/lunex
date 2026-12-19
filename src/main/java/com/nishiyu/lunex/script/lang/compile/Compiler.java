@@ -1087,12 +1087,13 @@ public final class Compiler {
                     out().span = n.span();
                     out().emit(Op.NEW_OBJECT, args);
                 } else if (t instanceof Type.ListOf) {
-                    // new List<T>() は空、new List<T>(xs) は xs の写し
+                    // new List<T>() は空、new List<T>(xs) は xs の写し（LINQ の並びは列挙して 1 つずつ足す。C# の List の作り方と同じ）
                     if (n.args.isEmpty()) {
                         out().emit(Op.NEW_ARRAY, 0);
                     } else {
                         expr(n.args.get(0));
-                        out().emit(Op.CALL_METHOD, name("ToList"), 0);
+                        out().span = n.span();
+                        out().emit(Op.CALL_METHOD, name("$NewList"), 0);
                     }
                 } else {
                     for (Expr a : n.args) {
@@ -1522,7 +1523,9 @@ public final class Compiler {
             requireMember(typeOf(m.object), m.property.name);
             int argc = arguments(c.args, sig);
             out().span = c.span();
-            out().emit(Op.CALL_METHOD, name(m.property.name), argc);
+            // LINQ の多重定義は検査器の決めた名前で呼ぶ（Sum$int・FirstOrDefault$d・$Reverse など。PC-6c）
+            String method = check.methodNames().getOrDefault(c, m.property.name);
+            out().emit(Op.CALL_METHOD, name(method), argc);
             return;
         }
         if (isChainLink(c.callee)) chainLink(c.callee, end);

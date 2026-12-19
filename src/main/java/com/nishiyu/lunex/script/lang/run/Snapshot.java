@@ -5,6 +5,7 @@ import com.nishiyu.lunex.script.lang.compile.CompiledProgram;
 import com.nishiyu.lunex.script.lang.compile.FunctionProto;
 import com.nishiyu.lunex.script.lang.compile.Op;
 import com.nishiyu.lunex.script.lang.run.Fiber.Frame;
+import com.nishiyu.lunex.script.lang.run.Fiber.LinqFrame;
 import com.nishiyu.lunex.script.lang.run.Fiber.LoopFrame;
 import com.nishiyu.lunex.script.lang.run.Fiber.ScriptFrame;
 
@@ -42,9 +43,10 @@ public final class Snapshot {
      * 版 3（PC-2）で配列・辞書の変更の版、辞書の Keys・Values（{@link ScriptView}）、{@code ForEach} の枠の版を足した。
      * 版 4（PC-3）で辞書の置き場所と空きの順（{@link SlotMap}。.NET の Dictionary と同じ並び）、record の名前、ホストの処理を始めた関数の名前を足した。
      * 版 5（PC-6a）で enum の値（型の名前と int の値）を足した。{@code Direction} はホストの値から enum の値になった。
-     * この版だけを読む（版 4 以前は {@link Reason#FORMAT_VERSION} で拒む）。
+     * 版 6（PC-6c）で LINQ の並び・列挙子・読む処理の状態（{@link Linq.State}）と、その枠（{@link LinqFrame}）を足した。
+     * この版だけを読む（版 5 以前は {@link Reason#FORMAT_VERSION} で拒む）。
      */
-    public static final int FORMAT_VERSION = 5;
+    public static final int FORMAT_VERSION = 6;
     private static final int MAGIC = 0x4C58534E; // "LXSN"
 
     public enum Reason {
@@ -88,7 +90,7 @@ public final class Snapshot {
     private static final int V_NULL = 0, V_FALSE = 1, V_TRUE = 2, V_INT = 3, V_DOUBLE = 4, V_STRING = 5, V_REF = 6, V_UNSET = 7,
             V_HOST = 8, V_NAMESPACE = 9, V_METHOD = 10, V_ENUM = 11;
     // 参照する値の種類
-    private static final int H_ARRAY = 0, H_MAP = 1, H_CELL = 2, H_CLOSURE = 3, H_TASK = 4, H_VIEW = 5;
+    private static final int H_ARRAY = 0, H_MAP = 1, H_CELL = 2, H_CLOSURE = 3, H_TASK = 4, H_VIEW = 5, H_LINQ = 6;
 
     // ==================================================================
     // 保存
@@ -199,7 +201,7 @@ public final class Snapshot {
                 return;
             }
             if (!(v instanceof ScriptArray || v instanceof ScriptMap || v instanceof Cell || v instanceof Closure || v instanceof ScriptTask
-                    || v instanceof ScriptView)) {
+                    || v instanceof ScriptView || v instanceof Linq.State)) {
                 return;
             }
             if (ids.containsKey(v)) return;
@@ -226,6 +228,7 @@ public final class Snapshot {
                         discover(lf.current);
                         discover(lf.result);
                     }
+                    case LinqFrame lq -> discover(lq.run);
                 }
             }
         }
@@ -243,8 +246,26 @@ public final class Snapshot {
                 }
                 case ScriptTask t -> discover(t.result);
                 case ScriptView w -> discover(w.source);
+                case Linq.State st -> {
+                    for (java.lang.reflect.Field fd : Linq.fields(st.getClass())) {
+                        Object v = get(fd, st);
+                        if (v instanceof Object[] items) {
+                            for (Object x : items) discover(x);
+                        } else {
+                            discover(v);
+                        }
+                    }
+                }
                 default -> {
                 }
+            }
+        }
+
+        static Object get(java.lang.reflect.Field fd, Object o) {
+            try {
+                return fd.get(o);
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
             }
         }
 
@@ -253,6 +274,7 @@ public final class Snapshot {
                 case ScriptArray a -> H_ARRAY;
                 case ScriptMap m -> H_MAP;
                 case ScriptView w -> H_VIEW;
+                case Linq.State st -> H_LINQ;
                 case Cell c -> H_CELL;
                 case Closure c -> H_CLOSURE;
                 default -> H_TASK;
@@ -288,6 +310,33 @@ public final class Snapshot {
                     for (int f : free) out.writeInt(f);
                 }
                 case Cell c -> value(c.value);
+                case Linq.State st -> {
+                    // 型の番号と項目（Linq.fields の順。基本の型はそのまま、配列は長さと中身、ほかは値）
+                    out.writeInt(Linq.CLASSES.indexOf(st.getClass()));
+                    for (java.lang.reflect.Field fd : Linq.fields(st.getClass())) {
+                        Class<?> t = fd.getType();
+                        Object v = get(fd, st);
+                        if (t == int.class) {
+                            out.writeInt((Integer) v);
+                        } else if (t == boolean.class) {
+                            out.writeBoolean((Boolean) v);
+                        } else if (t == long.class) {
+                            out.writeLong((Long) v);
+                        } else if (t == double.class) {
+                            out.writeDouble((Double) v);
+                        } else if (t == int[].class) {
+                            int[] a = (int[]) v;
+                            out.writeInt(a == null ? -1 : a.length);
+                            if (a != null) for (int x : a) out.writeInt(x);
+                        } else if (t == Object[].class) {
+                            Object[] a = (Object[]) v;
+                            out.writeInt(a == null ? -1 : a.length);
+                            if (a != null) for (Object x : a) value(x);
+                        } else {
+                            value(v);
+                        }
+                    }
+                }
                 case Closure c -> {
                     out.writeInt(c.proto.index);
                     out.writeInt(c.captures.length);
@@ -332,6 +381,10 @@ public final class Snapshot {
                         for (Object v : sf.locals) value(v);
                         out.writeInt(sf.sp);
                         for (int i = 0; i < sf.sp; i++) value(sf.stack[i]);
+                    }
+                    case LinqFrame lq -> {
+                        out.writeByte(2);
+                        value(lq.run);
                     }
                     case LoopFrame lf -> {
                         out.writeByte(1);
@@ -548,12 +601,14 @@ public final class Snapshot {
                     case H_CLOSURE -> null; // 命令列が要るので中身を読むときに作る
                     case H_TASK -> null;
                     case H_VIEW -> null; // 辞書を解決してから作る
+                    case H_LINQ -> null; // 型の番号を読んでから作る
                     default -> throw corrupt("value kind " + kinds[i]);
                 };
             }
             // 関数とタスクは他の値から参照されるので、先に殻を作る
             List<Object[]> deferredClosures = new ArrayList<>();
             List<Object[]> deferredViews = new ArrayList<>();
+            List<Object[]> deferredLinq = new ArrayList<>();
             for (int i = 0; i < count; i++) {
                 switch (kinds[i]) {
                     case H_ARRAY -> {
@@ -563,6 +618,39 @@ public final class Snapshot {
                         for (int k = 0; k < n; k++) a.items.add(rawValue());
                     }
                     case H_VIEW -> deferredViews.add(new Object[]{i, rawValue(), in.readBoolean()});
+                    case H_LINQ -> {
+                        Linq.State st = newLinqState(in.readInt());
+                        List<java.lang.reflect.Field> fs = Linq.fields(st.getClass());
+                        Object[] raw = new Object[fs.size()];
+                        for (int k = 0; k < raw.length; k++) {
+                            Class<?> t = fs.get(k).getType();
+                            if (t == int.class) {
+                                raw[k] = in.readInt();
+                            } else if (t == boolean.class) {
+                                raw[k] = in.readBoolean();
+                            } else if (t == long.class) {
+                                raw[k] = in.readLong();
+                            } else if (t == double.class) {
+                                raw[k] = in.readDouble();
+                            } else if (t == int[].class) {
+                                int n = in.readInt();
+                                if (n < -1 || n > total) throw corrupt("LINQ array");
+                                int[] a = n < 0 ? null : new int[n];
+                                for (int x = 0; x < n; x++) a[x] = in.readInt();
+                                raw[k] = a;
+                            } else if (t == Object[].class) {
+                                int n = in.readInt();
+                                if (n < -1 || n > total) throw corrupt("LINQ array");
+                                Object[] a = n < 0 ? null : new Object[n];
+                                for (int x = 0; x < n; x++) a[x] = rawValue();
+                                raw[k] = new LinqArray(a);
+                            } else {
+                                raw[k] = rawValue();
+                            }
+                        }
+                        heap[i] = st;
+                        deferredLinq.add(new Object[]{st, raw});
+                    }
                     case H_MAP -> {
                         ScriptMap m = (ScriptMap) heap[i];
                         m.version = in.readInt();
@@ -651,6 +739,26 @@ public final class Snapshot {
                 for (int k = 0; k < caps.length; k++) {
                     if (!(resolve(caps[k]) instanceof Cell cell)) throw corrupt("capture is not a cell");
                     cl.captures[k] = cell;
+                }
+            }
+            // LINQ の状態の項目を埋める（型が合わなければ壊れた保存）
+            for (Object[] d : deferredLinq) {
+                Linq.State st = (Linq.State) d[0];
+                Object[] raw = (Object[]) d[1];
+                List<java.lang.reflect.Field> fs = Linq.fields(st.getClass());
+                for (int k = 0; k < raw.length; k++) {
+                    Object v = raw[k];
+                    if (v instanceof LinqArray(Object[] a)) {
+                        if (a != null) for (int x = 0; x < a.length; x++) a[x] = resolve(a[x]);
+                        v = a;
+                    } else if (!(v instanceof int[])) {
+                        v = resolve(v);
+                    }
+                    try {
+                        fs.get(k).set(st, v);
+                    } catch (IllegalArgumentException | IllegalAccessException e) {
+                        throw corrupt("LINQ state " + st.getClass().getSimpleName() + "." + fs.get(k).getName());
+                    }
                 }
             }
             for (int i = 0; i < moduleLen; i++) inst.module[i] = resolve(moduleRaw.get(i));
@@ -755,11 +863,28 @@ public final class Snapshot {
                     lf.result = resolve(rawValue());
                     if (i == 0) throw corrupt("loop frame without caller");
                     f.frames.add(lf);
+                } else if (tag == 2) {
+                    if (!(resolve(rawValue()) instanceof Linq.Run run) || run.co == null) throw corrupt("LINQ frame");
+                    if (i == 0) throw corrupt("LINQ frame without caller");
+                    f.frames.add(new LinqFrame(run));
                 } else {
                     throw corrupt("frame tag " + tag);
                 }
             }
             return f;
+        }
+
+        /** 読んだ LINQ の配列の項目（{@code int[]} と分ける）。 */
+        record LinqArray(Object[] items) {
+        }
+
+        static Linq.State newLinqState(int index) throws RejectException {
+            if (index < 0 || index >= Linq.CLASSES.size()) throw corrupt("LINQ kind " + index);
+            try {
+                return Linq.CLASSES.get(index).getDeclaredConstructor().newInstance();
+            } catch (ReflectiveOperationException e) {
+                throw corrupt("LINQ kind " + index);
+            }
         }
 
         /** {@code pc} が命令の先頭か。 */

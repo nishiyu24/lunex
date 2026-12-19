@@ -221,10 +221,10 @@
 <tr><td><code>Random.Shared</code></td><td><code>Next()</code>, <code>Next(max)</code>, <code>Next(min, max)</code> and <code>NextDouble()</code>. The upper bound is exclusive. Each program instance saves its own random state.</td></tr>
 <tr><td><code>string</code></td><td><code>Length</code>, <code>Contains</code>, <code>StartsWith</code>, <code>EndsWith</code>, <code>IndexOf</code>, <code>Substring</code>, <code>ToUpper</code>, <code>ToLower</code>, <code>Trim</code>, <code>Split</code>, <code>Replace</code>, <code>PadLeft</code>, <code>PadRight</code>, and static <code>string.Join</code> and <code>string.IsNullOrEmpty</code></td></tr>
 <tr><td>Numbers</td><td><code>ToString()</code> and <code>ToString("F2")</code>. Lunex supports only the <code>F</code> format, which rounds an exact tie to the even digit as .NET does: <code>0.5.ToString("F0")</code> is <code>0</code>.</td></tr>
-<tr><td><code>T[]</code></td><td>Fixed size. <code>Length</code>, <code>Contains</code>, <code>Count()</code>, <code>ToList()</code> and <code>ToArray()</code>, plus static <code>Array.IndexOf</code>, <code>Exists</code>, <code>TrueForAll</code>, <code>FindIndex</code>, <code>FindAll</code>, <code>ConvertAll</code> and <code>ForEach</code></td></tr>
-<tr><td><code>List&lt;T&gt;</code></td><td><code>Count</code>, <code>Add</code>, <code>AddRange</code>, <code>Insert</code>, <code>Remove</code>, <code>RemoveAt</code>, <code>Clear</code>, <code>Contains</code>, <code>IndexOf</code>, <code>Find</code>, <code>FindIndex</code>, <code>FindAll</code>, <code>Exists</code>, <code>TrueForAll</code>, <code>ConvertAll</code>, <code>ForEach</code>, <code>GetRange</code>, <code>Reverse</code>, <code>ToArray</code>, <code>ToList</code> and <code>list[i]</code>. As in C#, <code>Find</code>, <code>FindAll</code>, <code>Exists</code> and <code>TrueForAll</code> take a <code>Predicate&lt;T&gt;</code> and <code>ConvertAll</code> takes a <code>Converter&lt;T, U&gt;</code>. A lambda works for both, but a <code>Func&lt;T, bool&gt;</code> variable does not.</td></tr>
+<tr><td><code>T[]</code></td><td>Fixed size. <code>Length</code> and the <a href="#linq">LINQ methods</a>, plus static <code>Array.IndexOf</code>, <code>Exists</code>, <code>TrueForAll</code>, <code>FindIndex</code>, <code>FindAll</code>, <code>ConvertAll</code> and <code>ForEach</code></td></tr>
+<tr><td><code>List&lt;T&gt;</code></td><td><code>Count</code>, <code>Add</code>, <code>AddRange</code>, <code>Insert</code>, <code>Remove</code>, <code>RemoveAt</code>, <code>Clear</code>, <code>Contains</code>, <code>IndexOf</code>, <code>Find</code>, <code>FindIndex</code>, <code>FindAll</code>, <code>Exists</code>, <code>TrueForAll</code>, <code>ConvertAll</code>, <code>ForEach</code>, <code>GetRange</code>, <code>Reverse</code>, <code>ToArray</code>, <code>ToList</code>, <code>list[i]</code> and the <a href="#linq">LINQ methods</a>. <code>Reverse()</code> reverses the list in place and returns nothing, as in C#. As in C#, <code>Find</code>, <code>FindAll</code>, <code>Exists</code> and <code>TrueForAll</code> take a <code>Predicate&lt;T&gt;</code> and <code>ConvertAll</code> takes a <code>Converter&lt;T, U&gt;</code>. A lambda works for both, but a <code>Func&lt;T, bool&gt;</code> variable does not.</td></tr>
 <tr><td><code>Dictionary&lt;K, V&gt;</code></td><td><code>Count</code>, <code>Add</code>, <code>ContainsKey</code>, <code>ContainsValue</code>, <code>Remove</code>, <code>Clear</code>, <code>Keys</code>, <code>Values</code>, <code>GetValueOrDefault</code> and <code>dict[key]</code>. Keys must be <code>int</code>, <code>double</code>, <code>bool</code> or <code>string</code>.</td></tr>
-<tr><td><code>IEnumerable&lt;T&gt;</code></td><td>Accepts an array, a list or a dictionary’s <code>Keys</code> or <code>Values</code>. <code>Contains</code>, <code>Count()</code>, <code>ToList()</code> and <code>ToArray()</code></td></tr>
+<tr><td><code>IEnumerable&lt;T&gt;</code></td><td>Accepts an array, a list, a dictionary’s <code>Keys</code> or <code>Values</code>, or a LINQ result. The <a href="#linq">LINQ methods</a>. <code>IOrderedEnumerable&lt;T&gt;</code> is the result of <code>OrderBy</code> and also has <code>ThenBy</code> and <code>ThenByDescending</code>.</td></tr>
 </tbody></table></div>
 
 <h3 id="collections">Collections and output</h3>
@@ -238,6 +238,63 @@
   <li>Output follows C#. <code>bool</code> prints as <code>True</code> or <code>False</code>, <code>null</code> prints as an empty string, <code>0.00001</code> prints as <code>1E-05</code> and <code>1e17</code> prints as <code>1E+17</code>. <code>Json.Stringify</code> still writes <code>true</code> and <code>null</code>.</li>
   <li>String comparisons and case conversions compare character codes, which matches .NET with invariant globalization. C# with the default settings uses the current culture, so results can differ for some languages, such as Turkish.</li>
 </ul>
+
+<h3 id="linq">LINQ</h3>
+
+<p>Arrays, lists, a dictionary’s <code>Keys</code> and <code>Values</code>, and every LINQ result have the LINQ methods below. As in C#, LINQ is lazy. Methods that return a sequence, such as <code>Where</code> and <code>OrderBy</code>, only describe the query. Lunex calls your functions when you read the result with <code>foreach</code>, <code>ToList</code>, <code>First</code>, <code>Count</code> or a similar method, and each read starts again from the current contents. Lunex calls your functions in the same order and the same number of times as .NET 10.</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    public override void Main() {
+        List&lt;int&gt; levels = [12, 3, 25, 7, 18];
+        var high = levels.Where(n =&gt; n &gt;= 10).OrderByDescending(n =&gt; n);
+        Console.WriteLine(string.Join(", ", high));
+        levels.Add(30);
+        Console.WriteLine(high.First());
+        int low = levels.Count(n =&gt; n &lt; 10);
+        Console.WriteLine($"{low} low, average {levels.Average().ToString("F1")}");
+        Console.WriteLine(levels.FirstOrDefault(n =&gt; n &gt; 100, -1));
+
+        var stock = new Dictionary&lt;string, int&gt;();
+        stock["iron"] = 3;
+        stock["gold"] = 1;
+        stock["coal"] = 9;
+        string scarce = stock.Keys.OrderBy(k =&gt; stock[k]).First();
+        Dictionary&lt;string, int&gt; lengths = stock.Keys.ToDictionary(k =&gt; k, k =&gt; k.Length);
+        Console.WriteLine($"{scarce} {stock.Values.Sum()} {lengths["coal"]}");
+    }
+}
+</code></pre>
+
+<div class="scroll"><table>
+<thead><tr><th>Kind</th><th>Methods</th></tr></thead>
+<tbody>
+<tr><td>Build a sequence</td><td><code>Where</code>, <code>Select</code>, <code>OrderBy</code>, <code>OrderByDescending</code>, <code>ThenBy</code>, <code>ThenByDescending</code>, <code>Skip</code>, <code>Take</code>, <code>Distinct</code> and <code>Reverse</code></td></tr>
+<tr><td>Test</td><td><code>Any()</code>, <code>Any(predicate)</code>, <code>All</code>, <code>Contains</code>, <code>Count()</code> and <code>Count(predicate)</code>. On a list, <code>Count</code> without parentheses is still the list’s property.</td></tr>
+<tr><td>Pick one element</td><td><code>First</code>, <code>Last</code> and <code>Single</code>, with or without a predicate. <code>FirstOrDefault</code>, <code>LastOrDefault</code> and <code>SingleOrDefault</code>, with or without a predicate, and with or without a default value.</td></tr>
+<tr><td>Aggregate</td><td><code>Sum</code>, <code>Average</code>, <code>Min</code> and <code>Max</code> on <code>int</code>, <code>double</code>, <code>int?</code> and <code>double?</code>, with or without a selector. <code>Min</code> and <code>Max</code> also work on strings, <code>bool</code> and enums.</td></tr>
+<tr><td>Collect</td><td><code>ToList</code>, <code>ToArray</code> and <code>ToDictionary</code> with a key selector and an optional element selector. <code>new List&lt;T&gt;(sequence)</code> and <code>AddRange(sequence)</code> also read a sequence.</td></tr>
+</tbody></table></div>
+
+<p>Results follow .NET. <code>Sum</code> of <code>int</code> values fails with <code>overflow</code> when the total does not fit. <code>Min</code> of <code>double</code> values returns <code>NaN</code> if any value is <code>NaN</code>. The <code>int?</code> and <code>double?</code> forms skip <code>null</code>, and <code>Min</code> or <code>Max</code> of strings return <code>null</code> for an empty sequence. <code>OrderBy</code> is stable, sorts <code>null</code> first and <code>NaN</code> before every other number, and compares strings by character code, as .NET does with invariant globalization.</p>
+
+<p>These cases fail at run time, as the matching .NET exceptions do:</p>
+<ul>
+  <li><code>First</code>, <code>Last</code>, <code>Single</code> and <code>Average</code> on an empty sequence fail with <code>no_elements</code>. So do <code>Min</code> and <code>Max</code> on an empty sequence of <code>int</code>, <code>double</code>, <code>bool</code> or an enum.</li>
+  <li><code>First</code>, <code>Last</code> and <code>Single</code> with a predicate that matches nothing fail with <code>no_match</code>. <code>Single</code> fails with <code>more_than_one</code> or <code>more_than_one_match</code> when there are two or more elements.</li>
+  <li><code>ToDictionary</code> fails with <code>duplicate_key</code> when two elements produce the same key.</li>
+  <li>Changing a list or adding a dictionary key while a LINQ method reads it fails with <code>collection_modified</code>, as with <code>foreach</code>. .NET reads some list methods directly from the list’s storage, for example <code>Count(predicate)</code>, and does not notice a change made by your function. Lunex still reports <code>collection_modified</code> there.</li>
+</ul>
+
+<p>Lunex reports these cases as errors:</p>
+<ul>
+  <li><code>FirstOrDefault()</code>, <code>LastOrDefault()</code> and <code>SingleOrDefault()</code> without a default value report <code>default_of_value_type</code> on sequences of <code>int</code>, <code>double</code>, <code>bool</code> or an enum, because C# returns <code>0</code> or <code>false</code> where Lunex would return <code>null</code>. Pass the default, as in <code>levels.FirstOrDefault(n =&gt; n &gt; 100, -1)</code>.</li>
+  <li><code>OrderBy</code>, <code>ThenBy</code>, <code>Min</code> and <code>Max</code> on values other than <code>int</code>, <code>double</code>, strings, <code>bool</code>, enums and their nullable forms report <code>not_comparable</code>. C# compiles them and throws at run time.</li>
+  <li><code>ToDictionary</code> with a key type that cannot be a dictionary key reports <code>dictionary_key</code>.</li>
+  <li><code>Sum</code>, <code>Average</code>, <code>Min</code>, <code>Max</code>, the <code>…OrDefault</code> methods and <code>Reverse</code> on an array or sequence cannot be passed as a method group, which reports <code>linq_method_group</code>. Wrap them in a lambda, such as <code>() =&gt; xs.Sum()</code>.</li>
+  <li><code>GroupBy</code>, <code>Join</code>, <code>SelectMany</code>, <code>Aggregate</code>, <code>ElementAt</code>, <code>MinBy</code>, <code>MaxBy</code>, the index overloads such as <code>Select((x, i) =&gt; …)</code> and query syntax (<code>from x in xs select x</code>) are unavailable.</li>
+</ul>
+
+<p><code>Json.Stringify</code> cannot write an unread LINQ result passed as <code>dynamic</code> and fails with <code>json_unsupported</code>. Call <code>ToList()</code> first.</p>
 
 <h2 id="tasks">Events and tasks</h2>
 
@@ -282,13 +339,13 @@
 
 <p>To read a program in a C# IDE, make a project for one host, add <code>LunexApi.cs</code> and a global <code>using Lunex.MachineApi;</code> (or the namespace for your host), and add your files. The classes have no implementation, so the project compiles but does not run.</p>
 
-<p>Lunex is a subset of C#. Enums have <a href="#enums">fewer features</a>. Patterns have <a href="#patterns">fewer forms</a>. <code>long</code>, <code>char</code>, <code>object</code>, <code>try</code>, <code>throw</code>, tuples, <code>with</code>, object initializers, <code>default</code>, <code>nameof</code>, verbatim and raw strings, ranges and the <code>!</code> operator are unavailable. Some of them report a plain syntax error rather than naming the missing feature.</p>
+<p>Lunex is a subset of C#. Enums have <a href="#enums">fewer features</a>. Patterns have <a href="#patterns">fewer forms</a>. LINQ has <a href="#linq">fewer methods</a>. <code>long</code>, <code>char</code>, <code>object</code>, <code>try</code>, <code>throw</code>, tuples, <code>with</code>, object initializers, <code>default</code>, <code>nameof</code>, verbatim and raw strings, ranges and the <code>!</code> operator are unavailable. Some of them report a plain syntax error rather than naming the missing feature.</p>
 
 <h2 id="migration">Upgrade older files</h2>
 
 <p>Rename <code>.lx</code> files to <code>.cs</code> manually. Wrap the program in a class with the appropriate base, move functions and constants into that class and replace lowercase <code>main</code> with the host signature above. Update the selected startup file. Restarting runs <code>Main</code> from the beginning, so check for side effects such as item transfers first.</p>
 
-<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. <code>Direction</code> is now an enum, so <code>Console.WriteLine(Direction.Up)</code> prints <code>Up</code> and a direction can be a dictionary key. A <code>case</code> label is now a pattern, so a <code>switch</code> statement on a <code>dynamic</code> value cannot use a constant label such as <code>case 1:</code>. Write <code>case int n when n == 1:</code> instead. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
+<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. <code>Direction</code> is now an enum, so <code>Console.WriteLine(Direction.Up)</code> prints <code>Up</code> and a direction can be a dictionary key. A <code>case</code> label is now a pattern, so a <code>switch</code> statement on a <code>dynamic</code> value cannot use a constant label such as <code>case 1:</code>. Write <code>case int n when n == 1:</code> instead. Arrays and sequences now have <code>Reverse()</code> from LINQ, which returns a new sequence. <code>List&lt;T&gt;.Reverse()</code> still reverses the list in place. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>Before</th><th>Now</th></tr></thead>
@@ -299,7 +356,7 @@
 <tr><td><code>Math.randomInt(min, max)</code>, <code>Math.random()</code></td><td><code>Random.Shared.Next(min, max)</code>, <code>Random.Shared.NextDouble()</code></td></tr>
 <tr><td><code>s.length</code>, <code>s.includes(t)</code>, <code>s.slice(a, b)</code></td><td><code>s.Length</code>, <code>s.Contains(t)</code>, <code>s.Substring(a, b - a)</code></td></tr>
 <tr><td><code>xs.push(x)</code> on an array</td><td>Use <code>List&lt;T&gt;</code> and <code>xs.Add(x)</code></td></tr>
-<tr><td><code>xs.map(f)</code>, <code>xs.filter(f)</code></td><td><code>xs.ConvertAll(f)</code>, <code>xs.FindAll(f)</code> on a list, or <code>Array.ConvertAll(xs, f)</code></td></tr>
+<tr><td><code>xs.map(f)</code>, <code>xs.filter(f)</code></td><td><code>xs.Select(f)</code>, <code>xs.Where(f)</code>, or <code>xs.ConvertAll(f)</code>, <code>xs.FindAll(f)</code> on a list</td></tr>
 <tr><td><code>Map&lt;K, V&gt;</code>, <code>m.get(k)</code>, <code>m.set(k, v)</code>, <code>m.has(k)</code></td><td><code>Dictionary&lt;K, V&gt;</code>, <code>m[k]</code>, <code>m[k] = v</code>, <code>m.ContainsKey(k)</code></td></tr>
 <tr><td><code>n.toFixed(2)</code></td><td><code>n.ToString("F2")</code></td></tr>
 <tr><td><code>system.chat</code>, <code>rs.getRedstoneInput</code>, <code>http.get</code>, <code>wait(n)</code></td><td><code>Server.Chat</code>, <code>Redstone.GetRedstoneInput</code>, <code>Http.Get</code>, <code>Wait(n)</code>. Every host API uses PascalCase.</td></tr>

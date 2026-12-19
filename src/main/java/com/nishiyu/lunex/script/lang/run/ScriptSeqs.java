@@ -13,6 +13,8 @@ final class ScriptSeqs {
         return switch (seq) {
             case ScriptArray a -> a.items;
             case ScriptView v -> v.items();
+            // 読む前の LINQ の並びは、関数を呼ばないと中身が決まらない（ここでは呼べない）。ToList() で List にしてから渡す
+            case Linq.Seq q -> throw new ScriptError(RuntimeCode.JSON_TYPE, "IEnumerable", "List<T>", "IEnumerable (LINQ; call ToList() first)");
             case null -> throw new ScriptError(RuntimeCode.NULL_REFERENCE, "IEnumerable");
             default -> throw new ScriptError(RuntimeCode.JSON_TYPE, "IEnumerable", "IEnumerable", Interpreter.describe(seq));
         };

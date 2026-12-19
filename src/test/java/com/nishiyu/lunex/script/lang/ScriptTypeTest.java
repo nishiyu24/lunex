@@ -560,6 +560,10 @@ class ScriptTypeTest {
         assertEquals(List.of(), inMain(head + "bool ready() { return count > 0; }\nBt.When(ready, Bt.Behavior(\"a\"));"));
         // 条件の中で作った変数は書き換えてよい
         assertEquals(List.of(), inMain(head + "Bt.When(() => { int n = 0; foreach (var x in xs) { n += x; } return n > 1; }, Bt.Behavior(\"a\"));"));
+        // LINQ は読むだけ（PC-6c）。渡した関数の副作用は List.Exists と同じく調べる
+        assertEquals(List.of(), inMain(head + "Bt.When(() => xs.Where(x => x > count).Any() && xs.OrderBy(x => -x).First() > xs.Sum(), Bt.Behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_assign"), inMain(head + "Bt.When(() => xs.Select(x => { count = x; return x; }).Any(), Bt.Behavior(\"a\"));"));
+        assertEquals(List.of("5:observer_call"), inMain(head + "Bt.When(() => xs.Count(x => { xs.Add(x); return true; }) > 0, Bt.Behavior(\"a\"));"));
         // 行動（bt.run）の中では副作用を書ける
         assertEquals(List.of(), inMain(head + "Bt.Run(() => { count++; return mob.Idle(); });"));
     }

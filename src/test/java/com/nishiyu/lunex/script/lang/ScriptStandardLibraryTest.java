@@ -517,9 +517,9 @@ class ScriptStandardLibraryTest {
 
     @Test
     void olderSnapshotFormatsAreRejected() {
-        assertEquals(5, Snapshot.FORMAT_VERSION); // PC-6a: enum の値
-        assertEquals(5, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6b: パターン
-        assertEquals(5, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6b: IS_TYPE・NO_MATCH
+        assertEquals(6, Snapshot.FORMAT_VERSION); // PC-6c: LINQ の状態
+        assertEquals(6, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6c: LINQ
+        assertEquals(6, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6c: LINQ の並びの foreach
     }
 
     // ------------------------------------------------------------------
@@ -545,9 +545,37 @@ class ScriptStandardLibraryTest {
         calls.add("IEnumerable<int> q = [1]; var a = q.Contains(1); var b = q.Count(); var c = q.ToList(); var e = q.ToArray();");
         calls.add("Dictionary<string, string> d = new(); var a = d.Count; d.Add(\"k\", \"v\"); var b = d.ContainsKey(\"k\"); "
                 + "var c = d.ContainsValue(\"v\"); var e = d.Keys; var f = d.Values; var g = d.GetValueOrDefault(\"k\"); var h = d.Remove(\"k\"); d.Clear();");
+        // LINQ（PC-6c）: 配列・List・並び・Keys のそれぞれで全部の項目
+        String linq = "var a1 = R.Where(x => x > 0); var a2 = R.Select(x => x * 2); var a3 = R.OrderBy(x => x).ThenBy(x => -x).ThenByDescending(x => x); "
+                + "var a4 = R.OrderByDescending(x => x); var a5 = R.Take(1); var a6 = R.Skip(1); var a7 = R.Distinct(); var a8 = R.Skip(0).Reverse(); var a9 = R.Where(x => x > 0).Reverse(); "
+                + "var b1 = R.Any(); var b2 = R.Any(x => x > 0); var b3 = R.All(x => x > 0); var b4 = R.Count(); var b5 = R.Count(x => x > 0); "
+                + "var b6 = R.Contains(1); var c1 = R.First(); var c2 = R.First(x => x > 0); var c3 = R.Last(); var c4 = R.Last(x => x > 0); "
+                + "var c5 = R.Where(x => x == 1).Single(); var c6 = R.Single(x => x == 1); var d1 = R.FirstOrDefault(0); var d2 = R.FirstOrDefault(x => x > 0, 0); "
+                + "var d3 = R.LastOrDefault(0); var d4 = R.LastOrDefault(x => x > 0, 0); var d5 = R.Take(1).SingleOrDefault(0); var d6 = R.SingleOrDefault(x => x == 1, 0); "
+                + "var e1 = R.ToList(); var e2 = R.ToArray(); var e3 = R.Distinct().ToDictionary(x => x); var e4 = R.Distinct().ToDictionary(x => x, x => x * 2); "
+                + "var f1 = R.Sum(); var f2 = R.Sum(x => x * 0.5); var f3 = R.Average(); var f4 = R.Average(x => x > 1 ? x : null); var f5 = R.Min(); "
+                + "var f6 = R.Min(x => x > 1); var f7 = R.Max(); var f8 = R.Max(x => x.ToString()); "
+                + "string?[] s = [\"a\", null]; var g1 = s.FirstOrDefault(); var g2 = s.LastOrDefault(); var g3 = s.SingleOrDefault(x => x == \"a\"); "
+                + "var g4 = s.FirstOrDefault(x => x == \"b\"); var g5 = s.LastOrDefault(x => x == null); var g6 = s.Take(1).SingleOrDefault();";
+        calls.add("int[] R = [1, 2];" + linq);
+        calls.add("List<int> R = [1, 2];" + linq);
+        calls.add("IEnumerable<int> R = [1, 2];" + linq);
+        calls.add("Dictionary<int, int> d = new(); d[1] = 1; d[2] = 2; var R = d.Keys;" + linq);
+        calls.add("Dictionary<int, int> d = new(); d[1] = 1; d[2] = 2; var R = d.Values.Select(x => x).Where(x => x > 0);" + linq);
         for (String c : calls) run(c);
         // 標準の型の項目名は宣言の表と同じ（宣言に足して実行器に足し忘れると上の呼び出しで誤りになる）
-        assertEquals(java.util.Set.of("Length", "Contains", "Count", "ToList", "ToArray"),
+        java.util.Set<String> linqNames = java.util.Set.of("Where", "Select", "OrderBy", "OrderByDescending", "Take", "Skip", "Distinct", "Reverse",
+                "Any", "All", "Count", "Contains", "First", "Last", "Single", "FirstOrDefault", "LastOrDefault", "SingleOrDefault",
+                "ToList", "ToArray", "ToDictionary", "Sum", "Average", "Min", "Max");
+        java.util.Set<String> arrayNames = new java.util.HashSet<>(linqNames);
+        arrayNames.add("Length");
+        assertEquals(arrayNames,
                 StandardLibrary.memberNames(new com.nishiyu.lunex.script.lang.types.Type.Array(com.nishiyu.lunex.script.lang.types.Types.INT)));
+        assertEquals(linqNames,
+                StandardLibrary.memberNames(new com.nishiyu.lunex.script.lang.types.Type.Seq(com.nishiyu.lunex.script.lang.types.Types.INT)));
+        java.util.Set<String> ordered = new java.util.HashSet<>(linqNames);
+        ordered.addAll(List.of("ThenBy", "ThenByDescending"));
+        assertEquals(ordered,
+                StandardLibrary.memberNames(new com.nishiyu.lunex.script.lang.types.Type.Seq(com.nishiyu.lunex.script.lang.types.Types.INT, true)));
     }
 }

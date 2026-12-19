@@ -81,6 +81,7 @@ public final class Values {
             case ScriptArray a -> "array";
             case ScriptMap m -> m.record != null ? m.record : "object";
             case ScriptView w -> "IEnumerable";
+            case Linq.Seq q -> "IEnumerable";
             case Closure c -> "function";
             case MethodRef m -> "function";
             case ScriptTask t -> "Task";
@@ -202,6 +203,8 @@ public final class Values {
             case String s -> quote(sb, s);
             case ScriptArray a -> writeJsonArray(sb, a.items, depth);
             case ScriptView w -> writeJsonArray(sb, w.items(), depth);
+            // 読む前の LINQ の並びは関数を呼ばないと中身が決まらない（ToList() で List にする）
+            case Linq.Seq q -> throw new ScriptError(RuntimeCode.JSON_UNSUPPORTED, "IEnumerable (LINQ; call ToList() first)");
             case ScriptMap m -> {
                 sb.append('{');
                 boolean first = true;

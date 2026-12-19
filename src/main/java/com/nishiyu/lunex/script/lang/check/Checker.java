@@ -113,7 +113,7 @@ public final class Checker {
             Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE);
     /** 型の名前として書ける組み込みの名前（自分の型の名前に使えない。PC-6a）。 */
     private static final Set<String> BUILTIN_TYPE_NAMES = Set.of("Task", "Func", "Action", "Predicate", "Converter", "List",
-            "Dictionary", "IEnumerable", "Program");
+            "Dictionary", "IEnumerable", "IOrderedEnumerable", "Program");
 
     /** 誤りの呼び先の引数を検査している深さ（型のないラムダの引数を続きの誤りにしない）。 */
     private int unknownCallee;
@@ -135,6 +135,14 @@ public final class Checker {
     private final Map<Expr, Type> runtimeChecks = new IdentityHashMap<>();
     /** 型を調べるパターンと、その型（PC-6b）。 */
     private final Map<Pattern, Type> patternTypes = new IdentityHashMap<>();
+    /** 実行器へ渡す名前が書いた名前と違う呼び出し（LINQ。{@link CheckResult#methodNames}）。 */
+    private final Map<Call, String> methodNames = new IdentityHashMap<>();
+    /** 呼び出しの呼び先の項目の名前（{@code xs.Count()} の Count。List の Count を LINQ の Count にする）。 */
+    private Ident calleeProperty;
+    /** {@link #calleeProperty} の受け手の型。 */
+    private Type calleeOwner;
+    /** 最後に引数を検査した呼び方（多重定義から選んだもの）。 */
+    private Type.Function lastCalled;
     /** 範囲の頭で先に宣言したパターンの変数（パターンを検査するときに結ぶ）。 */
     private final Map<Ident, Symbol> predeclared = new IdentityHashMap<>();
     /**
@@ -174,7 +182,7 @@ public final class Checker {
         c.linkNamedArguments();
         List<Diagnostic> sorted = new ArrayList<>(c.diags);
         sorted.sort(Comparator.comparingInt((Diagnostic d) -> d.span().start()).thenComparingInt(d -> d.span().end()));
-        return new CheckResult(sorted, c.types, c.resolutions, c.runtimeChecks, c.patternTypes);
+        return new CheckResult(sorted, c.types, c.resolutions, c.runtimeChecks, c.patternTypes, c.methodNames);
     }
 
     /**
@@ -2670,6 +2678,8 @@ public final class Checker {
     private Type memberType(Type owner, Ident name) {
         if (name == probeTarget) probeResult = new Probe(true, List.of(), null, owner);
         String key = name.name;
+        boolean invoked = name == calleeProperty;
+        if (invoked) calleeOwner = owner;
         Type t = switch (owner) {
             case Type.Opaque o -> o.member(key);
             case Type.Obj o -> {
@@ -2678,7 +2688,7 @@ public final class Checker {
             }
             case Type.Special s when s == Types.JSON -> Types.JSON;
             case Type.Special s when s == Types.ERROR || s == Types.NEVER -> Types.ERROR;
-            default -> StandardLibrary.member(owner, key);
+            default -> invoked ? StandardLibrary.invokedMember(owner, key) : StandardLibrary.member(owner, key);
         };
         if (t == null) {
             report(DiagCode.UNKNOWN_PROPERTY, name, key, show(owner));
@@ -2687,6 +2697,14 @@ public final class Checker {
         if (t instanceof Type.Event) {
             report(DiagCode.EVENT_USAGE, name, key);
             return Types.ERROR;
+        }
+        if (!invoked && t instanceof Type.Overloads || !invoked && t instanceof Type.Function) {
+            // 呼び方を名前で分ける LINQ の項目は、呼ばずに関数として渡せない（PC-6c）
+            boolean list = owner instanceof Type.ListOf;
+            boolean sequence = list || owner instanceof Type.Array || owner instanceof Type.Seq;
+            if (sequence && (StandardLibrary.AGGREGATES.contains(key) || StandardLibrary.OR_DEFAULTS.contains(key) || key.equals("Reverse") && !list)) {
+                report(DiagCode.LINQ_METHOD_GROUP, name, key);
+            }
         }
         String restricted = StandardLibrary.valueTypeRestriction(owner, key);
         if (restricted != null) {
@@ -2748,7 +2766,16 @@ public final class Checker {
 
     private Link callLink(Call c) {
         if (fieldInit > 0 && fieldInitFn == fn) report(DiagCode.FIELD_INITIALIZER_CALL, c);
-        Link callee = objectOf(c.callee, c.optional);
+        Ident savedProperty = calleeProperty;
+        calleeProperty = c.callee instanceof Member cm ? cm.property : null;
+        calleeOwner = null;
+        Link callee;
+        try {
+            callee = objectOf(c.callee, c.optional);
+        } finally {
+            calleeProperty = savedProperty;
+        }
+        Type owner = c.callee instanceof Member ? calleeOwner : null;
         if (c.callee instanceof Ident id && resolutions.get(id) instanceof Symbol s && s.declaration() instanceof FunctionDecl fd) {
             for (Expr a : c.args) if (a instanceof NamedArg na) namedToParams.add(Map.entry(na.name, fd));
         }
@@ -2758,12 +2785,16 @@ public final class Checker {
         boolean observerCallee;
         switch (ct) {
             case Type.Function f -> {
+                lastCalled = null;
                 result = callFunction(f, c.args, c, name);
                 observerCallee = f.observer();
+                if (owner != null) result = linqCall(c, (Member) c.callee, owner, lastCalled, result);
             }
             case Type.Overloads o -> {
+                lastCalled = null;
                 result = callOverloads(o, c, name);
                 observerCallee = o.signatures().stream().allMatch(Type.Function::observer);
+                if (owner != null) result = linqCall(c, (Member) c.callee, owner, lastCalled, result);
             }
             case Type.Special s when s == Types.ERROR -> {
                 unknownCallee++;
@@ -2813,13 +2844,18 @@ public final class Checker {
         Arguments.Result bound = Arguments.bind(f, args);
         reportBinding(bound, f, args, at, name);
         for (Expr a : args) if (a instanceof NamedArg na) types.put(na.name, Types.VOID);
-        if (!f.typeParams().isEmpty()) return callGeneric(f, args, bound);
+        if (!f.typeParams().isEmpty()) {
+            Type r = callGeneric(f, args, bound);
+            lastCalled = f;
+            return r;
+        }
         for (int i = 0; i < args.size(); i++) {
             Type p = Arguments.paramType(f, bound.slots()[i]);
             Expr v = Arguments.value(args.get(i));
             Type t = p == null ? check(v, null) : checkAssignable(v, p);
             if (args.get(i) instanceof NamedArg na) types.put(na, t);
         }
+        lastCalled = f;
         return f.result();
     }
 
@@ -2897,6 +2933,85 @@ public final class Checker {
         return callFunction(fits.get(0), c.args, c, name);
     }
 
+    // ---- LINQ（PC-6c） ----
+
+    /**
+     * 配列・List・並びの LINQ の呼び出しを確かめ、実行器へ渡す名前を決める（多重定義を名前で分ける。{@link CheckResult#methodNames}）。
+     * 大小を比べられない型の OrderBy・Min・Max、鍵にできない型の ToDictionary、値の型の {@code FirstOrDefault()} などを拒む。
+     */
+    private Type linqCall(Call c, Member m, Type owner, Type.Function chosen, Type result) {
+        Type recv = Types.nonNull(owner);
+        if (!(recv instanceof Type.Array || recv instanceof Type.ListOf || recv instanceof Type.Seq) || chosen == null) return result;
+        String name = m.property.name;
+        Type element = Types.elementOf(recv);
+        if (element == null) return result;
+        int argc = c.args.size();
+        switch (name) {
+            case "Reverse" -> {
+                // List<T>.Reverse() は List を逆にする（void）。配列・並びは LINQ の Reverse（新しい並び）
+                if (!(recv instanceof Type.ListOf)) methodNames.put(c, "$Reverse");
+            }
+            case "FirstOrDefault", "LastOrDefault", "SingleOrDefault" -> {
+                boolean withDefault = chosen.params().stream().anyMatch(p -> p.name().equals("defaultValue"));
+                if (withDefault) {
+                    methodNames.put(c, name + "$d");
+                } else if (Types.isValueType(element)) {
+                    report(DiagCode.DEFAULT_OF_VALUE_TYPE, m.property, name, show(element), name + "(" + (argc == 0 ? "" : "predicate, ") + "defaultValue)");
+                }
+            }
+            case "OrderBy", "OrderByDescending", "ThenBy", "ThenByDescending" -> {
+                if (argc == 1) requireComparable(lambdaResult(c.args.get(0)), c.args.get(0), name);
+            }
+            case "Min", "Max", "Sum", "Average" -> {
+                Type value;
+                if (argc == 0) {
+                    value = element;
+                } else {
+                    value = lambdaResult(c.args.get(0));
+                    // 選ぶ関数の int・double・int?・double? の呼び方を選んだなら、その型
+                    if (chosen.params().size() == 1 && chosen.params().get(0).type() instanceof Type.Function sel
+                            && StandardLibrary.numericName(sel.result()) != null) {
+                        value = sel.result();
+                    }
+                }
+                String numeric = value == null ? null : StandardLibrary.numericName(value);
+                String category;
+                if (numeric != null) {
+                    category = numeric;
+                } else {
+                    if (value != null && value != Types.ERROR) requireComparable(value, argc == 0 ? m.property : c.args.get(0), name);
+                    // 総称の Min・Max: 値の型（bool・enum）は T、ほかは T?（空なら null）
+                    boolean valueType = value != null && Types.isValueType(value);
+                    category = valueType ? "val" : "ref";
+                    if (value != null && value != Types.ERROR) result = valueType ? value : Types.nullable(Types.widen(value));
+                }
+                methodNames.put(c, name + "$" + category);
+            }
+            case "ToDictionary" -> {
+                if (Types.nonNull(result) instanceof Type.MapOf map && !Types.isDictionaryKey(map.key())) {
+                    report(DiagCode.DICTIONARY_KEY, c.args.get(0), show(map.key()));
+                }
+            }
+            default -> {
+            }
+        }
+        return result;
+    }
+
+    /** ラムダ・メソッドの結果の型（分からなければ null）。 */
+    private Type lambdaResult(Expr arg) {
+        Type t = types.get(Arguments.value(arg));
+        return t instanceof Type.Function f ? f.result() : null;
+    }
+
+    /** OrderBy・Min・Max が比べる型（int・double・string・bool・enum と、その T?。C# の Comparer で比べられて結果が同じもの）。 */
+    private void requireComparable(Type t, Node at, String name) {
+        if (t == null || t == Types.ERROR) return;
+        Type n = Types.widen(Types.nonNull(t));
+        boolean ok = n == Types.INT || n == Types.DOUBLE || n == Types.STRING || n == Types.BOOL || n instanceof Type.EnumType;
+        if (!ok) report(DiagCode.NOT_COMPARABLE, at, show(t), name);
+    }
+
     /** 診断を出さずに、引数がこの呼び方に合うか試す（宣言の順に試し、最初に合ったものを使う）。 */
     private boolean quietlyAccepts(Type.Function s, List<Expr> args) {
         int before = suppressedErrors;
@@ -2906,11 +3021,30 @@ public final class Checker {
         quiet++;
         int errors = 0;
         try {
-            for (int i = 0; i < args.size(); i++) {
-                Type p = Arguments.paramType(s, bound.slots()[i]);
-                if (p == null) continue;
-                Type t = check(Arguments.value(args.get(i)), p);
-                if (!Types.isAssignable(t, p)) errors++;
+            if (!s.typeParams().isEmpty()) {
+                // 総称の呼び方: 型引数を引数から決めて確かめる（callGeneric と同じ順。ラムダは後）
+                Map<Type.TypeVar, Type> bindings = new LinkedHashMap<>();
+                for (int pass = 0; pass < 2; pass++) {
+                    for (int i = 0; i < args.size(); i++) {
+                        Expr v = Arguments.value(args.get(i));
+                        if ((v instanceof Lambda) != (pass == 1)) continue;
+                        Type p = Arguments.paramType(s, bound.slots()[i]);
+                        if (p == null) continue;
+                        Type ctx = Types.substitute(p, bindings);
+                        Type t = check(v, Types.containsTypeVar(ctx) && !(v instanceof Lambda) ? null : ctx);
+                        Types.unify(p, t, bindings);
+                        Type expected = Types.substitute(p, bindings);
+                        if (!Types.containsTypeVar(expected) && !Types.isAssignable(t, expected)) errors++;
+                    }
+                }
+                if (Types.containsTypeVar(Types.substitute(s.result(), bindings))) errors++;
+            } else {
+                for (int i = 0; i < args.size(); i++) {
+                    Type p = Arguments.paramType(s, bound.slots()[i]);
+                    if (p == null) continue;
+                    Type t = check(Arguments.value(args.get(i)), p);
+                    if (!Types.isAssignable(t, p)) errors++;
+                }
             }
         } finally {
             quiet--;

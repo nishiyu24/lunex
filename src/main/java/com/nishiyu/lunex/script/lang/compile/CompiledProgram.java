@@ -20,11 +20,11 @@ import java.util.Set;
 public final class CompiledProgram {
 
     /** 言語の版（構文と意味を変えたら上げる）。 */
-    public static final int LANGUAGE_VERSION = 5; // PC-6b: パターンと switch 式
+    public static final int LANGUAGE_VERSION = 6; // PC-6c: LINQ
     /** コンパイラの版（同じソースから違う命令列を作るようになったら上げる）。 */
-    public static final int COMPILER_VERSION = 5; // PC-6b: switch 文をパターンの判定で書く
+    public static final int COMPILER_VERSION = 6; // PC-6c: LINQ の多重定義を名前で分ける（Sum$int など）・new List<T>(xs) は $NewList
     /** 命令形式の版（{@link Op} の番号・引数を変えたら上げる）。 */
-    public static final int BYTECODE_VERSION = 5; // PC-6b: IS_TYPE・NO_MATCH
+    public static final int BYTECODE_VERSION = 6; // PC-6c: ITER_START・ITER_NEXT が LINQ の並びを列挙する（命令の数は同じ）
 
     private final List<FunctionProto> functions;
     private final List<Object> constants;

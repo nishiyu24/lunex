@@ -60,8 +60,14 @@ public sealed interface Type {
     record ListOf(Type element) implements Type {
     }
 
-    /** {@code IEnumerable<T>}（{@code foreach} で読むだけの並び。配列・{@code List<T>}・{@code Dictionary} の {@code Keys}・{@code Values}。PC-2）。 */
-    record Seq(Type element) implements Type {
+    /**
+     * {@code IEnumerable<T>}（{@code foreach} で読むだけの並び。配列・{@code List<T>}・{@code Dictionary} の {@code Keys}・{@code Values}・LINQ の結果。PC-2）。
+     * {@code ordered} は {@code IOrderedEnumerable<T>}（OrderBy の結果。ThenBy を呼べる。PC-6c）。
+     */
+    record Seq(Type element, boolean ordered) implements Type {
+        public Seq(Type element) {
+            this(element, false);
+        }
     }
 
     /** {@code Dictionary<K, V>}（PC-2 で {@code Map<K, V>} から改名）。 */

@@ -250,6 +250,21 @@ class ScriptEditTest {
                 }
                 """, TestDeclarations.MACHINE);
         assertTrue(labels(list).containsAll(List.of("Count", "Add", "ConvertAll", "FindAll", "RemoveAt")), labels(list).toString());
+        // LINQ（PC-6c）: 配列・List・並びに出る。ThenBy は OrderBy の結果だけ
+        assertTrue(labels(list).containsAll(List.of("Where", "Select", "OrderBy", "Sum", "FirstOrDefault", "ToDictionary")), labels(list).toString());
+        assertTrue(labels(arr).containsAll(List.of("Where", "Select", "Max", "Reverse")), labels(arr).toString());
+        assertFalse(labels(list).contains("ThenBy"));
+        Completion.Result ordered = complete("""
+                public class Program : MachineScript {
+                    public override void Main() {
+                        List<int> xs = [1, 2];
+                        var o = xs.OrderBy(x => x);
+                        o.|
+                    }
+                }
+                """, TestDeclarations.MACHINE);
+        assertTrue(labels(ordered).containsAll(List.of("ThenBy", "ThenByDescending", "Where", "First")), labels(ordered).toString());
+        assertEquals("observe Func<Func<int, bool>, IEnumerable<int>>", item(ordered, "Where").detail());
 
         Completion.Result dict = complete("""
                 public class Program : MachineScript {
@@ -351,6 +366,21 @@ class ScriptEditTest {
         assertEquals("Console", console.qualified());
         assertEquals("GLOBAL", console.kind());
         assertNull(Hover.at(s, src.indexOf("\"x\""), TestDeclarations.AI), "名前でなければ null");
+
+        // LINQ（PC-6c）: 選んだ型で示す
+        String linq = """
+                public class Program : MachineScript {
+                    public override void Main() {
+                        List<int> xs = [1, 2];
+                        var q = xs.Where(x => x > 1).OrderBy(x => -x);
+                        var m = q.Max();
+                    }
+                }
+                """;
+        Source ls = Source.of(linq);
+        assertEquals("IOrderedEnumerable<int>", Hover.at(ls, linq.indexOf("q ="), TestDeclarations.MACHINE).type());
+        assertEquals("int", Hover.at(ls, linq.indexOf("m ="), TestDeclarations.MACHINE).type());
+        assertEquals("observe Func<Func<int, bool>, IEnumerable<int>>", Hover.at(ls, linq.indexOf("Where"), TestDeclarations.MACHINE).type());
     }
 
     // ==========================================

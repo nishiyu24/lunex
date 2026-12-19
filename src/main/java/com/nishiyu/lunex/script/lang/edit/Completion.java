@@ -66,7 +66,7 @@ public final class Completion {
             // PC-1: 外枠とメンバー
             "using", "class", "public", "private", "protected", "internal", "static", "readonly", "override");
     static final List<String> BUILTIN_TYPES = List.of("int", "double", "bool", "string", "void", "dynamic", "Task", "Func", "Action", "Predicate", "Converter",
-            "List", "Dictionary", "IEnumerable");
+            "List", "Dictionary", "IEnumerable", "IOrderedEnumerable");
 
     private Completion() {
     }

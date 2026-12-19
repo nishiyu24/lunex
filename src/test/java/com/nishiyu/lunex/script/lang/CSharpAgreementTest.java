@@ -155,7 +155,28 @@ class CSharpAgreementTest {
             "mob: void F(Entity e) { if (e is Player p) Console.WriteLine(p.Type); } @@ F(mob);",
             "mob: void F(Entity e) { switch (e) { case Mob m: Console.WriteLine(m.Health); break; case Player: break; default: break; } } @@ F(mob);",
             "mob: @@ Console.WriteLine(mob is Entity);",
-            "mob: @@ Console.WriteLine(mob is not null);");
+            "mob: @@ Console.WriteLine(mob is not null);",
+            // PC-6c: LINQ（B4.11）
+            "List<int> xs = [1]; Console.WriteLine(xs.Count());",
+            "List<int> xs = [1]; Console.WriteLine(xs.Count(x => x > 0) + xs.Count);",
+            "int[] a = [3, 1]; foreach (var x in a.Where(x => x > 1).OrderBy(x => x)) Console.WriteLine(x);",
+            "List<string> s = [\"a\"]; string? f = s.FirstOrDefault(); Console.WriteLine(f);",
+            "List<string> s = [\"a\"]; string f = s.FirstOrDefault(\"none\"); Console.WriteLine(f);",
+            "int[] a = [1]; Console.WriteLine(a.FirstOrDefault(x => x > 5, -1) + a.LastOrDefault(0) + a.SingleOrDefault(x => x > 0, 0));",
+            "List<int?> n = [1, null]; int? m = n.Max(); double? v = n.Average(); int? s = n.Sum(); Console.WriteLine(m); Console.WriteLine(s);",
+            "List<Pos> ps = []; int s = ps.Sum(p => p.X); double a = ps.Average(p => p.Y * 1.0); int? m = ps.Min(p => p.X > 0 ? p.Z : null); Console.WriteLine(s + a);",
+            "IOrderedEnumerable<int> o = new List<int>().OrderBy(x => x).ThenByDescending(x => -x); Console.WriteLine(o.Count());",
+            "Dictionary<string, int> d = new(); List<string> top = d.Keys.OrderBy(k => d[k]).Take(3).ToList(); Console.WriteLine(d.Values.Sum());",
+            "List<int> xs = []; xs.AddRange(xs.Where(x => x > 0).Select(x => x * 2)); var c = new List<int>(xs.Skip(1)); Console.WriteLine(c.Count);",
+            "Direction[] ds = [Direction.Up]; Direction m = ds.Max(); bool b = new List<bool>().Min(); Console.WriteLine(m);",
+            "string[] s = [\"a\"]; Dictionary<string, int> d = s.ToDictionary(x => x, x => x.Length); Dictionary<int, string> e = s.ToDictionary(x => x.Length);",
+            "List<Pos> ps = []; IEnumerable<int> xs = ps.Select(p => p.X).Distinct().Reverse(); Console.WriteLine(string.Join(\",\", xs));",
+            "string[] s = [\"b\", \"a\"]; string? m = s.Min(); string? n = s.Max(x => x + \"!\"); Console.WriteLine(m + n);",
+            "int[] a = [1, 2]; int[] b = a.Reverse().ToArray(); List<int> l = [1]; l.Reverse(); Console.WriteLine(b.Length);",
+            "int[] a = [1, 2]; bool x = a.Any() && a.All(v => v > 0) && a.Contains(2); Console.WriteLine(x);",
+            "int[] a = [1, 2]; Console.WriteLine(a.First() + a.Last(x => x < 2) + a.Single(x => x > 1) + a.Skip(1).First());",
+            "List<int> a = [2, 1]; Func<Func<int, bool>, IEnumerable<int>> f = a.Where; Console.WriteLine(f(x => x > 1).Count());",
+            "mob: @@ List<Entity> es = [mob]; Console.WriteLine(es.Count(e => e is Mob) + es.Where(e => e is Mob).Count());");
 
     static final List<String> BOTH_REJECT = List.of(
             "int x = 2147483647 + 1;",
@@ -265,7 +286,20 @@ class CSharpAgreementTest {
             "enum E { A } enum F { B } @@ E e = E.A; Console.WriteLine(e is F.B);",
             "mob: void F(Entity? e) { Console.WriteLine(e switch { Player => 1, Entity => 2 }); } @@ F(mob);",
             "mob: void F(Entity e) { Console.WriteLine(e switch { Entity => 1, Mob => 2 }); } @@ F(mob);",
-            "mob: void F(Player p) { Console.WriteLine(p is Mob m); } @@");
+            "mob: void F(Player p) { Console.WriteLine(p is Mob m); } @@",
+            // PC-6c: LINQ
+            "int[] a = [1]; var o = a.ThenBy(x => x);",
+            "int[] a = [1]; IOrderedEnumerable<int> o = a.Where(x => x > 0);",
+            "int[] a = [1]; int[] b = a.Where(x => x > 0);",
+            "List<int> xs = []; Console.WriteLine(xs.Count(x => x));",
+            "string[] s = []; Console.WriteLine(s.Sum());",
+            "int[] a = []; int m = a.Average();",
+            "List<string> s = []; string f = s.FirstOrDefault();",
+            "string[] s = []; string m = s.Min();",
+            "int[] a = []; var q = a.Select(x => x).Reverse(); q.Add(1);",
+            "List<int> l = [1]; var r = l.Reverse();",
+            "int[] a = []; Console.WriteLine(a.Sum(x => x.Length));",
+            "List<int> xs = [1]; Console.WriteLine(xs.Where(x => x > 0).Count);");
 
     static final List<String> SUBSET = List.of(
             "long l = 1; Console.WriteLine(l);",
@@ -293,7 +327,6 @@ class CSharpAgreementTest {
             "Console.WriteLine(nameof(Console));",
             "int? n = 1; Console.WriteLine(n.Value);",
             "string? s = null; Console.WriteLine(s!.Length);",
-            "List<int> xs = [1]; Console.WriteLine(xs.Count());",
             "Console.WriteLine(int.Parse(\"1\"));",
             // PC-6a: enum の範囲の外（C# では書ける。B4.9）
             "enum E { A } ## @@ E e = E.A;",
@@ -331,7 +364,27 @@ class CSharpAgreementTest {
             "string s = \"a\"; Console.WriteLine(s is int);",
             "int x = 1; Console.WriteLine(x is double);",
             "mob: void F(Entity e) { Console.WriteLine(e is int); } @@ F(mob);",
-            "mob: void F(Player p) { Console.WriteLine(p is Mob); } @@");
+            "mob: void F(Player p) { Console.WriteLine(p is Mob); } @@",
+            // PC-6c: 値の型の …OrDefault()（C# は 0・false を返す。Lunex は既定値を渡す形だけ）、大小を比べられない型（C# は実行時の例外）、
+            // 鍵にできない型の ToDictionary、範囲の外の LINQ（GroupBy・Join・SelectMany・Aggregate・問い合わせの書き方など。B2.7）
+            "int[] a = [1]; Console.WriteLine(a.FirstOrDefault());",
+            "List<int> a = [1]; Console.WriteLine(a.LastOrDefault(x => x > 0));",
+            "bool[] a = [true]; Console.WriteLine(a.SingleOrDefault());",
+            "List<Pos> ps = []; Console.WriteLine(ps.OrderBy(p => p).Count());",
+            "List<Pos> ps = [new Pos(1, 2, 3)]; Console.WriteLine(ps.Max());",
+            "List<Pos> ps = []; Console.WriteLine(ps.Min(p => p));",
+            "List<int> xs = []; Console.WriteLine(xs.OrderBy(x => new List<int>()).Count());",
+            "List<Pos> ps = []; var d = ps.ToDictionary(p => p);",
+            "int[] a = [1]; Console.WriteLine(a.Aggregate((x, y) => x + y));",
+            "int[] a = [1]; Console.WriteLine(a.GroupBy(x => x).Count());",
+            "int[] a = [1]; Console.WriteLine(a.SelectMany(x => new List<int>()).Count());",
+            "int[] a = [1]; Console.WriteLine(a.ElementAt(0));",
+            "int[] a = [1]; Console.WriteLine(a.Select((x, i) => x + i).Sum());",
+            "int[] a = [1]; var q = from x in a select x;",
+            "int[] a = [1]; Console.WriteLine(a.MaxBy(x => x));",
+            "int[] a = [1]; Console.WriteLine(a.Sum(x => (long)x));",
+            "double[] a = [1.5]; Func<double> f = a.Sum; Console.WriteLine(f());",
+            "int[] a = [2, 1]; Func<IEnumerable<int>> f = a.Reverse; Console.WriteLine(f().Count());");
 
     @Test
     void lunexAndCSharpAgree() throws IOException {

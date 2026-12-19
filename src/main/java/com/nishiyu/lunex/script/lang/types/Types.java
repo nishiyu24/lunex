@@ -87,7 +87,7 @@ public final class Types {
             }
             case Type.Array a -> new Type.Array(widen(a.element()));
             case Type.ListOf l -> new Type.ListOf(widen(l.element()));
-            case Type.Seq q -> new Type.Seq(widen(q.element()));
+            case Type.Seq q -> new Type.Seq(widen(q.element()), q.ordered());
             case Type.Obj o -> {
                 java.util.LinkedHashMap<String, Type.Field> fields = new java.util.LinkedHashMap<>();
                 o.fields().forEach((k, f) -> fields.put(k, new Type.Field(widen(f.type()), f.optional())));
@@ -133,7 +133,7 @@ public final class Types {
             case Type.StringLiteral s -> com.nishiyu.lunex.script.lang.syntax.Formatter.quote(s.value());
             case Type.Array a -> display(a.element()) + "[]";
             case Type.ListOf l -> "List<" + display(l.element()) + ">";
-            case Type.Seq q -> "IEnumerable<" + display(q.element()) + ">";
+            case Type.Seq q -> (q.ordered() ? "IOrderedEnumerable<" : "IEnumerable<") + display(q.element()) + ">";
             case Type.MapOf m -> "Dictionary<" + display(m.key()) + ", " + display(m.value()) + ">";
             case Type.Task task -> task.result() == VOID ? "Task" : "Task<" + display(task.result()) + ">";
             case Type.Obj o when o.name() != null -> o.name();
@@ -218,10 +218,11 @@ public final class Types {
             case Type.Array a -> from instanceof Type.Array fa && invariant(fa.element(), a.element());
             case Type.ListOf l -> from instanceof Type.ListOf fl && invariant(fl.element(), l.element());
             // IEnumerable<T> は配列・List<T>・並びを読むだけ（要素の型は同じものに限る。C# の共変性は扱わない）
+            // IOrderedEnumerable<T> には OrderBy の結果だけを渡せる
             case Type.Seq q -> switch (from) {
-                case Type.Array fa -> invariant(fa.element(), q.element());
-                case Type.ListOf fl -> invariant(fl.element(), q.element());
-                case Type.Seq fq -> invariant(fq.element(), q.element());
+                case Type.Array fa -> !q.ordered() && invariant(fa.element(), q.element());
+                case Type.ListOf fl -> !q.ordered() && invariant(fl.element(), q.element());
+                case Type.Seq fq -> (fq.ordered() || !q.ordered()) && invariant(fq.element(), q.element());
                 default -> false;
             };
             case Type.MapOf m -> from instanceof Type.MapOf fm && invariant(fm.key(), m.key()) && invariant(fm.value(), m.value());
@@ -370,7 +371,7 @@ public final class Types {
             case Type.TypeVar v -> bindings.getOrDefault(v, v);
             case Type.Array a -> new Type.Array(substitute(a.element(), bindings));
             case Type.ListOf l -> new Type.ListOf(substitute(l.element(), bindings));
-            case Type.Seq q -> new Type.Seq(substitute(q.element(), bindings));
+            case Type.Seq q -> new Type.Seq(substitute(q.element(), bindings), q.ordered());
             case Type.MapOf m -> new Type.MapOf(substitute(m.key(), bindings), substitute(m.value(), bindings));
             case Type.Task task -> new Type.Task(substitute(task.result(), bindings));
             case Type.Union u -> {
@@ -389,6 +390,11 @@ public final class Types {
                 List<Type.TypeVar> remaining = new ArrayList<>(f.typeParams());
                 remaining.removeIf(bindings::containsKey);
                 yield new Type.Function(remaining, params, substitute(f.result(), bindings), f.observer(), f.delegate());
+            }
+            case Type.Overloads o -> {
+                List<Type.Function> sigs = new ArrayList<>();
+                for (Type.Function f : o.signatures()) sigs.add((Type.Function) substitute(f, bindings));
+                yield new Type.Overloads(sigs);
             }
             default -> t;
         };

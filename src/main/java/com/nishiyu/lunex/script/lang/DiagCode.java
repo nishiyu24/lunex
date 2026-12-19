@@ -230,7 +230,13 @@ public enum DiagCode {
     UNASSIGNED(ERROR, "{0} には値が入っていないことがあります（パターンに合わなかった経路）",
             "{0} may not have been assigned (on the path where the pattern did not match)"),
     PATTERN_VARIABLE_CAPTURE(ERROR, "パターンの変数 {0} はローカル関数の中からは使えません（ラムダからは使えます）",
-            "The pattern variable {0} cannot be used inside a local function (lambdas can use it)");
+            "The pattern variable {0} cannot be used inside a local function (lambdas can use it)"),
+
+    // ---- LINQ（PC-6c） ----
+    NOT_COMPARABLE(ERROR, "{1} は {0} 型の値の大小を比べられません（比べられるのは int・double・string・bool・enum と、その T?）",
+            "{1} cannot compare values of type {0} (only int, double, string, bool, enums and their T? can be compared)"),
+    LINQ_METHOD_GROUP(ERROR, "{0} はメソッドのまま渡せません（呼び方が要素の型・引数で変わるため）。ラムダで包みます（() => xs.{0}()）",
+            "{0} cannot be used as a method group (its overload depends on the element type and arguments); wrap it in a lambda (() => xs.{0}())");
 
     private final Diagnostic.Severity severity;
     private final String ja;

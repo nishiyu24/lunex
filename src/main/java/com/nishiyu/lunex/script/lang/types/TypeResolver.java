@@ -183,6 +183,11 @@ public final class TypeResolver {
                 List<Type> args = resolveArgs(n, env);
                 return arity(n, args, 1) ? new Type.Seq(args.get(0)) : Types.ERROR;
             }
+            case "IOrderedEnumerable" -> {
+                // OrderBy・OrderByDescending の結果（PC-6c）
+                List<Type> args = resolveArgs(n, env);
+                return arity(n, args, 1) ? new Type.Seq(args.get(0), true) : Types.ERROR;
+            }
             default -> {
             }
         }

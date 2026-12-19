@@ -25,7 +25,15 @@ public final class StandardLibrary {
     private static final Map<String, Type> ENUM_MEMBERS = new LinkedHashMap<>();
     private static final Map<String, Type> ARRAY_MEMBERS = new LinkedHashMap<>();
     private static final Map<String, Type> LIST_MEMBERS = new LinkedHashMap<>();
-    private static final Map<String, Type> SEQ_MEMBERS = new LinkedHashMap<>();
+    /** LINQ（{@code System.Linq.Enumerable} の拡張メソッド。配列・List・並びに共通。PC-6c）。 */
+    private static final Map<String, Type> LINQ_MEMBERS = new LinkedHashMap<>();
+    /** {@code IOrderedEnumerable<T>} だけの項目（ThenBy・ThenByDescending）。 */
+    private static final Map<String, Type> ORDERED_MEMBERS = new LinkedHashMap<>();
+    private static final Map<String, Type> AGGREGATE_SIGNATURES = new LinkedHashMap<>();
+    /** 要素の型で形の変わる LINQ の集計（{@link #aggregate}）。 */
+    public static final Set<String> AGGREGATES = Set.of("Sum", "Average", "Min", "Max");
+    /** 既定値を渡す呼び方のある LINQ の項目。 */
+    public static final Set<String> OR_DEFAULTS = Set.of("FirstOrDefault", "LastOrDefault", "SingleOrDefault");
     private static final Map<String, Type> MAP_MEMBERS = new LinkedHashMap<>();
 
     /** 旧名 → 新しい書き方（受け手の種類ごと）。 */
@@ -59,13 +67,8 @@ public final class StandardLibrary {
         put(b, env, BOOL_MEMBERS, "ToString", "observe string ()");
         put(b, env, ENUM_MEMBERS, "ToString", "observe string ()");
 
-        // 配列は大きさを変えられない（C# と同じ）。並べ替え・探す処理は Array の静的なメソッド
+        // 配列は大きさを変えられない（C# と同じ）。並べ替え・探す処理は Array の静的なメソッドと LINQ
         ARRAY_MEMBERS.put("Length", Types.INT);
-        put(b, env, ARRAY_MEMBERS,
-                "Contains", "observe bool (T value)",
-                "Count", "observe int ()",
-                "ToList", "observe List<T> ()",
-                "ToArray", "observe T[] ()");
 
         LIST_MEMBERS.put("Count", Types.INT);
         put(b, env, LIST_MEMBERS,
@@ -89,11 +92,52 @@ public final class StandardLibrary {
                 "ToArray", "observe T[] ()",
                 "ToList", "observe List<T> ()");
 
-        put(b, env, SEQ_MEMBERS,
-                "Contains", "observe bool (T value)",
+        // LINQ（C# と同じく遅延評価。並びを作るメソッドは読むまで関数を呼ばない）。集計は aggregate で要素の型ごとに作る
+        put(b, env, LINQ_MEMBERS,
+                "Where", "observe IEnumerable<T> (Func<T, bool> predicate)",
+                "Select", "observe <TResult> IEnumerable<TResult> (Func<T, TResult> selector)",
+                "OrderBy", "observe <TKey> IOrderedEnumerable<T> (Func<T, TKey> keySelector)",
+                "OrderByDescending", "observe <TKey> IOrderedEnumerable<T> (Func<T, TKey> keySelector)",
+                "Take", "observe IEnumerable<T> (int count)",
+                "Skip", "observe IEnumerable<T> (int count)",
+                "Distinct", "observe IEnumerable<T> ()",
+                "Reverse", "observe IEnumerable<T> ()",
+                "Any", "observe bool ()",
+                "Any", "observe bool (Func<T, bool> predicate)",
+                "All", "observe bool (Func<T, bool> predicate)",
                 "Count", "observe int ()",
+                "Count", "observe int (Func<T, bool> predicate)",
+                "Contains", "observe bool (T value)",
+                "First", "observe T ()",
+                "First", "observe T (Func<T, bool> predicate)",
+                "Last", "observe T ()",
+                "Last", "observe T (Func<T, bool> predicate)",
+                "Single", "observe T ()",
+                "Single", "observe T (Func<T, bool> predicate)");
+        for (String name : new String[]{"FirstOrDefault", "LastOrDefault", "SingleOrDefault"}) {
+            put(b, env, LINQ_MEMBERS,
+                    name, "observe T? ()",
+                    name, "observe T? (Func<T, bool> predicate)",
+                    name, "observe T (T defaultValue)",
+                    name, "observe T (Func<T, bool> predicate, T defaultValue)");
+        }
+        put(b, env, LINQ_MEMBERS,
                 "ToList", "observe List<T> ()",
-                "ToArray", "observe T[] ()");
+                "ToArray", "observe T[] ()",
+                "ToDictionary", "observe <TKey> Dictionary<TKey, T> (Func<T, TKey> keySelector)",
+                "ToDictionary", "observe <TKey, TElement> Dictionary<TKey, TElement> (Func<T, TKey> keySelector, Func<T, TElement> elementSelector)");
+        put(b, env, ORDERED_MEMBERS,
+                "ThenBy", "observe <TKey> IOrderedEnumerable<T> (Func<T, TKey> keySelector)",
+                "ThenByDescending", "observe <TKey> IOrderedEnumerable<T> (Func<T, TKey> keySelector)");
+        for (String name : AGGREGATES) {
+            for (String e : new String[]{"int", "double", "int?", "double?"}) {
+                AGGREGATE_SIGNATURES.put(name + " " + e, b.parse("observe " + aggregateResult(name, e) + " ()", env));
+                AGGREGATE_SIGNATURES.put(name + " (" + e, b.parse("observe " + aggregateResult(name, e) + " (Func<T, " + e + "> selector)", env));
+            }
+        }
+        AGGREGATE_SIGNATURES.put("generic", b.parse("observe T ()", env));
+        AGGREGATE_SIGNATURES.put("generic?", b.parse("observe T? ()", env));
+        AGGREGATE_SIGNATURES.put("generic (", b.parse("observe <TResult> TResult? (Func<T, TResult> selector)", env));
 
         MAP_MEMBERS.put("Count", Types.INT);
         MAP_MEMBERS.put("Keys", b.parse("IEnumerable<K>", env));
@@ -109,6 +153,65 @@ public final class StandardLibrary {
     }
 
     private StandardLibrary() {
+    }
+
+    /** C# の Sum・Average・Min・Max の戻り値の型（{@code e} は要素か選ぶ関数の結果の型）。 */
+    private static String aggregateResult(String name, String e) {
+        if (!name.equals("Average")) return e;
+        return e.endsWith("?") ? "double?" : "double";
+    }
+
+    /**
+     * Sum・Average・Min・Max の呼び方（要素の型 {@code element} で決まる。C# の Enumerable の多重定義のうち、
+     * Lunex の型（int・double とその {@code T?}）に当たるものと、Min・Max の総称の呼び方）。
+     */
+    private static Type aggregate(String name, Type element) {
+        List<Type.Function> sigs = new java.util.ArrayList<>();
+        String e = numericName(element);
+        if (e != null) {
+            sigs.add((Type.Function) AGGREGATE_SIGNATURES.get(name + " " + e));
+        } else if (name.equals("Min") || name.equals("Max")) {
+            // 総称の Min<T>()（値の型なら T、ほかは T?。大小を比べられない型は検査器が拒む）
+            boolean value = Types.isValueType(element);
+            sigs.add((Type.Function) AGGREGATE_SIGNATURES.get(value ? "generic" : "generic?"));
+        }
+        // 選ぶ関数の結果の型で選ぶ（int → double → int? → double? の順に試す。C# の多重定義の選び方と同じ結果になる）
+        for (String r : new String[]{"int", "double", "int?", "double?"}) sigs.add((Type.Function) AGGREGATE_SIGNATURES.get(name + " (" + r));
+        if (name.equals("Min") || name.equals("Max")) sigs.add((Type.Function) AGGREGATE_SIGNATURES.get("generic ("));
+        return sigs.size() == 1 ? sigs.get(0) : new Type.Overloads(sigs);
+    }
+
+    /** int・double・int?・double? の名前（ほかは null）。 */
+    public static String numericName(Type t) {
+        if (t == Types.INT) return "int";
+        if (t == Types.DOUBLE) return "double";
+        if (Types.isNullable(t) && t != Types.NULL) {
+            Type n = Types.nonNull(t);
+            if (n == Types.INT) return "int?";
+            if (n == Types.DOUBLE) return "double?";
+        }
+        return null;
+    }
+
+    /** LINQ の項目（受け手の要素の型 {@code element}。なければ null）。 */
+    private static Type linq(String name, Type element, boolean ordered) {
+        Type t;
+        if (AGGREGATES.contains(name)) {
+            t = aggregate(name, element);
+        } else {
+            t = LINQ_MEMBERS.get(name);
+            if (t == null && ordered) t = ORDERED_MEMBERS.get(name);
+        }
+        return element(t, element);
+    }
+
+    /**
+     * {@code List<T>} の {@code Count} を呼んだとき（{@code xs.Count()}・{@code xs.Count(x => …)}）の型。C# と同じく List の
+     * 項目 Count（数）ではなく LINQ の Count になる。
+     */
+    public static Type invokedMember(Type receiver, String name) {
+        if (receiver instanceof Type.ListOf l && name.equals("Count")) return linq(name, l.element(), false);
+        return member(receiver, name);
     }
 
     private static void put(Declarations.Builder b, Map<String, Type> env, Map<String, Type> table, String... pairs) {
@@ -208,9 +311,10 @@ public final class StandardLibrary {
             case Type.EnumType e -> ENUM_MEMBERS.get(name);
             // 型の名前の項目は列挙の項目（State.Idle の型は State）
             case Type.TypeName n -> n.type().members().containsKey(name) ? n.type() : null;
-            case Type.Array a -> element(ARRAY_MEMBERS.get(name), a.element());
-            case Type.ListOf l -> element(LIST_MEMBERS.get(name), l.element());
-            case Type.Seq q -> element(SEQ_MEMBERS.get(name), q.element());
+            case Type.Array a -> ARRAY_MEMBERS.containsKey(name) ? element(ARRAY_MEMBERS.get(name), a.element()) : linq(name, a.element(), false);
+            // List の項目が先（List.Reverse() は並びを返さず List を逆にする。C# と同じ）
+            case Type.ListOf l -> LIST_MEMBERS.containsKey(name) ? element(LIST_MEMBERS.get(name), l.element()) : linq(name, l.element(), false);
+            case Type.Seq q -> linq(name, q.element(), q.ordered());
             case Type.MapOf m -> {
                 Type t = MAP_MEMBERS.get(name);
                 yield t == null ? null : Types.substitute(t, Map.of(K, m.key(), V, m.value()));
@@ -233,12 +337,19 @@ public final class StandardLibrary {
             case Type.Prim p when p == Types.BOOL -> BOOL_MEMBERS.keySet();
             case Type.EnumType e -> ENUM_MEMBERS.keySet();
             case Type.TypeName n -> n.type().members().keySet();
-            case Type.Array a -> ARRAY_MEMBERS.keySet();
-            case Type.ListOf l -> LIST_MEMBERS.keySet();
-            case Type.Seq q -> SEQ_MEMBERS.keySet();
+            case Type.Array a -> union(ARRAY_MEMBERS.keySet(), LINQ_MEMBERS.keySet(), AGGREGATES);
+            case Type.ListOf l -> union(LIST_MEMBERS.keySet(), LINQ_MEMBERS.keySet(), AGGREGATES);
+            case Type.Seq q -> q.ordered() ? union(LINQ_MEMBERS.keySet(), AGGREGATES, ORDERED_MEMBERS.keySet()) : union(LINQ_MEMBERS.keySet(), AGGREGATES);
             case Type.MapOf m -> MAP_MEMBERS.keySet();
             default -> Set.of();
         };
+    }
+
+    @SafeVarargs
+    private static Set<String> union(Set<String>... sets) {
+        Set<String> out = new java.util.LinkedHashSet<>();
+        for (Set<String> x : sets) out.addAll(x);
+        return out;
     }
 
     /**

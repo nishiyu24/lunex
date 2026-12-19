@@ -30,7 +30,12 @@ public enum RuntimeCode {
     ARGUMENT_OUT_OF_RANGE("{0} の引数が範囲外です（{1}）", "Argument out of range in {0} ({1})"),
     KEY_NOT_FOUND("鍵 {0} は Dictionary にありません", "The key {0} was not present in the dictionary"),
     DUPLICATE_KEY("鍵 {0} は Dictionary にもうあります", "An item with the key {0} has already been added"),
-    COLLECTION_MODIFIED("foreach・ForEach の途中で List・Dictionary が変わりました", "The collection was modified during foreach or ForEach"),
+    COLLECTION_MODIFIED("foreach・ForEach・LINQ の途中で List・Dictionary が変わりました", "The collection was modified during foreach, ForEach or a LINQ method"),
+    // ---- PC-6c: LINQ（.NET の InvalidOperationException の文言） ----
+    NO_ELEMENTS("並びに要素がありません", "Sequence contains no elements"),
+    NO_MATCH("条件に合う要素がありません", "Sequence contains no matching element"),
+    MORE_THAN_ONE("並びに要素が 2 つ以上あります", "Sequence contains more than one element"),
+    MORE_THAN_ONE_MATCH("条件に合う要素が 2 つ以上あります", "Sequence contains more than one matching element"),
     SWITCH_NO_MATCH("switch 式のどの腕にも合いませんでした（{0}）", "No arm of the switch expression matched ({0})"),
     FORMAT_NOT_SUPPORTED("書式 {0} は使えません（使えるのは F・F0〜F99）", "Format {0} is not supported (use F or F0 to F99)"),
     STOPPED("プログラムを停止しました", "The program was stopped");

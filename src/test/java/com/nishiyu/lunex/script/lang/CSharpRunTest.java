@@ -413,12 +413,268 @@ class CSharpRunTest {
             foreach (var g in fs) Console.WriteLine(g());
             """);
 
+    /** LINQ の例（PC-6c）。関数の中で書き出し、呼ぶ順と回数も比べる。 */
+    static final List<String> LINQ_CASES = List.of(
+            // 遅延評価: 並びを作るだけでは呼ばない。読むたびに初めから。Where・Select の Last は List を後ろから
+            """
+            static bool Log(string tag, int x, bool r) { Console.WriteLine($"{tag} {x}"); return r; }
+            static int Twice(int x) { Console.WriteLine($"twice {x}"); return x * 2; }
+            @@
+            List<int> xs = [5, 3, 8, 1, 9, 2];
+            var q = xs.Where(x => Log("odd", x, x % 2 == 1)).Select(x => Twice(x));
+            Console.WriteLine("built");
+            foreach (var v in q) Console.WriteLine($"got {v}");
+            xs.Add(7);
+            Console.WriteLine(string.Join(",", q));
+            Console.WriteLine(q.Count());
+            Console.WriteLine(q.First());
+            Console.WriteLine(q.Last());
+            Console.WriteLine(q.Any());
+            Console.WriteLine(q.Contains(14));
+            Console.WriteLine(q.ToArray().Length);
+            Console.WriteLine(xs.Where(x => Log("odd", x, x % 2 == 1)).Last(x => Log("small", x, x < 5)));
+            Console.WriteLine(xs.Last(x => Log("big", x, x > 7)));
+            Console.WriteLine(xs.Where(x => Log("a", x, x > 1)).Where(x => Log("b", x, x < 9)).Select(x => Twice(x)).Select(x => x + 1).ToList().Count);
+            Console.WriteLine(xs.Count());
+            Console.WriteLine(xs.Count(x => Log("c", x, x > 4)));
+            """,
+            // 配列の Select・Skip・Take・Reverse（数・最初・最後は要る要素だけ選ぶ関数を呼ぶ）
+            """
+            static int Twice(int x) { Console.WriteLine($"twice {x}"); return x * 2; }
+            @@
+            int[] a = [10, 20, 30, 40, 50];
+            var s = a.Select(x => Twice(x));
+            Console.WriteLine(s.Count());
+            Console.WriteLine(s.First());
+            Console.WriteLine(s.Last());
+            Console.WriteLine(string.Join(",", s.Skip(1).Take(2)));
+            Console.WriteLine(s.Skip(2).Count());
+            Console.WriteLine(s.Take(2).Last());
+            Console.WriteLine(a.Skip(1).Take(3).Last());
+            Console.WriteLine(a.Take(-1).Count());
+            Console.WriteLine(a.Skip(-1).Count());
+            Console.WriteLine(a.Skip(10).Any());
+            Console.WriteLine(string.Join(",", a.Skip(1).Skip(1).Take(5).Take(2)));
+            var rev = a.Reverse();
+            Console.WriteLine(string.Join(",", rev));
+            Console.WriteLine(rev.First());
+            Console.WriteLine(string.Join(",", s.Reverse().Take(2)));
+            Console.WriteLine(a.Contains(30));
+            Console.WriteLine(a.Select(x => x / 10).Contains(4));
+            List<int> l = [1, 2, 3, 4];
+            var w = l.Where(x => x > 1);
+            Console.WriteLine(string.Join(",", w.Skip(1)));
+            Console.WriteLine(w.Skip(1).First());
+            Console.WriteLine(w.Take(1).Last());
+            """,
+            // 集計: int は桁あふれを調べる、double の NaN、int? は null を飛ばす、文字列は序数、bool・enum は総称
+            """
+            static int? Opt(Pos p) => p.X > 1 ? null : p.Y;
+            @@
+            int[] a = [4, -2, 7, 0];
+            Console.WriteLine(a.Sum());
+            Console.WriteLine(a.Min());
+            Console.WriteLine(a.Max());
+            Console.WriteLine(a.Average());
+            double zero = 0;
+            double[] d = [1.5, zero / zero, -0.0, 2];
+            Console.WriteLine(d.Max());
+            Console.WriteLine(d.Min());
+            Console.WriteLine(d.Sum());
+            Console.WriteLine(d.Average());
+            double[] d2 = [zero / zero, 3, 1];
+            Console.WriteLine(d2.Max());
+            int?[] n = [3, null, 1];
+            Console.WriteLine(n.Sum());
+            Console.WriteLine(n.Min());
+            Console.WriteLine(n.Max());
+            Console.WriteLine(n.Average());
+            int?[] none = [null];
+            Console.WriteLine(none.Max() == null);
+            Console.WriteLine(none.Sum());
+            Console.WriteLine(none.Average() == null);
+            string[] s = ["b", "B", "a"];
+            Console.WriteLine(s.Min());
+            Console.WriteLine(s.Max());
+            Console.WriteLine(s.Max(x => x.Length));
+            List<string> empty = [];
+            Console.WriteLine(empty.Max() == null);
+            List<Pos> ps = [new Pos(1, 2, 3), new Pos(4, 0, 1)];
+            Console.WriteLine(ps.Sum(p => p.X));
+            Console.WriteLine(ps.Average(p => p.Y * 0.5));
+            Console.WriteLine(ps.Max(p => p.Z));
+            Console.WriteLine(ps.Min(p => p.X > 1));
+            Console.WriteLine(ps.Max(p => Opt(p)));
+            Console.WriteLine(ps.Sum(p => p.X * 1.5));
+            Direction[] ds = [Direction.North, Direction.Up];
+            Console.WriteLine(ds.Max());
+            Console.WriteLine(ds.Min());
+            Console.WriteLine(ps.Min(p => p.X > 1 ? "x" : "y"));
+            """,
+            // 並べ替え: 鍵は段ごとに全部求めてから並べる（安定）。First・Last は鍵を比べるたびに求める
+            """
+            static int Key(string tag, int k, Pos p) { Console.WriteLine($"{tag}{p.Z}"); return k; }
+            static int Key1(int x) { Console.WriteLine($"key {x}"); return x; }
+            @@
+            List<Pos> ps = [new Pos(2, 1, 0), new Pos(1, 5, 1), new Pos(2, 3, 2), new Pos(1, 5, 3)];
+            var o = ps.OrderBy(p => Key("x", p.X, p)).ThenByDescending(p => Key("y", p.Y, p));
+            Console.WriteLine("ordered");
+            foreach (var p in o) Console.WriteLine(p.Z);
+            Console.WriteLine(o.First().Z);
+            Console.WriteLine(o.Last().Z);
+            Console.WriteLine(o.Skip(1).First().Z);
+            Console.WriteLine(o.Take(2).Last().Z);
+            Console.WriteLine(string.Join(",", o.Skip(1).Take(2).Select(p => p.Z)));
+            Console.WriteLine(o.Count());
+            Console.WriteLine(o.Last(p => p.Y < 5).Z);
+            Console.WriteLine(o.Skip(3).Count());
+            Console.WriteLine(o.Skip(1).Take(2).ToList().Count);
+            string[] w = ["b", "a", "B", "_", "10", "9", "ä"];
+            Console.WriteLine(string.Join(",", w.OrderBy(x => x)));
+            Console.WriteLine(string.Join(",", w.OrderByDescending(x => x.Length).ThenBy(x => x)));
+            double zero = 0;
+            double[] d = [1, -1, zero / zero, -0.0, 0, 2.5];
+            Console.WriteLine(string.Join(",", d.OrderBy(x => x)));
+            bool[] bs = [true, false, true];
+            Console.WriteLine(string.Join(",", bs.OrderByDescending(x => x)));
+            Direction[] ds = [Direction.West, Direction.Up, Direction.North];
+            Console.WriteLine(string.Join(",", ds.OrderBy(x => x)));
+            List<int> one = [7];
+            Console.WriteLine(one.OrderBy(x => Key1(x)).ToList().Count);
+            Console.WriteLine(new List<int>(one.OrderBy(x => Key1(x))).Count);
+            List<int> many = [3, 1, 2];
+            var om = many.OrderBy(x => Key1(x));
+            Console.WriteLine(om.First());
+            Console.WriteLine(om.Last());
+            Console.WriteLine(om.Skip(1).First());
+            Console.WriteLine(om.Contains(2));
+            """,
+            // List を変える: AddRange・new List<T>(並び)。並びは読むたびに今の中身
+            """
+            List<int> l = [1, 2, 3];
+            l.AddRange(l.Skip(1));
+            Console.WriteLine(string.Join(",", l));
+            List<int> m = [1, 2, 3];
+            var copy = new List<int>(m.Where(x => x > 1));
+            m.Add(9);
+            Console.WriteLine(string.Join(",", copy));
+            var live = m.Where(x => x > 1);
+            m.Add(10);
+            Console.WriteLine(string.Join(",", live));
+            List<int> e = [];
+            e.AddRange(e.Where(x => x > 0));
+            int[] none = [];
+            e.AddRange(none);
+            Console.WriteLine(e.Count);
+            List<int> k = [1, 2];
+            foreach (var x in k) k.AddRange(none);
+            foreach (var x in k) k.AddRange(k.Where(v => v > 5));
+            Console.WriteLine(k.Count);
+            List<int> t = [4, 5];
+            t.AddRange(m.Select(x => x * 10).Take(2));
+            Console.WriteLine(string.Join(",", t));
+            int limit = 2;
+            List<int> xs = [1, 2, 3, 4];
+            var q = xs.Where(x => x > limit);
+            limit = 3;
+            Console.WriteLine(string.Join(",", q));
+            """,
+            // First・Last・Single・…OrDefault・ToDictionary・Distinct・All・Any
+            """
+            List<string> names = ["ann", "bob", "cy"];
+            Console.WriteLine(names.First(x => x.Length == 3));
+            Console.WriteLine(names.FirstOrDefault(x => x.Length > 5) ?? "none");
+            Console.WriteLine(names.LastOrDefault(x => x.StartsWith("b"), "zz"));
+            Console.WriteLine(names.LastOrDefault(x => x.StartsWith("q"), "zz"));
+            Console.WriteLine(names.SingleOrDefault(x => x == "cy"));
+            Console.WriteLine(names.Single(x => x.Length == 2));
+            Console.WriteLine(names.Last());
+            int[] nums = [4, 6, 8];
+            Console.WriteLine(nums.FirstOrDefault(x => x > 10, -1));
+            Console.WriteLine(nums.LastOrDefault(-1));
+            Console.WriteLine(nums.Skip(5).SingleOrDefault(-2));
+            Console.WriteLine(nums.All(x => x % 2 == 0));
+            Console.WriteLine(nums.Any(x => x > 7));
+            Console.WriteLine(nums.Any());
+            Console.WriteLine(nums.Count(x => x > 4));
+            Console.WriteLine(nums.Contains(6));
+            var byLen = names.ToDictionary(x => x, x => x.Length);
+            Console.WriteLine(byLen["bob"]);
+            Console.WriteLine(string.Join(",", byLen.Keys));
+            var byFirst = names.ToDictionary(x => x.Substring(0, 1));
+            Console.WriteLine(byFirst["c"]);
+            Console.WriteLine(names.Distinct().Count());
+            string?[] maybe = ["a", null, "a", "b", null];
+            Console.WriteLine(maybe.Distinct().Count());
+            Console.WriteLine(string.Join("|", maybe.Distinct()));
+            Console.WriteLine(names.Select(x => x.Length).Sum());
+            double zero = 0;
+            double[] ds = [0.0, -0.0, zero / zero, zero / zero, 1];
+            Console.WriteLine(string.Join(",", ds.Distinct()));
+            List<Pos> ps = [new Pos(1, 1, 1), new Pos(1, 1, 1), new Pos(2, 1, 1)];
+            Console.WriteLine(ps.Distinct().Count());
+            Console.WriteLine(ps.Contains(new Pos(2, 1, 1)));
+            """,
+            // Dictionary の Keys・Values
+            """
+            Dictionary<string, int> d = new();
+            d["x"] = 3;
+            d["y"] = 1;
+            d["z"] = 2;
+            Console.WriteLine(string.Join(",", d.Keys.OrderBy(k => d[k])));
+            Console.WriteLine(d.Values.Sum());
+            Console.WriteLine(d.Values.Max());
+            Console.WriteLine(d.Keys.Where(k => k != "y").Count());
+            Console.WriteLine(d.Keys.Count());
+            Console.WriteLine(d.Keys.Contains("y"));
+            Console.WriteLine(d.Values.Contains(5));
+            Console.WriteLine(d.Keys.First());
+            Console.WriteLine(d.Values.Last());
+            var top = d.Keys.Select(k => k + d[k]).ToList();
+            Console.WriteLine(string.Join(",", top));
+            foreach (var k in d.Keys.Where(k => d[k] > 1).ToList()) d.Remove(k);
+            Console.WriteLine(d.Count);
+            Console.WriteLine(string.Join(",", d.Keys.Reverse()));
+            """,
+            // Reverse・Distinct・入れ子の問い合わせ
+            """
+            static int Twice(int x) { Console.WriteLine($"twice {x}"); return x * 2; }
+            @@
+            List<int> xs = [1, 2, 3, 4];
+            var r = xs.Select(x => Twice(x)).Reverse();
+            Console.WriteLine(r.First());
+            Console.WriteLine(r.Last());
+            Console.WriteLine(string.Join(",", r));
+            var dd = xs.Select(x => Twice(x) % 3).Distinct();
+            Console.WriteLine(string.Join(",", dd));
+            Console.WriteLine(dd.First());
+            Console.WriteLine(dd.Count());
+            var nested = xs.Where(x => xs.Any(y => y > x)).Select(x => xs.Count(y => y < x));
+            Console.WriteLine(string.Join(",", nested));
+            IEnumerable<int> seq = xs;
+            Console.WriteLine(string.Join(",", seq.Reverse()));
+            Console.WriteLine(string.Join(",", xs));
+            xs.Reverse();
+            Console.WriteLine(string.Join(",", xs));
+            """);
+
     @Test
     void programsPrintTheSameAsDotNet() throws IOException {
+        assertSameAsDotNet(CASES, "run");
+    }
+
+    /** LINQ（PC-6c）: 結果だけでなく、渡した関数を呼ぶ順と回数（関数の中で書き出す）も .NET と同じ。 */
+    @Test
+    void linqPrintsTheSameAsDotNet() throws IOException {
+        assertSameAsDotNet(LINQ_CASES, "linq");
+    }
+
+    /** 例を Lunex と .NET で動かし、出力を比べる（例ごとに名前空間を分けて 1 つの C# のプログラムにする）。 */
+    static void assertSameAsDotNet(List<String> cases, String name) throws IOException {
         Assumptions.assumeTrue(DotNet.available(), "dotnet (.NET 10 SDK) がない");
         // Lunex
         List<List<String>> lunex = new ArrayList<>();
-        for (String body : CASES) {
+        for (String body : cases) {
             ScriptRunner r = ScriptRunner.start(CSharpAgreementTest.program(body));
             r.ticks(2);
             assertEquals(List.of(), r.reported.stream().map(e -> e.describe(r.program.source())).toList(), body);
@@ -435,15 +691,15 @@ class CSharpRunTest {
                     public static void Main() {
                         Console.OutputEncoding = System.Text.Encoding.UTF8;
                 """);
-        for (int i = 0; i < CASES.size(); i++) cs.append("        Console.WriteLine(\"=== ").append(i).append("\");\n        new Case").append(i).append(".Program().Main();\n");
+        for (int i = 0; i < cases.size(); i++) cs.append("        Console.WriteLine(\"=== ").append(i).append("\");\n        new Case").append(i).append(".Program().Main();\n");
         cs.append("        Console.WriteLine(\"=== end\");\n    }\n}\n");
-        for (int i = 0; i < CASES.size(); i++) {
-            cs.append("namespace Case").append(i).append(" {\n").append(CSharpAgreementTest.program(CASES.get(i))).append("}\n");
+        for (int i = 0; i < cases.size(); i++) {
+            cs.append("namespace Case").append(i).append(" {\n").append(CSharpAgreementTest.program(cases.get(i))).append("}\n");
         }
         Map<String, String> files = new LinkedHashMap<>();
         files.put("GlobalUsings.cs", "global using System;\nglobal using System.Collections.Generic;\nglobal using System.Linq;\n");
         files.put("Program.cs", cs.toString());
-        var dir = DotNet.workDir("run");
+        var dir = DotNet.workDir(name);
         DotNet.Result built = DotNet.build(dir, "Exe", files);
         assertTrue(built.ok(), () -> "C# のコンパイラの誤り:\n" + String.join("\n", built.errors()));
         DotNet.Result ran = DotNet.run(dir);
@@ -459,9 +715,9 @@ class CSharpRunTest {
                 current.add(line);
             }
         }
-        assertEquals(CASES.size(), dotnet.size(), ran.output());
-        for (int i = 0; i < CASES.size(); i++) {
-            assertEquals(dotnet.get(i), lunex.get(i), "例 " + i + " の出力が .NET と違う:\n" + CASES.get(i));
+        assertEquals(cases.size(), dotnet.size(), ran.output());
+        for (int i = 0; i < cases.size(); i++) {
+            assertEquals(dotnet.get(i), lunex.get(i), "例 " + i + " の出力が .NET と違う:\n" + cases.get(i));
         }
     }
 

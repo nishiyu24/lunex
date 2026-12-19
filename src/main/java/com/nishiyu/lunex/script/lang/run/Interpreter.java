@@ -4,6 +4,7 @@ import com.nishiyu.lunex.script.lang.compile.CompiledProgram;
 import com.nishiyu.lunex.script.lang.compile.FunctionProto;
 import com.nishiyu.lunex.script.lang.compile.Op;
 import com.nishiyu.lunex.script.lang.run.Fiber.Frame;
+import com.nishiyu.lunex.script.lang.run.Fiber.LinqFrame;
 import com.nishiyu.lunex.script.lang.run.Fiber.LoopFrame;
 import com.nishiyu.lunex.script.lang.run.Fiber.ScriptFrame;
 import com.nishiyu.lunex.script.lang.types.Type;
@@ -120,6 +121,19 @@ final class Interpreter {
             Frame top = f.top();
             if (b.remaining <= 0 && safePoint(top)) return Outcome.PREEMPTED;
             b.remaining--;
+            if (top instanceof LinqFrame lq) {
+                try {
+                    Object r = advanceLinq(f, lq);
+                    if (r == SPAWNED) return Outcome.SPAWN;
+                } catch (ScriptError e) {
+                    fail(f, lq.run.target != null ? atCurrent(e, f) : at(e, f));
+                    return Outcome.DONE;
+                } catch (RuntimeException e) {
+                    fail(f, lq.run.target != null ? atCurrent(internal(e), f) : at(internal(e), f));
+                    return Outcome.DONE;
+                }
+                continue;
+            }
             if (top instanceof LoopFrame lf) {
                 try {
                     Object r = advanceLoop(f, lf);
@@ -172,6 +186,14 @@ final class Interpreter {
         return e;
     }
 
+    /** foreach の次の要素を読む LINQ の枠で起きた誤りの位置は、foreach の命令（まだ進めていない）。 */
+    private static ScriptError atCurrent(ScriptError e, Fiber f) {
+        for (int i = f.frames.size() - 1; i >= 0; i--) {
+            if (f.frames.get(i) instanceof ScriptFrame sf) return e.at(sf.proto.spanAt(sf.pc), sf.proto.name);
+        }
+        return e;
+    }
+
     private static ScriptError internal(RuntimeException e) {
         return new ScriptError(RuntimeCode.HOST_ERROR, "runtime", e.getClass().getSimpleName() + ": " + e.getMessage());
     }
@@ -181,6 +203,9 @@ final class Interpreter {
         Frame top = f.top();
         if (top instanceof ScriptFrame sf) {
             sf.push(v);
+        } else if (top instanceof LinqFrame lq) {
+            lq.run.result = v;
+            lq.run.hasResult = true;
         } else {
             LoopFrame lf = (LoopFrame) top;
             lf.result = v;
@@ -561,6 +586,11 @@ final class Interpreter {
                         fr.push(new ScriptArray(new ArrayList<>(w.source.entries.keySet())));
                         fr.push(w.source.version);
                     }
+                    case Linq.Seq q -> {
+                        // LINQ の並び（PC-6c）: 列挙子を作る。要素は ITER_NEXT が MoveNext で読む
+                        fr.push(q.enumerator());
+                        fr.push(0);
+                    }
                     case null -> throw new ScriptError(RuntimeCode.NULL_REFERENCE, "foreach");
                     default -> throw new ScriptError(RuntimeCode.JSON_TYPE, "foreach", "IEnumerable", describe(src));
                 }
@@ -568,6 +598,23 @@ final class Interpreter {
             }
             case Op.ITER_NEXT -> {
                 Object src = fr.locals[code[pc + 1]];
+                if (src instanceof Linq.Seq) {
+                    Linq.En en = (Linq.En) fr.locals[code[pc + 2]];
+                    if (en.ready == 0) {
+                        // MoveNext。関数を呼ぶなら枠を積み、終わってからこの命令をもう一度動かす
+                        Object r = startLinq(f, en, en);
+                        if (r == PUSHED) return null;
+                        en.ready = r == Boolean.TRUE ? 1 : 2;
+                    }
+                    if (en.ready == 1) {
+                        en.ready = 0;
+                        fr.push(en.current);
+                        fr.pc = pc + 6;
+                    } else {
+                        fr.pc = code[pc + 5];
+                    }
+                    return null;
+                }
                 ScriptArray items = (ScriptArray) fr.locals[code[pc + 2]];
                 int ver = (Integer) fr.locals[code[pc + 3]];
                 int idxSlot = code[pc + 4];
@@ -784,6 +831,9 @@ final class Interpreter {
     private Object callMethod(Fiber f, Object recv, String name, Object[] args) {
         return switch (recv) {
             case Namespace n when n.name().equals("Array") && StandardNatives.ARRAY_LOOPS.contains(name) -> arrayStatic(f, name, args);
+            // string.Join(区切り, LINQ の並び) は並びを列挙する（関数を呼ぶので枠で動かす。PC-6c）
+            case Namespace n when n.name().equals("string") && name.equals("Join") && args.length == 2 && args[1] instanceof Linq.Seq q ->
+                    startLinq(f, Linq.join((String) args[0], q), null);
             case Namespace n -> callNative(natives.entry(n.name() + "." + name), n.name() + "." + name, n, args);
             case HostValue h -> callNative(natives.hostMember(h.hostType(), name), h.hostType() + "." + name, h, args);
             case String s -> stringMethod(s, name, args);
@@ -798,7 +848,8 @@ final class Interpreter {
                 yield e.text();
             }
             case ScriptArray a -> arrayMethod(f, a, name, args);
-            case ScriptView w -> seqMethod(w.items(), name, args);
+            case ScriptView w -> linqMethod(f, w, name, args);
+            case Linq.Seq q -> linqMethod(f, q, name, args);
             case ScriptMap m -> mapMethod(m, name, args);
             default -> throw new ScriptError(RuntimeCode.MISSING_NATIVE, Values.typeName(recv) + "." + name);
         };
@@ -934,7 +985,13 @@ final class Interpreter {
                 return null;
             }
             case "AddRange" -> {
-                List<Object> more = new ArrayList<>(ScriptSeqs.items(args[0]));
+                // C# の List<T>.AddRange: ICollection（配列・List・Keys・配列の Skip/Take）は数を読んで写し（0 個なら版は進めない）、
+                // ほかの並びは列挙して 1 つずつ Add（版も 1 つずつ進む）
+                Object src = args[0];
+                if (src == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "collection");
+                if (src instanceof Linq.Seq q && !(q instanceof Linq.ListSkipTakeSeq)) return startLinq(f, Linq.addAll(a, q, false), null);
+                List<Object> more = src instanceof Linq.ListSkipTakeSeq l ? l.slice() : new ArrayList<>(ScriptSeqs.items(src));
+                if (more.isEmpty()) return null;
                 checkSize(items.size() + more.size());
                 charge(more.size() / 16);
                 items.addAll(more);
@@ -989,26 +1046,198 @@ final class Interpreter {
                 return pushLoop(f, loopKind(name), a, args[0], name.equals("ForEach"));
             }
             default -> {
-                return seqMethod(items, name, args);
+                return linqMethod(f, a, name, args);
             }
         }
     }
 
-    /** 配列・List・IEnumerable に共通の、関数を呼ばない読み取り（C# の LINQ と List の同名のメソッド）。 */
-    private Object seqMethod(List<Object> items, String name, Object[] args) {
-        return switch (name) {
-            case "Contains" -> {
-                charge(items.size() / 16);
-                for (Object x : items) if (ScriptSeqs.itemEquals(x, args[0])) yield true;
-                yield false;
+    // ---- LINQ（PC-6c。Linq が .NET の System.Linq を写す） ----
+
+    /**
+     * 配列・List・辞書の Keys・Values・LINQ の並びの LINQ のメソッド。並びを作るもの（Where・Select など）は値をそのまま返し、
+     * 読むもの（ToList・First など）は {@link Linq.Co} を動かす（関数を呼ぶなら {@link LinqFrame} を積んで {@link #PUSHED}）。
+     * コンパイラーは名前の後ろに {@code $型}（集計の型。Sum$int など）・{@code $d}（既定値を渡す OrDefault）を付け、
+     * 先頭の {@code $} は List の同名のメソッドと分ける印（{@code $Reverse}・{@code $NewList}）。
+     */
+    private Object linqMethod(Fiber f, Object recv, String name, Object[] args) {
+        String base = name;
+        String tag = null;
+        int dollar = name.indexOf('$');
+        if (dollar == 0) {
+            base = name.substring(1);
+        } else if (dollar > 0) {
+            base = name.substring(0, dollar);
+            tag = name.substring(dollar + 1);
+        }
+        Object r = switch (base) {
+            case "Where" -> Linq.where(recv, args[0]);
+            case "Select" -> Linq.select(recv, args[0]);
+            case "Skip" -> Linq.skip(recv, (Integer) args[0]);
+            case "Take" -> Linq.take(recv, (Integer) args[0]);
+            case "OrderBy", "OrderByDescending" -> {
+                Linq.requireFunction(args[0], "keySelector");
+                yield new Linq.OrderedSeq(recv, new Object[]{args[0]}, new int[]{base.equals("OrderBy") ? 0 : 1});
             }
-            case "Count" -> items.size();
-            case "ToList", "ToArray" -> {
-                charge(items.size() / 16);
-                yield new ScriptArray(new ArrayList<>(items));
+            case "ThenBy", "ThenByDescending" -> {
+                Linq.requireFunction(args[0], "keySelector");
+                if (!(recv instanceof Linq.OrderedSeq o)) throw new ScriptError(RuntimeCode.MISSING_NATIVE, "IEnumerable." + base);
+                yield o.thenBy(args[0], base.equals("ThenByDescending"));
             }
-            default -> throw new ScriptError(RuntimeCode.MISSING_NATIVE, "IEnumerable." + name);
+            case "Distinct" -> new Linq.DistinctSeq(recv);
+            case "Reverse" -> new Linq.ReverseSeq(recv);
+            case "ToList", "ToArray" -> Linq.toListOf(recv);
+            case "NewList" -> newList(recv);
+            case "Count" -> args.length == 0 ? Linq.countOf(recv) : whereScan(recv, args[0], Linq.Scan.COUNT);
+            case "Any" -> args.length == 0 ? Linq.anyOf(recv) : whereScan(recv, args[0], Linq.Scan.ANY);
+            case "All" -> whereScan(recv, args[0], Linq.Scan.ALL);
+            case "Contains" -> Linq.containsOf(recv, args[0]);
+            case "First" -> args.length == 0
+                    ? new Linq.Post(Linq.firstOf(recv), Linq.Post.OR_THROW, 0, 0)
+                    : new Linq.Post(whereScan(recv, args[0], Linq.Scan.FIRST), Linq.Post.OR_THROW_MATCH, 0, 0);
+            case "Last" -> args.length == 0
+                    ? new Linq.Post(Linq.lastOf(recv), Linq.Post.OR_THROW, 0, 0)
+                    : new Linq.Post(Linq.lastWhere(recv, args[0]), Linq.Post.OR_THROW_MATCH, 0, 0);
+            case "Single" -> args.length == 0
+                    ? new Linq.Post(Linq.singleOf(recv), Linq.Post.OR_THROW, 0, 0)
+                    : new Linq.Post(whereScan(recv, args[0], Linq.Scan.SINGLE), Linq.Post.OR_THROW_MATCH, 0, 0);
+            case "FirstOrDefault", "LastOrDefault", "SingleOrDefault" -> orDefault(recv, base, tag, args);
+            case "ToDictionary" -> {
+                if (args.length > 1) Linq.requireFunction(args[1], "elementSelector");
+                yield Linq.toDictionary(recv, args[0], args.length > 1 ? args[1] : null);
+            }
+            case "Sum", "Average", "Min", "Max" -> {
+                Object selector = args.length > 0 ? args[0] : null;
+                if (args.length > 0) Linq.requireFunction(selector, "selector");
+                yield Linq.Scan.aggregate(Linq.enumOf(recv), selector, Linq.aggregateKind(base, tag == null ? "int" : tag));
+            }
+            default -> throw new ScriptError(RuntimeCode.MISSING_NATIVE, "IEnumerable." + base);
         };
+        if (r instanceof Linq.Co co) return startLinq(f, co, null);
+        return r;
+    }
+
+    /** 条件を 1 つ渡す読み方（Count(pred)・Any(pred)・All・First(pred)・Single(pred)）。配列・List は span、ほかは列挙子。 */
+    private static Linq.Co whereScan(Object recv, Object predicate, int mode) {
+        Linq.requireFunction(predicate, "predicate");
+        return new Linq.Scan(Linq.enumOf(recv), new Object[]{predicate}, Linq.NO_FNS, mode);
+    }
+
+    /** FirstOrDefault・LastOrDefault・SingleOrDefault（{@code $d} は既定値を渡す形。見つからなければ既定値か null）。 */
+    private static Linq.Co orDefault(Object recv, String base, String tag, Object[] args) {
+        Object predicate = null;
+        Object fallback = null;
+        boolean hasPredicate = false;
+        if (args.length == 2) {
+            predicate = args[0];
+            fallback = args[1];
+            hasPredicate = true;
+        } else if (args.length == 1) {
+            boolean isDefault = "d".equals(tag) || (tag == null && !(args[0] instanceof Closure || args[0] instanceof MethodRef));
+            if (isDefault) {
+                fallback = args[0];
+            } else {
+                predicate = args[0];
+                hasPredicate = true;
+            }
+        }
+        Linq.Co inner;
+        if (!hasPredicate) {
+            inner = switch (base) {
+                case "FirstOrDefault" -> Linq.firstOf(recv);
+                case "LastOrDefault" -> Linq.lastOf(recv);
+                default -> Linq.singleOf(recv);
+            };
+        } else {
+            inner = switch (base) {
+                case "FirstOrDefault" -> whereScan(recv, predicate, Linq.Scan.FIRST);
+                case "LastOrDefault" -> Linq.lastWhere(recv, predicate);
+                default -> whereScan(recv, predicate, Linq.Scan.SINGLE);
+            };
+        }
+        return Linq.Post.orDefault(inner, fallback);
+    }
+
+    /** {@code new List<T>(並び)}（ICollection は写し、ほかは列挙して 1 つずつ Add。C# の List の作り方と同じ）。 */
+    private static Object newList(Object src) {
+        return switch (src) {
+            case Linq.ListSkipTakeSeq l -> new ScriptArray(l.slice());
+            case Linq.Seq q -> Linq.addAll(new ScriptArray(), q, true);
+            default -> Linq.toListOf(src);
+        };
+    }
+
+    /** LINQ の処理を始める。関数を呼ばずに終われば結果、呼ぶなら枠を積んで {@link #PUSHED}。 */
+    private Object startLinq(Fiber f, Linq.Co co, Linq.En target) {
+        Linq.Run run = new Linq.Run(co, target);
+        linqCtx.run = run;
+        Object r = co.run(linqCtx);
+        if (r != Linq.PENDING) return r;
+        if (f.frames.size() >= limits.maxFrames()) throw new ScriptError(RuntimeCode.RECURSION_LIMIT, limits.maxFrames());
+        f.frames.add(new LinqFrame(run));
+        return PUSHED;
+    }
+
+    /** LINQ の枠を 1 歩進める（頼まれた関数を呼ぶか、結果を受けて続きを動かす）。 */
+    private Object advanceLinq(Fiber f, LinqFrame lf) {
+        Linq.Run run = lf.run;
+        if (run.pending) {
+            run.pending = false;
+            Object fn = run.fn;
+            Object arg = run.arg;
+            run.fn = null;
+            run.arg = null;
+            Object r = invoke(f, fn, new Object[]{arg});
+            if (r == PUSHED || r == SPAWNED) return r;
+            run.result = r;
+            run.hasResult = true;
+            return null;
+        }
+        linqCtx.run = run;
+        Object r = run.co.run(linqCtx);
+        if (r == Linq.PENDING) return null;
+        f.frames.remove(f.frames.size() - 1);
+        if (run.target != null) run.target.ready = r == Boolean.TRUE ? 1 : 2;
+        else deliver(f, r);
+        return null;
+    }
+
+    private final LinqCtx linqCtx = new LinqCtx();
+
+    /** {@link Linq.Ctx} の実装（今動かしている {@link Linq.Run} に関数の呼び出しを頼む）。 */
+    private final class LinqCtx implements Linq.Ctx {
+        Linq.Run run;
+
+        @Override
+        public void request(Object fn, Object arg) {
+            if (fn == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "function");
+            run.fn = fn;
+            run.arg = arg;
+            run.pending = true;
+        }
+
+        @Override
+        public Object take() {
+            if (!run.hasResult) throw new IllegalStateException("no result for LINQ");
+            Object v = run.result;
+            run.result = null;
+            run.hasResult = false;
+            return v;
+        }
+
+        @Override
+        public void charge(long units) {
+            Interpreter.this.charge(units);
+        }
+
+        @Override
+        public void checkSize(int n) {
+            Interpreter.this.checkSize(n);
+        }
+
+        @Override
+        public int maxStringLength() {
+            return limits.maxStringLength();
+        }
     }
 
     private static LoopFrame.Kind loopKind(String name) {

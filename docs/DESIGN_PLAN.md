@@ -6,9 +6,9 @@
 
 | 判断したいこと | 参照先 |
 | --- | --- |
-| 次に何を実装するか | PE・PL・PC-1〜3・PC-5（前倒し）と PC-6a（`enum`）・PC-6b（パターンと `switch` 式）まで実装済み。次は [PC-6c の LINQ の基本](#pc6-plan)。PC-6 を [PC-4 のブラウザ・実機での確認](#pc-plan)より先に進める（[B11](#open)。2026-12-20 決定）。[PC-4〜6 の完了条件](#pc-plan) |
+| 次に何を実装するか | PE・PL・PC-1〜3・PC-5（前倒し）と PC-6a（`enum`）・PC-6b（パターンと `switch` 式）・PC-6c（LINQ の基本）まで実装済み。次は [PC-6d の自分で書く `record`](#pc6-plan)。PC-6 を [PC-4 のブラウザ・実機での確認](#pc-plan)より先に進める（[B11](#open)。2026-12-20 決定）。[PC-4〜6 の完了条件](#pc-plan) |
 | 並行して進められる作業は何か | [PI-0](#pi-plan) ではゲーム内 IDE の編集の層を、Enderframe を待たずに作れる。[PG-0](#pg-plan) では Lunex Script のブラウザ実行を検証できる。[P2 の Basic](#p2) は[保存・復旧方式](#pipeline)の決定後に着手できる。 |
-| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)、[PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)、[PC-3 の台帳の API・名前付き引数・イベント](#pc3-rules)、[PC-3 の是正（C# との照合・record・定数）](#pc3-csharp-rules)、[PC-6a の `enum`](#pc6a-rules)、[PC-6b のパターンと `switch` 式](#pc6b-rules)。拡張子は `.cs`。API の C# のクラスは [`docs/csharp/LunexApi.cs`](csharp/LunexApi.cs) |
+| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)、[PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)、[PC-3 の台帳の API・名前付き引数・イベント](#pc3-rules)、[PC-3 の是正（C# との照合・record・定数）](#pc3-csharp-rules)、[PC-6a の `enum`](#pc6a-rules)、[PC-6b のパターンと `switch` 式](#pc6b-rules)、[PC-6c の LINQ](#pc6c-rules)。拡張子は `.cs`。API の C# のクラスは [`docs/csharp/LunexApi.cs`](csharp/LunexApi.cs) |
 | 何を確認してから完了にするか | [実機・ブラウザ・計測の残件](#plan-status) ・ [共通の試験](#plan-gates) ・ [運用ルール](#plan-rules) |
 
 <a id="contents"></a>
@@ -23,7 +23,7 @@
   - [監査](#audit) ・ [設計判断](#decisions) ・ [C# への移行](#pc-plan) ・ [Lunex Playground](#pg-plan) ・ [ゲーム内 IDE](#pi-plan) ・ [例](#examples) ・ [構文と型](#language) ・ [標準ライブラリ](#pc2-rules)
   - [実行](#runtime) ・ [共有 AI](#pe5-rules) ・ [マシン](#pl6-rules) ・ [個別プログラム](#pl6b-rules) ・ [画面](#pl6c-rules)
   - [保存](#persistence) ・ [API](#catalog) ・ [エディタ](#editor) ・ [互換性](#migration) ・ [段別の検証](#phases) ・ [事前判断](#open)
-- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history) ・ [PC-3 の変更点とアドオンの移行](#pc3-history) ・ [PC-6a の変更点とアドオンの移行](#pc6a-history) ・ [PC-6b の変更点とアドオンの移行](#pc6b-history)
+- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history) ・ [PC-3 の変更点とアドオンの移行](#pc3-history) ・ [PC-6a の変更点とアドオンの移行](#pc6a-history) ・ [PC-6b の変更点とアドオンの移行](#pc6b-history) ・ [PC-6c の変更点とアドオンの移行](#pc6c-history)
 
 ### 読み方
 
@@ -218,7 +218,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 #### A10.2 完了した段の記録
 
-PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5・PE-6・PL-6a・PL-6b・PL-6c・PL-7・PC-1・PC-2・PC-3 は 2026-12-19、PC-6a・PC-6b は 2026-12-20 の記録。件数は各段の当時の結果であり、累計ではない。GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する。PE-4 で 12 件、PE-6 で 21 件）を含まない。破壊的変更・実測条件は[付録](#history)に残した。
+PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5・PE-6・PL-6a・PL-6b・PL-6c・PL-7・PC-1・PC-2・PC-3 は 2026-12-19、PC-6a・PC-6b・PC-6c は 2026-12-20 の記録。件数は各段の当時の結果であり、累計ではない。GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する。PE-4 で 12 件、PE-6 で 21 件）を含まない。破壊的変更・実測条件は[付録](#history)に残した。
 
 | 段 | 到達点 | 単体 ／ GameTest |
 | --- | --- | ---: |
@@ -245,6 +245,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | [PC-3](#pc3-results) | 台帳の API を C# の名前と書き方へ（PascalCase、名前付き引数、`+=` のイベント、`Bt`・`Server`・`Direction.East`、値の型の `new`）。オブジェクト `{ … }` を廃止。台帳の名前の検証とアドオンの移行の手順。命令 `ARRANGE`、版 3（[破壊的変更](#pc3-history)）。ブラウザと実機での確認は未実施 | 386 ／ 124 |
 | [PC-6a](#pc6a-results) | クラスの中の `enum`。台帳の `Direction` を C# の `enum` にし、`case Direction.Up:`・辞書の鍵・`(int)` に使えるようにした。アドオンが列挙を宣言できる（`enumType`）。命令 `E2I`・`TO_ENUM`、版 4、保存形式の版 5（[破壊的変更](#pc6a-history)）。ブラウザと実機での確認は未実施 | 413 ／ 124 |
 | [PC-6b](#pc6b-results) | パターン（定数・関係・型・`not`・`and`・`or`・破棄）、`is` のパターン、`switch` 式、`switch` 文の `case` のパターンと `when`。網羅しない `switch` 式は誤り。ホストの型（`Entity` → `Player`・`Mob`）と `dynamic` は実行時の型で調べる。命令 `IS_TYPE`・`NO_MATCH`、版 5（[破壊的変更](#pc6b-history)）。ブラウザと実機での確認は未実施 | 425 ／ 124 |
+| [PC-6c](#pc6c-results) | LINQ の基本（`Where`・`Select`・`OrderBy`・`ThenBy`・`Skip`・`Take`・`Distinct`・`Reverse`・`Any`・`All`・`Count`・`Contains`・`First`・`Last`・`Single`・`…OrDefault`・`Sum`・`Average`・`Min`・`Max`・`ToList`・`ToArray`・`ToDictionary`）。.NET 10 の実装を写した遅延評価で、関数を呼ぶ順と回数も .NET と同じ。途中で予算が切れても保存・復元しても続きから動く。保存形式・言語・コンパイラ・命令形式の版 6（[破壊的変更](#pc6c-history)）。ブラウザと実機での確認は未実施 | 436 ／ 124 |
 
 <a id="plan-roadmap"></a>
 
@@ -263,7 +264,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | 7 | [PL-6〜7](#phases) | PE-6、撤去は全ホスト移行後 | マシン、個別プログラム、クライアント、対話を Lunex Script で動かし、旧経路と旧ワールドの互換を撤去。PL-6 は 6a マシン（端末・タイマー・マシンのイベントを含む）→ 6b `mechanical` の個別プログラム → 6c 画面（クライアント）・テンプレート・エディタの権限と機能・残り → PL-7 の順 | PL-6a 完了（2026-12-19。[実装結果](#pl6-results)。実機・ブラウザでの確認は残件）。PL-6b 完了（2026-12-19。[実装結果](#pl6b-results)。実機・ブラウザでの確認は残件）。PL-6c 完了（2026-12-19。[実装結果](#pl6c-results)。実機・ブラウザでの確認は残件）。PL-7 完了（2026-12-19。[実装結果](#pl7-results)。実機・ブラウザでの確認は残件） |
 | 8 | [PC-0〜1](#pc-plan) | PL-7、利用者の判断（2026-12-19） | C# の部分集合へ移す設計と、外枠（`.cs`・クラス・`Main`・フィールド） | 完了（2026-12-19。[実装結果](#pc1-results)。ブラウザと実機での確認は残件） |
 | 9 | [PC-2〜5](#pc-plan) | PC-1、各段は順次 | 標準ライブラリと台帳の API を C# の名前と書き方へ（PC-2・3。`json` は `dynamic`、`Math` は C# と同じ丸め、オプションは名前付き引数、イベントは `+=`。[PC-2 の判断](#pc2-decisions)・[PC-3 の判断](#pc3-decisions)）、エディタ・見本・ガイドの追従と実機確認（PC-4）、C# のスタブと Roslyn での照合（PC-5） | PC-2 完了（2026-12-19。[実装結果](#pc2-results)。ブラウザと実機での確認は残件）。PC-3 完了（2026-12-19。[実装結果](#pc3-results)。判断は [B2.5](#pc3-decisions)。ブラウザと実機での確認は残件）。PC-3 の是正と PC-5 の前倒し完了（2026-12-19。[実装結果](#pc3-csharp-results)。判断は [B2.6](#pc3-csharp-decisions)）。次は PC-4 |
-| 10 | [PC-6](#pc6-plan) | PC-5、各小段は順次。PC-4 より先に進める（[B11](#open)。2026-12-20 決定） | よく使う C# を足す（`enum`・パターンと `switch` 式・LINQ・自分で書く `record`・タプルと辞書の `foreach`・書式と数の読み取り・`try`/`catch`・小物・クラスのメンバー）。各小段を C# のコンパイラーと .NET 10 で照合する | 設計済み（2026-12-19。[B2.7](#pc6-plan)）。PC-6a 完了（2026-12-20。[実装結果](#pc6a-results)。規則は [B4.9](#pc6a-rules)）。PC-6b 完了（2026-12-20。[実装結果](#pc6b-results)。規則は [B4.10](#pc6b-rules)）。ブラウザと実機での確認は残件。次は PC-6c |
+| 10 | [PC-6](#pc6-plan) | PC-5、各小段は順次。PC-4 より先に進める（[B11](#open)。2026-12-20 決定） | よく使う C# を足す（`enum`・パターンと `switch` 式・LINQ・自分で書く `record`・タプルと辞書の `foreach`・書式と数の読み取り・`try`/`catch`・小物・クラスのメンバー）。各小段を C# のコンパイラーと .NET 10 で照合する | 設計済み（2026-12-19。[B2.7](#pc6-plan)）。PC-6a 完了（2026-12-20。[実装結果](#pc6a-results)。規則は [B4.9](#pc6a-rules)）。PC-6b 完了（2026-12-20。[実装結果](#pc6b-results)。規則は [B4.10](#pc6b-rules)）。PC-6c 完了（2026-12-20。[実装結果](#pc6c-results)。規則は [B4.11](#pc6c-rules)）。ブラウザと実機での確認は残件。次は PC-6d |
 | 11 | [PG-0〜5](#pg-plan) | PC-3 の是正・PC-5（完了）。PG-0 は PC-4・6 と並行できる | 本体の言語処理系をブラウザで動かす検証、構文・型検査、実行、編集支援、ガイドとの連携、仮想ホスト | 提案（2026-12-19）。未着手 |
 | 12 | [PI-0〜5](#pi-plan) | PI-0 は今すぐ（PC-4・6 と並行できる）。PI-1 以降は Enderframe の M6f-7 の配布候補。PI-5 は Bulix の `contenteditable` | Enderframe の上の Scratch 風のブロックと簡易 IDE。編集の層、ブロックの自由配置、文字の編集（C2 → C1）、実行とコンソール、PI-4 で Web エディタを撤去 | 決定（2026-12-20。[B2.9](#pi-plan)）。未着手 |
 | 13 | [P2](#p2) | PL-7（完了）、保存・復旧方式の決定 | Basic と A/B の往復 | 未着手（PC と並行できる） |
@@ -697,7 +698,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 
 [目次に戻る](#contents) ・ [工程表](#plan-roadmap) ・ [英語の言語ガイド](guide/language.html)
 
-PL の規則に対する PC-1 の変更は [B4.5](#pc1-rules)、PC-2 の変更は [B4.6](#pc2-rules)、PC-3 の変更は [B4.7](#pc3-rules)、PC-3 の是正は [B4.8](#pc3-csharp-rules)、PC-6a の `enum` は [B4.9](#pc6a-rules)、PC-6b のパターンと `switch` 式は [B4.10](#pc6b-rules) を優先する。PL の記録に出てくる `.lx` と `main` は旧形式。現行の入口はホストの基底クラスを継承したクラスの `Main`。PL・PE の記録の `console.log`・`json`・`Map`・`Math.floor` などは PC-2 より前の名前（[対応表](#pc2-rules)）。`bt.run`・`mob.attackMelee`・`on("tick", …)`・`mob.on("hurt", …)`・`system.chat`・`wait`・オプションのオブジェクト `{ speed: 1.2 }` などは PC-3 より前の書き方（[規則](#pc3-rules)・[変更点](#pc3-history)）。
+PL の規則に対する PC-1 の変更は [B4.5](#pc1-rules)、PC-2 の変更は [B4.6](#pc2-rules)、PC-3 の変更は [B4.7](#pc3-rules)、PC-3 の是正は [B4.8](#pc3-csharp-rules)、PC-6a の `enum` は [B4.9](#pc6a-rules)、PC-6b のパターンと `switch` 式は [B4.10](#pc6b-rules)、PC-6c の LINQ は [B4.11](#pc6c-rules) を優先する。PL の記録に出てくる `.lx` と `main` は旧形式。現行の入口はホストの基底クラスを継承したクラスの `Main`。PL・PE の記録の `console.log`・`json`・`Map`・`Math.floor` などは PC-2 より前の名前（[対応表](#pc2-rules)）。`bt.run`・`mob.attackMelee`・`on("tick", …)`・`mob.on("hurt", …)`・`system.chat`・`wait`・オプションのオブジェクト `{ speed: 1.2 }` などは PC-3 より前の書き方（[規則](#pc3-rules)・[変更点](#pc3-history)）。
 
 <a id="audit"></a>
 
@@ -893,7 +894,7 @@ PC-3 の是正で「Lunex が通すプログラムは C# でもある」こと�
 | --- | --- | --- | --- |
 | PC-6a `enum`（実装済み。[B4.9](#pc6a-rules)・[B10.16](#pc6a-results)） | クラスの中に書く `enum`（値の指定・`(int)` との変換・`==`・大小の比較・`switch` のラベル・`ToString()` は名前）。台帳の `Direction` を C# の `enum` にし、`case Direction.Up:` を書けるようにした。アドオンが宣言できる列挙の型 | `[Flags]`・ビット演算と足し算・`++`、`Enum.Parse`・`Enum.GetValues`、`0` からの暗黙の変換、同じ値の項目、クラスの外の `enum`、値の型の指定（`: byte`） | 実行時の値は型と値を持つ（文字にすると名前、定義にない値は数）。台帳・C# のクラス（`LunexApi.cs`）・結び付けで `Direction` の形が変わった。保存形式を版 5 に上げた |
 | PC-6b パターンと `switch` 式（実装済み。[B4.10](#pc6b-rules)・[B10.17](#pc6b-results)） | `is null`・`is not null`、型のパターン（`e is Mob m`）、定数・関係（`is > 0 and < 10`）・`not`・`and`・`or`・破棄 `_`、`switch` 式、`switch` 文の `case Mob m:`・`when`。絞り込み（null の検査）とつないだ | プロパティのパターン（`{ X: 0 }`）・位置のパターン・リストのパターン・`var` のパターン（後で足すかを決める） | 網羅しない `switch` 式は誤り（[B11](#open)）。型のパターンはホストの型（`Entity` → `Mob`）を実行時の型で、`dynamic` は `int`・`double`・`bool`・`string` で調べる。値の集まりで網羅と「前の腕に含まれる」を判定する（`Space`） |
-| PC-6c LINQ の基本 | `IEnumerable<T>` に `Where`・`Select`・`Any`・`All`・`Count(pred)`・`First`・`FirstOrDefault`・`Last`・`Single`・`Sum`・`Min`・`Max`・`Average`・`OrderBy`・`OrderByDescending`・`ThenBy`・`Take`・`Skip`・`Distinct`・`Reverse`・`ToList`・`ToArray`・`ToDictionary`・`Contains`。`List` の `Count()` も使えるようにする（今は配列だけ） | `GroupBy`・`Join`・`SelectMany`・`Aggregate`・クエリ式（`from … select`） | 遅延評価にするか（[B11](#open)）。C# は遅延で、列挙の途中の変更や副作用の順が結果に出る。遅延にすると、途中まで進んだ列挙を保存・復元できる形にする必要がある。`First` の空は実行時の誤り、`FirstOrDefault` の値の型は `default_of_value_type` と同じ扱い |
+| PC-6c LINQ の基本（実装済み。[B4.11](#pc6c-rules)・[B10.18](#pc6c-results)） | `IEnumerable<T>` に `Where`・`Select`・`Any`・`All`・`Count(pred)`・`First`・`FirstOrDefault`・`Last`・`Single`・`Sum`・`Min`・`Max`・`Average`・`OrderBy`・`OrderByDescending`・`ThenBy`・`Take`・`Skip`・`Distinct`・`Reverse`・`ToList`・`ToArray`・`ToDictionary`・`Contains`。`List` の `Count()` も使えるようにした。`ThenByDescending`・`LastOrDefault`・`SingleOrDefault`・既定値を渡す `…OrDefault`・選ぶ関数を渡す `Sum` などの形も足した | `GroupBy`・`Join`・`SelectMany`・`Aggregate`・`ElementAt`・`MinBy`・`MaxBy`・添字を受ける形・クエリ式（`from … select`） | C# と同じ遅延評価（[B11](#open)）。.NET 10 の `System.Linq` を写し、途中まで進んだ列挙を保存・復元できる形にした。`First` の空は実行時の誤り、値の型の `FirstOrDefault()` は `default_of_value_type` |
 | PC-6d 自分で書く `record` | クラスの中に書く位置指定の `record`（`record Waypoint(int X, int Z);`）、`with` 式、比較・文字・`Json.Stringify`。メソッドを持てる `record`（本体 `{ … }` の中にメソッド） | `record struct`・継承・`init` のプロパティを個別に書く形 | 型の宣言を検査器・コンパイラ・保存形式に通す（今の値の型はホストの宣言だけ）。名前の衝突（台帳の型・ホストの名前） |
 | PC-6e タプルと辞書の `foreach` | タプル `(int, string)`・名前付きの要素 `(int X, int Z)`・分解 `var (a, b) = …`・`(a, b) = (b, a)`、`KeyValuePair<K, V>`（`Key`・`Value`）、`foreach (var (k, v) in dict)`・`foreach (var kv in dict)` | タプルの要素への代入（C# のタプルは書き換えられる値の型。Lunex は値を共有するので誤りにする。[B11](#open)） | 値の型の写し（C# の struct の意味）を、書き換えを禁じることで避ける。辞書の `foreach` は今の `not_iterable` をやめる |
 | PC-6f 書式と数の読み取り | 補間の書式 `{x:F1}`・幅 `{x,5}`、`ToString` の `N`・`D`・`X`・`P`・`E`、`int.Parse`・`double.Parse`・`int.TryParse(s, out var n)`（`out var` は標準の `TryParse` だけ）、`int.MaxValue`・`MinValue`、`double.NaN`・`PositiveInfinity`・`IsNaN`・`IsInfinity`、`string.Format` | ユーザー定義の書式・カルチャーの指定・`out` を自分の関数で宣言すること | どの書式も .NET 10（InvariantCulture）と同じ文字にする（試験で比べる）。`Parse` の失敗は実行時の誤り（PC-6g で `catch` できる） |
@@ -912,7 +913,7 @@ PC-3 の是正で「Lunex が通すプログラムは C# でもある」こと�
 - 足すほど実行器と保存形式が大きくなる。特に LINQ の遅延評価（PC-6c）と、`await` をまたぐ `try`・`finally`（PC-6g）は、途中の状態を保存・復元できる形にする必要があり、PL-2 以来の保存の仕組みに手が入る。誤りが入りやすい。
 - 書き方が増えると、ブロックの種類とパレットも増える。ブロックで書く人には覚えることが増える（文字で書く人向けの機能が多い）。
 - C# の例外の文言（`Message`）や、遅延評価の細かな順番など、照合しきれない違いが残る。
-- PC-4（ブラウザと実機での確認）の前に PC-6 を進めると、確かめていない変更が積み重なる。利用者はこの順を選んだ（2026-12-20）。PC-1〜3 と PC-6a・PC-6b の変更は、ブラウザと実機でまだ確かめていない。
+- PC-4（ブラウザと実機での確認）の前に PC-6 を進めると、確かめていない変更が積み重なる。利用者はこの順を選んだ（2026-12-20）。PC-1〜3 と PC-6a〜PC-6c の変更は、ブラウザと実機でまだ確かめていない。
 - `Direction` を `enum` にした（PC-6a）のは、台帳と C# のクラスとアドオンの宣言の形を変える破壊的変更だった（[変更点](#pc6a-history)）。
 
 <a id="pg-plan"></a>
@@ -1480,8 +1481,8 @@ PC-3 の後に、C# と違う所を直した（PC-5 の照合を前倒しした�
 | 試験 | 確かめること |
 | --- | --- |
 | `CSharpCompileTest` | 台帳から作ったクラスが `docs/csharp/LunexApi.cs` と同じ（`LUNEX_UPDATE_SNAPSHOTS=true` で作り直す）。文書の例・同梱の AI・GameTest の AI・`templates.js` のひな形・ホストのひな形・モブの見本（33 本）が、それぞれのホストの名前空間で C# としてコンパイルできる |
-| `CSharpAgreementTest` | 短いプログラムを Lunex と C# の両方で検査し、表と同じ判断になる（是正の時点で 115。どちらも通す 35・どちらも誤り 51・部分集合の外 29。PC-6a で 187、PC-6b で 286）。行が `mob:` で始まればモブの個別プログラム（PC-6b）。行の `@@` の前はクラスのメンバー、`##` の前はクラスの外に書く（PC-6a）。C# のコンパイラは構文の誤りがあると本体の検査をしないので、誤りの出たファイルを除いて組み立て直す |
-| `CSharpRunTest` | 同じプログラムを Lunex と .NET で動かし、出力が同じ（`Dictionary` の順番と列挙の途中の変更、`record` の比較と文字、文字列のメソッド、数の表示と `F` の書式・整数の割り算とあふれ・`Math`、`List` と配列）。`ToUpper`・`ToLower` は U+0000〜U+10FFFF のすべての文字で比べる |
+| `CSharpAgreementTest` | 短いプログラムを Lunex と C# の両方で検査し、表と同じ判断になる（是正の時点で 115。どちらも通す 35・どちらも誤り 51・部分集合の外 29。PC-6a で 187、PC-6b で 286、PC-6c で 335）。行が `mob:` で始まればモブの個別プログラム（PC-6b）。行の `@@` の前はクラスのメンバー、`##` の前はクラスの外に書く（PC-6a）。C# のコンパイラは構文の誤りがあると本体の検査をしないので、誤りの出たファイルを除いて組み立て直す |
+| `CSharpRunTest` | 同じプログラムを Lunex と .NET で動かし、出力が同じ（`Dictionary` の順番と列挙の途中の変更、`record` の比較と文字、文字列のメソッド、数の表示と `F` の書式・整数の割り算とあふれ・`Math`、`List` と配列）。`ToUpper`・`ToLower` は U+0000〜U+10FFFF のすべての文字で比べる。LINQ は関数の中で書き出し、呼ぶ順と回数も比べる（PC-6c） |
 
 **C# でない書き方の案内を消した**
 
@@ -1594,6 +1595,41 @@ PC-3 の後に、C# と違う所を直した（PC-5 の照合を前倒しした�
 - 型のパターンのホストの型は、実行時の値の `hostType()`（`Entity`・`Player`・`Mob`）に頼る。モブの AI の `MobAi` は自分を `Mob`、プレイヤーを `Player`、ほかを `Entity` と返すので、ほかのモブは `Mob` に合わない（`Mob` はこのプログラムが動かすモブだけ）。
 - プロパティのパターン（`{ Health: > 0 }`）がないので、値の項目は `&&` で調べる。
 - Web エディタのパターンのブロックの見た目は、ブラウザで確かめていない。
+
+<a id="pc6c-rules"></a>
+
+#### B4.11 PC-6c で確定した規則: LINQ（2026-12-20）
+
+決定は [B2.7](#pc6-plan)・[B11](#open)、結果は [B10.18](#pc6c-results)、破壊的変更とアドオンの移行は [付録](#pc6c-history)。意味は C# と同じにし、同じにできない所は誤りにした（C# より狭い）。C# と同じ判断であることは `CSharpAgreementTest`（LINQ の 49 行）、同じ結果と同じ呼ぶ順であることは `CSharpRunTest`（LINQ の 8 例。渡した関数の中で書き出す）で確かめた。
+
+| 項目 | 規則 |
+| --- | --- |
+| 受け手 | 配列・`List<T>`・`IEnumerable<T>`（辞書の `Keys`・`Values` と LINQ の結果）。`List<T>` は List の項目が先（C# と同じ）: `Count` は数、`Reverse()` は List を逆にする（`void`）、`Contains`・`ToArray`・`ToList` は List のもの（結果は LINQ と同じ）。`xs.Count()`・`xs.Count(pred)` は LINQ。配列と並びの `Reverse()` は LINQ（新しい並び） |
+| メソッド | 並びを作る: `Where`・`Select`・`OrderBy`・`OrderByDescending`・`ThenBy`・`ThenByDescending`・`Skip`・`Take`・`Distinct`・`Reverse`。調べる: `Any()`・`Any(pred)`・`All`・`Contains`・`Count()`・`Count(pred)`。1 つ選ぶ: `First`・`Last`・`Single`（条件の有無）、`FirstOrDefault`・`LastOrDefault`・`SingleOrDefault`（条件の有無 × 既定値の有無）。集計: `Sum`・`Average`・`Min`・`Max`（選ぶ関数の有無）。集める: `ToList`・`ToArray`・`ToDictionary`（鍵の関数、値の関数は任意）。`new List<T>(並び)`・`AddRange(並び)` も並びを読む |
+| 型 | `OrderBy` の結果は `IOrderedEnumerable<T>`（`ThenBy`・`ThenByDescending` はこの型だけ。`IEnumerable<T>` には渡せ、逆は渡せない）。`Sum`・`Average`・`Min`・`Max` は C# の多重定義のうち `int`・`double`・`int?`・`double?` の形（`int` の `Average` は `double`、`int?` は `double?`）と、`Min`・`Max` の総称の形（`bool`・enum は `T`、文字列と `T?` は `T?`）。選ぶ関数の形は `int` → `double` → `int?` → `double?` → 総称の順に試す（C# の多重定義の選び方と同じ結果）。`ToDictionary` は `Dictionary<鍵, 値>` |
+| 遅延評価 | C# と同じ。並びを作るメソッドは関数を呼ばず、読む（`foreach`・`ToList`・`First`・`Count` など）たびに今の中身を初めから読む。.NET 10 の `System.Linq`（`Where.cs`・`Select.SpeedOpt.cs`・`SkipTake.SpeedOpt.cs`・`OrderedEnumerable.SpeedOpt.cs`・`Distinct.cs`・`Reverse.cs`・`First.cs`・`Last.cs`・`Single.cs`・`Count.cs`・`Sum.cs`・`Min.cs`・`Max.cs`・`Average.cs`・`ToCollection.cs` など）を写し、受け手の種類（配列・List・Keys・並び）ごとの近道も同じにした。例: `Count()` は数を読む、`Select(f).Count()` は `f` を全部呼ぶ、`Select(f).First()` は 1 回、`Where(p).Last()` は List を後ろから読む、`OrderBy(k).First()` は並べずに鍵を比べる、`Where(p).Where(q)` は 1 つの並びにまとめる |
+| 並べ替え | 安定。鍵を段ごとに全部求めてから並べる（並べる間は関数を呼ばない）。要素が 1 つ以下の `ToList` は鍵を求めない（.NET と同じ）。比べ方は .NET の `Comparer<T>.Default`: null が先、`double` は `NaN` が一番小さく `-0.0` と `0.0` は同じ、文字列は序数（InvariantGlobalization の .NET と同じ）、`bool` は `false` が先、enum は値 |
+| 集計 | `int` の `Sum` はあふれを調べる（`overflow`）。`Average` の `int` は `long` で足す。`double` の `Min` は `NaN` があれば `NaN`、`Max` は先頭の `NaN` を飛ばす。`T?` の形は `null` を飛ばし、全部 `null` なら `null`。文字列の `Min`・`Max` は `null` を飛ばし、空なら `null` |
+| 等しさ | `Distinct`・`Contains`・`ToDictionary` の鍵は .NET の `EqualityComparer<T>.Default`（`NaN` どうしは等しく、`-0.0` と `0.0` は同じ。record は値で、ホストの値は同じものか） |
+| 実行時の誤り | .NET の例外に当たるもの: `no_elements`（空の `First`・`Last`・`Single`・`Average`、値の型の `Min`・`Max`）・`no_match`（条件に合う要素がない）・`more_than_one`・`more_than_one_match`（`Single`）・`overflow`・`duplicate_key`（`ToDictionary`）・`collection_modified`・`index_out_of_range`（List の添字で読む所で途中で短くした）。文言は Lunex のもの |
+| List の変更 | 列挙子で読む所は .NET と同じ（読む途中で List・辞書が変われば `collection_modified`）。`AddRange`・`new List<T>(並び)` は、配列・List・Keys・配列の `Skip`・`Take`（.NET の `ICollection<T>`）なら写してから足し（`l.AddRange(l.Skip(1))` は書ける）、ほかの並びは 1 つずつ足す（`l.AddRange(l.Where(…))` は `collection_modified`）。足す要素がなければ版を進めない（.NET と同じ。PC-6c で直した）。.NET が List の中身を直に読む所（`Count(pred)`・`Any(pred)`・`All`・`First(pred)`・`Where(…).ToList()`・`Where(…).Last()` など）で、渡した関数が List を変えると .NET は古い中身を読み続けるが、Lunex は `collection_modified`（C# より狭い）。配列は大きさが変わらないので違いは出ない |
+| 診断 | `default_of_value_type`（値の型の `FirstOrDefault()`・`LastOrDefault()`・`SingleOrDefault()`。C# は `0`・`false` を返す。既定値を渡す形は使える）、`not_comparable`（大小を比べられない型の `OrderBy`・`ThenBy`・`Min`・`Max`。C# はコンパイルでき、実行時の例外）、`dictionary_key`（鍵にできない型の `ToDictionary`）、`linq_method_group`（`Sum`・`Average`・`Min`・`Max`・`…OrDefault`・配列と並びの `Reverse` を呼ばずに関数として渡す。ラムダで包む）。範囲の外のメソッドは `unknown_property` |
+| JSON とホストの関数 | 読む前の LINQ の並びは中身を持たないので、`dynamic` にして `Json.Stringify` に渡すと `json_unsupported`、`IEnumerable<T>` を受けるホストの関数（アドオン）に渡すと `json_type`。どちらも `ToList()` で List にする |
+| 条件 | LINQ はすべて読むだけ（`observe`）。渡した関数の副作用は `List.Exists` と同じく調べる（`observer_assign`・`observer_call`） |
+| 予算と保存 | 渡した関数を呼ぶたびに実行器へ戻る（`Fiber.LinqFrame`）ので、関数の途中・並べ替えの鍵の途中・`foreach` の次の要素を読む途中で予算が切れても、保存して復元しても続きから同じ結果になる。並び・列挙子・読む処理の状態はすべて値の項目にあり、保存形式 6 で保存する。要素 16 個ごとに 1 命令分を数える（並べ替えは n log n / 16） |
+| 実行 | 検査器が選んだ多重定義を、コンパイラーが名前で実行器へ渡す（`Sum$int`・`Min$ref`・`FirstOrDefault$d`・`$Reverse`・`$NewList`。`CheckResult.methodNames`）。命令は増やしていない。`foreach` は `ITER_START`・`ITER_NEXT` が並びの列挙子を動かす |
+| エディタ | 補完と説明に出る（`ThenBy` は `OrderBy` の結果だけ）。構文は増やしていないので、整形・ブロック・パレット・名前の変更は変えていない |
+
+**弱点**
+
+- .NET が List の中身を直に読む所で List を変えるプログラムは、Lunex では誤りになる（上の「List の変更」）。C# で動くプログラムが通らないことがある。
+- `int` の `Sum` は、.NET では要素の多い配列・List でベクトル命令を使うことがあり、途中の和だけがあふれるときに例外になるかどうかがハードウェアで変わる。Lunex は常に前から足して `overflow` にする。
+- `Select` の結果の `ToList` で、途中で元の数が変わると Lunex は `collection_modified` にする（.NET は先に読んだ数で作る）。渡した関数で元の並びを変える書き方でだけ起きる。
+- 例外の文言は .NET と違う（誤りの種類は同じ）。文字列の並べ替えは序数で、カルチャーを使う既定の .NET とは結果が違うことがある。
+- 渡した関数を 1 回呼ぶたびに実行器の枠を積むので、`List.FindAll` などより遅い。保存する実行状態は、読んでいる途中の LINQ の状態の分だけ大きくなる。
+- 説明・補完に出る形は `Func<Func<int, bool>, IEnumerable<int>>` のような関数の型で、C# の拡張メソッドの書き方と違う。
+- 補間の穴（`$"{xs.Count(x => …)}"`）の中のラムダは、ブロックでは文字のまま（引数の札が出ない。PC-6c より前からの制限）。
+- Web エディタとゲームの中での見た目・動きは、ブラウザと実機で確かめていない。
 
 <a id="runtime"></a>
 
@@ -2487,7 +2523,38 @@ C# でない書き方の案内を消し、値の型を `record` にし、台帳�
 **残件**
 
 - ブラウザと実機での確認は PC-4 で行う（PC-6 の後。パターンのブロックの見た目を含む）。実機のモブの値（`MobAi`・`MobHost` の `hostType`）での `is Mob`・`is Player` は GameTest で確かめていない（単体試験は宣言の親の型と偽のホストの値で確かめた）。
-- 次は PC-6c（LINQ の基本）。
+- 次は PC-6c（LINQ の基本）。実装した（[B10.18](#pc6c-results)）。
+
+<a id="pc6c-results"></a>
+
+#### B10.18 PC-6c の実装結果（2026-12-20）
+
+LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#pc6-plan)、破壊的変更とアドオンの移行の手順は [付録](#pc6c-history)。
+
+| 部分 | 変えたこと |
+| --- | --- |
+| 構文 | 変えていない（メソッドの呼び出しとラムダだけ） |
+| 型と検査 | `Type.Seq` に `ordered`（`IOrderedEnumerable<T>`）。`StandardLibrary` に LINQ の表（配列・List・並びで共通。集計は要素の型で形を作る）。`List<T>` の `Count` を呼ぶと LINQ の `Count`。多重定義の総称の形を試せるようにした（`Min(p => p.Name)`）。`Types.substitute` が多重定義の中も置き換えるようにした（直した）。LINQ の呼び出しの確認（`not_comparable`・`dictionary_key`・`default_of_value_type`・`linq_method_group`）と、実行器へ渡す名前（`CheckResult.methodNames`） |
+| 実行 | `run/Linq.java`（.NET 10 の `System.Linq` を、止めて続きから動かせる形で写した。並び 10 種類・列挙子 10 種類・読む処理 9 種類）。`Fiber.LinqFrame`、`Interpreter` の呼び出し・`foreach`・`string.Join`・`AddRange`・`new List<T>(並び)`。実行時の誤り 4 種類（`no_elements`・`no_match`・`more_than_one`・`more_than_one_match`）。命令は 82 個のまま。言語・コンパイラ・命令形式の版 6 |
+| 保存 | 保存形式 6。LINQ の状態（`H_LINQ`。型の番号と項目を名前の順に）と枠（印 2）。版 5 の保存は `FORMAT_VERSION` で、PC-6b の版で保存した実行状態は `PROGRAM_CHANGED` で復元しない |
+| エディタ | 補完と説明は表から出る（変更なし）。`IOrderedEnumerable` を組み込みの型の名前に足した |
+| 診断 | 2 種類を足した（`not_comparable`・`linq_method_group`）。138 種類 |
+
+| 試験（件数） | 確認したこと |
+| --- | --- |
+| `CSharpAgreementTest`（行を足した） | 335 の短いプログラム（どちらも通す 139・どちらも誤り 118・部分集合の外 78）で Lunex と C# の判断が表と同じ。LINQ の 49 行（各メソッドの形、`IOrderedEnumerable<T>`、`…OrDefault` の既定値、`int?` の集計、`Keys`、`AddRange`、モブの `List<Entity>`、型の誤り、範囲の外）。`xs.Count()` を「部分集合の外」から「どちらも通す」へ移した |
+| `CSharpRunTest`（試験を足した） | LINQ の 8 つのプログラムの出力が .NET と同じ。渡した関数の中で書き出し、呼ぶ順と回数も同じ（遅延評価、`Where`・`Select` のまとめ方、配列と List の近道、`Skip`・`Take`、`OrderBy`・`ThenBy` の鍵の求め方、`First`・`Last` の鍵の比べ方、集計の `NaN`・`null`・序数、`Distinct` の `NaN` と `-0.0`、`Reverse`、`AddRange`・`new List<T>`、`Keys`・`Values`）。比べる処理を試験ごとの関数にした |
+| `ScriptLinqTest`（10 件、新規） | 実行時の誤りの種類と位置、C# と結果が違う書き方の診断、型、JSON、予算の小さい重いプログラムを 2 tick ごとに保存・復元しても同じ結果（関数の途中・鍵の途中・`foreach` の途中）、変数に入れた並びと `foreach` の途中の列挙子の保存・復元、保存形式の版 |
+| `ScriptStandardLibraryTest`・`ScriptTypeTest`・`ScriptEditTest`（書き換え） | 配列・List・並び・`Keys`・`Values` で LINQ の全部の項目が動く、項目名の表、版の数。条件の中の LINQ（読むだけ、副作用は誤り）。補完と説明 |
+
+**照合で見つけて直した違い**　`List<T>.AddRange` が、足す要素がなくても版を進めていた（`foreach (var x in k) k.AddRange(none);` が `collection_modified` だった。.NET は足す要素がなければ版を進めない）。`Types.substitute` が多重定義の中の型の変数を置き換えていなかった（LINQ で初めて表に出た）。
+
+**件数**　`./gradlew test` は 436 件（計測用の 2 件は既定で飛ばす。照合の試験は .NET 10 SDK のある環境で動いた）。`./gradlew runGameTestServer` は 124 件すべて合格した（3 回続けて実行した。GameTest は足していない）。`./gradlew build`・`./gradlew runData`・`node --test src/test/js/lunex_script_check.mjs` も通った。
+
+**残件**
+
+- ブラウザと実機での確認は PC-4 で行う（PC-6 の後）。
+- 次は PC-6d（自分で書く `record`）。
 
 <a id="open"></a>
 
@@ -2515,10 +2582,11 @@ C# でない書き方の案内を消し、値の型を `record` にし、台帳�
 | PC-4 前 | ブラウザと実機での確認の範囲（4 つのホスト）、見本を足すか | 未決。Web エディタは PI-4 で消すので、Web エディタの追従は壊れない程度にとどめる（2026-12-20） |
 | PI 前 | ブロックの置き方、座標の置き場所、文字の編集の水準、Enderframe を変えるか、M6f を待つか、Web エディタを消す時期 | 決定済み（2026-12-20、[B2.9](#pi-plan)）。自由配置で親子関係で管理し、つながっていないブロックは捨てる。座標はクライアントの手元だけ（保存では送らず、取り直したら自動で並べる）。C2 から C1。Enderframe は変えず、M6f を待つ。PI-4 で消す |
 | PI-4 前 | [PG-3](#pg-plan) で Monaco を GitHub Pages の側にだけ残すか。イベントを独立したハットにするためにメソッドグループ（`+= OnX;`）を PC-6 に足すか | 未決 |
+| PC-6c 中 | LINQ の範囲（どの形を足すか）、.NET が List の中身を直に読む所の変更、値の型の `…OrDefault()`、比べられない型、呼び方を名前で分けるメソッドをメソッドのまま渡すこと、読む前の並びの JSON | 実装で決めた（2026-12-20、[B4.11](#pc6c-rules)。利用者には確かめていない）。B2.7 の表のメソッドに、`ThenByDescending`・`LastOrDefault`・`SingleOrDefault`・既定値を渡す形・選ぶ関数を渡す集計を足した。直に読む所の変更は誤り（C# より狭い）。値の型の `…OrDefault()` は誤りで、既定値を渡す形は使える。比べられない型は誤り（C# は実行時の例外）。メソッドのまま渡すのは誤り（ラムダで包む）。読む前の並びは JSON にできない（`ToList()`） |
 | PC-6b 中 | 範囲の外のパターン、C# が警告で通す所、`dynamic` のパターン、破棄の場所、パターンの変数の範囲とローカル関数、`switch` 式の型、網羅に null が要るか | 実装で決めた（2026-12-20、[B4.10](#pc6b-rules)。利用者には確かめていない）。プロパティ・位置・リスト・`var` は範囲の外。C# の警告（網羅しない・必ず偽の型の判定）は誤り。`dynamic` は型のパターンだけ。破棄は `switch` 式の腕全体だけ。範囲は C# と同じで、ローカル関数からは使えない。型は C# の最適な共通の型か渡し先の型。null は流れの解析で決める（C# と同じ） |
 | PC-6a 中 | `enum` を書ける場所、値に書けるもの、同じ値の項目、名前の衝突、`0` からの変換、型変換の読み方、見える範囲、名前の変更 | 実装で決めた（2026-12-20、[B4.9](#pc6a-rules)。利用者には確かめていない）。クラスの中だけ、値は数と演算子の定数だけ、同じ値と台帳の名前との衝突は誤り、`0` からの暗黙の変換はない（C# より狭い）。型変換の読み方と見える範囲は C# と同じ。名前の変更は断る |
 | PG-0 終了時 | TeaVM と WebAssembly を採用するか、検査と実行をどこまで公開するか | [試作結果の判断基準](#pg-plan)は JVM 版との一致、対応ブラウザ、配布サイズと起動時間。実行に差が残る場合は、一致を確認できた検査機能から公開する案を検討する |
-| PC-6 前 | PC-4 との順番。LINQ を遅延評価にするか（PC-6c）。網羅しない `switch` 式（PC-6b）。タプルの要素への代入（PC-6e）。`catch` できる誤りと `Message` の文言（PC-6g）。`static` のフィールドを共有 AI でどう扱うか（PC-6i）。`Direction` を `enum` にするか（PC-6a） | 決定済み（2026-12-20、[B2.7](#pc6-plan)）。利用者は推奨案を採り、順番だけは PC-6a から始めることを選んだ（PC-4 は PC-6 の後）。PC-6a・PC-6b は実装した（[B10.16](#pc6a-results)・[B10.17](#pc6b-results)）。当時の推奨案: 順番は PC-4 を先に（PC-1〜3 と是正の変更をブラウザと実機で確かめてから足す）。LINQ は C# と同じ遅延評価（結果を C# と同じにするため。代償は保存の仕組みの複雑さ）。網羅しない `switch` 式は誤り（C# は警告と実行時の例外。Lunex は警告を持たないので狭い方に寄せる）。タプルの要素への代入は誤り（値の共有が見えないように）。`catch` できるのは .NET の例外に当たる実行時の誤りだけで、`Message` は Lunex の文言。共有 AI の `static` のフィールドは誤り（個体を隔てる約束を守る）。`Direction` は `enum` にする（`switch` で使えるため。アドオンは書き直す） |
+| PC-6 前 | PC-4 との順番。LINQ を遅延評価にするか（PC-6c）。網羅しない `switch` 式（PC-6b）。タプルの要素への代入（PC-6e）。`catch` できる誤りと `Message` の文言（PC-6g）。`static` のフィールドを共有 AI でどう扱うか（PC-6i）。`Direction` を `enum` にするか（PC-6a） | 決定済み（2026-12-20、[B2.7](#pc6-plan)）。利用者は推奨案を採り、順番だけは PC-6a から始めることを選んだ（PC-4 は PC-6 の後）。PC-6a・PC-6b・PC-6c は実装した（[B10.16](#pc6a-results)・[B10.17](#pc6b-results)・[B10.18](#pc6c-results)）。当時の推奨案: 順番は PC-4 を先に（PC-1〜3 と是正の変更をブラウザと実機で確かめてから足す）。LINQ は C# と同じ遅延評価（結果を C# と同じにするため。代償は保存の仕組みの複雑さ）。網羅しない `switch` 式は誤り（C# は警告と実行時の例外。Lunex は警告を持たないので狭い方に寄せる）。タプルの要素への代入は誤り（値の共有が見えないように）。`catch` できるのは .NET の例外に当たる実行時の誤りだけで、`Message` は Lunex の文言。共有 AI の `static` のフィールドは誤り（個体を隔てる約束を守る）。`Direction` は `enum` にする（`switch` で使えるため。アドオンは書き直す） |
 
 ---
 
@@ -3063,3 +3131,25 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 2. `Ast.Expr`・`Ast.Node` を網羅する `switch` に、上の表の項目を足す。
 3. ホストの値を返す関数は、`HostValue.hostType()` に宣言の型の名前（`Entity` の派生なら `Player`・`Mob` など、`.opaque(名前, 親)` で宣言した名前）を返す。型のパターンはこの名前と宣言の親で判定する。
 4. 再ビルドし、`dynamic` の値の `switch` 文で定数の `case` を使っていないか確かめる。
+
+<a id="pc6c-history"></a>
+
+### PC-6c　LINQ の基本
+
+結果は [B10.18](#pc6c-results)、規則は [B4.11](#pc6c-rules)、決定は [B2.7](#pc6-plan)。足すのがほとんどなので、今のプログラムはほぼそのまま動く。保存した実行状態は復元しない。
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| 配列・`IEnumerable<T>` は `Contains`・`Count()`・`ToList()`・`ToArray()` だけ。`List<int>` の `xs.Count()` は誤り | LINQ のメソッド（[B4.11](#pc6c-rules)）。`xs.Count()`・`xs.Count(pred)` も使える |
+| `List<T>.AddRange` は足す要素がなくても版を進めた（`foreach` の中の空の `AddRange` が `collection_modified`） | .NET と同じく、足す要素がなければ版を進めない。LINQ の結果は 1 つずつ足す |
+| `new List<T>(xs)` は `ToList` の呼び出し | `$NewList` の呼び出し（LINQ の結果は列挙して 1 つずつ足す） |
+| `Type.Seq(element)` | `Type.Seq(element, ordered)`（`IOrderedEnumerable<T>`。1 引数の構築子は残した）。`IOrderedEnumerable` は組み込みの型の名前（自分の型の名前に使えない） |
+| `CheckResult` は 5 項目 | 6 項目目 `methodNames`（実行器へ渡すメソッドの名前。5 項目の構築子は残した） |
+| 実行時の並びの値は `ScriptArray`・`ScriptView` | 読む前の LINQ の結果（`Linq.Seq`）が加わった。`Values.typeName` は `IEnumerable` |
+| 診断 136 種類、言語・コンパイラ・命令形式・保存形式の版 5、命令 82 個 | 138 種類（`not_comparable`・`linq_method_group`）、版 6、命令は 82 個のまま。版 5 の実行状態は復元しない。マシンとモブの個別プログラムは止まったまま（起動し直すと `Main` から動く）、共有 AI は `Main` からやり直す |
+
+**アドオンの移行の手順**
+
+1. `IEnumerable<T>` を受けるホストの関数は、読む前の LINQ の並びを受け取ると `json_type` の誤りになる（中身は関数を呼ばないと決まらない）。利用者には `ToList()` で渡すよう案内する。
+2. 型を読むアドオンは、`Type.Seq` の `ordered` を見る（`IOrderedEnumerable<T>`）。`CheckResult` を作るアドオンは 6 項目の構築子か、残した 5 項目の構築子を使う。
+3. 再ビルドし、`AddRange` の後の `foreach` の誤りを当てにしていた所がないか確かめる。

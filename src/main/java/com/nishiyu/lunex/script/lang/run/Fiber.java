@@ -14,7 +14,7 @@ final class Fiber {
     enum State { READY, WAITING, DONE }
 
     /** 呼び出しの枠。 */
-    abstract static sealed class Frame permits ScriptFrame, LoopFrame {
+    abstract static sealed class Frame permits ScriptFrame, LoopFrame, LinqFrame {
     }
 
     /** スクリプトの関数の枠。 */
@@ -75,6 +75,18 @@ final class Fiber {
             this.version = version;
             this.index = index;
             this.out = out;
+        }
+    }
+
+    /**
+     * LINQ の読む処理（PC-6c。{@link Linq.Run}）の枠。渡した関数を呼ぶたびに、この枠の上にスクリプトの枠を積む。
+     * 状態はすべて {@link Linq.Run} にあり、途中で予算が切れても保存しても続きから動かせる。
+     */
+    static final class LinqFrame extends Frame {
+        final Linq.Run run;
+
+        LinqFrame(Linq.Run run) {
+            this.run = run;
         }
     }
 
