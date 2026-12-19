@@ -47,6 +47,8 @@ public final class Hover {
             if (Types.nonNull(owner) instanceof Type.Opaque o) {
                 Type.Opaque declaring = o.declaringType(id.name);
                 qualified = (declaring == null ? o.name() : declaring.name()) + "." + id.name;
+            } else if (owner instanceof Type.TypeName n) {
+                qualified = n.type().name() + "." + id.name; // enum の項目（Direction.Up。PC-6a）
             }
             return new Info(id.span(), id.name, "MEMBER", Types.display(t), qualified);
         }

@@ -59,7 +59,6 @@ class MachineNativesTest {
 
         Set<String> extra = new TreeSet<>(natives.keys());
         extra.removeAll(wanted);
-        extra.removeIf(k -> k.startsWith(ScriptDirections.TYPE + ".")); // 方向はすべて実装する（台帳は宣言した分だけ求める）
         assertEquals(Set.of(), extra, "台帳にない実装（書き間違い）");
     }
 
@@ -151,6 +150,24 @@ class MachineNativesTest {
                 () -> ScriptDirections.requireAbsolute(ScriptDirections.of("Front"), "Probe.GetRedstone"));
         assertEquals(RuntimeCode.HOST_ERROR, e.code());
         assertTrue(e.message(Locale.JAPANESE).contains("Direction.Front"), e.message(Locale.JAPANESE));
+        // 定義にない番号（(Direction)42）も絶対方向ではない（PC-6a）
+        var odd = assertThrows(com.nishiyu.lunex.script.lang.run.ScriptError.class,
+                () -> ScriptDirections.requireAbsolute(new com.nishiyu.lunex.script.lang.run.EnumValue(ScriptDirections.TYPE, 42), "Probe.GetRedstone"));
+        assertTrue(odd.message(Locale.JAPANESE).contains("(Direction)42"), odd.message(Locale.JAPANESE));
+        // Direction 以外の値は受け取らない
+        assertThrows(com.nishiyu.lunex.script.lang.run.ScriptError.class, () -> ScriptDirections.requireAbsolute("North", "Probe.GetRedstone"));
+    }
+
+    @Test
+    void directionValuesMatchTheLedgerEnum() {
+        // ホストが作る Direction の値（ScriptDirections）と台帳の enum は、項目と番号まで同じ（PC-6a）
+        for (com.nishiyu.lunex.script.lang.decl.HostKind h : com.nishiyu.lunex.script.lang.decl.HostKind.values()) {
+            var t = LEDGER.fullDeclarations(h).namedTypes().get("Direction");
+            assertEquals(ScriptDirections.TYPE.describe(), ((com.nishiyu.lunex.script.lang.types.Type.EnumType) t).describe(), h.toString());
+        }
+        assertEquals(2, ScriptDirections.of(Direction.NORTH).value());
+        assertEquals("Up", ScriptDirections.of(Direction.UP).name());
+        assertEquals(6, ScriptDirections.absolutes().count());
     }
 
     @Test

@@ -333,7 +333,7 @@ class ScriptSyntaxTest {
                 {"class A { class B {} }", "unsupported_class"},
                 {"interface I {}", "unsupported_class"},
                 {"struct P {}", "unsupported_class"},
-                {"enum E { A }", "unsupported_class"},
+                {"enum E { A }", "enum_place"},
                 {"f(this);", "unsupported_this"},
                 {"try { a(); } catch (e) { b(); }", "unsupported_try"},
                 {"throw x;", "unsupported_throw"},

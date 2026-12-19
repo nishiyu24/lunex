@@ -191,6 +191,8 @@ public final class BlockTree {
             case Ast.Param prm -> prm.name == id;
             case FunctionDecl f -> f.name == id;
             case ClassDecl c -> c.name == id;
+            case EnumDecl e -> e.name == id;
+            case EnumMember m -> m.name == id;
             case UsingDirective u -> u.name == id;
             case ForEach f -> f.name == id;
             case Member m -> m.property == id;

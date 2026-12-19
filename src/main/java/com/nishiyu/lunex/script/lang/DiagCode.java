@@ -158,8 +158,8 @@ public enum DiagCode {
             "{0} cannot be created with new (only List, Dictionary and record types such as Pos can)"),
     NOT_CONSTANT(ERROR, "const の値は定数（数・文字列・bool と、それらの計算）にしてください",
             "A const value must be a constant (numbers, strings, bools and operations on them)"),
-    CONST_TYPE(ERROR, "const にできるのは int・double・bool・string だけです（{0} 型です）",
-            "Only int, double, bool and string can be const (got {0})"),
+    CONST_TYPE(ERROR, "const にできるのは int・double・bool・string と enum だけです（{0} 型です）",
+            "Only int, double, bool, string and enum values can be const (got {0})"),
     SWITCH_FALLTHROUGH(ERROR, "case の最後は break・return・continue で終えてください（次の case には進めません）",
             "A switch section must end with break, return or continue (control cannot fall through)"),
     OBSERVER_ASSIGN(ERROR, "条件の中では外側の {0} を書き換えられません", "A condition cannot change {0} from an outer scope"),
@@ -177,8 +177,8 @@ public enum DiagCode {
             "{0} cannot be used with {1} (C# returns 0 or false instead of null when nothing is found); use {2}"),
     STRING_INDEX(ERROR, "文字列の添字 [] は使えません（C# では char 型になります）。1 文字の文字列は {0}.Substring(i, 1) で取り出します",
             "Strings cannot be indexed with [] (C# returns a char); use {0}.Substring(i, 1) for a one-character string"),
-    DICTIONARY_KEY(ERROR, "Dictionary の鍵にできるのは int・double・bool・string だけです（{0} 型です）",
-            "Dictionary keys must be int, double, bool or string ({0} was given)"),
+    DICTIONARY_KEY(ERROR, "Dictionary の鍵にできるのは int・double・bool・string と enum だけです（{0} 型です）",
+            "Dictionary keys must be int, double, bool, string or an enum ({0} was given)"),
 
     // ---- 台帳の API の C# の書き方（PC-3） ----
     NAMED_ARGUMENT_ORDER(ERROR, "名前付き引数の後に、名前のない引数は置けません", "A positional argument cannot follow a named argument"),
@@ -188,7 +188,22 @@ public enum DiagCode {
     DUPLICATE_ARGUMENT(ERROR, "引数 {0} を 2 回渡しています", "The argument {0} is given more than once"),
     MISSING_ARGUMENT(ERROR, "{1} の引数 {0} がありません", "The argument {0} of {1} is missing"),
     EVENT_USAGE(ERROR, "イベント {0} は += と -= でハンドラーを付け外しするときだけ使えます（{0} += (…) => { … };）",
-            "The event {0} can only be used to add or remove a handler with += and -= ({0} += (…) => { … };)");
+            "The event {0} can only be used to add or remove a handler with += and -= ({0} += (…) => { … };)"),
+
+    // ---- よく使う C#（PC-6） ----
+    ENUM_PLACE(ERROR, "enum はプログラムのクラスの中（フィールド・メソッドと同じ所）に書きます",
+            "An enum must be declared inside the program class, alongside its fields and methods"),
+    ENUM_BASE(ERROR, "enum の値の型は書けません（いつも int です）", "An enum cannot declare its underlying type (it is always int)"),
+    ENUM_VALUE(ERROR, "enum の項目の値は int の定数（数と、その計算）にしてください",
+            "An enum member value must be an int constant (numbers and operations on them)"),
+    ENUM_DUPLICATE_VALUE(ERROR, "{0} の値 {1} は {2} と同じです（項目ごとに違う値にします）",
+            "{0} has the value {1}, the same as {2} (give each member its own value)"),
+    TYPE_AS_VALUE(ERROR, "{0} は型なので値として使えません（{0}.項目 のように書きます）",
+            "{0} is a type and cannot be used as a value (write {0}.Member)"),
+    TYPE_NAME_TAKEN(ERROR, "{0} はすでにある型・API の名前なので、自分の型の名前に使えません",
+            "{0} is already the name of a type or an API, so it cannot name your own type"),
+    INCONSISTENT_ACCESSIBILITY(ERROR, "{1} の {0} は、それより見える範囲の狭い型 {2} を使っています（{2} を同じ修飾子にするか、{0} を private にします）",
+            "{0} uses the type {2}, which is less accessible than the {1} member (give {2} the same modifier or make {0} private)");
 
     private final Diagnostic.Severity severity;
     private final String ja;

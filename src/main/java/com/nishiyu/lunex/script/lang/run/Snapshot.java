@@ -41,9 +41,10 @@ public final class Snapshot {
      * 保存形式の版（形を変えたら上げる）。版 2（PE-5）でホストが持ち続ける値（{@link ScriptInstance#pin}）を末尾に足した。
      * 版 3（PC-2）で配列・辞書の変更の版、辞書の Keys・Values（{@link ScriptView}）、{@code ForEach} の枠の版を足した。
      * 版 4（PC-3）で辞書の置き場所と空きの順（{@link SlotMap}。.NET の Dictionary と同じ並び）、record の名前、ホストの処理を始めた関数の名前を足した。
-     * この版だけを読む（版 3 以前は {@link Reason#FORMAT_VERSION} で拒む）。
+     * 版 5（PC-6a）で enum の値（型の名前と int の値）を足した。{@code Direction} はホストの値から enum の値になった。
+     * この版だけを読む（版 4 以前は {@link Reason#FORMAT_VERSION} で拒む）。
      */
-    public static final int FORMAT_VERSION = 4;
+    public static final int FORMAT_VERSION = 5;
     private static final int MAGIC = 0x4C58534E; // "LXSN"
 
     public enum Reason {
@@ -85,7 +86,7 @@ public final class Snapshot {
 
     // 値の印
     private static final int V_NULL = 0, V_FALSE = 1, V_TRUE = 2, V_INT = 3, V_DOUBLE = 4, V_STRING = 5, V_REF = 6, V_UNSET = 7,
-            V_HOST = 8, V_NAMESPACE = 9, V_METHOD = 10;
+            V_HOST = 8, V_NAMESPACE = 9, V_METHOD = 10, V_ENUM = 11;
     // 参照する値の種類
     private static final int H_ARRAY = 0, H_MAP = 1, H_CELL = 2, H_CLOSURE = 3, H_TASK = 4, H_VIEW = 5;
 
@@ -396,6 +397,11 @@ public final class Snapshot {
                     out.writeByte(V_NAMESPACE);
                     out.writeUTF(n.name());
                 }
+                case EnumValue e -> {
+                    out.writeByte(V_ENUM);
+                    out.writeUTF(e.type().name());
+                    out.writeInt(e.value());
+                }
                 case MethodRef m -> {
                     out.writeByte(V_METHOD);
                     value(m.receiver());
@@ -566,9 +572,9 @@ public final class Snapshot {
                         for (int k = 0; k < n; k++) {
                             if (in.readBoolean()) {
                                 Object key = rawValue();
-                                // 鍵は数・文字列・bool だけ（参照の解決をしないので、参照や重なりは壊れた保存）
-                                if (!(key instanceof Integer || key instanceof Double || key instanceof Boolean || key instanceof String)
-                                        || m.entries.containsKey(key)) {
+                                // 鍵は数・文字列・bool・enum だけ（参照の解決をしないので、参照や重なりは壊れた保存）
+                                if (!(key instanceof Integer || key instanceof Double || key instanceof Boolean || key instanceof String
+                                        || key instanceof EnumValue) || m.entries.containsKey(key)) {
                                     throw corrupt("dictionary key");
                                 }
                                 m.entries.restoreSlot(key, rawValue());
@@ -838,6 +844,18 @@ public final class Snapshot {
                     yield h;
                 }
                 case V_NAMESPACE -> new Namespace(in.readUTF());
+                case V_ENUM -> {
+                    // プログラムで宣言した enum、なければ宣言（台帳）の enum。名前で引く（項目と値はプログラムの ID が保証する）
+                    String type = in.readUTF();
+                    int value = in.readInt();
+                    com.nishiyu.lunex.script.lang.types.Type.EnumType et = program.enumType(type);
+                    if (et == null && inst.natives().declarations().namedTypes().get(type)
+                            instanceof com.nishiyu.lunex.script.lang.types.Type.EnumType d) {
+                        et = d;
+                    }
+                    if (et == null) throw new RejectException(Reason.UNRESOLVED_REFERENCE, "enum " + type);
+                    yield new EnumValue(et, value);
+                }
                 case V_METHOD -> {
                     Object recv = rawValue();
                     yield new MethodRefPending(recv, in.readUTF());

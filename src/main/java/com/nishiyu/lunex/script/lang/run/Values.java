@@ -13,7 +13,7 @@ import java.util.Map;
  *       {@code null} は Java の null</li>
  *   <li>配列と {@code List<T>} は {@link ScriptArray}、オブジェクト・{@code Dictionary}・dynamic のオブジェクトは {@link ScriptMap}、
  *       辞書の {@code Keys}・{@code Values} は {@link ScriptView}、関数は {@link Closure} か {@link MethodRef}、
- *       完了を待てる処理は {@link ScriptTask}、ゲームの値は {@link HostValue}</li>
+ *       完了を待てる処理は {@link ScriptTask}、ゲームの値は {@link HostValue}、enum の値は {@link EnumValue}（PC-6a）</li>
  * </ul>
  */
 public final class Values {
@@ -43,7 +43,7 @@ public final class Values {
             if (x instanceof Integer && y instanceof Integer) return x.intValue() == y.intValue();
             return x.doubleValue() == y.doubleValue();
         }
-        if (a instanceof String || a instanceof Boolean || a instanceof Namespace) return a.equals(b);
+        if (a instanceof String || a instanceof Boolean || a instanceof Namespace || a instanceof EnumValue) return a.equals(b);
         if (a instanceof HostValue x && b instanceof HostValue y) return x.hostId().equals(y.hostId());
         if (a instanceof MethodRef x && b instanceof MethodRef y) {
             return x.name().equals(y.name()) && (x.receiver() == y.receiver() || equal(x.receiver(), y.receiver()));
@@ -86,6 +86,7 @@ public final class Values {
             case ScriptTask t -> "Task";
             case HostValue h -> h.hostType();
             case Namespace n -> n.name();
+            case EnumValue e -> e.type().name();
             default -> v.getClass().getSimpleName();
         };
     }
@@ -127,6 +128,7 @@ public final class Values {
             case Integer i -> i.toString();
             case Double d -> formatDouble(d);
             case Boolean b -> b ? "true" : "false";
+            case EnumValue e -> e.text();
             case ScriptArray a -> displayContainer(a);
             case ScriptMap m when m.record != null -> recordText(m);
             case ScriptMap m -> displayContainer(m);
@@ -266,6 +268,7 @@ public final class Values {
             case Float f -> (double) f;
             case String s -> s;
             case HostValue h -> h;
+            case EnumValue e -> e;
             case ScriptArray a -> a;
             case ScriptMap m -> m;
             case ScriptView w -> w;

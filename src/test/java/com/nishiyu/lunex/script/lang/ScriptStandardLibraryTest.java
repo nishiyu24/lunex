@@ -424,8 +424,9 @@ class ScriptStandardLibraryTest {
         assertEquals(List.of("1:not_constructible"), codes("var a = new HashSet<int>();"));
         assertEquals(List.of("1:type_argument_count"), codes("var a = new List<int, int>();"));
         assertEquals(List.of("1:type_mismatch"), codes("var a = new List<int>(5);"));
-        // 鍵は値で比べられる型だけ（C# より狭い。ゲームの値・配列・dynamic は鍵にできない）
-        assertEquals(List.of("1:dictionary_key"), codes("Dictionary<Direction, int> d = new();"));
+        // 鍵は値で比べられる型だけ（C# より狭い。ゲームの値・配列・dynamic は鍵にできない。enum はできる）
+        assertEquals(List.of("1:dictionary_key"), codes("Dictionary<Entity, int> d = new();"));
+        assertEquals(List.of(), codes("Dictionary<Direction, int> d = new();")); // enum は値で比べる（PC-6a）
         assertEquals(List.of("1:dictionary_key"), codes("var d = new Dictionary<int[], int>();"));
         assertEquals(List.of("1:dictionary_key"), codes("Dictionary<dynamic, int>? d = null;"));
         assertEquals(List.of(), codes("Dictionary<bool, double> a = new();\nDictionary<int, List<string>> b = new();"));
@@ -516,9 +517,9 @@ class ScriptStandardLibraryTest {
 
     @Test
     void olderSnapshotFormatsAreRejected() {
-        assertEquals(4, Snapshot.FORMAT_VERSION);
-        assertEquals(3, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION);
-        assertEquals(3, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION);
+        assertEquals(5, Snapshot.FORMAT_VERSION); // PC-6a: enum の値
+        assertEquals(4, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION);
+        assertEquals(4, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION);
     }
 
     // ------------------------------------------------------------------

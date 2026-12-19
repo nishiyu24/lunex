@@ -18,7 +18,10 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class CSharpRunTest {
 
-    /** {@code Main} の本体。Lunex では {@code MachineScript} の {@code void Main()}、C# でも同じ形で動かす。 */
+    /**
+     * {@code Main} の本体。Lunex では {@code MachineScript} の {@code void Main()}、C# でも同じ形で動かす。
+     * {@code @@} の前はクラスのメンバー（{@link CSharpAgreementTest#program}）。
+     */
     static final List<String> CASES = List.of(
             // Dictionary: Remove で空いた所に次の項目が入る（後から空いた所から）
             """
@@ -193,6 +196,67 @@ class CSharpRunTest {
             Console.WriteLine(string.Join(",", Array.ConvertAll(arr, x => x + 1)));
             Console.WriteLine(arr.Count());
             Console.WriteLine(arr.ToList().Count);
+            """,
+            // PC-6a: enum（値・文字・比べ方・辞書の鍵・既定の値・型変換）
+            """
+            enum State { Idle, Walking = 5, Running, Done = -2 }
+            State field;
+            State? maybe;
+            State Next(State s) {
+                switch (s) {
+                    case State.Idle:
+                        return State.Walking;
+                    case State.Walking:
+                        return State.Running;
+                    default:
+                        return State.Done;
+                }
+            }
+            @@
+            State s = State.Running;
+            Console.WriteLine(s);
+            Console.WriteLine((int)s);
+            Console.WriteLine((State)5);
+            Console.WriteLine((State)42);
+            Console.WriteLine((State)(-2));
+            Console.WriteLine($"{s}/{State.Idle}/{(State)7}");
+            Console.WriteLine(s.ToString() + "!");
+            Console.WriteLine(State.Idle < State.Done);
+            Console.WriteLine(State.Walking <= State.Running && State.Running > State.Walking);
+            Console.WriteLine(s == State.Running);
+            Console.WriteLine(s != (State)6);
+            Console.WriteLine((State)6 == s);
+            Console.WriteLine(field);
+            Console.WriteLine(maybe == null);
+            maybe = State.Done;
+            Console.WriteLine(maybe);
+            Console.WriteLine(Next(State.Idle));
+            Console.WriteLine(Next(Next(State.Idle)));
+            var d = new Dictionary<State, string>();
+            d[State.Done] = "d";
+            d[State.Idle] = "i";
+            d[(State)0] = "zero";
+            Console.WriteLine(string.Join(",", d.Keys));
+            Console.WriteLine(string.Join(",", d.Values));
+            Console.WriteLine(d.ContainsKey(State.Running));
+            List<State> l = [State.Running, State.Idle, State.Done];
+            Console.WriteLine(string.Join(",", l));
+            Console.WriteLine(l.Contains(State.Idle));
+            Console.WriteLine(l.IndexOf(State.Done));
+            Console.WriteLine(l.FindAll(x => x > State.Idle).Count);
+            State[] arr2 = [State.Done, (State)9];
+            Console.WriteLine(string.Join("|", arr2));
+            int total = 0;
+            foreach (var x in l) total += (int)x;
+            Console.WriteLine(total);
+            Func<State, string> name = x => x.ToString();
+            Console.WriteLine(name(State.Walking));
+            const State C = State.Done;
+            Console.WriteLine(C);
+            Console.WriteLine(Direction.North);
+            Console.WriteLine((int)Direction.Right);
+            Console.WriteLine((Direction)3);
+            Console.WriteLine(Direction.Front == Direction.Front);
             """);
 
     @Test
@@ -201,7 +265,7 @@ class CSharpRunTest {
         // Lunex
         List<List<String>> lunex = new ArrayList<>();
         for (String body : CASES) {
-            ScriptRunner r = ScriptRunner.start("public class Program : MachineScript {\npublic override void Main() {\n" + body + "\n}\n}\n");
+            ScriptRunner r = ScriptRunner.start(CSharpAgreementTest.program(body));
             r.ticks(2);
             assertEquals(List.of(), r.reported.stream().map(e -> e.describe(r.program.source())).toList(), body);
             lunex.add(r.logs);
@@ -212,6 +276,7 @@ class CSharpRunTest {
                 public abstract class MachineScript { public abstract void Main(); }
                 public sealed record Pos(int X, int Y, int Z);
                 public sealed record HttpResponse(bool Ok, int Status, string Body, string Error);
+                public enum Direction { Up, Down, North, South, East, West, Front, Back, Left, Right }
                 public static class Runner {
                     public static void Main() {
                         Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -219,8 +284,7 @@ class CSharpRunTest {
         for (int i = 0; i < CASES.size(); i++) cs.append("        Console.WriteLine(\"=== ").append(i).append("\");\n        new Case").append(i).append(".Program().Main();\n");
         cs.append("        Console.WriteLine(\"=== end\");\n    }\n}\n");
         for (int i = 0; i < CASES.size(); i++) {
-            cs.append("namespace Case").append(i).append(" {\npublic class Program : MachineScript {\npublic override void Main() {\n")
-                    .append(CASES.get(i)).append("\n}\n}\n}\n");
+            cs.append("namespace Case").append(i).append(" {\n").append(CSharpAgreementTest.program(CASES.get(i))).append("}\n");
         }
         Map<String, String> files = new LinkedHashMap<>();
         files.put("GlobalUsings.cs", "global using System;\nglobal using System.Collections.Generic;\nglobal using System.Linq;\n");

@@ -228,6 +228,21 @@ public final class BlockView {
                 if (c.base != null) r.punct(":").add(type(c.base));
                 r.body(body("members", tree.list(tree.id(c) + ":members")));
             }
+            case EnumDecl e -> {
+                // enum（PC-6a）: 項目の名前は文字、値は式の欄
+                cat = "class";
+                modifiers(r, e.modifiers);
+                r.kw("enum").add(new Text(e.name.name, "lit")).punct("{");
+                for (int i = 0; i < e.members.size(); i++) {
+                    EnumMember m = e.members.get(i);
+                    if (!e.singleLine) r.newRow();
+                    r.add(new Text(m.name.name, "lit"));
+                    if (m.value != null) r.op("=").add(slot("value", m.value));
+                    if (i < e.members.size() - 1) r.punct(",");
+                }
+                if (!e.singleLine) r.newRow();
+                r.punct("}");
+            }
             case VarDecl v -> {
                 cat = "variable";
                 modifiers(r, v.modifiers);

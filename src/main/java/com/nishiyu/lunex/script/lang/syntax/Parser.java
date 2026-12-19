@@ -216,6 +216,16 @@ public final class Parser {
         return t.is("string") && peek(1).is(".");
     }
 
+    /** {@code (Name)} の次の字句が型変換の値の始まりか（C# 12.9.7 の規則）。 */
+    private static boolean castFollows(Token t) {
+        return switch (t.kind()) {
+            case IDENT, NUMBER, STRING, INTERP_FULL, INTERP_HEAD -> true;
+            case KEYWORD -> !t.text().equals("as") && !t.text().equals("is");
+            case PUNCT -> t.is("~") || t.is("!") || t.is("(");
+            default -> false;
+        };
+    }
+
     private static boolean isTypeKeyword(Token t) {
         return t.kind() == Token.Kind.KEYWORD && TYPE_KEYWORDS.contains(t.text());
     }
@@ -446,7 +456,11 @@ public final class Parser {
                 case "switch" -> {
                     return parseSwitch();
                 }
-                case "struct", "interface", "enum", "record" -> throw fail(DiagCode.UNSUPPORTED_CLASS, t.text());
+                case "enum" -> {
+                    if (!ctx.classBody) throw fail(DiagCode.ENUM_PLACE);
+                    return parseEnum(t.start(), List.of());
+                }
+                case "struct", "interface", "record" -> throw fail(DiagCode.UNSUPPORTED_CLASS, t.text());
                 case "try", "catch", "finally" -> throw fail(DiagCode.UNSUPPORTED_TRY);
                 case "throw" -> throw fail(DiagCode.UNSUPPORTED_THROW);
                 case "namespace" -> throw fail(DiagCode.UNSUPPORTED_MODULE, t.text());
@@ -532,6 +546,10 @@ public final class Parser {
             return parseClass(start, mods);
         }
         if (at("const")) return parseConst(start, mods);
+        if (at("enum")) {
+            if (!ctx.classBody) throw fail(DiagCode.ENUM_PLACE);
+            return parseEnum(start, mods);
+        }
         boolean async = false;
         if (at("async") && scanType(pos + 1) > 0 && isIdent(tokenAt(scanType(pos + 1)))) {
             next();
@@ -600,6 +618,34 @@ public final class Parser {
         }
         next();
         return fin(new ClassDecl(from(start), mods, name, base, members));
+    }
+
+    /**
+     * {@code enum 名前 { 項目, 項目 = 値, … }}（クラスの中だけ。PC-6a）。最後の項目の後のカンマと、閉じ括弧の後の {@code ;} は C# と同じく
+     * 書いてよい（書式化で消す）。値の型（{@code : byte}）は書けない。
+     */
+    private Stmt parseEnum(int start, List<Mod> mods) {
+        expect("enum");
+        Ident name = parseBindingName();
+        if (at(":")) throw fail(DiagCode.ENUM_BASE);
+        if (at("<")) throw fail(DiagCode.UNSUPPORTED_CLASS, "generic enum");
+        Token open = expect("{");
+        List<EnumMember> members = new ArrayList<>();
+        while (!at("}")) {
+            if (cur().kind() == Token.Kind.EOF) fail(DiagCode.EXPECTED, "'}'", cur().display());
+            int ms = cur().start();
+            Ident member = parseBindingName();
+            Expr value = eat("=") ? parseConditional() : null;
+            members.add(fin(new EnumMember(from(ms), member, value)));
+            if (!eat(",")) {
+                if (!at("}")) fail(DiagCode.EXPECTED, "',' or '}'", cur().display());
+                break;
+            }
+        }
+        Token close = next();
+        boolean single = source.newlinesBetween(open.start(), close.end()) == 0;
+        eat(";");
+        return fin(new EnumDecl(from(start), mods, name, members, single));
     }
 
     /** 型の後: {@code 名前(…)} なら関数、そうでなければ変数の宣言。 */
@@ -915,8 +961,9 @@ public final class Parser {
                         return fin(new Update(from(start), t.text(), true, target));
                     }
                     case "(" -> {
-                        // (int)x・(double)x
-                        if (isTypeKeyword(peek(1)) && peek(2).is(")")) {
+                        // (int)x・(double)x。(State)1 のような名前の型は C# と同じく、閉じ括弧の次が ~ ! ( 名前 リテラル
+                        // キーワード（as・is 以外）のときだけ型変換（(a)-1 は引き算。PC-6a）
+                        if ((isTypeKeyword(peek(1)) || (peek(1).kind() == Token.Kind.IDENT && castFollows(peek(3)))) && peek(2).is(")")) {
                             next();
                             TypeNode type = parseType();
                             expect(")");

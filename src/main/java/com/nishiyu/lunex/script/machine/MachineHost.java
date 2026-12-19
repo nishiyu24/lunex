@@ -3,13 +3,11 @@ package com.nishiyu.lunex.script.machine;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.network.ProgramSync;
-import com.nishiyu.lunex.script.ScriptDirections;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.decl.Permission;
-import com.nishiyu.lunex.script.lang.run.HostValue;
 import com.nishiyu.lunex.script.lang.run.Limits;
 import com.nishiyu.lunex.script.lang.run.ScriptError;
 import com.nishiyu.lunex.script.lang.run.ScriptHost;
@@ -469,11 +467,6 @@ public final class MachineHost implements ScriptHost {
                         new com.nishiyu.lunex.network.packet.s2c.S2CPackets.ErrorToastS2CPacket("File: " + program + "\nLine: " + pos.trim() + "\nError: " + error.message(locale())));
             }
         }
-    }
-
-    @Override
-    public HostValue resolve(String hostType, String hostId) {
-        return ScriptDirections.resolve(hostType, hostId);
     }
 
     /** システムの行を端末に出す（メインフレームの組み立てなど）。 */

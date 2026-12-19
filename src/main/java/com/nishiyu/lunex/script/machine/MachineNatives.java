@@ -104,16 +104,12 @@ final class MachineNatives implements ScriptLedger.Binder {
 
     @Override
     public Natives.Function bind(String key) {
-        Natives.Function d = ScriptDirections.bind(key);
-        if (d != null) return d;
         return functions.get(key);
     }
 
     /** 実装した名前（試験で、台帳のマシンの項目と過不足がないことを確かめる）。 */
     java.util.Set<String> keys() {
-        java.util.Set<String> out = new java.util.TreeSet<>(functions.keySet());
-        for (String n : ScriptDirections.NAMES) out.add(ScriptDirections.TYPE + "." + n);
-        return out;
+        return new java.util.TreeSet<>(functions.keySet());
     }
 
     private void fn(String key, Natives.Function f) {

@@ -1,7 +1,6 @@
 package com.nishiyu.lunex.script.mob;
 
 import com.nishiyu.lunex.bio.entity.grid.MobGridController;
-import com.nishiyu.lunex.script.ScriptDirections;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.editor.ScriptEditorService;
 import com.nishiyu.lunex.script.lang.LunexScript;
@@ -42,7 +41,7 @@ class MobNativesTest {
     void everyMobNameHasAnImplementationAndNoImplementationIsUndeclared() {
         MobNatives natives = new MobNatives();
         Set<String> wanted = requested(LEDGER.full(HostKind.MOB));
-        assertTrue(wanted.size() > 35, "モブの名前が少なすぎる: " + wanted);
+        assertTrue(wanted.size() > 30, "モブの名前が少なすぎる: " + wanted); // PC-6a で Direction の項目（10）は結び付けから外れた
         assertEquals(requested(MobScripts.context()), wanted, "モブには機能・権限がない（全部入りと同じ）");
         List<String> missing = new ArrayList<>();
         for (String k : wanted) if (natives.bind(k) == null && LEDGER.implementation(HostKind.MOB, k) == null) missing.add(k);
@@ -50,7 +49,6 @@ class MobNativesTest {
 
         Set<String> extra = new TreeSet<>(natives.keys());
         extra.removeAll(wanted);
-        extra.removeIf(k -> k.startsWith(ScriptDirections.TYPE + "."));
         assertEquals(Set.of(), extra, "台帳にない実装（書き間違い）");
     }
 

@@ -81,11 +81,15 @@ public final class CSharpStubs {
         List<CatalogEntry> catalog = ledger.catalog(ctx).stream().filter(c -> c.source().startsWith(source)).toList();
         Map<String, List<CatalogEntry>> byOwner = new LinkedHashMap<>();
         Map<String, CatalogEntry> types = new LinkedHashMap<>();
+        Map<String, CatalogEntry> enums = new LinkedHashMap<>();
+        Map<String, List<CatalogEntry>> constants = new LinkedHashMap<>();
         Set<String> namespaces = new LinkedHashSet<>();
         for (CatalogEntry c : catalog) {
             switch (c.kind()) {
                 case TYPE -> types.put(c.qualified(), c);
                 case NAMESPACE -> namespaces.add(c.qualified());
+                case ENUM -> enums.putIfAbsent(c.qualified(), c);
+                case CONSTANT -> constants.computeIfAbsent(c.qualified().substring(0, c.qualified().lastIndexOf('.')), k -> new ArrayList<>()).add(c);
                 default -> {
                     int dot = c.qualified().lastIndexOf('.');
                     String owner = dot < 0 ? "" : c.qualified().substring(0, dot);
@@ -120,6 +124,23 @@ public final class CSharpStubs {
         sb.append("    public static class Json\n    {\n");
         sb.append("        [Lunex.Observe]\n        public static dynamic Parse(string json) => throw null!;\n");
         sb.append("        [Lunex.Observe]\n        public static string Stringify(dynamic value) => throw null!;\n    }\n");
+
+        // enum（PC-6a。値は宣言の順に 0 から。C# と同じ既定の値なので = は書かない）
+        for (CatalogEntry en : enums.values()) {
+            sb.append('\n');
+            doc(sb, en.doc(), "    ");
+            sb.append("    public enum ").append(en.qualified()).append("\n    {\n");
+            List<CatalogEntry> list = constants.getOrDefault(en.qualified(), List.of());
+            Set<String> seen = new LinkedHashSet<>();
+            List<CatalogEntry> unique = list.stream().filter(c -> seen.add(c.qualified())).toList();
+            for (int i = 0; i < unique.size(); i++) {
+                CatalogEntry c = unique.get(i);
+                doc(sb, c.doc(), "        ");
+                sb.append("        ").append(ident(c.qualified().substring(c.qualified().lastIndexOf('.') + 1)))
+                        .append(i < unique.size() - 1 ? ",\n" : "\n");
+            }
+            sb.append("    }\n");
+        }
 
         Set<String> done = new LinkedHashSet<>();
         for (CatalogEntry t : types.values()) {

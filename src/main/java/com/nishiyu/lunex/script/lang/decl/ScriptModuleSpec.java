@@ -35,6 +35,20 @@ public final class ScriptModuleSpec {
     }
 
     /**
+     * enum（PC-6a。C# の {@code enum}）。項目の値は宣言の順に 0, 1, 2 …。スクリプトは {@code Direction.Up} で読み、
+     * ホストの関数は {@code com.nishiyu.lunex.script.lang.run.EnumValue} で受け取る（{@code name()} が項目の名前）。
+     */
+    public record EnumDecl(String name, List<EnumConstant> constants, Doc doc) {
+        public List<String> names() {
+            return constants.stream().map(EnumConstant::name).toList();
+        }
+    }
+
+    /** enum の項目 1 つ。{@code doc} が null なら説明がない（台帳の検証で誤り）。 */
+    public record EnumConstant(String name, Doc doc) {
+    }
+
+    /**
      * 関数・項目 1 つ。{@code owner} は API の入れ物か型の名前で、null なら一番外側。{@code signature} は C# 風の型
      * （{@code Task<HttpResponse> (string url)}・{@code double}）。{@code doc} が null なら説明がない（台帳の検証で誤り）。
      */
@@ -82,6 +96,7 @@ public final class ScriptModuleSpec {
     private final Permission permission;
     private final Doc doc;
     private final List<TypeDecl> types;
+    private final List<EnumDecl> enums;
     private final List<String> namespaces;
     private final List<Member> members;
     private final List<EventDecl> events;
@@ -94,6 +109,7 @@ public final class ScriptModuleSpec {
         this.permission = b.permission;
         this.doc = b.doc;
         this.types = List.copyOf(b.types);
+        this.enums = b.enums.stream().map(EnumDraft::build).toList();
         this.namespaces = List.copyOf(b.namespaces);
         this.members = b.members.stream().map(MemberDraft::build).toList();
         this.events = b.events.stream().map(EventDraft::build).toList();
@@ -135,6 +151,11 @@ public final class ScriptModuleSpec {
 
     public List<TypeDecl> types() {
         return types;
+    }
+
+    /** このモジュールが作る enum（{@link Builder#enumType}）。 */
+    public List<EnumDecl> enums() {
+        return enums;
     }
 
     /** このモジュールが作る API の入れ物（{@code http}）。 */
@@ -181,6 +202,30 @@ public final class ScriptModuleSpec {
         }
     }
 
+    private static final class EnumDraft {
+        final String name;
+        final Doc doc;
+        final List<ConstantDraft> constants = new ArrayList<>();
+
+        EnumDraft(String name, Doc doc) {
+            this.name = name;
+            this.doc = doc;
+        }
+
+        EnumDecl build() {
+            return new EnumDecl(name, constants.stream().map(c -> new EnumConstant(c.name, c.doc)).toList(), doc);
+        }
+    }
+
+    private static final class ConstantDraft {
+        final String name;
+        Doc doc;
+
+        ConstantDraft(String name) {
+            this.name = name;
+        }
+    }
+
     private static final class EventDraft {
         final String owner;
         final String name;
@@ -204,6 +249,8 @@ public final class ScriptModuleSpec {
         private Permission permission;
         private Doc doc = Doc.EMPTY;
         private final List<TypeDecl> types = new ArrayList<>();
+        private final List<EnumDraft> enums = new ArrayList<>();
+        private EnumDraft currentEnum;
         private final List<String> namespaces = new ArrayList<>();
         private final List<MemberDraft> members = new ArrayList<>();
         private final List<EventDraft> events = new ArrayList<>();
@@ -251,6 +298,26 @@ public final class ScriptModuleSpec {
         public Builder alias(String name, String type, String ja, String en) {
             types.add(new TypeDecl(name, null, Objects.requireNonNull(type), Doc.of(ja, en)));
             last = null;
+            return this;
+        }
+
+        /**
+         * enum（PC-6a）。続く {@link #constant} がその項目になる（値は宣言の順に 0, 1, 2 …）。
+         * <pre>{@code .enumType("Direction", "方向", "A direction").constant("Up").doc("上", "Up") …}</pre>
+         */
+        public Builder enumType(String name, String ja, String en) {
+            currentEnum = new EnumDraft(Objects.requireNonNull(name), Doc.of(ja, en));
+            enums.add(currentEnum);
+            last = null;
+            return this;
+        }
+
+        /** 直前の {@link #enumType} の項目。 */
+        public Builder constant(String name) {
+            if (currentEnum == null) throw new IllegalStateException("項目を足す enum がない");
+            ConstantDraft c = new ConstantDraft(Objects.requireNonNull(name));
+            currentEnum.constants.add(c);
+            last = c;
             return this;
         }
 
@@ -320,6 +387,7 @@ public final class ScriptModuleSpec {
             switch (last) {
                 case MemberDraft m -> m.doc = d;
                 case EventDraft e -> e.doc = d;
+                case ConstantDraft c -> c.doc = d;
                 case null, default -> throw new IllegalStateException("doc を付ける関数・イベントがない");
             }
             return this;

@@ -1,6 +1,5 @@
 package com.nishiyu.lunex.script.screen;
 
-import com.nishiyu.lunex.script.ScriptDirections;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.Diagnostic;
 import com.nishiyu.lunex.script.lang.LunexScript;
@@ -103,14 +102,10 @@ public final class ScreenScripts {
 
     /** 実装した名前（試験で、台帳の画面の項目と過不足がないことを確かめる）。 */
     static Set<String> keys() {
-        Set<String> out = new TreeSet<>(Set.of(".Fetch", ".on", ".off"));
-        for (String n : ScriptDirections.NAMES) out.add(ScriptDirections.TYPE + "." + n);
-        return out;
+        return new TreeSet<>(Set.of(".Fetch", ".on", ".off"));
     }
 
     private static Natives.Function bind(String key) {
-        Natives.Function d = ScriptDirections.bind(key);
-        if (d != null) return d;
         return switch (key) {
             case ".Fetch" -> c -> session(c).fetch(c);
             case ".on" -> c -> {
@@ -295,11 +290,6 @@ public final class ScreenScripts {
             String where = error.function() == null ? "" : " (" + error.function() + ")";
             String pos = error.span() != null && error.span().start() <= source.text().length() ? source.position(error.span().start()) + " " : "";
             bridge.log(id, "[Error] " + pos + error.message(locale()) + where);
-        }
-
-        @Override
-        public com.nishiyu.lunex.script.lang.run.HostValue resolve(String hostType, String hostId) {
-            return ScriptDirections.resolve(hostType, hostId);
         }
     }
 

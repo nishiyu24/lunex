@@ -730,22 +730,57 @@ class ScriptTaskTest {
         ScriptRunner r = ScriptRunner.start("""
                 public class Program : MachineScript {
                     public override void Main() {
-                        RedstoneChanged += (side, power) => {
+                        Seen += (who, power) => {
                             Console.WriteLine($"power {power}");
                         };
                     }
                 }
                 """);
         r.ticks(1);
-        r.dispatch("RedstoneChanged", r.world.get("north"), 15);
+        r.dispatch("Seen", r.world.get("zombie"), 15);
         r.saveAndRestore();
         r.ticks(1);
         assertEquals(List.of("power 15"), r.logs);
-        r.dispatch("RedstoneChanged", r.world.get("north"), 3);
+        r.dispatch("Seen", r.world.get("zombie"), 3);
         byte[] data = r.inst.save();
         r.world.clear();
         Snapshot.Rejected gone = assertInstanceOf(Snapshot.Rejected.class, ScriptInstance.restore(r.program, r.natives, r, r.limits, data));
         assertEquals(Snapshot.Reason.UNRESOLVED_REFERENCE, gone.reason());
+    }
+
+    @Test
+    void enumValuesSurviveSaveAndRestore() {
+        // PC-6a: enum の値は型の名前と番号で保存する（ホストに解決を頼まない）。プログラムの enum・台帳の enum・辞書の鍵・待っている間の変数
+        ScriptRunner r = ScriptRunner.start("""
+                public class Program : MachineScript {
+                    enum State { Idle, Walking = 5, Done }
+                    State state = State.Walking;
+                    Dictionary<State, Direction> seen = new();
+                    public override async Task Main() {
+                        RedstoneChanged += (side, power) => {
+                            seen[(State)power] = side;
+                            Console.WriteLine($"{side} {power}");
+                        };
+                        State local = (State)42;
+                        Direction d = Direction.Left;
+                        await Wait(2);
+                        Console.WriteLine($"{state} {local} {d} {(int)d}");
+                        state = State.Done;
+                        await Wait(2);
+                        Console.WriteLine(state);
+                        foreach (var k in seen.Keys) Console.WriteLine($"{k}={seen[k]}");
+                        Console.WriteLine(seen.ContainsKey(State.Idle) && seen[State.Idle] == Direction.North);
+                    }
+                }
+                """);
+        r.ticks(1);
+        r.dispatch("RedstoneChanged", ScriptRunner.direction("North"), 0);
+        r.saveAndRestore();
+        r.ticks(2);
+        r.saveAndRestore();
+        r.dispatch("RedstoneChanged", ScriptRunner.direction("Up"), 6);
+        r.ticks(3);
+        assertEquals(List.of("North 0", "Walking 42 Left 8", "Up 6", "Done", "Idle=North", "Done=Up", "True"), r.logs);
     }
 
     @Test

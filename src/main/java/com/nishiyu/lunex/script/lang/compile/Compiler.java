@@ -5,6 +5,7 @@ import com.nishiyu.lunex.script.lang.Span;
 import com.nishiyu.lunex.script.lang.check.Arguments;
 import com.nishiyu.lunex.script.lang.check.CheckResult;
 import com.nishiyu.lunex.script.lang.check.Symbol;
+import com.nishiyu.lunex.script.lang.run.EnumValue;
 import com.nishiyu.lunex.script.lang.syntax.Ast;
 import com.nishiyu.lunex.script.lang.syntax.Ast.*;
 import com.nishiyu.lunex.script.lang.syntax.Formatter;
@@ -307,15 +308,33 @@ public final class Compiler {
         out().emit(Op.RETURN);
         finish(init, "<module>", 0, false);
         int slots = moduleSlots.size();
+        List<Type.EnumType> enums = new ArrayList<>();
+        for (Stmt s : members) if (s instanceof EnumDecl e && typeOf(e) instanceof Type.EnumType et) enums.add(et);
         List<String> contractList = new ArrayList<>();
         contract.forEach((k, v) -> contractList.add(k + ": " + v));
-        return new CompiledProgram(functions, constants, names, checkTypes, slots, entry, requiredNatives, contractList,
+        return new CompiledProgram(functions, constants, names, checkTypes, slots, entry, requiredNatives, contractList, enums,
                 analysis.syntax().source());
+    }
+
+    /** enum の値を積む（PC-6a）。使った enum の項目と値は API の契約に入れる（台帳の値が変われば別のプログラムになる）。 */
+    private void emitEnum(Type.EnumType type, int value) {
+        contract.put("enum " + type.name(), type.describe());
+        out().emit(Op.CONST, constant(new EnumValue(type, value)));
+    }
+
+    /** {@code State.Idle}（型の名前の項目）なら定数を積んで true。 */
+    private boolean enumConstant(Member m) {
+        if (!(typeOf(m) instanceof Type.EnumType et) || !(typeOf(m.object) instanceof Type.TypeName)) return false;
+        Integer v = et.members().get(m.property.name);
+        if (v == null) throw new IllegalStateException("enum member " + m.property.name);
+        emitEnum(et, v);
+        return true;
     }
 
     /** 初期値を省いたフィールドの既定値（int は 0、double は 0.0、bool は false、null になりうる型は null）。 */
     private void emitDefault(Type t) {
-        if (t == Types.INT) out().emit(Op.INT, 0);
+        if (t instanceof Type.EnumType et) emitEnum(et, 0); // C# と同じく値 0（0 の項目がなくても）
+        else if (t == Types.INT) out().emit(Op.INT, 0);
         else if (t == Types.DOUBLE) out().emit(Op.CONST, constant(0.0));
         else if (t == Types.BOOL) out().emit(Op.FALSE);
         else out().emit(Op.NULL);
@@ -544,6 +563,7 @@ public final class Compiler {
         switch (s) {
             case UsingDirective u -> throw new IllegalStateException("using in a body"); // 検査で誤りにする
             case ClassDecl c -> throw new IllegalStateException("class in a body");
+            case EnumDecl e -> throw new IllegalStateException("enum in a body");
             case VarDecl v -> {
                 for (Declarator d : v.declarators) {
                     Symbol sym = symbol(d.name);
@@ -894,6 +914,11 @@ public final class Compiler {
                 Type from = Types.nonNull(typeOf(c.operand));
                 if (target == Types.INT && from == Types.DOUBLE) out().emit(Op.D2I);
                 else if (target == Types.DOUBLE && from == Types.INT) out().emit(Op.I2D);
+                else if (target == Types.INT && from instanceof Type.EnumType) out().emit(Op.E2I);
+                else if (target instanceof Type.EnumType et && from == Types.INT) {
+                    contract.put("enum " + et.name(), et.describe());
+                    out().emit(Op.TO_ENUM, constant(et));
+                }
             }
             case Await a -> {
                 expr(a.operand);
@@ -984,6 +1009,15 @@ public final class Compiler {
                 out().emit(b.op.equals("==") ? Op.EQ : Op.NE);
             }
             default -> {
+                if (Types.nonNull(typeOf(b.left)) instanceof Type.EnumType) {
+                    // enum の大小は値で比べる（PC-6a）
+                    expr(b.left);
+                    out().emit(Op.E2I);
+                    expr(b.right);
+                    out().emit(Op.E2I);
+                    binaryOp(b.op, Types.INT, Types.INT);
+                    return;
+                }
                 expr(b.left);
                 expr(b.right);
                 binaryOp(b.op, typeOf(b.left), typeOf(b.right));
@@ -1230,6 +1264,7 @@ public final class Compiler {
     private void chainLink(Expr e, Label end) {
         switch (e) {
             case Member m -> {
+                if (enumConstant(m)) return;
                 chainObject(m.object, end);
                 if (m.optional) out().jump(Op.JUMP_IF_NULL, end);
                 out().span = m.property.span();

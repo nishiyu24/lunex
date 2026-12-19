@@ -22,7 +22,7 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Node
-            permits Program, Stmt, Expr, TypeNode, Declarator, Param, SwitchCase, TypeMember, TypeParam {
+            permits Program, Stmt, Expr, TypeNode, Declarator, Param, SwitchCase, TypeMember, TypeParam, EnumMember {
 
         private Span span;
         private List<Comment> leading = List.of();
@@ -130,7 +130,7 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Stmt extends Node
-            permits UsingDirective, ClassDecl, VarDecl, FunctionDecl, Return, If, Switch, For, ForEach, While, DoWhile, Break,
+            permits UsingDirective, ClassDecl, EnumDecl, VarDecl, FunctionDecl, Return, If, Switch, For, ForEach, While, DoWhile, Break,
             Continue, Block, ExprStmt, Empty, ErrorStmt {
         Stmt(Span span) {
             super(span);
@@ -204,6 +204,48 @@ public final class Ast {
         @Override
         public List<Node> children() {
             return list(name, base, members);
+        }
+    }
+
+    /**
+     * {@code public enum State { Idle, Walking = 5, Running }}（PC-6a）。プログラムのクラスの中にだけ書ける（C# の入れ子の型）。
+     * 値の型は int。{@code singleLine} は中括弧の中を 1 行に書いた（書式化で 1 行のまま書き戻す）。
+     */
+    public static final class EnumDecl extends Stmt {
+        public final List<Mod> modifiers;
+        public final Ident name;
+        public final List<EnumMember> members;
+        public final boolean singleLine;
+
+        public EnumDecl(Span span, List<Mod> modifiers, Ident name, List<EnumMember> members, boolean singleLine) {
+            super(span);
+            this.modifiers = modifiers;
+            this.name = name;
+            this.members = members;
+            this.singleLine = singleLine;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(name, members);
+        }
+    }
+
+    /** 列挙の項目 1 つ（{@code Walking = 5}。値を省けば前の項目の値 + 1、先頭なら 0）。 */
+    public static final class EnumMember extends Node {
+        public final Ident name;
+        /** 書いた値（省いたら null）。 */
+        public final Expr value;
+
+        public EnumMember(Span span, Ident name, Expr value) {
+            super(span);
+            this.name = name;
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(name, value);
         }
     }
 

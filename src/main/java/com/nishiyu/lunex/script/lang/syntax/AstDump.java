@@ -105,6 +105,19 @@ public final class AstDump {
                 children(c.members);
                 close();
             }
+            case EnumDecl e -> {
+                open("enum");
+                mods(e.modifiers);
+                child(e.name);
+                children(e.members);
+                close();
+            }
+            case EnumMember m -> {
+                open("member");
+                child(m.name);
+                child(m.value);
+                close();
+            }
             case VarDecl v -> {
                 open(v.kind.name().toLowerCase(java.util.Locale.ROOT));
                 mods(v.modifiers);

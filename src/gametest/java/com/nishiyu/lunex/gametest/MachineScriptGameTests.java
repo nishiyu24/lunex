@@ -185,7 +185,7 @@ public class MachineScriptGameTests {
                 public class Program : MachineScript {
                     public override void Main() {
                         RedstoneChanged += (side, power) => {
-                            if (side == Direction.East) Console.WriteLine("east " + power);
+                            if (side == Direction.East) Console.WriteLine($"east {power} {side} {(int)side}");
                         };
                         Console.WriteLine("input " + Redstone.GetAnalogRedstoneInput("self:west"));
                     }
@@ -205,7 +205,8 @@ public class MachineScriptGameTests {
         helper.runAfterDelay(5, () -> helper.setBlock(probePos.east(), Blocks.REDSTONE_BLOCK));
         helper.succeedWhen(() -> {
             helper.assertTrue(logged(h, "input 15"), "赤石の入力: " + h.log());
-            helper.assertTrue(logged(h, "east 15"), "プローブの面の変化が redstone のイベントになる: " + h.log());
+            // Direction は enum（PC-6a）: 文字は項目の名前、int にすると宣言の順の番号
+            helper.assertTrue(logged(h, "east 15 East 4"), "プローブの面の変化が redstone のイベントになる: " + h.log());
             cleanup(helper.getLevel().getServer(), ws);
         });
     }
@@ -295,12 +296,19 @@ public class MachineScriptGameTests {
         String ws = freshWorkspace();
         MachineHost first = start(helper, ws, """
                 public class Program : MachineScript {
+                    enum Phase { Counting, Done }
+                    Phase phase = Phase.Counting;
+
                     public override void Main() {
                         Console.WriteLine("started");
                         int n = 0;
+                        Direction facing = Direction.West;
                         Tick += () => {
                             n = n + 1;
-                            if (n == 40) Console.WriteLine("forty");
+                            if (n == 40) {
+                                phase = Phase.Done;
+                                Console.WriteLine($"forty {phase} {facing}");
+                            }
                         };
                     }
                 }
@@ -320,7 +328,7 @@ public class MachineScriptGameTests {
             helper.assertTrue(second != first, "新しいホスト");
             helper.succeedWhen(() -> {
                 helper.assertTrue(second.isRunning(), "続きから動く: " + second.log());
-                helper.assertTrue(logged(second, "forty"), "変数 n が続きから数える: " + second.log());
+                helper.assertTrue(logged(second, "forty Done West"), "変数 n が続きから数え、enum の値も戻る（PC-6a）: " + second.log());
                 helper.assertTrue(!logged(second, "started"), "main をやり直さない: " + second.log());
                 cleanup(helper.getLevel().getServer(), ws);
             });

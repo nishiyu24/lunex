@@ -381,6 +381,16 @@ final class Interpreter {
                 fr.push(v instanceof Double d ? (Object) StandardNatives.toInt(d) : v);
                 fr.pc = pc + 1;
             }
+            case Op.E2I -> {
+                Object v = fr.pop();
+                fr.push(v instanceof EnumValue e ? (Object) e.value() : v);
+                fr.pc = pc + 1;
+            }
+            case Op.TO_ENUM -> {
+                Object v = fr.pop();
+                fr.push(new EnumValue((Type.EnumType) program.constant(code[pc + 1]), (Integer) v));
+                fr.pc = pc + 2;
+            }
             case Op.CHECK_TYPE -> {
                 Object v = fr.pop();
                 fr.push(checkJson(v, program.checkType(code[pc + 1]), program.name(code[pc + 2])));
@@ -772,6 +782,10 @@ final class Interpreter {
             case Boolean b -> {
                 if (!name.equals("ToString")) throw new ScriptError(RuntimeCode.MISSING_NATIVE, "bool." + name);
                 yield Values.text(b);
+            }
+            case EnumValue e -> {
+                if (!name.equals("ToString")) throw new ScriptError(RuntimeCode.MISSING_NATIVE, e.type().name() + "." + name);
+                yield e.text();
             }
             case ScriptArray a -> arrayMethod(f, a, name, args);
             case ScriptView w -> seqMethod(w.items(), name, args);

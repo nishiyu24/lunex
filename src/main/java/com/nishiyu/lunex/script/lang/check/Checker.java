@@ -107,13 +107,26 @@ public final class Checker {
     private static final Set<Modifier> CONST_MODIFIERS = java.util.EnumSet.of(
             Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE);
     private static final Set<Modifier> CLASS_MODIFIERS = java.util.EnumSet.of(Modifier.PUBLIC, Modifier.INTERNAL);
+    private static final Set<Modifier> TYPE_MODIFIERS = java.util.EnumSet.of(
+            Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE);
+    /** 型の名前として書ける組み込みの名前（自分の型の名前に使えない。PC-6a）。 */
+    private static final Set<String> BUILTIN_TYPE_NAMES = Set.of("Task", "Func", "Action", "Predicate", "Converter", "List",
+            "Dictionary", "IEnumerable", "Program");
 
     /** 誤りの呼び先の引数を検査している深さ（型のないラムダの引数を続きの誤りにしない）。 */
     private int unknownCallee;
 
     private final Source source;
     private final Declarations decls;
-    private final TypeResolver resolver;
+    /** 型の名前（宣言の型と、プログラムのクラスの中で宣言した enum。PC-6a）。 */
+    private final Map<String, Type> namedTypes;
+    private TypeResolver resolver;
+    /** プログラムで宣言した enum と、その見える範囲（{@link #checkAccessibility}）。 */
+    private final Map<Type.EnumType, List<Mod>> userEnums = new LinkedHashMap<>();
+    /** プログラムのクラスの修飾子（クラスがなければ空）。 */
+    private List<Mod> classModifiers = List.of();
+    /** 項目を読むために書いた型の名前（{@code State.Idle} の {@code State}。ここ以外で型の名前を値にすると誤り）。 */
+    private Ident typeNameAllowed;
     private final List<Diagnostic> diags = new ArrayList<>();
     private final Map<Node, Type> types = new IdentityHashMap<>();
     private final Map<Ident, Symbol> resolutions = new IdentityHashMap<>();
@@ -138,7 +151,8 @@ public final class Checker {
     private Checker(Source source, Declarations decls) {
         this.source = source;
         this.decls = decls;
-        this.resolver = new TypeResolver(decls.namedTypes(), this::addDiagnostic);
+        this.namedTypes = new LinkedHashMap<>(decls.namedTypes());
+        this.resolver = new TypeResolver(namedTypes, this::addDiagnostic);
     }
 
     /** 構文解析の結果を検査する。構文の診断も合わせて返す。 */
@@ -250,6 +264,7 @@ public final class Checker {
         List<Stmt> members;
         if (cls != null) {
             members = cls.members;
+            classModifiers = cls.modifiers;
             checkClassHeader(cls);
         } else {
             // クラスのない文字（入口を求めない部品の検査。入口があれば外枠の誤り）
@@ -261,8 +276,223 @@ public final class Checker {
             for (Stmt s : program.body) if (s instanceof FunctionDecl || s instanceof VarDecl) members.add(s);
         }
         fn = new FnCtx(null, false, false, false, members);
+        declareEnums(members, cls);
         checkMembers(members);
+        checkAccessibility(members);
         if (cls != null) checkEntry(cls);
+    }
+
+    // ---- enum（PC-6a） ----
+
+    /** 列挙の定数の値（検査器の定数の計算。{@code State.Idle}・{@code (State)1}）。 */
+    private record EnumConst(Type.EnumType type, long value) {
+        @Override
+        public String toString() {
+            String n = type.nameOf((int) value);
+            return n != null ? type.name() + "." + n : "(" + type.name() + ")" + value;
+        }
+    }
+
+    /**
+     * クラスの中の enum を先に宣言する（フィールドとメソッドの型に書けるように）。値は int の定数で、省けば前の値 + 1（先頭は 0）。
+     * 同じ値の項目・台帳の型と同じ名前は誤り（C# は許すが、Lunex は狭くする。B4.9）。
+     */
+    private void declareEnums(List<Stmt> members, ClassDecl cls) {
+        boolean any = false;
+        for (Stmt s : members) {
+            if (!(s instanceof EnumDecl e)) continue;
+            any = true;
+            checkModifiers(e.modifiers, TYPE_MODIFIERS);
+            String name = e.name.name;
+            if (decls.namedTypes().containsKey(name) || decls.globals().containsKey(name) || BUILTIN_TYPE_NAMES.contains(name)
+                    || name.equals(Declarations.ENTRY_NAME) || (cls != null && name.equals(cls.name.name))) {
+                report(DiagCode.TYPE_NAME_TAKEN, e.name, name);
+            }
+            Map<String, Integer> values = new LinkedHashMap<>();
+            Map<Integer, String> byValue = new HashMap<>();
+            long next = 0;
+            for (EnumMember m : e.members) {
+                long v = next;
+                boolean valid = true;
+                if (m.value != null) {
+                    Long c = enumValue(m.value);
+                    valid = c != null;
+                    if (valid) v = c;
+                } else if (next > Integer.MAX_VALUE) {
+                    report(DiagCode.CONSTANT_OVERFLOW, m.name); // C# の CS0543（前の項目が int の最大値）
+                    valid = false;
+                    v = 0;
+                }
+                next = v + 1;
+                if (values.containsKey(m.name.name)) {
+                    report(DiagCode.DUPLICATE_DECLARATION, m.name, m.name.name);
+                    continue;
+                }
+                if (valid) {
+                    String same = byValue.putIfAbsent((int) v, m.name.name);
+                    if (same != null) report(DiagCode.ENUM_DUPLICATE_VALUE, m.name, m.name.name, v, same);
+                }
+                values.put(m.name.name, (int) v);
+            }
+            Type.EnumType type = new Type.EnumType(name, values);
+            types.put(e, type);
+            Symbol sym = declare(e.name, Symbol.Kind.TYPE, e);
+            sym.member = true;
+            sym.type = new Type.TypeName(type);
+            sym.initialized = true;
+            if (!namedTypes.containsKey(name)) namedTypes.put(name, type);
+            userEnums.put(type, e.modifiers);
+        }
+        if (any) resolver = new TypeResolver(namedTypes, this::addDiagnostic);
+    }
+
+    /** 列挙の項目の値（int の定数。数・単項の +・-・~ と二項の計算だけ。名前は使えない）。定数でなければ診断して null。 */
+    private Long enumValue(Expr e) {
+        Object v = switch (e) {
+            case NumberLit n -> {
+                if (!n.integer) yield null;
+                if (n.intValue > Integer.MAX_VALUE) {
+                    report(DiagCode.INT_OUT_OF_RANGE, n, n.raw);
+                    yield Boolean.FALSE;
+                }
+                yield n.intValue;
+            }
+            case Unary u -> {
+                if (u.op.equals("-") && u.operand instanceof NumberLit n && n.integer && n.intValue == 2147483648L && !n.parenthesized) {
+                    yield (long) Integer.MIN_VALUE;
+                }
+                Long x = u.op.equals("!") ? null : enumValue(u.operand);
+                if (x == null) yield Boolean.FALSE;
+                yield switch (u.op) {
+                    case "-" -> {
+                        if (!inInt(-x)) {
+                            report(DiagCode.CONSTANT_OVERFLOW, u);
+                            yield Boolean.FALSE;
+                        }
+                        yield -x;
+                    }
+                    case "~" -> ~x;
+                    default -> x;
+                };
+            }
+            case Binary b -> {
+                Long x = enumValue(b.left);
+                if (x == null) yield Boolean.FALSE;
+                Long y = enumValue(b.right);
+                if (y == null) yield Boolean.FALSE;
+                long r;
+                switch (b.op) {
+                    case "+" -> r = x + y;
+                    case "-" -> r = x - y;
+                    case "*" -> r = x * y;
+                    case "/", "%" -> {
+                        if (y == 0) {
+                            report(DiagCode.CONSTANT_DIVISION_BY_ZERO, b);
+                            yield Boolean.FALSE;
+                        }
+                        r = b.op.equals("/") ? x / y : x % y;
+                    }
+                    case "<<" -> r = x.intValue() << (y & 31);
+                    case ">>" -> r = x.intValue() >> (y & 31);
+                    case "&" -> r = x & y;
+                    case "|" -> r = x | y;
+                    case "^" -> r = x ^ y;
+                    default -> {
+                        yield null;
+                    }
+                }
+                if (!inInt(r)) {
+                    report(DiagCode.CONSTANT_OVERFLOW, b);
+                    yield Boolean.FALSE;
+                }
+                yield r;
+            }
+            default -> null;
+        };
+        if (v instanceof Long l) return l;
+        if (v == null) report(DiagCode.ENUM_VALUE, e);
+        return null;
+    }
+
+    /** 見える範囲（C# の accessibility domain を、自分・派生（同じ／別の組み立て）・組み立て・外の 5 つの印で表す）。 */
+    private int accessMask(List<Mod> mods) {
+        int own = 1;
+        for (Mod m : mods) {
+            own = switch (m.kind()) {
+                case PUBLIC -> 31;
+                case INTERNAL -> 1 | 2 | 4;
+                case PROTECTED -> 1 | 2 | 8;
+                default -> own;
+            };
+        }
+        int cls = Ast.has(classModifiers, Modifier.PUBLIC) ? 31 : 1 | 2 | 4;
+        return own & cls;
+    }
+
+    /**
+     * メンバーの型に、メンバーより見える範囲の狭い enum を使っていないか（C# の CS0050・CS0051・CS0052。PC-6a）。
+     * 例: {@code enum State { … }}（private）を {@code public State Get()} の戻り値に使う。
+     */
+    private void checkAccessibility(List<Stmt> members) {
+        if (userEnums.isEmpty()) return;
+        for (Stmt s : members) {
+            switch (s) {
+                case VarDecl v -> {
+                    if (v.type != null) accessible(v.modifiers, types.get(v.type), v.declarators.get(0).name);
+                }
+                case FunctionDecl f -> {
+                    Symbol sym = resolutions.get(f.name);
+                    if (sym != null && sym.type instanceof Type.Function t) {
+                        if (accessible(f.modifiers, t.result(), f.name)) {
+                            for (Type.Param p : t.params()) if (!accessible(f.modifiers, p.type(), f.name)) break;
+                        }
+                    }
+                }
+                default -> {
+                }
+            }
+        }
+    }
+
+    private boolean accessible(List<Mod> memberMods, Type t, Ident at) {
+        if (t == null) return true;
+        int member = accessMask(memberMods);
+        for (Type.EnumType e : enumsIn(t, new ArrayList<>())) {
+            List<Mod> mods = userEnums.get(e);
+            if (mods == null) continue;
+            if ((member & ~accessMask(mods)) != 0) {
+                report(DiagCode.INCONSISTENT_ACCESSIBILITY, at, at.name, accessText(memberMods), e.name());
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String accessText(List<Mod> mods) {
+        for (Mod m : mods) if (m.kind().isAccess()) return m.kind().text();
+        return "private";
+    }
+
+    private static List<Type.EnumType> enumsIn(Type t, List<Type.EnumType> out) {
+        switch (t) {
+            case Type.EnumType e -> out.add(e);
+            case Type.Array a -> enumsIn(a.element(), out);
+            case Type.ListOf l -> enumsIn(l.element(), out);
+            case Type.Seq q -> enumsIn(q.element(), out);
+            case Type.MapOf m -> {
+                enumsIn(m.key(), out);
+                enumsIn(m.value(), out);
+            }
+            case Type.Task task -> enumsIn(task.result(), out);
+            case Type.Union u -> u.members().forEach(m -> enumsIn(m, out));
+            case Type.Function f -> {
+                enumsIn(f.result(), out);
+                for (Type.Param p : f.params()) enumsIn(p.type(), out);
+            }
+            default -> {
+            }
+        }
+        return out;
     }
 
     private int firstWordLength(Stmt s) {
@@ -326,6 +556,8 @@ public final class Checker {
                 }
                 case ClassDecl c -> {
                 }
+                case EnumDecl e -> {
+                }
                 default -> {
                     report(DiagCode.CLASS_MEMBER, head(s, 1 + firstWordLength(s)));
                     checkStmt(s);
@@ -384,7 +616,7 @@ public final class Checker {
     }
 
     private static boolean hasDefault(Type t) {
-        return t == Types.INT || t == Types.DOUBLE || t == Types.BOOL || Types.isNullable(t);
+        return t == Types.INT || t == Types.DOUBLE || t == Types.BOOL || t instanceof Type.EnumType || Types.isNullable(t);
     }
 
     private void checkEntry(ClassDecl cls) {
@@ -616,6 +848,10 @@ public final class Checker {
                 report(DiagCode.UNSUPPORTED_CLASS, c.name, "nested class");
                 return true;
             }
+            case EnumDecl e -> {
+                report(DiagCode.ENUM_PLACE, e.name);
+                return true;
+            }
             case VarDecl v -> {
                 for (Declarator d : v.declarators) checkDeclarator(v, d);
                 return true;
@@ -707,7 +943,7 @@ public final class Checker {
         if (v.type != null) {
             Type declared = types.containsKey(v.type) ? types.get(v.type) : resolver.resolve(v.type);
             types.put(v.type, declared);
-            if (v.kind == VarKind.CONST && declared != Types.ERROR && !(declared instanceof Type.Prim)) {
+            if (v.kind == VarKind.CONST && declared != Types.ERROR && !(declared instanceof Type.Prim) && !(declared instanceof Type.EnumType)) {
                 if (v.declarators.get(0) == d) report(DiagCode.CONST_TYPE, v.type, show(declared));
                 declared = Types.ERROR;
             }
@@ -771,6 +1007,8 @@ public final class Checker {
                 Symbol sym = scope.lookup(id.name);
                 yield sym != null && sym.kind == Symbol.Kind.CONST;
             }
+            case Member m -> !m.optional && m.object instanceof Ident id && !id.parenthesized
+                    && scope.lookup(id.name) instanceof Symbol sym && sym.type instanceof Type.TypeName;
             case Unary u -> isConstant(u.operand);
             case Cast c -> isConstant(c.operand);
             case Binary b -> !b.op.equals("??") && isConstant(b.left) && isConstant(b.right);
@@ -1190,6 +1428,8 @@ public final class Checker {
                 Symbol sym = resolutions.get(id);
                 yield sym != null && sym.kind == Symbol.Kind.CONST ? sym.constant : null;
             }
+            case Member m when t instanceof Type.EnumType et && types.get(m.object) instanceof Type.TypeName ->
+                    new EnumConst(et, et.members().get(m.property.name));
             case Unary u -> foldUnary(u);
             case Cast c -> foldCast(c, t);
             case Binary b -> foldBinary(b, t);
@@ -1237,7 +1477,13 @@ public final class Checker {
     private Object foldCast(Cast c, Type target) {
         Object o = constants.get(c.operand);
         if (o == null) return null;
+        if (target instanceof Type.EnumType et) {
+            if (o instanceof Long l) return new EnumConst(et, l);
+            if (o instanceof EnumConst ec) return new EnumConst(et, ec.value());
+            return null;
+        }
         if (target == Types.INT) {
+            if (o instanceof EnumConst ec) return ec.value();
             if (o instanceof Long) return o;
             if (o instanceof Double d) {
                 double tr = d < 0 ? Math.ceil(d) : Math.floor(d);
@@ -1268,6 +1514,18 @@ public final class Checker {
                 case "||", "|" -> x || y;
                 case "^", "!=" -> x != y;
                 case "==" -> x == y;
+                default -> null;
+            };
+        }
+        if (l instanceof EnumConst x && r instanceof EnumConst y) {
+            int cmp = Long.compare(x.value(), y.value());
+            return switch (op) {
+                case "==" -> cmp == 0;
+                case "!=" -> cmp != 0;
+                case "<" -> cmp < 0;
+                case ">" -> cmp > 0;
+                case "<=" -> cmp <= 0;
+                case ">=" -> cmp >= 0;
                 default -> null;
             };
         }
@@ -1350,7 +1608,12 @@ public final class Checker {
         return switch (e) {
             case Ident id -> {
                 if (id == probeTarget) captureProbe(expected);
-                yield identType(id);
+                Type t = identType(id);
+                if (t instanceof Type.TypeName && id != typeNameAllowed) {
+                    report(DiagCode.TYPE_AS_VALUE, id, id.name);
+                    yield Types.ERROR;
+                }
+                yield t;
             }
             case NumberLit n -> {
                 if (!n.integer) {
@@ -1460,7 +1723,10 @@ public final class Checker {
             runtimeChecks.put(c.operand, target);
             return target;
         }
-        boolean ok = Types.isNumeric(target) ? Types.isNumeric(t) : Types.isAssignable(t, target);
+        boolean ok;
+        if (target instanceof Type.EnumType) ok = t == Types.INT || t.equals(target); // (State)1。ほかの enum・double からは変えない
+        else if (target == Types.INT && t instanceof Type.EnumType) ok = true; // (int)State.Idle
+        else ok = Types.isNumeric(target) ? Types.isNumeric(t) : Types.isAssignable(t, target);
         if (!ok) report(DiagCode.INVALID_CAST, c, show(t), show(target));
         return target;
     }
@@ -1522,6 +1788,8 @@ public final class Checker {
             if (op.equals("+") && (isString(left) || isString(right))) return Types.STRING;
             return Types.ERROR;
         }
+        // 同じ enum どうしは値の大小で比べられる（C# と同じ。足し算などの計算はない）
+        if (relational(op) && left instanceof Type.EnumType && left.equals(right)) return Types.BOOL;
         boolean nums = Types.isNumeric(left) && Types.isNumeric(right);
         Type numeric = left == Types.DOUBLE || right == Types.DOUBLE ? Types.DOUBLE : Types.INT;
         switch (op) {
@@ -1853,7 +2121,14 @@ public final class Checker {
 
     /** {@code a.b}・{@code a[i]}・{@code a(…)} の {@code a}: null の可能性を {@code ?.} で外すか、診断する。 */
     private Link objectOf(Expr object, boolean optional) {
-        Link base = chainOf(object);
+        Ident savedAllowed = typeNameAllowed;
+        typeNameAllowed = object instanceof Ident id && !id.parenthesized ? id : null;
+        Link base;
+        try {
+            base = chainOf(object);
+        } finally {
+            typeNameAllowed = savedAllowed;
+        }
         Type t = base.own;
         boolean shorted = base.shorted;
         if (Types.isNullable(t)) {

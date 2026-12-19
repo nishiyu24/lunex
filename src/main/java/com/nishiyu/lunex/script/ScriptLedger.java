@@ -75,9 +75,9 @@ public final class ScriptLedger {
         }
     }
 
-    /** 項目の種類。 */
+    /** 項目の種類。{@code ENUM} は enum の型（PC-6a）、{@code CONSTANT} はその項目（{@code Direction.Up}。owner が enum の名前）。 */
     public enum Kind {
-        TYPE, NAMESPACE, FUNCTION, PROPERTY, EVENT
+        TYPE, NAMESPACE, FUNCTION, PROPERTY, EVENT, ENUM, CONSTANT
     }
 
     /**
@@ -88,7 +88,7 @@ public final class ScriptLedger {
                         String owner, String name, String signature, Doc doc, boolean derived) {
         public String qualified() {
             return switch (kind) {
-                case TYPE, NAMESPACE -> name;
+                case TYPE, NAMESPACE, ENUM -> name;
                 default -> owner == null ? name : owner + "." + name;
             };
         }
@@ -150,6 +150,14 @@ public final class ScriptLedger {
             for (TypeDecl t : s.types()) {
                 entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.TYPE, null, t.name(),
                         t.alias() != null ? t.alias() : (t.supertype() == null ? "" : ": " + t.supertype()), t.doc(), false));
+            }
+            for (ScriptModuleSpec.EnumDecl en : s.enums()) {
+                entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.ENUM, null, en.name(),
+                        "enum { " + String.join(", ", en.names()) + " }", en.doc(), false));
+                for (ScriptModuleSpec.EnumConstant c : en.constants()) {
+                    entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.CONSTANT, en.name(), c.name(), en.name(),
+                            c.doc() == null ? Doc.EMPTY : c.doc(), false));
+                }
             }
             for (String ns : s.namespaces()) {
                 entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.NAMESPACE, null, ns, "", s.doc(), false));
@@ -344,6 +352,16 @@ public final class ScriptLedger {
         Declarations.Builder b = Declarations.standard();
         if (ctx.host() == HostKind.AI) b.removeGlobal("Wait");
         List<Entry> applicable = entries.stream().filter(e -> e.appliesTo(ctx)).toList();
+        // enum（PC-6a）が先（ほかの型・関数の形に書ける）。項目の値は宣言の順に 0, 1, 2 …
+        Set<String> enums = new java.util.HashSet<>();
+        for (Entry e : applicable) {
+            if (e.kind() != Kind.ENUM || !enums.add(e.name())) continue;
+            List<String> names = new ArrayList<>();
+            for (Entry c : applicable) {
+                if (c.kind() == Kind.CONSTANT && c.source().equals(e.source()) && e.name().equals(c.owner())) names.add(c.name());
+            }
+            b.enumType(e.name(), names);
+        }
         // 型: 名前で区別する型（親が先）→ 別名 → 入れ物 → 項目・イベント
         List<Entry> pending = new ArrayList<>(applicable.stream().filter(e -> e.kind() == Kind.TYPE && !isAlias(e)).toList());
         Set<String> declared = new java.util.HashSet<>();
@@ -432,6 +450,7 @@ public final class ScriptLedger {
                 case TYPE -> isAlias(e) && decls.namedTypes().get(e.name()) instanceof Type.Obj o ? Types.displayFields(o)
                         : isAlias(e) ? Types.display(decls.namedTypes().get(e.name())) : e.signature();
                 case NAMESPACE -> "";
+                case ENUM -> e.signature();
                 default -> {
                     resolve(decls, e.signature()); // ホストの型の名前で読めることを確かめる
                     yield e.signature(); // 引数の名前と既定値を残すため、宣言の書き方のまま見せる
@@ -488,7 +507,9 @@ public final class ScriptLedger {
             String member = e.kind() == Kind.EVENT ? "on" : e.name();
             String owner = e.owner();
             String key = (owner == null ? "" : owner) + "." + member;
-            if (e.kind() == Kind.TYPE || e.kind() == Kind.NAMESPACE || !done.add(key)) continue;
+            // enum の項目は値（定数）で、関数の結び付けは要らない
+            if (e.kind() == Kind.TYPE || e.kind() == Kind.NAMESPACE || e.kind() == Kind.ENUM || e.kind() == Kind.CONSTANT
+                    || !done.add(key)) continue;
             Natives.Function fn = binder == null ? null : binder.bind(key);
             if (fn == null) fn = implementations.get(ctx.host() + "|" + key);
             if (fn == null) fn = unconnected(key);
@@ -512,6 +533,7 @@ public final class ScriptLedger {
         if (dot < 0) return d.globals().containsKey(name) || d.namedTypes().containsKey(name);
         String owner = name.substring(0, dot);
         String member = name.substring(dot + 1);
+        if (d.namedTypes().get(owner) instanceof Type.EnumType en) return en.members().containsKey(member);
         Type t = d.globals().get(owner);
         if (!(t instanceof Type.Opaque)) t = d.namedTypes().get(owner);
         return t instanceof Type.Opaque o && o.member(member) != null;

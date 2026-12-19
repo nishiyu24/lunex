@@ -20,11 +20,11 @@ import java.util.Set;
 public final class CompiledProgram {
 
     /** 言語の版（構文と意味を変えたら上げる）。 */
-    public static final int LANGUAGE_VERSION = 3; // PC-3: 名前付き引数・イベント（+=）・値の型の new・オブジェクト { } の廃止
+    public static final int LANGUAGE_VERSION = 4; // PC-6a: enum
     /** コンパイラの版（同じソースから違う命令列を作るようになったら上げる）。 */
-    public static final int COMPILER_VERSION = 3;
+    public static final int COMPILER_VERSION = 4; // PC-6a: Direction を enum の定数に
     /** 命令形式の版（{@link Op} の番号・引数を変えたら上げる）。 */
-    public static final int BYTECODE_VERSION = 3; // PC-3: ARRANGE
+    public static final int BYTECODE_VERSION = 4; // PC-6a: E2I・TO_ENUM
 
     private final List<FunctionProto> functions;
     private final List<Object> constants;
@@ -34,11 +34,13 @@ public final class CompiledProgram {
     private final int entrySlot;
     private final Set<String> requiredNatives;
     private final List<String> contract;
+    private final List<Type.EnumType> enums;
     private final Source source;
     private final String id;
 
     CompiledProgram(List<FunctionProto> functions, List<Object> constants, List<String> names, List<Type> checkTypes,
-                    int moduleSlots, int entrySlot, Set<String> requiredNatives, List<String> contract, Source source) {
+                    int moduleSlots, int entrySlot, Set<String> requiredNatives, List<String> contract, List<Type.EnumType> enums,
+                    Source source) {
         this.functions = List.copyOf(functions);
         this.constants = List.copyOf(constants);
         this.names = List.copyOf(names);
@@ -47,6 +49,7 @@ public final class CompiledProgram {
         this.entrySlot = entrySlot;
         this.requiredNatives = Set.copyOf(requiredNatives);
         this.contract = List.copyOf(contract);
+        this.enums = List.copyOf(enums);
         this.source = source;
         this.id = computeId();
     }
@@ -92,6 +95,17 @@ public final class CompiledProgram {
         return contract;
     }
 
+    /** プログラムのクラスで宣言した enum（保存した値を復元するときに名前で引く。PC-6a）。 */
+    public List<Type.EnumType> enums() {
+        return enums;
+    }
+
+    /** 名前の enum（プログラムで宣言したもの。なければ null）。 */
+    public Type.EnumType enumType(String name) {
+        for (Type.EnumType e : enums) if (e.name().equals(name)) return e;
+        return null;
+    }
+
     /** 誤りの位置を行・列で示すためのソース。 */
     public Source source() {
         return source;
@@ -119,6 +133,7 @@ public final class CompiledProgram {
             for (String n : names) sb.append("name ").append(n).append('\n');
             for (Type t : checkTypes) sb.append("type ").append(com.nishiyu.lunex.script.lang.types.Types.display(t)).append('\n');
             for (String c : contract) sb.append("api ").append(c).append('\n');
+            for (Type.EnumType e : enums) sb.append(e.describe()).append('\n');
             return HexFormat.of().formatHex(md.digest(sb.toString().getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);

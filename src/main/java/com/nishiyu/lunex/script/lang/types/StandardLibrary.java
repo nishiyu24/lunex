@@ -21,6 +21,8 @@ public final class StandardLibrary {
     private static final Map<String, Type> INT_MEMBERS = new LinkedHashMap<>();
     private static final Map<String, Type> DOUBLE_MEMBERS = new LinkedHashMap<>();
     private static final Map<String, Type> BOOL_MEMBERS = new LinkedHashMap<>();
+    /** enum の値の項目（PC-6a。{@code ToString} は項目の名前）。 */
+    private static final Map<String, Type> ENUM_MEMBERS = new LinkedHashMap<>();
     private static final Map<String, Type> ARRAY_MEMBERS = new LinkedHashMap<>();
     private static final Map<String, Type> LIST_MEMBERS = new LinkedHashMap<>();
     private static final Map<String, Type> SEQ_MEMBERS = new LinkedHashMap<>();
@@ -55,6 +57,7 @@ public final class StandardLibrary {
             put(b, env, m, "ToString", "observe string ()", "ToString", "observe string (string format)");
         }
         put(b, env, BOOL_MEMBERS, "ToString", "observe string ()");
+        put(b, env, ENUM_MEMBERS, "ToString", "observe string ()");
 
         // 配列は大きさを変えられない（C# と同じ）。並べ替え・探す処理は Array の静的なメソッド
         ARRAY_MEMBERS.put("Length", Types.INT);
@@ -181,6 +184,9 @@ public final class StandardLibrary {
         for (String e : new String[]{"string", "string?", "int", "double", "bool", "dynamic"}) {
             b.member("string", "Join", "observe string (string separator, IEnumerable<" + e + "> values)");
         }
+        // enum の並び（C# の Join<T>。enum はプログラムごとに違うので、要素の型を「文字にできる enum」とだけ書く。PC-6a）
+        b.member("string", "Join", new Type.Function(List.of(), List.of(new Type.Param("separator", Types.STRING, false, false),
+                new Type.Param("values", new Type.Seq(Types.PRINTABLE), false, false)), Types.STRING, true));
         b.member("string", "IsNullOrEmpty", "observe bool (string? value)");
 
         b.global("Wait", "Task (int ticks)");
@@ -199,6 +205,9 @@ public final class StandardLibrary {
             case Type.Prim p when p == Types.INT -> INT_MEMBERS.get(name);
             case Type.Prim p when p == Types.DOUBLE -> DOUBLE_MEMBERS.get(name);
             case Type.Prim p when p == Types.BOOL -> BOOL_MEMBERS.get(name);
+            case Type.EnumType e -> ENUM_MEMBERS.get(name);
+            // 型の名前の項目は列挙の項目（State.Idle の型は State）
+            case Type.TypeName n -> n.type().members().containsKey(name) ? n.type() : null;
             case Type.Array a -> element(ARRAY_MEMBERS.get(name), a.element());
             case Type.ListOf l -> element(LIST_MEMBERS.get(name), l.element());
             case Type.Seq q -> element(SEQ_MEMBERS.get(name), q.element());
@@ -222,6 +231,8 @@ public final class StandardLibrary {
             case Type.Prim p when p == Types.INT -> INT_MEMBERS.keySet();
             case Type.Prim p when p == Types.DOUBLE -> DOUBLE_MEMBERS.keySet();
             case Type.Prim p when p == Types.BOOL -> BOOL_MEMBERS.keySet();
+            case Type.EnumType e -> ENUM_MEMBERS.keySet();
+            case Type.TypeName n -> n.type().members().keySet();
             case Type.Array a -> ARRAY_MEMBERS.keySet();
             case Type.ListOf l -> LIST_MEMBERS.keySet();
             case Type.Seq q -> SEQ_MEMBERS.keySet();

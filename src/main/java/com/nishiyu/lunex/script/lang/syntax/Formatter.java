@@ -194,6 +194,7 @@ public final class Formatter {
                 write(";");
             }
             case ClassDecl c -> classDecl(c);
+            case EnumDecl e -> enumDecl(e);
             case VarDecl v -> {
                 modifiers(v.modifiers);
                 varDecl(v);
@@ -381,6 +382,60 @@ public final class Formatter {
         indent--;
         newline();
         write("}");
+    }
+
+    /**
+     * {@code enum State { Idle, Walking = 5 }}（PC-6a）。中括弧の中を 1 行に書いたものは 1 行のまま、そうでなければ項目を 1 行に 1 つ。
+     * 最後の項目の後のカンマと、閉じ括弧の後の {@code ;} は書かない。
+     */
+    private void enumDecl(EnumDecl e) {
+        modifiers(e.modifiers);
+        write("enum ");
+        expr(e.name, P_PRIMARY);
+        write(" ");
+        if (e.members.isEmpty() && e.dangling().isEmpty()) {
+            write("{}");
+            return;
+        }
+        boolean single = e.singleLine && e.dangling().isEmpty() && e.members.stream().noneMatch(Formatter::hasBreakingComment);
+        if (single) {
+            write("{ ");
+            for (int i = 0; i < e.members.size(); i++) {
+                if (i > 0) write(", ");
+                EnumMember m = e.members.get(i);
+                leadingInline(m);
+                enumMember(m);
+                trailingInline(m);
+            }
+            write(" }");
+            return;
+        }
+        write("{");
+        indent++;
+        for (int i = 0; i < e.members.size(); i++) {
+            EnumMember m = e.members.get(i);
+            newline();
+            if (i > 0 && m.blankLineBefore()) newline();
+            leadingLines(m);
+            enumMember(m);
+            if (i < e.members.size() - 1) write(",");
+            trailingLines(m);
+        }
+        for (int i = 0; i < e.dangling().size(); i++) {
+            newline();
+            write(e.dangling().get(i).text());
+        }
+        indent--;
+        newline();
+        write("}");
+    }
+
+    private void enumMember(EnumMember m) {
+        expr(m.name, P_PRIMARY);
+        if (m.value != null) {
+            write(" = ");
+            expr(m.value, P_ASSIGN);
+        }
     }
 
     private void varDecl(VarDecl v) {

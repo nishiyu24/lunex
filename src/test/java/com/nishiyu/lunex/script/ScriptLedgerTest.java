@@ -154,6 +154,12 @@ class ScriptLedgerTest {
                 switch (c.kind()) {
                     case TYPE -> assertTrue(decls.namedTypes().containsKey(c.qualified()), c.qualified());
                     case NAMESPACE -> assertTrue(decls.globals().get(c.qualified()) instanceof Type.Opaque o && o.isNamespace(), c.qualified());
+                    // enum（PC-6a）は型と、型の名前の値（Direction.Up の Direction）。項目は定数で、関数を結び付けない
+                    case ENUM -> {
+                        assertTrue(decls.namedTypes().get(c.qualified()) instanceof Type.EnumType, c.qualified());
+                        assertTrue(decls.globals().get(c.qualified()) instanceof Type.TypeName, c.qualified());
+                    }
+                    case CONSTANT -> assertTrue(ScriptLedger.exists(decls, c.qualified()), host + " の enum の項目 " + c.qualified());
                     default -> {
                         catalogKeys.add(nativeKey(c));
                         // イベントは += の on と -= の off
@@ -174,6 +180,8 @@ class ScriptLedgerTest {
                 if (std.globals().containsKey(g.getKey())) continue;
                 if (g.getValue() instanceof Type.Opaque o && o.isNamespace()) {
                     for (String m : o.memberNames()) declared.add(g.getKey() + "." + m);
+                } else if (g.getValue() instanceof Type.TypeName) {
+                    // enum の型の名前（項目は値なので結び付けない）
                 } else {
                     if (g.getValue() instanceof Type.Event) {
                         declared.add(".on");

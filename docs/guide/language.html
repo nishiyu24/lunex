@@ -64,7 +64,7 @@
 
 <p>Use one class per file. Choose any class name, inherit the host’s base class and implement <code>Main</code> as an instance method. Only <code>Main</code> can use <code>override</code>. Each instance runs its field initializers in source order before it enters <code>Main</code>. A shared AI returns a tree once per initialization.</p>
 
-<p>The only declarations allowed before the class are simple <code>using</code> directives for <code>System</code>, <code>System.Collections.Generic</code>, <code>System.Linq</code>, <code>System.Threading.Tasks</code> and <code>Lunex</code>. They do not import external libraries or other files. Namespaces, nested classes, generic classes, interfaces and user-defined structs are unavailable.</p>
+<p>The only declarations allowed before the class are simple <code>using</code> directives for <code>System</code>, <code>System.Collections.Generic</code>, <code>System.Linq</code>, <code>System.Threading.Tasks</code> and <code>Lunex</code>. They do not import external libraries or other files. Namespaces, nested classes, generic classes, interfaces and user-defined structs are unavailable. An <a href="#enums"><code>enum</code></a> goes inside the class.</p>
 
 <h2 id="types">Values and scope</h2>
 
@@ -72,8 +72,8 @@
 <thead><tr><th>Feature</th><th>Rule</th></tr></thead>
 <tbody>
 <tr><td>Declarations</td><td>Write <code>int count = 0;</code> or infer a local type with <code>var count = 0;</code>. End statements with a semicolon. A bare <code>null</code>, a collection expression such as <code>[1, 2]</code> or an untyped lambda needs a target type.</td></tr>
-<tr><td>Fields</td><td>Declare a type. <code>int</code>, <code>double</code>, <code>bool</code> and <code>T?</code> default to zero, false or null. Initialize other fields explicitly. Initializers may use constants but cannot call functions or read instance members. Use <code>readonly</code> to prevent reassignment.</td></tr>
-<tr><td>Constants</td><td>Use <code>const</code> with <code>int</code>, <code>double</code>, <code>bool</code> or <code>string</code> and a constant expression. Default arguments and <code>case</code> labels also require constant expressions. As in C#, Lunex evaluates constant expressions while checking: <code>2147483647 + 1</code> reports <code>constant_overflow</code>, <code>1 / 0</code> reports <code>constant_division_by_zero</code>, <code>(int)1e20</code> reports <code>constant_conversion</code> and a repeated <code>case</code> label reports <code>duplicate_case</code>.</td></tr>
+<tr><td>Fields</td><td>Declare a type. <code>int</code>, <code>double</code>, <code>bool</code>, enums and <code>T?</code> default to zero, false or null. Initialize other fields explicitly. Initializers may use constants but cannot call functions or read instance members. Use <code>readonly</code> to prevent reassignment.</td></tr>
+<tr><td>Constants</td><td>Use <code>const</code> with <code>int</code>, <code>double</code>, <code>bool</code>, <code>string</code> or an enum and a constant expression. Default arguments and <code>case</code> labels also require constant expressions. As in C#, Lunex evaluates constant expressions while checking: <code>2147483647 + 1</code> reports <code>constant_overflow</code>, <code>1 / 0</code> reports <code>constant_division_by_zero</code>, <code>(int)1e20</code> reports <code>constant_conversion</code> and a repeated <code>case</code> label reports <code>duplicate_case</code>.</td></tr>
 <tr><td>Numbers</td><td>An <code>int</code> is a signed 32-bit value. Integer arithmetic on variables wraps and integer division truncates. Divide by zero with integers and the task fails. Widen to <code>double</code> implicitly or use <code>(int)x</code> to truncate toward zero.</td></tr>
 <tr><td>Rounding</td><td><code>Math.Floor</code>, <code>Math.Ceiling</code>, <code>Math.Round</code> and <code>Math.Truncate</code> return <code>double</code>, as in C#. Write <code>(int)Math.Floor(x)</code> for an <code>int</code>. Ties in <code>Math.Round</code> go to the even number.</td></tr>
 <tr><td>Strings</td><td>Use double quotes and interpolate expressions with <code>$"Fuel {energy}"</code>. A <code>null</code> value becomes an empty string. Strings have no indexer, so use <code>s.Substring(i, 1)</code>. Conditions require <code>bool</code>. Use <code>==</code> for equality.</td></tr>
@@ -103,6 +103,37 @@
 <h3 id="nullable">Check nullable values</h3>
 
 <p>An <code>Entity?</code> can hold <code>null</code>. Copy a mutable target into a local, then check it before use. A call or an <code>await</code> can invalidate a previous check on a captured variable or field. A member check such as <code>a.b != null</code> does not narrow later reads of <code>a.b</code>. See <a href="shared-ai.html#boss">the boss’s target check</a>.</p>
+
+<h3 id="enums">Enums</h3>
+
+<p>Declare an <code>enum</code> inside the program class, next to fields and methods. Members get <code>int</code> values from 0, or one more than the previous member. Give a member an explicit value with a number or an expression of numbers, such as <code>1 &lt;&lt; 3</code>.</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    enum Mode { Idle, Pumping, Draining = 10 }
+
+    Mode mode = Mode.Idle;
+
+    public override void Main() {
+        RedstoneChanged += (side, power) =&gt; {
+            mode = power &gt; 0 ? Mode.Pumping : Mode.Idle;
+            Console.WriteLine($"{side}: {mode} ({(int)mode})");
+        };
+    }
+}
+</code></pre>
+
+<p>Enums behave as in C#. A value prints as its member name, and <code>(int)mode</code> and <code>(Mode)2</code> convert in both directions. A cast to a value without a member keeps the number, which prints as digits. Values of the same enum compare with <code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code>. An enum works as a dictionary key, a <code>case</code> label, a <code>const</code> and in <code>string.Join</code>. A field without an initializer holds the value 0, even when no member has that value. A <code>public</code> member cannot use a <code>private</code> enum in its type, which reports <code>inconsistent_accessibility</code> (C# CS0050–CS0052).</p>
+
+<p>Host directions are an enum. <code>Direction</code> has the members <code>Up</code>, <code>Down</code>, <code>North</code>, <code>South</code>, <code>East</code>, <code>West</code>, <code>Front</code>, <code>Back</code>, <code>Left</code> and <code>Right</code>, valued 0 to 9 in that order.</p>
+
+<p>Lunex supports fewer enum features than C#:</p>
+<ul>
+  <li>An enum outside the class or inside a method reports <code>enum_place</code>. An underlying type such as <code>: byte</code> reports <code>enum_base</code>.</li>
+  <li>A member value cannot refer to other members or constants, so <code>B = A</code> reports <code>enum_value</code>. Two members with the same value report <code>enum_duplicate_value</code>.</li>
+  <li>An enum cannot reuse a host or standard type name, such as <code>Direction</code> or <code>List</code>. That reports <code>type_name_taken</code>.</li>
+  <li>Arithmetic, <code>++</code>, bitwise operators, <code>[Flags]</code>, <code>Enum.Parse</code>, <code>Enum.GetValues</code> and <code>HasFlag</code> are unavailable. The literal <code>0</code> does not convert to an enum implicitly. Casts between enums and from <code>double</code> report <code>invalid_cast</code>. An enum cannot be stored in <code>dynamic</code> or passed to <code>Json.Stringify</code>.</li>
+  <li>The editor cannot rename an enum yet.</li>
+</ul>
 
 <h2 id="library">Standard library</h2>
 
@@ -199,13 +230,13 @@
 
 <p>To read a program in a C# IDE, make a project for one host, add <code>LunexApi.cs</code> and a global <code>using Lunex.MachineApi;</code> (or the namespace for your host), and add your files. The classes have no implementation, so the project compiles but does not run.</p>
 
-<p>Lunex is a subset of C#. <code>long</code>, <code>char</code>, <code>object</code>, <code>try</code>, <code>throw</code>, tuples, <code>switch</code> expressions, <code>with</code>, object initializers, <code>default</code>, <code>nameof</code>, verbatim and raw strings, ranges and the <code>!</code> operator are unavailable. Some of them report a plain syntax error rather than naming the missing feature.</p>
+<p>Lunex is a subset of C#. Enums have <a href="#enums">fewer features</a>. <code>long</code>, <code>char</code>, <code>object</code>, <code>try</code>, <code>throw</code>, tuples, <code>switch</code> expressions, <code>with</code>, object initializers, <code>default</code>, <code>nameof</code>, verbatim and raw strings, ranges and the <code>!</code> operator are unavailable. Some of them report a plain syntax error rather than naming the missing feature.</p>
 
 <h2 id="migration">Upgrade older files</h2>
 
 <p>Rename <code>.lx</code> files to <code>.cs</code> manually. Wrap the program in a class with the appropriate base, move functions and constants into that class and replace lowercase <code>main</code> with the host signature above. Update the selected startup file. Restarting runs <code>Main</code> from the beginning, so check for side effects such as item transfers first.</p>
 
-<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
+<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. <code>Direction</code> is now an enum, so <code>Console.WriteLine(Direction.Up)</code> prints <code>Up</code> and a direction can be a dictionary key. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>Before</th><th>Now</th></tr></thead>

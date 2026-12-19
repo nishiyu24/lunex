@@ -43,20 +43,20 @@ public final class ScriptModules {
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> TYPES = register("types", () ->
             ScriptModuleSpec.builder(MACHINE, MOB, AI, SCREEN)
                     .describe("方向と、位置・アイテムの形", "Directions and the shapes of positions and items")
-                    .opaque("Direction", "方向（Direction.Up など）。文字列ではない", "A direction (Direction.Up etc.), not a string")
+                    .enumType("Direction", "方向（Direction.Up など）。C# の enum で、値は宣言の順に 0 から",
+                            "A direction (Direction.Up etc.). A C# enum; values start at 0 in declaration order")
+                    .constant("Up").doc("上（+Y）", "Up (+Y)")
+                    .constant("Down").doc("下（-Y）", "Down (-Y)")
+                    .constant("North").doc("北（-Z）", "North (-Z)")
+                    .constant("South").doc("南（+Z）", "South (+Z)")
+                    .constant("East").doc("東（+X）", "East (+X)")
+                    .constant("West").doc("西（-X）", "West (-X)")
+                    .constant("Front").doc("前（向きのあるものから見て）", "Front (relative to the facing)")
+                    .constant("Back").doc("後ろ（向きのあるものから見て）", "Back (relative to the facing)")
+                    .constant("Left").doc("左（向きのあるものから見て）", "Left (relative to the facing)")
+                    .constant("Right").doc("右（向きのあるものから見て）", "Right (relative to the facing)")
                     .alias("Pos", "{ int X; int Y; int Z; }", "ブロックの位置（new Pos(x, y, z) で作る）", "A block position (create one with new Pos(x, y, z))")
                     .alias("Item", "{ string Name; int Count; }", "アイテムの ID と個数", "An item ID and count")
-                    .namespace("Direction")
-                    .property("Up", "Direction").doc("方向を指定する定数", "Constant for specifying direction")
-                    .property("Down", "Direction").doc("方向を指定する定数", "Constant for specifying direction")
-                    .property("North", "Direction").doc("方向を指定する定数", "Constant for specifying direction")
-                    .property("South", "Direction").doc("方向を指定する定数", "Constant for specifying direction")
-                    .property("East", "Direction").doc("方向を指定する定数", "Constant for specifying direction")
-                    .property("West", "Direction").doc("方向を指定する定数", "Constant for specifying direction")
-                    .property("Front", "Direction").doc("方向を指定する定数", "Constant for specifying direction")
-                    .property("Back", "Direction").doc("方向を指定する定数", "Constant for specifying direction")
-                    .property("Left", "Direction").doc("方向を指定する定数", "Constant for specifying direction")
-                    .property("Right", "Direction").doc("方向を指定する定数", "Constant for specifying direction")
                     .build());
 
     // ==========================================

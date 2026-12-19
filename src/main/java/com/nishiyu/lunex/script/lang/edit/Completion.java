@@ -115,6 +115,13 @@ public final class Completion {
             }
             case Type.Obj obj -> obj.fields().forEach((name, f) -> out.add(new Item(name, ItemKind.PROPERTY,
                     Types.display(f.optional() ? Types.nullable(f.type()) : f.type()), null, false)));
+            case Type.TypeName n -> {
+                // enum の項目は宣言の順（State.Idle・State.Walking …）
+                for (String name : n.type().members().keySet()) {
+                    out.add(new Item(name, ItemKind.CONSTANT, n.type().name(), n.type().name(), false));
+                }
+                return out;
+            }
             default -> {
                 for (String name : StandardLibrary.memberNames(receiver)) {
                     Type t = StandardLibrary.member(receiver, name);
@@ -161,12 +168,14 @@ public final class Completion {
             case CONST -> ItemKind.CONSTANT;
             case FUNCTION -> ItemKind.FUNCTION;
             case GLOBAL -> globalKind(v.type());
+            case TYPE -> ItemKind.TYPE;
         };
     }
 
     /** 一番外側のホストの名前: 入れ物・イベント（{@code Tick += …}。PC-3）・それ以外。 */
     private static ItemKind globalKind(Type t) {
         if (t instanceof Type.Opaque o && o.isNamespace()) return ItemKind.NAMESPACE;
+        if (t instanceof Type.TypeName) return ItemKind.TYPE; // 台帳の enum（Direction）
         return t instanceof Type.Event ? ItemKind.EVENT : ItemKind.GLOBAL;
     }
 
@@ -196,6 +205,7 @@ public final class Completion {
     static boolean matches(Type t, Type expected) {
         if (expected == null || t == null || t == Types.ERROR) return false;
         if (t instanceof Type.Opaque o && o.isNamespace()) return false;
+        if (t instanceof Type.TypeName) return false;
         if (Types.isAssignable(t, expected)) return true;
         if (!isCallable(expected)) {
             if (t instanceof Type.Function f) return f.result() != Types.VOID && Types.isAssignable(f.result(), expected);

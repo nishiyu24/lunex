@@ -8,7 +8,9 @@ public final class Symbol {
 
     public enum Kind {
         /** {@code var x}・{@code int x} のローカル変数。 */
-        LOCAL, CONST, PARAM, FUNCTION, GLOBAL;
+        LOCAL, CONST, PARAM, FUNCTION, GLOBAL,
+        /** クラスの中で宣言した型（{@code enum State { … }}。PC-6a）。型は {@link Type.TypeName}。 */
+        TYPE;
 
         public boolean assignable() {
             return this == LOCAL || this == PARAM;
@@ -80,7 +82,7 @@ public final class Symbol {
      * 継承したインスタンスのメンバーとして扱う（PC-3。C# の基底クラスのメソッド・イベントと同じ）。
      */
     public boolean instanceMember() {
-        if (kind == Kind.GLOBAL) return !(type instanceof Type.Opaque o && o.isNamespace());
+        if (kind == Kind.GLOBAL) return !(type instanceof Type.Opaque o && o.isNamespace()) && !(type instanceof Type.TypeName);
         return member && (kind == Kind.LOCAL || (kind == Kind.FUNCTION && !isStatic));
     }
 

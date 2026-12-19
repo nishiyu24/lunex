@@ -10,7 +10,9 @@ import com.nishiyu.lunex.script.lang.run.ScriptHost;
 import com.nishiyu.lunex.script.lang.run.ScriptInstance;
 import com.nishiyu.lunex.script.lang.run.ScriptScheduler;
 import com.nishiyu.lunex.script.lang.run.Snapshot;
+import com.nishiyu.lunex.script.lang.run.EnumValue;
 import com.nishiyu.lunex.script.lang.types.Declarations;
+import com.nishiyu.lunex.script.lang.types.Type;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -39,12 +41,14 @@ final class ScriptRunner implements ScriptHost {
 
     private static Declarations declarations(String entry) {
         return Declarations.standard()
-            .opaque("Direction")
+            .enumType("Direction", List.of("Up", "Down", "North", "South", "East", "West", "Front", "Back", "Left", "Right"))
             .alias("HttpResponse", "{ bool Ok; int Status; string Body; string Error; }")
             .alias("Pos", "{ int X; int Y; int Z; }")
             .namespace("Http")
             .member("Http", "Get", "Task<HttpResponse> (string url)")
+            .opaque("Entity")
             .event(null, "RedstoneChanged", "Action<Direction, int>")
+            .event(null, "Seen", "Action<Entity, int>")
             .event(null, "Ping", "Action<int>")
             .event(null, "Message", "Action<string>")
             .global("echo", "void (string text)")
@@ -85,7 +89,7 @@ final class ScriptRunner implements ScriptHost {
                 })
                 .build();
         this.scheduler = new ScriptScheduler(limits);
-        world.put("north", new Thing("Direction", "north"));
+        world.put("zombie", new Thing("Entity", "zombie"));
     }
 
     static ScriptRunner start(String src) {
@@ -146,6 +150,12 @@ final class ScriptRunner implements ScriptHost {
     public void log(String text) {
         logs.add(text);
         timeline.add((inst == null ? 0 : inst.clock()) + ":" + text);
+    }
+
+    /** 台帳の {@code Direction} の値（{@code Direction.North} なら {@code "North"}）。 */
+    static EnumValue direction(String name) {
+        Type.EnumType t = (Type.EnumType) DECLS.namedTypes().get("Direction");
+        return new EnumValue(t, t.members().get(name));
     }
 
     @Override

@@ -156,6 +156,69 @@ public sealed interface Type {
     record Event(Function handler) implements Type {
     }
 
+    /**
+     * 列挙の型（C# の {@code enum}。PC-6a）。項目は名前と int の値で、宣言の順に持つ（値は項目ごとに違う）。名前で区別する
+     * （同じ名前の列挙は 1 つだけ。プログラムの列挙が台帳の型の名前を使うことは検査で禁じる）。値は C# と同じく、定義にない数も持てる
+     * （{@code (State)7}）。既定値は 0（{@code default(State)}。0 の項目がなくても 0）。
+     */
+    final class EnumType implements Type {
+        private final String name;
+        private final Map<String, Integer> members;
+
+        public EnumType(String name, Map<String, Integer> members) {
+            this.name = Objects.requireNonNull(name);
+            this.members = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(members));
+        }
+
+        public String name() {
+            return name;
+        }
+
+        /** 項目の名前と値（宣言の順）。 */
+        public Map<String, Integer> members() {
+            return members;
+        }
+
+        /** 値の項目の名前（なければ null。C# の {@code ToString} はそのとき数を書く）。 */
+        public String nameOf(int value) {
+            for (Map.Entry<String, Integer> e : members.entrySet()) if (e.getValue() == value) return e.getKey();
+            return null;
+        }
+
+        /** 項目と値まで含めた書き方（{@code enum State { Idle = 0, Walking = 1 }}。命令列の ID と API の契約に使う）。 */
+        public String describe() {
+            StringBuilder sb = new StringBuilder("enum ").append(name).append(" {");
+            boolean first = true;
+            for (Map.Entry<String, Integer> e : members.entrySet()) {
+                sb.append(first ? " " : ", ").append(e.getKey()).append(" = ").append(e.getValue());
+                first = false;
+            }
+            return sb.append(first ? "}" : " }").toString();
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof EnumType other && other.name.equals(name);
+        }
+
+        @Override
+        public int hashCode() {
+            return name.hashCode();
+        }
+
+        @Override
+        public String toString() {
+            return describe();
+        }
+    }
+
+    /**
+     * 型の名前を式に書いたもの（{@code State.Idle} の {@code State}。PC-6a）。項目を読むことだけに使え、値としては渡せない
+     * （C# の CS0119）。今は列挙の型だけ。
+     */
+    record TypeName(EnumType type) implements Type {
+    }
+
     /** 和の型。ソースでは {@code T?}（{@code T | null}）としてだけ書ける。 */
     record Union(Set<Type> members) implements Type {
         public Union {

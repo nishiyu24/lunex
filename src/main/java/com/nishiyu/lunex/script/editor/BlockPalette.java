@@ -43,7 +43,7 @@ public final class BlockPalette {
             Item item = switch (e.kind()) {
                 case EVENT -> event(decls, e);
                 case FUNCTION -> function(decls, e);
-                case PROPERTY -> property(decls, e);
+                case PROPERTY, CONSTANT -> property(decls, e); // CONSTANT は enum の項目（Direction.Up）
                 default -> null;
             };
             if (item != null) out.add(item);
@@ -113,6 +113,7 @@ public final class BlockPalette {
     private static String receiver(Declarations decls, String owner) {
         if (owner == null || owner.isEmpty()) return "";
         if (decls.globals().get(owner) instanceof com.nishiyu.lunex.script.lang.types.Type.Opaque o && o.isNamespace()) return owner + ".";
+        if (decls.globals().get(owner) instanceof com.nishiyu.lunex.script.lang.types.Type.TypeName) return owner + "."; // enum
         return Character.toLowerCase(owner.charAt(0)) + owner.substring(1) + ".";
     }
 

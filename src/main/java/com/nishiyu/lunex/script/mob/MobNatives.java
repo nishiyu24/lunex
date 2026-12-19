@@ -63,16 +63,12 @@ final class MobNatives implements ScriptLedger.Binder {
 
     @Override
     public Natives.Function bind(String key) {
-        Natives.Function d = ScriptDirections.bind(key);
-        if (d != null) return d;
         return functions.get(key);
     }
 
     /** 実装した名前（試験で、台帳のモブの項目と過不足がないことを確かめる）。 */
     Set<String> keys() {
-        Set<String> out = new TreeSet<>(functions.keySet());
-        for (String n : ScriptDirections.NAMES) out.add(ScriptDirections.TYPE + "." + n);
-        return out;
+        return new TreeSet<>(functions.keySet());
     }
 
     private void fn(String key, Natives.Function f) {
@@ -204,8 +200,12 @@ final class MobNatives implements ScriptLedger.Binder {
 
     /** {@code Direction} の値をワールドの方向にする（相対方向はグリッドの向きから）。 */
     private static Direction direction(NativeCall c, int i, CustomBioMobEntity mob) {
-        if (!(c.arg(i) instanceof ScriptDirections.Value v)) throw new ScriptError(RuntimeCode.NULL_REFERENCE, c.name() + " の direction");
-        return GridDirection.resolve(mob.grid.getFacing(), v.name().toLowerCase(Locale.ROOT));
+        String name = ScriptDirections.nameOf(c.arg(i), c.name() + " の direction");
+        if (name == null) {
+            // (Direction)42 のような定義にない値
+            throw new ScriptError(RuntimeCode.HOST_ERROR, c.name(), "(Direction)" + ((com.nishiyu.lunex.script.lang.run.EnumValue) c.arg(i)).value() + " は方向ではありません");
+        }
+        return GridDirection.resolve(mob.grid.getFacing(), name.toLowerCase(Locale.ROOT));
     }
 
     private void grid() {

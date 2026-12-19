@@ -134,6 +134,23 @@ public final class Declarations {
             return opaque(name, null);
         }
 
+        /**
+         * 列挙の型（{@code enumType("Direction", List.of("Up", "Down"))}。PC-6a）。値は 0 から順。型の名前は式にも書け
+         * （{@code Direction.Up}）、項目はコンパイル時の定数になる。
+         */
+        public Builder enumType(String name, List<String> members) {
+            if (namedTypes.containsKey(name)) throw new IllegalArgumentException("duplicate type " + name);
+            if (globals.containsKey(name)) throw new IllegalArgumentException("duplicate global " + name);
+            Map<String, Integer> values = new LinkedHashMap<>();
+            for (String m : members) {
+                if (values.put(m, values.size()) != null) throw new IllegalArgumentException("duplicate enum member " + name + "." + m);
+            }
+            Type.EnumType t = new Type.EnumType(name, values);
+            namedTypes.put(name, t);
+            globals.put(name, new Type.TypeName(t));
+            return this;
+        }
+
         /** 型の別名（{@code alias("HttpResponse", "{ bool ok; string body; }")}）。 */
         public Builder alias(String name, String type) {
             if (namedTypes.containsKey(name)) throw new IllegalArgumentException("duplicate type " + name);

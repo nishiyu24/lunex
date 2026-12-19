@@ -154,6 +154,8 @@ public final class Types {
             }
             case Type.TypeVar v -> v.name();
             case Type.Opaque o -> o.name();
+            case Type.EnumType e -> e.name();
+            case Type.TypeName n -> n.type().name();
         };
     }
 
@@ -239,6 +241,8 @@ public final class Types {
 
     /** 配列・Map の要素は書き換えられるので、両方向に代入できるときだけ同じとみなす。 */
     private static boolean invariant(Type a, Type b) {
+        // string.Join の enum の並び（IEnumerable<object?> の要素は enum だけ。数・文字列は専用の形がある。PC-6a）
+        if (b == PRINTABLE) return a instanceof Type.EnumType;
         return a == NEVER || b == NEVER || (isAssignable(a, b) && isAssignable(b, a));
     }
 
@@ -277,7 +281,7 @@ public final class Types {
     /** 文字にできる値の型（数・bool・文字列・{@code dynamic}・null と、それらの {@code T?}）。{@code Console.WriteLine} と文字列の連結・埋め込み。 */
     /** {@code Dictionary} の鍵にできる型（値で比べられる int・double・bool・string。総称の型の変数も）。 */
     public static boolean isDictionaryKey(Type t) {
-        return t == INT || t == DOUBLE || t == BOOL || t == STRING || t == ERROR || t instanceof Type.TypeVar;
+        return t == INT || t == DOUBLE || t == BOOL || t == STRING || t == ERROR || t instanceof Type.TypeVar || t instanceof Type.EnumType;
     }
 
     public static boolean isPrintable(Type t) {
@@ -286,6 +290,8 @@ public final class Types {
             case Type.StringLiteral s -> true;
             case Type.Special s -> s == NULL || s == JSON || s == ERROR || s == NEVER || s == PRINTABLE;
             case Type.Union u -> u.members().stream().allMatch(Types::isPrintable);
+            // enum は C# と同じく項目の名前（定義にない値なら数）の文字になる
+            case Type.EnumType e -> true;
             // record は C# と同じく Pos { X = 1, Y = 2, Z = 3 } の形の文字になる（項目がすべて文字にできるときだけ。
             // 配列の項目は C# では System.String[] のような型の名前になり、Lunex の実行時にはその名前がないため）
             case Type.Obj o -> o.name() != null && o.fields().values().stream().allMatch(f -> isPrintable(f.type()));
@@ -337,9 +343,9 @@ public final class Types {
         };
     }
 
-    /** 値の型（{@code default} が 0・0.0・false で、null にならない）か。C# の {@code default(T)} を返す関数を値の型に使わないために見る。 */
+    /** 値の型（{@code default} が 0・0.0・false・値 0 の enum で、null にならない）か。C# の {@code default(T)} を返す関数を値の型に使わないために見る。 */
     public static boolean isValueType(Type t) {
-        return t == INT || t == DOUBLE || t == BOOL;
+        return t == INT || t == DOUBLE || t == BOOL || t instanceof Type.EnumType;
     }
 
     public static boolean containsTypeVar(Type t) {

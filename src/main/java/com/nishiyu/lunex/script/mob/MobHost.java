@@ -3,7 +3,6 @@ package com.nishiyu.lunex.script.mob;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.network.ProgramSync;
-import com.nishiyu.lunex.script.ScriptDirections;
 import com.nishiyu.lunex.script.ai.EntityRef;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.Source;
@@ -350,7 +349,7 @@ public final class MobHost implements ScriptHost {
             if (hostId.equals(mob.getStringUUID())) return self();
             return new EntityRef(hostType, hostId);
         }
-        return ScriptDirections.resolve(hostType, hostId);
+        return null;
     }
 
     /** 保存の時点で待っていたグリッドの動作は、動作が中断されたので {@code false} で返す。ほかは中断（既定）。 */

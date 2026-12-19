@@ -60,6 +60,42 @@ namespace Lunex.MachineApi
         public static string Stringify(dynamic value) => throw null!;
     }
 
+    /// <summary>方向（Direction.Up など）。C# の enum で、値は宣言の順に 0 から
+    /// A direction (Direction.Up etc.). A C# enum; values start at 0 in declaration order</summary>
+    public enum Direction
+    {
+        /// <summary>上（+Y）
+        /// Up (+Y)</summary>
+        Up,
+        /// <summary>下（-Y）
+        /// Down (-Y)</summary>
+        Down,
+        /// <summary>北（-Z）
+        /// North (-Z)</summary>
+        North,
+        /// <summary>南（+Z）
+        /// South (+Z)</summary>
+        South,
+        /// <summary>東（+X）
+        /// East (+X)</summary>
+        East,
+        /// <summary>西（-X）
+        /// West (-X)</summary>
+        West,
+        /// <summary>前（向きのあるものから見て）
+        /// Front (relative to the facing)</summary>
+        Front,
+        /// <summary>後ろ（向きのあるものから見て）
+        /// Back (relative to the facing)</summary>
+        Back,
+        /// <summary>左（向きのあるものから見て）
+        /// Left (relative to the facing)</summary>
+        Left,
+        /// <summary>右（向きのあるものから見て）
+        /// Right (relative to the facing)</summary>
+        Right
+    }
+
     /// <summary>コマンドの成否と出力
     /// Whether a command succeeded and its output</summary>
     public sealed record CommandResult(bool Success, string[] Output);
@@ -83,55 +119,6 @@ namespace Lunex.MachineApi
     /// <summary>ルーターが中継したパケットの記録
     /// A packet relayed by a router</summary>
     public sealed record PacketLog(string SrcIp, string DestIp, int Port, string Data, double Time);
-
-    /// <summary>方向（Direction.Up など）。文字列ではない
-    /// A direction (Direction.Up etc.), not a string</summary>
-    public sealed class Direction
-    {
-        private protected Direction()
-        {
-        }
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Up => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Down => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction North => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction South => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction East => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction West => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Front => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Back => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Left => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Right => throw null!;
-    }
 
     /// <summary>ブロックの位置（new Pos(x, y, z) で作る）
     /// A block position (create one with new Pos(x, y, z))</summary>
@@ -576,6 +563,42 @@ namespace Lunex.MobApi
         public static string Stringify(dynamic value) => throw null!;
     }
 
+    /// <summary>方向（Direction.Up など）。C# の enum で、値は宣言の順に 0 から
+    /// A direction (Direction.Up etc.). A C# enum; values start at 0 in declaration order</summary>
+    public enum Direction
+    {
+        /// <summary>上（+Y）
+        /// Up (+Y)</summary>
+        Up,
+        /// <summary>下（-Y）
+        /// Down (-Y)</summary>
+        Down,
+        /// <summary>北（-Z）
+        /// North (-Z)</summary>
+        North,
+        /// <summary>南（+Z）
+        /// South (+Z)</summary>
+        South,
+        /// <summary>東（+X）
+        /// East (+X)</summary>
+        East,
+        /// <summary>西（-X）
+        /// West (-X)</summary>
+        West,
+        /// <summary>前（向きのあるものから見て）
+        /// Front (relative to the facing)</summary>
+        Front,
+        /// <summary>後ろ（向きのあるものから見て）
+        /// Back (relative to the facing)</summary>
+        Back,
+        /// <summary>左（向きのあるものから見て）
+        /// Left (relative to the facing)</summary>
+        Left,
+        /// <summary>右（向きのあるものから見て）
+        /// Right (relative to the facing)</summary>
+        Right
+    }
+
     /// <summary>ワールドのエンティティ（消えたものは null として扱う）
     /// An entity in the world (removed ones count as null)</summary>
     public class Entity
@@ -723,55 +746,6 @@ namespace Lunex.MobApi
         public void SendCommand(string name) => throw null!;
     }
 
-    /// <summary>方向（Direction.Up など）。文字列ではない
-    /// A direction (Direction.Up etc.), not a string</summary>
-    public sealed class Direction
-    {
-        private protected Direction()
-        {
-        }
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Up => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Down => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction North => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction South => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction East => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction West => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Front => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Back => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Left => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Right => throw null!;
-    }
-
     /// <summary>ブロックの位置（new Pos(x, y, z) で作る）
     /// A block position (create one with new Pos(x, y, z))</summary>
     public sealed record Pos(int X, int Y, int Z);
@@ -818,6 +792,42 @@ namespace Lunex.AiApi
         public static dynamic Parse(string json) => throw null!;
         [Lunex.Observe]
         public static string Stringify(dynamic value) => throw null!;
+    }
+
+    /// <summary>方向（Direction.Up など）。C# の enum で、値は宣言の順に 0 から
+    /// A direction (Direction.Up etc.). A C# enum; values start at 0 in declaration order</summary>
+    public enum Direction
+    {
+        /// <summary>上（+Y）
+        /// Up (+Y)</summary>
+        Up,
+        /// <summary>下（-Y）
+        /// Down (-Y)</summary>
+        Down,
+        /// <summary>北（-Z）
+        /// North (-Z)</summary>
+        North,
+        /// <summary>南（+Z）
+        /// South (+Z)</summary>
+        South,
+        /// <summary>東（+X）
+        /// East (+X)</summary>
+        East,
+        /// <summary>西（-X）
+        /// West (-X)</summary>
+        West,
+        /// <summary>前（向きのあるものから見て）
+        /// Front (relative to the facing)</summary>
+        Front,
+        /// <summary>後ろ（向きのあるものから見て）
+        /// Back (relative to the facing)</summary>
+        Back,
+        /// <summary>左（向きのあるものから見て）
+        /// Left (relative to the facing)</summary>
+        Left,
+        /// <summary>右（向きのあるものから見て）
+        /// Right (relative to the facing)</summary>
+        Right
     }
 
     /// <summary>ビヘイビアツリーのノード
@@ -1090,55 +1100,6 @@ namespace Lunex.AiApi
         public bool TimeBetween(int from, int to) => throw null!;
     }
 
-    /// <summary>方向（Direction.Up など）。文字列ではない
-    /// A direction (Direction.Up etc.), not a string</summary>
-    public sealed class Direction
-    {
-        private protected Direction()
-        {
-        }
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Up => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Down => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction North => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction South => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction East => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction West => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Front => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Back => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Left => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Right => throw null!;
-    }
-
     /// <summary>ブロックの位置（new Pos(x, y, z) で作る）
     /// A block position (create one with new Pos(x, y, z))</summary>
     public sealed record Pos(int X, int Y, int Z);
@@ -1265,53 +1226,40 @@ namespace Lunex.ScreenApi
         public static string Stringify(dynamic value) => throw null!;
     }
 
-    /// <summary>方向（Direction.Up など）。文字列ではない
-    /// A direction (Direction.Up etc.), not a string</summary>
-    public sealed class Direction
+    /// <summary>方向（Direction.Up など）。C# の enum で、値は宣言の順に 0 から
+    /// A direction (Direction.Up etc.). A C# enum; values start at 0 in declaration order</summary>
+    public enum Direction
     {
-        private protected Direction()
-        {
-        }
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Up => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Down => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction North => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction South => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction East => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction West => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Front => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Back => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Left => throw null!;
-
-        /// <summary>方向を指定する定数
-        /// Constant for specifying direction</summary>
-        public static Direction Right => throw null!;
+        /// <summary>上（+Y）
+        /// Up (+Y)</summary>
+        Up,
+        /// <summary>下（-Y）
+        /// Down (-Y)</summary>
+        Down,
+        /// <summary>北（-Z）
+        /// North (-Z)</summary>
+        North,
+        /// <summary>南（+Z）
+        /// South (+Z)</summary>
+        South,
+        /// <summary>東（+X）
+        /// East (+X)</summary>
+        East,
+        /// <summary>西（-X）
+        /// West (-X)</summary>
+        West,
+        /// <summary>前（向きのあるものから見て）
+        /// Front (relative to the facing)</summary>
+        Front,
+        /// <summary>後ろ（向きのあるものから見て）
+        /// Back (relative to the facing)</summary>
+        Back,
+        /// <summary>左（向きのあるものから見て）
+        /// Left (relative to the facing)</summary>
+        Left,
+        /// <summary>右（向きのあるものから見て）
+        /// Right (relative to the facing)</summary>
+        Right
     }
 
     /// <summary>ブロックの位置（new Pos(x, y, z) で作る）

@@ -251,6 +251,8 @@ public final class Refactor {
         if (!(tree.node(nodeId) instanceof Ident target)) return Result.fail(BlockEdit.UNKNOWN_NODE, String.valueOf(nodeId));
         Symbol sym = check.resolutions().get(target);
         if (sym == null || sym.declaration() == null) return Result.fail("not_renamable", target.name);
+        // 型の名前（enum。PC-6a）は型を書いた所（State s）も変える必要があり、まだ扱わない
+        if (sym.kind() == Symbol.Kind.TYPE) return Result.fail("not_renamable", target.name);
         if (name == null || !IDENT.matcher(name).matches() || Lexer.KEYWORDS.contains(name) || Parser.TYPE_KEYWORDS.contains(name)) {
             return Result.fail("bad_name", String.valueOf(name));
         }
