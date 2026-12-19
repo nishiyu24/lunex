@@ -40,6 +40,10 @@ public final class AstDump {
         sb.append(' ').append(s);
     }
 
+    private void mods(List<Ast.Mod> mods) {
+        for (Ast.Mod m : mods) atom(m.kind().text());
+    }
+
     private void child(Node n) {
         sb.append(' ');
         if (n == null) sb.append('_');
@@ -88,8 +92,22 @@ public final class AstDump {
                 children(p.body);
                 close();
             }
+            case UsingDirective u -> {
+                open("using");
+                atom(u.name.name);
+                close();
+            }
+            case ClassDecl c -> {
+                open("class");
+                mods(c.modifiers);
+                child(c.name);
+                child(c.base);
+                children(c.members);
+                close();
+            }
             case VarDecl v -> {
                 open(v.kind.name().toLowerCase(java.util.Locale.ROOT));
+                mods(v.modifiers);
                 child(v.type);
                 children(v.declarators);
                 close();
@@ -102,6 +120,7 @@ public final class AstDump {
             }
             case FunctionDecl f -> {
                 open(f.async ? "async-function" : "function");
+                mods(f.modifiers);
                 child(f.returnType);
                 child(f.name);
                 children(f.params);

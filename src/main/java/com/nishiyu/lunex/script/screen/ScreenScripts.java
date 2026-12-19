@@ -34,7 +34,7 @@ import java.util.function.Supplier;
  * 画面（スクリーン）のクライアント側のスクリプト（ホスト {@code screen}。PL-6c。SCRIPT_LANGUAGE.md §5.8）。
  *
  * <ul>
- *   <li><b>単位</b>: 画面のセッション 1 つに 1 本。{@link #load} で前のプログラムを止めて入れ替える。入口は {@code void main()}</li>
+ *   <li><b>単位</b>: 画面のセッション 1 つに 1 本。{@link #load} で前のプログラムを止めて入れ替える。入口は {@code void Main()}</li>
  *   <li><b>名前</b>: 台帳の {@code screen} の項目（{@code fetch}・{@code Direction}・標準の関数）と、イベント {@code action}（画面の操作）・
  *       {@code server_event}（マシンの {@code screen.broadcastEvent}）</li>
  *   <li><b>fetch</b>: サーバーのマシンへ要求を送り、応答の文字列を {@code Task<string>} で返す。応答が来なければ待ち続ける（セッションを

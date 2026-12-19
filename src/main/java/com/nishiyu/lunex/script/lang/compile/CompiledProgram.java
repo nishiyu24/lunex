@@ -77,7 +77,7 @@ public final class CompiledProgram {
         return moduleSlots;
     }
 
-    /** {@code main} が入る一番外側の番号（なければ -1）。 */
+    /** {@code Main} が入る一番外側の番号（なければ -1）。 */
     public int entrySlot() {
         return entrySlot;
     }

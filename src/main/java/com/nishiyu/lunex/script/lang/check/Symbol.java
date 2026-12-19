@@ -30,6 +30,12 @@ public final class Symbol {
     /** 関数宣言の検査の状態（0: 未、1: 検査中、2: 済）と、それを検査する範囲。 */
     int functionState;
     Scope functionScope;
+    /** クラスのメンバー（フィールド・const・メソッド。PC-1）。 */
+    boolean member;
+    /** static のメソッド。 */
+    boolean isStatic;
+    /** readonly のフィールド（初期値のほかでは代入できない）。 */
+    boolean readonlyField;
 
     Symbol(String name, Kind kind, Ast.Node declaration, Checker.FnCtx owner) {
         this.name = name;
@@ -59,7 +65,17 @@ public final class Symbol {
         return reassigned;
     }
 
-    /** 一番外側の宣言（関数・const）かホストの名前。どの関数からも引数なしで参照できる。 */
+    /** クラスのメンバー（フィールド・const・メソッド）。 */
+    public boolean member() {
+        return member;
+    }
+
+    /** インスタンスのメンバー（フィールドと static でないメソッド。フィールドの初期値・static のメソッドからは使えない）。 */
+    public boolean instanceMember() {
+        return member && (kind == Kind.LOCAL || (kind == Kind.FUNCTION && !isStatic));
+    }
+
+    /** クラスのメンバー（フィールド・const・メソッド）かホストの名前。どのメソッドからも引数なしで参照できる。 */
     public boolean topLevel() {
         return owner == null || (owner.parent == null && !owner.isFunction);
     }

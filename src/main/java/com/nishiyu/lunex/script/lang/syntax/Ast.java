@@ -95,12 +95,28 @@ public final class Ast {
         }
     }
 
+    /**
+     * ファイル全体。C# の部分集合として、正しいプログラムは {@code using} の並びとクラス 1 つ（PC-1）。
+     * 構文解析は一番外側の文も受け付け（入力中の文字や部品の検査のため）、並びの誤りは検査で出す。
+     */
     public static final class Program extends Node {
         public final List<Stmt> body;
 
         public Program(Span span, List<Stmt> body) {
             super(span);
             this.body = body;
+        }
+
+        /** 一番外側の最初のクラス（なければ null）。 */
+        public ClassDecl classDecl() {
+            for (Stmt s : body) if (s instanceof ClassDecl c) return c;
+            return null;
+        }
+
+        /** クラスのメンバー（クラスがなければ一番外側の文。部品だけを解析したとき）。 */
+        public List<Stmt> members() {
+            ClassDecl c = classDecl();
+            return c != null ? c.members : body;
         }
 
         @Override
@@ -114,10 +130,80 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Stmt extends Node
-            permits VarDecl, FunctionDecl, Return, If, Switch, For, ForEach, While, DoWhile, Break, Continue, Block,
-            ExprStmt, Empty, ErrorStmt {
+            permits UsingDirective, ClassDecl, VarDecl, FunctionDecl, Return, If, Switch, For, ForEach, While, DoWhile, Break,
+            Continue, Block, ExprStmt, Empty, ErrorStmt {
         Stmt(Span span) {
             super(span);
+        }
+    }
+
+    /** 宣言の修飾子。並びは書式化の正規の順（アクセス → static → override → readonly）。 */
+    public enum Modifier {
+        PUBLIC, PROTECTED, INTERNAL, PRIVATE, STATIC, OVERRIDE, READONLY;
+
+        /** ソースでの書き方（{@code public} など）。 */
+        public String text() {
+            return name().toLowerCase(java.util.Locale.ROOT);
+        }
+
+        /** アクセスの修飾子か（1 つの宣言に 1 つまで）。 */
+        public boolean isAccess() {
+            return ordinal() <= PRIVATE.ordinal();
+        }
+
+        public static Modifier of(String text) {
+            for (Modifier m : values()) if (m.text().equals(text)) return m;
+            return null;
+        }
+    }
+
+    /** 書いた修飾子 1 つ（診断の位置のために範囲を持つ。構文木の子ではない）。 */
+    public record Mod(Modifier kind, Span span) {
+    }
+
+    /** 修飾子の並びに {@code kind} があるか。 */
+    public static boolean has(List<Mod> mods, Modifier kind) {
+        for (Mod m : mods) if (m.kind == kind) return true;
+        return false;
+    }
+
+    /** {@code using System.Linq;}（PC-1）。名前は点でつないだ 1 つの名前として持つ。 */
+    public static final class UsingDirective extends Stmt {
+        public final Ident name;
+
+        public UsingDirective(Span span, Ident name) {
+            super(span);
+            this.name = name;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(name);
+        }
+    }
+
+    /**
+     * {@code public class Maid : AiScript { … }}（PC-1）。プログラムの外枠で、メンバーはフィールド（{@link VarDecl}）と
+     * メソッド（{@link FunctionDecl}）。
+     */
+    public static final class ClassDecl extends Stmt {
+        public final List<Mod> modifiers;
+        public final Ident name;
+        /** 基底のクラス（なければ null）。 */
+        public final TypeNode base;
+        public final List<Stmt> members;
+
+        public ClassDecl(Span span, List<Mod> modifiers, Ident name, TypeNode base, List<Stmt> members) {
+            super(span);
+            this.modifiers = modifiers;
+            this.name = name;
+            this.base = base;
+            this.members = members;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(name, base, members);
         }
     }
 
@@ -132,13 +218,20 @@ public final class Ast {
 
     /** {@code int a = 1, b = 2;}・{@code var a = 1;}・{@code const int A = 1;}。型は全部の名前で共通。 */
     public static final class VarDecl extends Stmt {
+        /** 修飾子（クラスのフィールドの {@code private}・{@code readonly} など。ローカル変数では空）。 */
+        public final List<Mod> modifiers;
         public final VarKind kind;
         /** 書いた型（{@code var} なら null）。 */
         public final TypeNode type;
         public final List<Declarator> declarators;
 
         public VarDecl(Span span, VarKind kind, TypeNode type, List<Declarator> declarators) {
+            this(span, List.of(), kind, type, declarators);
+        }
+
+        public VarDecl(Span span, List<Mod> modifiers, VarKind kind, TypeNode type, List<Declarator> declarators) {
             super(span);
+            this.modifiers = modifiers;
             this.kind = kind;
             this.type = type;
             this.declarators = declarators;
@@ -186,6 +279,8 @@ public final class Ast {
 
     /** {@code int add(int a, int b) { … }}・{@code async Task<int> f() { … }}・{@code int twice(int x) => x * 2;}。 */
     public static final class FunctionDecl extends Stmt implements FunctionLike {
+        /** 修飾子（クラスのメソッドの {@code public}・{@code static}・{@code override} など。ローカル関数では空）。 */
+        public final List<Mod> modifiers;
         public final boolean async;
         public final TypeNode returnType;
         public final Ident name;
@@ -194,7 +289,13 @@ public final class Ast {
         public final Node body;
 
         public FunctionDecl(Span span, boolean async, TypeNode returnType, Ident name, List<Param> params, Node body) {
+            this(span, List.of(), async, returnType, name, params, body);
+        }
+
+        public FunctionDecl(Span span, List<Mod> modifiers, boolean async, TypeNode returnType, Ident name, List<Param> params,
+                            Node body) {
             super(span);
+            this.modifiers = modifiers;
             this.async = async;
             this.returnType = returnType;
             this.name = name;

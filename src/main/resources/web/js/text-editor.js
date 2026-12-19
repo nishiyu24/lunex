@@ -17,7 +17,7 @@ export const TextEditor = {
 
             require(['vs/editor/editor.main'], () => {
                 const savedCode = sessionStorage.getItem('draft_code');
-                // 下書きがなければ最初のひな形（PL-6c から Lunex Script。名前の欄の .lx を開くと Java の文書に置き換わる）
+                // 下書きがなければ最初のひな形（PL-6c から Lunex Script。名前の欄の .cs を開くと Java の文書に置き換わる）
                 const initialCode = savedCode !== null ? savedCode : Templates.list[0].code;
 
                 this.editorInstance = monaco.editor.create(document.getElementById('editor-container'), {
@@ -37,7 +37,7 @@ export const TextEditor = {
                     guides: {bracketPairs: true, indentation: true, highlightActiveIndentation: true}
                 });
 
-                // Lunex Script（.lx）: 色分けだけ Monaco、診断・補完・説明は Java（PL-4）
+                // Lunex Script（.cs）: 色分けだけ Monaco、診断・補完・説明は Java（PL-4）
                 LunexEditor.register(monaco, {editor: this.editorInstance, api: API, lang: this.mcLang});
 
                 this.editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
@@ -56,14 +56,14 @@ export const TextEditor = {
         });
     },
 
-    /** 拡張子で言語を決める。.lx・HTML・CSS・JSON 以外（.txt など）は色分けなしの文字。 */
+    /** 拡張子で言語を決める。.cs・HTML・CSS・JSON 以外（.txt など）は色分けなしの文字。 */
     updateLanguage(filename) {
         if (!this.editorInstance || !filename) return;
         const model = this.editorInstance.getModel();
         let lang = 'plaintext';
 
         const lowerName = filename.toLowerCase();
-        if (lowerName.endsWith('.lx')) lang = LUNEX;
+        if (lowerName.endsWith('.cs')) lang = LUNEX;
         else if (lowerName.endsWith('.html')) lang = 'html';
         else if (lowerName.endsWith('.css')) lang = 'css';
         else if (lowerName.endsWith('.json')) lang = 'json';
@@ -80,7 +80,7 @@ export const TextEditor = {
         return !!this.editorInstance && this.editorInstance.getModel().getLanguageId() === LUNEX;
     },
 
-    /** 実行時の誤りに印を付ける。位置は「main.lx 12:5 …」の 行:列（なければ 1 行目）。 */
+    /** 実行時の誤りに印を付ける。位置は「main.cs 12:5 …」の 行:列（なければ 1 行目）。 */
     showRuntimeError(errMsg) {
         if (!this.editorInstance) return;
         const model = this.editorInstance.getModel();
@@ -129,7 +129,7 @@ export const TextEditor = {
         this.errorDecorations = this.editorInstance.deltaDecorations(this.errorDecorations, []);
     },
 
-    /** 文字を入れ替えた・言語が変わった: 行の強調を消し、.lx なら Java に解析させる。 */
+    /** 文字を入れ替えた・言語が変わった: 行の強調を消し、.cs なら Java に解析させる。 */
     validateCode() {
         if (!this.editorInstance) return;
         this.clearErrorHighlight();

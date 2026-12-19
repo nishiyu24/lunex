@@ -26,31 +26,33 @@ class AiAgentTest {
 
     /** SCRIPT_LANGUAGE.md §3.1 の例。 */
     static final String MAID = """
-            Node main(Mob mob) {
-                Entity? enemy = null;
-                var task = "idle";
+            public class Program : AiScript {
+                public override Node Main(Mob mob) {
+                    Entity? enemy = null;
+                    var task = "idle";
 
-                mob.sense("@monster", { radius: 12, filter: "attackable" }, {
-                    found: e => { enemy = e; },
-                    lost: e => {
-                        if (enemy == e) {
-                            enemy = null;
+                    mob.sense("@monster", { radius: 12, filter: "attackable" }, {
+                        found: e => { enemy = e; },
+                        lost: e => {
+                            if (enemy == e) {
+                                enemy = null;
+                            }
                         }
-                    }
-                });
-                mob.on("command", name => { task = name; });
+                    });
+                    mob.on("command", name => { task = name; });
 
-                return bt.priority(
-                    bt.when(() => enemy != null, bt.timeout(300, bt.run(() => {
-                        var target = enemy;
-                        if (target == null) {
-                            return mob.lookAround();
-                        }
-                        return mob.attackMelee(target, { speed: 1.2 });
-                    }))),
-                    bt.when(() => task == "harvest", bt.behavior("lunex:farming")),
-                    bt.run(() => mob.lookAround())
-                );
+                    return bt.priority(
+                        bt.when(() => enemy != null, bt.timeout(300, bt.run(() => {
+                            var target = enemy;
+                            if (target == null) {
+                                return mob.lookAround();
+                            }
+                            return mob.attackMelee(target, { speed: 1.2 });
+                        }))),
+                        bt.when(() => task == "harvest", bt.behavior("lunex:farming")),
+                        bt.run(() => mob.lookAround())
+                    );
+                }
             }
             """;
 
@@ -186,12 +188,14 @@ class AiAgentTest {
     @Test
     void findBlockReturnsThePositionThroughTheFunction() {
         AiDefinition def = define("test:finder", """
-                Node main(Mob mob) {
-                    Pos? log = null;
-                    return bt.sequence(
-                        bt.run(() => mob.findBlock("minecraft:oak_log", p => { log = p; }, { radius: 8 })),
-                        bt.check(() => log != null)
-                    );
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        Pos? log = null;
+                        return bt.sequence(
+                            bt.run(() => mob.findBlock("minecraft:oak_log", p => { log = p; }, { radius: 8 })),
+                            bt.check(() => log != null)
+                        );
+                    }
                 }
                 """);
         AiAgent a = agent(def, 1);
@@ -220,8 +224,10 @@ class AiAgentTest {
     @Test
     void observationsAreRequestedAndRetriedInsteadOfGuessed() {
         AiDefinition def = define("test:observe", """
-                Node main(Mob mob) {
-                    return bt.when(() => !mob.healthBelow(50), bt.run(() => mob.lookAround()));
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        return bt.when(() => !mob.healthBelow(50), bt.run(() => mob.lookAround()));
+                    }
                 }
                 """);
         AiAgent a = agent(def, 1);
@@ -250,10 +256,12 @@ class AiAgentTest {
     @Test
     void inputsCountOutsideChangesButNotActFunctions() {
         AiDefinition def = define("test:inputs", """
-                Node main(Mob mob) {
-                    var task = "a";
-                    mob.on("command", name => { task = name; });
-                    return bt.when(() => task == "a" && !mob.healthBelow(50), bt.run(() => mob.lookAround()));
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        var task = "a";
+                        mob.on("command", name => { task = name; });
+                        return bt.when(() => task == "a" && !mob.healthBelow(50), bt.run(() => mob.lookAround()));
+                    }
                 }
                 """);
         AiAgent a = agent(def, 1);
@@ -283,22 +291,24 @@ class AiAgentTest {
     // ==========================================
 
     static final String FRAGILE = """
-            Node main(Mob mob) {
-                var mode = "idle";
-                mob.on("command", name => {
-                    if (name == "loop") {
-                        var i = 0;
-                        while (true) {
-                            i++;
+            public class Program : AiScript {
+                public override Node Main(Mob mob) {
+                    var mode = "idle";
+                    mob.on("command", name => {
+                        if (name == "loop") {
+                            var i = 0;
+                            while (true) {
+                                i++;
+                            }
                         }
-                    }
-                    if (name == "crash") {
-                        int[] xs = [];
-                        mode = $"{xs[3]}";
-                    }
-                    mode = name;
-                });
-                return bt.when(() => mode == "go", bt.run(() => mob.lookAround()));
+                        if (name == "crash") {
+                            int[] xs = [];
+                            mode = $"{xs[3]}";
+                        }
+                        mode = name;
+                    });
+                    return bt.when(() => mode == "go", bt.run(() => mob.lookAround()));
+                }
             }
             """;
 
@@ -329,12 +339,14 @@ class AiAgentTest {
     @Test
     void theGlobalBudgetDefersAgentsToTheNextPass() {
         AiDefinition def = define("test:heavy", """
-                Node main(Mob mob) {
-                    var total = 0;
-                    for (int i = 0; i < 100; i++) {
-                        total += i;
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        var total = 0;
+                        for (int i = 0; i < 100; i++) {
+                            total += i;
+                        }
+                        return bt.check(() => total > 0);
                     }
-                    return bt.check(() => total > 0);
                 }
                 """);
         AiAgent probe = agent(def, 99);

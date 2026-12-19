@@ -32,7 +32,7 @@ final class ScriptTestSupport {
         return root;
     }
 
-    /** {@code docs/} の Markdown にある {@code ```lunex} の例。 */
+    /** {@code docs/} の Markdown にある {@code ```csharp} の例。 */
     record DocExample(String file, int line, String code) {
         @Override
         public String toString() {
@@ -42,7 +42,7 @@ final class ScriptTestSupport {
 
     static List<DocExample> docExamples() throws IOException {
         List<DocExample> out = new ArrayList<>();
-        Pattern fence = Pattern.compile("^```lunex\\R(.*?)^```", Pattern.MULTILINE | Pattern.DOTALL);
+        Pattern fence = Pattern.compile("^```csharp\\R(.*?)^```", Pattern.MULTILINE | Pattern.DOTALL);
         try (Stream<Path> s = Files.list(projectRoot().resolve("docs"))) {
             for (Path p : s.filter(f -> f.toString().endsWith(".md")).sorted().toList()) {
                 String text = Files.readString(p, StandardCharsets.UTF_8).replace("\r\n", "\n");

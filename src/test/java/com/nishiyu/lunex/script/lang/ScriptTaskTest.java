@@ -29,11 +29,13 @@ class ScriptTaskTest {
     @Test
     void infiniteLoopIsSuspendedAndOtherTasksStillRun() {
         ScriptRunner r = ScriptRunner.start("""
-                void main() {
-                    on("ping", n => {
-                        console.log($"ping {n}");
-                    });
-                    while (true) {
+                public class Program : MachineScript {
+                    public override void Main() {
+                        on("ping", n => {
+                            console.log($"ping {n}");
+                        });
+                        while (true) {
+                        }
                     }
                 }
                 """, SMALL);
@@ -53,13 +55,15 @@ class ScriptTaskTest {
         // マシンの machine.shutdown("self") のように、ホストの関数が自分の実行状態を止める（PL-6）
         ScriptRunner r = new ScriptRunner(SMALL);
         r.program = ScriptRunner.compile("""
-                void main() {
-                    on("ping", n => {
-                        echo("stop");
-                        console.log("after in handler");
-                    });
-                    for (int i = 0; i < 3; i++) {
-                        console.log($"loop {i}");
+                public class Program : MachineScript {
+                    public override void Main() {
+                        on("ping", n => {
+                            echo("stop");
+                            console.log("after in handler");
+                        });
+                        for (int i = 0; i < 3; i++) {
+                            console.log($"loop {i}");
+                        }
                     }
                 }
                 """);
@@ -88,13 +92,15 @@ class ScriptTaskTest {
     @Test
     void oneInstanceCannotStarveAnother() {
         Limits limits = SMALL.withTickBudget(1_000).withInstanceBudget(800);
-        ScriptRunner busy = ScriptRunner.start("void main() {\n    while (true) {\n    }\n}\n", limits);
+        ScriptRunner busy = ScriptRunner.start("public class Program : MachineScript {\npublic override void Main() {\n    while (true) {\n    }\n}\n}\n", limits);
         ScriptRunner other = new ScriptRunner(limits);
         other.program = ScriptRunner.compile("""
-                async Task main() {
-                    for (int i = 0; i < 3; i++) {
-                        console.log($"tick {i}");
-                        await wait(1);
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        for (int i = 0; i < 3; i++) {
+                            console.log($"tick {i}");
+                            await wait(1);
+                        }
                     }
                 }
                 """);
@@ -112,19 +118,21 @@ class ScriptTaskTest {
     void sharedVariablesInterleaveAtBudgetBoundaries() {
         // 2 つのタスクが同じ変数を数える。予算切れで交互に止まるが、1 命令の中では割り込まれない
         ScriptRunner r = ScriptRunner.start("""
-                async Task main() {
-                    int counter = 0;
-                    async Task Count(string name) {
-                        for (int i = 0; i < 300; i++) {
-                            counter++;
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        int counter = 0;
+                        async Task Count(string name) {
+                            for (int i = 0; i < 300; i++) {
+                                counter++;
+                            }
+                            console.log($"{name} done");
                         }
-                        console.log($"{name} done");
+                        var a = Count("a");
+                        var b = Count("b");
+                        await a;
+                        await b;
+                        console.log($"counter {counter}");
                     }
-                    var a = Count("a");
-                    var b = Count("b");
-                    await a;
-                    await b;
-                    console.log($"counter {counter}");
                 }
                 """, Limits.DEFAULT.withTaskBudget(400));
         r.ticks(20);
@@ -136,17 +144,19 @@ class ScriptTaskTest {
     @Test
     void asyncCallsRunSynchronouslyUntilTheFirstAwait() {
         ScriptRunner r = ScriptRunner.start("""
-                async Task main() {
-                    async Task<int> Work() {
-                        console.log("work start");
-                        await wait(2);
-                        console.log("work end");
-                        return 7;
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        async Task<int> Work() {
+                            console.log("work start");
+                            await wait(2);
+                            console.log("work end");
+                            return 7;
+                        }
+                        var t = Work();
+                        console.log("after call");
+                        int v = await t;
+                        console.log($"got {v}");
                     }
-                    var t = Work();
-                    console.log("after call");
-                    int v = await t;
-                    console.log($"got {v}");
                 }
                 """);
         r.ticks(1);
@@ -158,14 +168,16 @@ class ScriptTaskTest {
     @Test
     void waitResumesAfterExactlyNTicksAndRejectsZero() {
         ScriptRunner r = ScriptRunner.start("""
-                async Task main() {
-                    console.log("a");
-                    await wait(1);
-                    console.log("b");
-                    await wait(5);
-                    console.log("c");
-                    await wait(0);
-                    console.log("unreachable");
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        console.log("a");
+                        await wait(1);
+                        console.log("b");
+                        await wait(5);
+                        console.log("c");
+                        await wait(0);
+                        console.log("unreachable");
+                    }
                 }
                 """);
         r.ticks(10);
@@ -176,15 +188,17 @@ class ScriptTaskTest {
     @Test
     void failuresPropagateToAwaitersButAreReportedOnce() {
         ScriptRunner r = ScriptRunner.start("""
-                async Task main() {
-                    async Task<int> Bad() {
-                        await wait(1);
-                        int zero = 0;
-                        return 1 / zero;
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        async Task<int> Bad() {
+                            await wait(1);
+                            int zero = 0;
+                            return 1 / zero;
+                        }
+                        var t = Bad();
+                        int v = await t;
+                        console.log("unreachable");
                     }
-                    var t = Bad();
-                    int v = await t;
-                    console.log("unreachable");
                 }
                 """);
         r.ticks(5);
@@ -196,16 +210,18 @@ class ScriptTaskTest {
     @Test
     void eventsAreDeliveredInAcceptanceOrderAtTheNextTick() {
         ScriptRunner r = ScriptRunner.start("""
-                void main() {
-                    on("message", s => {
-                        console.log(s);
-                        if (s == "first") {
-                            echo("from handler");
-                        }
-                    });
-                    on("ping", n => {
-                        console.log($"ping {n}");
-                    });
+                public class Program : MachineScript {
+                    public override void Main() {
+                        on("message", s => {
+                            console.log(s);
+                            if (s == "first") {
+                                echo("from handler");
+                            }
+                        });
+                        on("ping", n => {
+                            console.log($"ping {n}");
+                        });
+                    }
                 }
                 """);
         r.ticks(1);
@@ -220,7 +236,7 @@ class ScriptTaskTest {
 
     @Test
     void eventQueueOverflowIsReportedNotDropped() {
-        ScriptRunner r = ScriptRunner.start("void main() {\n    on(\"ping\", n => {\n    });\n}\n",
+        ScriptRunner r = ScriptRunner.start("public class Program : MachineScript {\npublic override void Main() {\n    on(\"ping\", n => {\n    });\n}\n}\n",
                 Limits.DEFAULT.withMaxQueuedEvents(2));
         r.ticks(1);
         assertTrue(r.inst.dispatch("ping", 1));
@@ -236,12 +252,14 @@ class ScriptTaskTest {
     @Test
     void tooManyTasksIsAnError() {
         ScriptRunner r = ScriptRunner.start("""
-                void main() {
-                    async Task Sleep() {
-                        await wait(100);
-                    }
-                    for (int i = 0; i < 10; i++) {
-                        Sleep();
+                public class Program : MachineScript {
+                    public override void Main() {
+                        async Task Sleep() {
+                            await wait(100);
+                        }
+                        for (int i = 0; i < 10; i++) {
+                            Sleep();
+                        }
                     }
                 }
                 """, Limits.DEFAULT.withMaxTasks(4));
@@ -257,20 +275,22 @@ class ScriptTaskTest {
     void syncInvokeHasItsOwnBudgetAndCannotAwait() {
         ScriptRunner r = new ScriptRunner(Limits.DEFAULT.withSyncBudget(1_000));
         r.program = ScriptRunner.compile("""
-                int Square(int x) => x * x;
-                int Spin() {
-                    while (true) {
+                public class Program : MachineScript {
+                    int Square(int x) => x * x;
+                    int Spin() {
+                        while (true) {
+                        }
                     }
-                }
-                async Task<int> Later() {
-                    await wait(1);
-                    return 1;
-                }
-                int Blocks() {
-                    var t = Later();
-                    return 0;
-                }
-                void main() {
+                    async Task<int> Later() {
+                        await wait(1);
+                        return 1;
+                    }
+                    int Blocks() {
+                        var t = Later();
+                        return 0;
+                    }
+                    public override void Main() {
+                    }
                 }
                 """);
         r.inst = ScriptInstance.create(r.program, r.natives, r, r.limits);
@@ -279,13 +299,13 @@ class ScriptTaskTest {
         assertTrue(main.ok());
         assertEquals(List.of(), r.reported);
         ScriptRunner spin = new ScriptRunner(Limits.DEFAULT.withSyncBudget(1_000));
-        spin.program = ScriptRunner.compile("void main() {\n    while (true) {\n    }\n}\n");
+        spin.program = ScriptRunner.compile("public class Program : MachineScript {\npublic override void Main() {\n    while (true) {\n    }\n}\n}\n");
         spin.inst = ScriptInstance.create(spin.program, spin.natives, spin, spin.limits);
         ScriptInstance.InvokeResult res = spin.inst.invokeMain();
         assertFalse(res.ok());
         assertEquals(RuntimeCode.SYNC_BUDGET, res.error().code());
         ScriptRunner await = new ScriptRunner(Limits.DEFAULT);
-        await.program = ScriptRunner.compile("async Task main() {\n    await wait(1);\n}\n");
+        await.program = ScriptRunner.compile("public class Program : MachineScript {\npublic override async Task Main() {\n    await wait(1);\n}\n}\n");
         await.inst = ScriptInstance.create(await.program, await.natives, await, await.limits);
         ScriptInstance.InvokeResult res2 = await.inst.invokeMain();
         assertFalse(res2.ok());
@@ -297,10 +317,12 @@ class ScriptTaskTest {
     // ------------------------------------------------------------------
 
     private static final String HTTP_PROGRAM = """
-            async Task main() {
-                console.log("request");
-                var res = await http.get("https://example.com/a");
-                console.log($"status {res.status}");
+            public class Program : MachineScript {
+                public override async Task Main() {
+                    console.log("request");
+                    var res = await http.get("https://example.com/a");
+                    console.log($"status {res.status}");
+                }
             }
             """;
 
@@ -375,14 +397,16 @@ class ScriptTaskTest {
     @Test
     void restoreContinuesMidLoopWithoutRerunningMain() {
         ScriptRunner r = ScriptRunner.start("""
-                const int STEPS = 4;
-                async Task main() {
-                    console.log("init");
-                    for (int i = 0; i < STEPS; i++) {
-                        console.log($"step {i}");
-                        await wait(2);
+                public class Program : MachineScript {
+                    const int STEPS = 4;
+                    public override async Task Main() {
+                        console.log("init");
+                        for (int i = 0; i < STEPS; i++) {
+                            console.log($"step {i}");
+                            await wait(2);
+                        }
+                        console.log("done");
                     }
-                    console.log("done");
                 }
                 """);
         r.ticks(3);
@@ -396,18 +420,20 @@ class ScriptTaskTest {
     @Test
     void restoreKeepsSharedCapturesAndCycles() {
         ScriptRunner r = ScriptRunner.start("""
-                async Task main() {
-                    int count = 0;
-                    Action inc = () => { count++; };
-                    Func<int> get = () => count;
-                    int Loop(int n) => n == 0 ? get() : Loop(n - 1);
-                    var self = { name: "self", child: { value: 1 } };
-                    var list = [self.child, self.child];
-                    while (true) {
-                        inc();
-                        await wait(1);
-                        list[0].value += 1;
-                        console.log($"{Loop(3)} {list[1].value}");
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        int count = 0;
+                        Action inc = () => { count++; };
+                        Func<int> get = () => count;
+                        int Loop(int n) => n == 0 ? get() : Loop(n - 1);
+                        var self = { name: "self", child: { value: 1 } };
+                        var list = [self.child, self.child];
+                        while (true) {
+                            inc();
+                            await wait(1);
+                            list[0].value += 1;
+                            console.log($"{Loop(3)} {list[1].value}");
+                        }
                     }
                 }
                 """);
@@ -421,12 +447,14 @@ class ScriptTaskTest {
     @Test
     void restoreKeepsSubscriptionsWithoutDuplicating() {
         ScriptRunner r = ScriptRunner.start("""
-                void main() {
-                    int seen = 0;
-                    on("ping", n => {
-                        seen += n;
-                        console.log($"seen {seen}");
-                    });
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int seen = 0;
+                        on("ping", n => {
+                            seen += n;
+                            console.log($"seen {seen}");
+                        });
+                    }
                 }
                 """);
         r.ticks(1);
@@ -444,23 +472,25 @@ class ScriptTaskTest {
     @Test
     void restoreInsideArrayCallbacksAndNestedAsync() {
         ScriptRunner r = ScriptRunner.start("""
-                async Task main() {
-                    async Task<int> Slow(int x) {
-                        await wait(1);
-                        return x * 10;
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        async Task<int> Slow(int x) {
+                            await wait(1);
+                            return x * 10;
+                        }
+                        int[] xs = [1, 2, 3];
+                        var tasks = xs.map(x => Slow(x));
+                        int total = 0;
+                        foreach (var t in tasks) {
+                            total += await t;
+                        }
+                        console.log($"total {total}");
+                        int[] big = [];
+                        for (int i = 0; i < 600; i++) {
+                            big.push(i);
+                        }
+                        console.log($"sum {big.filter(v => v % 2 == 0).map(v => v / 2).length}");
                     }
-                    int[] xs = [1, 2, 3];
-                    var tasks = xs.map(x => Slow(x));
-                    int total = 0;
-                    foreach (var t in tasks) {
-                        total += await t;
-                    }
-                    console.log($"total {total}");
-                    int[] big = [];
-                    for (int i = 0; i < 600; i++) {
-                        big.push(i);
-                    }
-                    console.log($"sum {big.filter(v => v % 2 == 0).map(v => v / 2).length}");
                 }
                 """, Limits.DEFAULT.withTaskBudget(300).withInstanceBudget(300));
         r.ticks(3);
@@ -481,10 +511,12 @@ class ScriptTaskTest {
     @Test
     void restoreRejectsChangedProgramsButIgnoresComments() {
         String src = """
-                async Task main() {
-                    while (true) {
-                        console.log("x");
-                        await wait(1);
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        while (true) {
+                            console.log("x");
+                            await wait(1);
+                        }
                     }
                 }
                 """;
@@ -502,7 +534,7 @@ class ScriptTaskTest {
 
     @Test
     void pinsSurviveSaveAndOtherFormatVersionsAreRejected() throws java.io.IOException {
-        String src = "async Task main() {\n    await wait(100);\n}\n";
+        String src = "public class Program : MachineScript {\npublic override async Task Main() {\n    await wait(100);\n}\n}\n";
         ScriptRunner r = ScriptRunner.start(src);
         r.ticks(1);
         r.inst.pin("tree", List.of("priority", 2.0));
@@ -539,7 +571,7 @@ class ScriptTaskTest {
 
     @Test
     void restoreRejectsCorruptOrForeignData() {
-        ScriptRunner r = ScriptRunner.start("async Task main() {\n    await wait(5);\n}\n");
+        ScriptRunner r = ScriptRunner.start("public class Program : MachineScript {\npublic override async Task Main() {\n    await wait(5);\n}\n}\n");
         r.ticks(1);
         byte[] data = r.inst.save();
         byte[] flipped = data.clone();
@@ -564,10 +596,12 @@ class ScriptTaskTest {
     @Test
     void restoreResolvesHostValuesAgain() {
         ScriptRunner r = ScriptRunner.start("""
-                void main() {
-                    on("redstone", (side, power) => {
-                        console.log($"power {power}");
-                    });
+                public class Program : MachineScript {
+                    public override void Main() {
+                        on("redstone", (side, power) => {
+                            console.log($"power {power}");
+                        });
+                    }
                 }
                 """);
         r.ticks(1);
@@ -585,12 +619,14 @@ class ScriptTaskTest {
     @Test
     void savedStateIsDeterministic() {
         ScriptRunner a = ScriptRunner.start("""
-                async Task main() {
-                    var m = new Map<string, int>();
-                    m.set("a", 1);
-                    m.set("b", 2);
-                    await wait(3);
-                    console.log(m.size);
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        var m = new Map<string, int>();
+                        m.set("a", 1);
+                        m.set("b", 2);
+                        await wait(3);
+                        console.log(m.size);
+                    }
                 }
                 """);
         a.ticks(1);

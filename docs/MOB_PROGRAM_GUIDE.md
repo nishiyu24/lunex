@@ -1,6 +1,6 @@
 # モブの個別プログラムのガイド（Lunex Script）
 
-ビヘイビア `mechanical` を持つ BioMob は、**Lunex Script（`.lx`）の個別プログラム**で動きます。ビヘイビアの表示名は「プログラム制御」（Program Control）です。
+ビヘイビア `mechanical` を持つ BioMob は、**Lunex Script（`.cs`）の個別プログラム**で動きます。ビヘイビアの表示名は「プログラム制御」（Program Control）です。
 
 - この文書は、個別プログラムの書き方・動かし方のガイドです。
 - 言語の規則は [SCRIPT_LANGUAGE.md](SCRIPT_LANGUAGE.md)、個別プログラムの実行の規則は [§5.7](SCRIPT_LANGUAGE.md#pl6b-rules) にあります。API の一覧はエディタの補完と説明で見られます。
@@ -22,30 +22,30 @@
 | :--- | :--- |
 | 動かせるモブ | ビヘイビア `mechanical` を持つ BioMob だけ。ほかのモブで起動すると、`LastError` に理由を出して動かしません |
 | 置き場所 | モブのワークスペース（設定画面の Files。既定は `biomob_<UUID の先頭 8 文字>`）。ブラウザのエンティティのページでも編集できます |
-| プログラムの選び方 | 設定画面の Files でファイルを選ぶ（`set_startup`）。拡張子がなければ `.lx` を足します。新しいファイルの既定の名前は `New_File.lx` で、ひな形（`async Task main(Mob mob)`）が入ります |
+| プログラムの選び方 | 設定画面の Files でファイルを選ぶ（`set_startup`）。拡張子がなければ `.cs` を足します。新しいファイルの既定の名前は `New_File.cs` で、ひな形（`public override async Task Main(Mob mob)` を持つクラス）が入ります |
 | 起動・停止 | 設定画面の Boot / Stop / Reboot。「記憶の消去」は止めて、戻せなかった実行状態も捨てます |
 | 起動の検査 | 起動のたびに検査とコンパイルをします。誤りがあれば動かさず、位置付きの誤り（`行:列 文言`。最初の 5 件）を `LastError`（設定画面のダッシュボード）に出します |
-| 見本 | Files の右クリックメニューの Grid Sample で `grid_miner.lx` を作ります |
+| 見本 | Files の右クリックメニューの Grid Sample で `grid_miner.cs` を作ります |
 
-`main` が終わり、購読（`mob.on`）も待ちも残っていなければ、プログラムは終わります。グリッドのロックと `moveTo` の目的地は、終わっても残ります。止める（Stop・Reboot）と、進行中のグリッドの動作・目的地・前のプログラムの木を消します。グリッドのロックは残ります。
+`Main` が終わり、購読（`mob.on`）も待ちも残っていなければ、プログラムは終わります。グリッドのロックと `moveTo` の目的地は、終わっても残ります。止める（Stop・Reboot）と、進行中のグリッドの動作・目的地・前のプログラムの木を消します。グリッドのロックは残ります。
 
 ### 1.1 誤りの見方
 
 - 起動の誤りと実行時の誤りは、モブの `LastError`（設定画面のダッシュボード）に書きます。起動した人にはトーストでも知らせます。
 - 設定画面で DebugLog を有効にすると、`console.log` と誤りが 10 ブロック以内のプレイヤーのチャットに出ます。
-- 実行時の誤りは、起きた処理（`main` かイベントの関数）だけを止めます。購読している他の関数は動き続けます。
+- 実行時の誤りは、起きた処理（`Main` かイベントの関数）だけを止めます。購読している他の関数は動き続けます。
 
 ### 1.2 保存と読み込み
 
-- ワールドを保存すると、動いているプログラムの**実行状態**（変数・待ち・購読）をモブの NBT（`LunexScript`）に書きます。読み込んだ後（ワールドに参加した最初の tick）は、`main` をやり直さずに**続きから**動きます。
+- ワールドを保存すると、動いているプログラムの**実行状態**（変数・待ち・購読）をモブの NBT（`LunexScript`）に書きます。読み込んだ後（ワールドに参加した最初の tick）は、`Main` をやり直さずに**続きから**動きます。
 - 保存の時点で待っていたグリッドの動作（`await mob.forward()` など）は、読み込んだ後に `false` を返します（動作は中断されたので）。誤りにはしません。
-- 続きから動かせないとき（プログラムのファイルを書き換えた・消した・保存できない値があった）は、**止めたまま**にして理由を `LastError` に出します。勝手に `main` からやり直すと、`main` の副作用（燃料を燃やす・アイテムを動かす）が 2 回起きるからです。起動し直すと `main` から始まります。
+- 続きから動かせないとき（プログラムのファイルを書き換えた・消した・保存できない値があった）は、**止めたまま**にして理由を `LastError` に出します。勝手に `Main` からやり直すと、`Main` の副作用（燃料を燃やす・アイテムを動かす）が 2 回起きるからです。起動し直すと `Main` から始まります。
 
 ---
 
 ## 2. 書き方の要点
 
-入口は `async Task main(Mob mob)` です。起動したときに **1 度だけ**呼ばれます。`mob` はこのプログラムを動かすモブです。
+プログラムは `MobScript` を継承するクラス 1 つで書きます（PC-1 から。C# の書き方）。入口は `public override async Task Main(Mob mob)` です。起動したときに **1 度だけ**呼ばれます。`mob` はこのプログラムを動かすモブです。
 
 | 書くもの | 書き方 | 動き |
 | :--- | :--- | :--- |
@@ -66,21 +66,23 @@
 
 ### 3.1 トンネル掘り（グリッドの動作）
 
-```lunex
-const int TOOL = 1;
-const int LOOT = 2;
+```csharp
+public class Program : MobScript {
+    const int TOOL = 1;
+    const int LOOT = 2;
 
-async Task main(Mob mob) {
-    for (int i = 0; i < 8; i++) {
-        await mob.dig(TOOL, LOOT, Direction.FRONT);
-        if (!await mob.forward()) {
-            console.log($"止まった: {mob.getLastGridError()}");
-            return;
+    public override async Task Main(Mob mob) {
+        for (int i = 0; i < 8; i++) {
+            await mob.dig(TOOL, LOOT, Direction.FRONT);
+            if (!await mob.forward()) {
+                console.log($"止まった: {mob.getLastGridError()}");
+                return;
+            }
         }
+        await mob.turnRight();
+        await mob.turnRight();
+        console.log("戻ります");
     }
-    await mob.turnRight();
-    await mob.turnRight();
-    console.log("戻ります");
 }
 ```
 
@@ -88,23 +90,25 @@ async Task main(Mob mob) {
 
 ### 3.2 イベントと燃料の見張り
 
-```lunex
-async Task main(Mob mob) {
-    int clicks = 0;
-    mob.on("click", player => {
-        clicks++;
-        system.chat($"{clicks} 回目");
-    });
-    mob.on("hurt", (amount, source, attacker) => {
-        if (attacker != null) {
-            console.log($"{attacker.type} から {amount}");
+```csharp
+public class Program : MobScript {
+    public override async Task Main(Mob mob) {
+        int clicks = 0;
+        mob.on("click", player => {
+            clicks++;
+            system.chat($"{clicks} 回目");
+        });
+        mob.on("hurt", (amount, source, attacker) => {
+            if (attacker != null) {
+                console.log($"{attacker.type} から {amount}");
+            }
+        });
+        while (true) {
+            if (mob.getEnergy() < 1000) {
+                mob.refuel(3);
+            }
+            await wait(100);
         }
-    });
-    while (true) {
-        if (mob.getEnergy() < 1000) {
-            mob.refuel(3);
-        }
-        await wait(100);
     }
 }
 ```
@@ -113,14 +117,16 @@ async Task main(Mob mob) {
 
 ### 3.3 共有 AI を載せて命令を送る
 
-```lunex
-async Task main(Mob mob) {
-    mob.setAi("lunex:maid");
-    await wait(20);
-    mob.command("stay");
-    mob.on("click", player => {
-        mob.command("follow");
-    });
+```csharp
+public class Program : MobScript {
+    public override async Task Main(Mob mob) {
+        mob.setAi("lunex:maid");
+        await wait(20);
+        mob.command("stay");
+        mob.on("click", player => {
+            mob.command("follow");
+        });
+    }
 }
 ```
 

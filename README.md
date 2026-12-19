@@ -8,7 +8,7 @@ Lunex is a programming and automation mod that transforms your Minecraft world i
 ### Key Features
 
 **Scripting & Automation (Lunex Script)**  
-Write programs in Lunex Script (`.lx`), Lunex's own statically typed language with a C#-like syntax (`;`, `main`, `int` / `double`, `async` / `await`).  
+Write programs in Lunex Script (`.cs`), Lunex's own statically typed language that is moving to a subset of C#: one class per file deriving from the host's base class (`public class Program : MachineScript { public override void Main() { … } }`), `;`, `int` / `double`, `async` / `await`.  
 Programs are type-checked and compiled before they run, so most mistakes are reported with a line and column instead of failing mid-run.
 
 **Custom Mob Engine**  

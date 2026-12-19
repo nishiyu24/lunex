@@ -90,14 +90,19 @@ public final class Parser {
         }
     }
 
-    /** 文の文脈（break / continue / return / await を使えるか）。 */
-    private record Context(boolean function, boolean async, int loops, int breakables) {
+    /** 文の文脈（break / continue / return / await を使えるか、クラスのメンバーの並びか）。 */
+    private record Context(boolean function, boolean async, int loops, int breakables, boolean classBody) {
         Context loop() {
-            return new Context(function, async, loops + 1, breakables + 1);
+            return new Context(function, async, loops + 1, breakables + 1, false);
         }
 
         Context breakable() {
-            return new Context(function, async, loops, breakables + 1);
+            return new Context(function, async, loops, breakables + 1, false);
+        }
+
+        /** 一番外側（{@code using} とクラスを書ける）。 */
+        boolean topLevel() {
+            return !function && !classBody;
         }
     }
 
@@ -109,7 +114,7 @@ public final class Parser {
     private int prevEnd;
     private int nesting;
     private int nodes;
-    private Context ctx = new Context(false, false, 0, 0);
+    private Context ctx = new Context(false, false, 0, 0, false);
 
     private Parser(Source source, List<Token> tokens, List<Diagnostic> diags, boolean declarationMode) {
         this.source = source;
@@ -358,26 +363,31 @@ public final class Parser {
                 case "var" -> {
                     next();
                     if (at("(")) fail(DiagCode.UNSUPPORTED_DESTRUCTURING);
-                    VarDecl v = parseDeclarators(t.start(), VarKind.VAR, null);
+                    VarDecl v = parseDeclarators(t.start(), List.of(), VarKind.VAR, null);
                     expectSemicolon();
                     v.setSpan(from(t.start()));
                     return v;
                 }
                 case "const" -> {
-                    next();
-                    if (at("var")) fail(DiagCode.EXPECTED, "type", cur().display());
-                    TypeNode type = parseType();
-                    VarDecl v = parseDeclarators(t.start(), VarKind.CONST, type);
-                    expectSemicolon();
-                    v.setSpan(from(t.start()));
-                    return v;
+                    return parseConst(t.start(), List.of());
                 }
                 case "async" -> {
                     if (scanType(pos + 1) > 0 && isIdent(tokenAt(scanType(pos + 1)))) {
                         next();
                         TypeNode type = parseType();
-                        return parseDeclarationRest(t.start(), type, true);
+                        return parseDeclarationRest(t.start(), List.of(), type, true);
                     }
+                }
+                case "using" -> {
+                    if (!ctx.topLevel()) throw fail(DiagCode.UNSUPPORTED_MODULE, t.text());
+                    return parseUsing();
+                }
+                case "class" -> {
+                    if (!ctx.topLevel()) throw fail(DiagCode.UNSUPPORTED_CLASS, "nested class");
+                    return parseClass(t.start(), List.of());
+                }
+                case "public", "private", "protected", "internal", "static", "readonly", "override" -> {
+                    return parseModified(t.start());
                 }
                 case "if" -> {
                     return parseIf();
@@ -424,22 +434,22 @@ public final class Parser {
                 case "switch" -> {
                     return parseSwitch();
                 }
-                case "class", "struct", "interface", "enum", "record" -> throw fail(DiagCode.UNSUPPORTED_CLASS, t.text());
+                case "struct", "interface", "enum", "record" -> throw fail(DiagCode.UNSUPPORTED_CLASS, t.text());
                 case "try", "catch", "finally" -> throw fail(DiagCode.UNSUPPORTED_TRY);
                 case "throw" -> throw fail(DiagCode.UNSUPPORTED_THROW);
-                case "using", "namespace", "import", "export" -> throw fail(DiagCode.UNSUPPORTED_MODULE, t.text());
+                case "namespace", "import", "export" -> throw fail(DiagCode.UNSUPPORTED_MODULE, t.text());
                 case "goto" -> throw fail(DiagCode.UNSUPPORTED_LABEL);
                 case "yield" -> throw fail(DiagCode.UNSUPPORTED_GENERATOR);
                 case "let" -> throw fail(DiagCode.USE_INSTEAD, "let", "var x = …; / int x = …;");
                 case "function" -> throw fail(DiagCode.USE_INSTEAD, "function", "int add(int a, int b) { … }");
-                case "static", "public", "private", "protected", "readonly" -> throw fail(DiagCode.UNSUPPORTED_KEYWORD, t.text());
+                case "abstract", "virtual", "sealed", "partial" -> throw fail(DiagCode.UNSUPPORTED_KEYWORD, t.text());
                 case "case", "default" -> throw fail(DiagCode.UNEXPECTED_TOKEN, t.display());
                 default -> {
                     if (UNSUPPORTED_NUMERIC.contains(t.text())) throw fail(DiagCode.UNSUPPORTED_NUMERIC_TYPE, t.text());
                     if (t.is("object") || t.is("dynamic")) throw fail(DiagCode.UNSUPPORTED_KEYWORD, t.text());
                     if (isTypeKeyword(t)) {
                         TypeNode type = parseType();
-                        return parseDeclarationRest(t.start(), type, false);
+                        return parseDeclarationRest(t.start(), List.of(), type, false);
                     }
                 }
             }
@@ -447,7 +457,7 @@ public final class Parser {
             if (peek(1).is(":") && !peek(2).is(":")) throw fail(DiagCode.UNSUPPORTED_LABEL);
             if (isDeclarationStart()) {
                 TypeNode type = parseType();
-                return parseDeclarationRest(t.start(), type, false);
+                return parseDeclarationRest(t.start(), List.of(), type, false);
             }
         }
         Expr e = parseExpression();
@@ -483,21 +493,123 @@ public final class Parser {
         return fin(new Block(from(open.start()), body, single));
     }
 
-    /** 型の後: {@code 名前(…)} なら関数、そうでなければ変数の宣言。 */
-    private Stmt parseDeclarationRest(int start, TypeNode type, boolean async) {
-        if (isIdent(cur()) && peek(1).is("(")) {
-            Ident name = parseBindingName();
-            return parseFunctionRest(start, async, type, name);
-        }
-        if (async) fail(DiagCode.EXPECTED, "'('", peek(1).display());
-        VarDecl v = parseDeclarators(start, VarKind.TYPED, type);
+    /** {@code const int A = 1;}（{@code const} の位置から）。 */
+    private VarDecl parseConst(int start, List<Mod> mods) {
+        expect("const");
+        if (at("var")) fail(DiagCode.EXPECTED, "type", cur().display());
+        TypeNode type = parseType();
+        VarDecl v = parseDeclarators(start, mods, VarKind.CONST, type);
         expectSemicolon();
         v.setSpan(from(start));
         return v;
     }
 
-    /** {@code 名前 = 値, 名前 = 値}。末尾の {@code ;} は呼び出し側。 */
-    private VarDecl parseDeclarators(int start, VarKind kind, TypeNode type) {
+    /** 修飾子の並び（{@code public static} など）。重なり・組み合わせは検査で確かめる。 */
+    private List<Mod> parseModifiers() {
+        List<Mod> mods = new ArrayList<>();
+        while (cur().kind() == Token.Kind.KEYWORD && Modifier.of(cur().text()) != null) {
+            Token m = next();
+            mods.add(new Mod(Modifier.of(m.text()), m.span()));
+        }
+        return mods;
+    }
+
+    /** 修飾子で始まる宣言（クラス・フィールド・メソッド・const）。 */
+    private Stmt parseModified(int start) {
+        List<Mod> mods = parseModifiers();
+        if (at("class")) {
+            if (!ctx.topLevel()) throw fail(DiagCode.UNSUPPORTED_CLASS, "nested class");
+            return parseClass(start, mods);
+        }
+        if (at("const")) return parseConst(start, mods);
+        boolean async = false;
+        if (at("async") && scanType(pos + 1) > 0 && isIdent(tokenAt(scanType(pos + 1)))) {
+            next();
+            async = true;
+        }
+        if (at("var")) {
+            next();
+            VarDecl v = parseDeclarators(start, mods, VarKind.VAR, null);
+            expectSemicolon();
+            v.setSpan(from(start));
+            return v;
+        }
+        int after = scanType(pos);
+        if (after > 0 && isIdent(tokenAt(after))) {
+            TypeNode type = parseType();
+            return parseDeclarationRest(start, mods, type, async);
+        }
+        throw fail(DiagCode.EXPECTED, "declaration", cur().display());
+    }
+
+    /** {@code using System.Linq;}（一番外側だけ）。 */
+    private Stmt parseUsing() {
+        Token kw = expect("using");
+        if (at("static") || at("var") || at("(")) throw fail(DiagCode.UNSUPPORTED_USING);
+        int ns = cur().start();
+        if (!isIdent(cur())) fail(DiagCode.EXPECTED, "namespace", cur().display());
+        StringBuilder name = new StringBuilder(next().text());
+        while (at(".")) {
+            next();
+            if (!isIdent(cur())) fail(DiagCode.EXPECTED, "name", cur().display());
+            name.append('.').append(next().text());
+        }
+        if (at("=")) throw fail(DiagCode.UNSUPPORTED_USING);
+        Ident id = fin(new Ident(from(ns), name.toString()));
+        expectSemicolon();
+        return fin(new UsingDirective(from(kw.start()), id));
+    }
+
+    /**
+     * {@code class 名前 : 基底 { メンバー }}（一番外側だけ。PC-1）。メンバーは文として読み、フィールド・メソッド以外は検査で誤りにする。
+     * 閉じ括弧がないまま終わったときは、読めたメンバーを残す（入力中でも補完・診断を続ける）。
+     */
+    private Stmt parseClass(int start, List<Mod> mods) {
+        expect("class");
+        Ident name = parseBindingName();
+        if (at("<")) throw fail(DiagCode.UNSUPPORTED_CLASS, "generic class");
+        TypeNode base = null;
+        if (eat(":")) {
+            base = parseType();
+            if (at(",")) throw fail(DiagCode.UNSUPPORTED_CLASS, "interfaces");
+        }
+        expect("{");
+        List<Stmt> members = new ArrayList<>();
+        Context saved = ctx;
+        ctx = new Context(false, false, 0, 0, true);
+        try {
+            while (!at("}")) {
+                if (cur().kind() == Token.Kind.EOF) {
+                    report(DiagCode.EXPECTED, cur(), "'}'", cur().display());
+                    return fin(new ClassDecl(from(start), mods, name, base, members));
+                }
+                members.add(parseStatement());
+            }
+        } finally {
+            ctx = saved;
+        }
+        next();
+        return fin(new ClassDecl(from(start), mods, name, base, members));
+    }
+
+    /** 型の後: {@code 名前(…)} なら関数、そうでなければ変数の宣言。 */
+    private Stmt parseDeclarationRest(int start, List<Mod> mods, TypeNode type, boolean async) {
+        if (isIdent(cur()) && peek(1).is("(")) {
+            Ident name = parseBindingName();
+            return parseFunctionRest(start, mods, async, type, name);
+        }
+        if (async) fail(DiagCode.EXPECTED, "'('", peek(1).display());
+        VarDecl v = parseDeclarators(start, mods, VarKind.TYPED, type);
+        expectSemicolon();
+        v.setSpan(from(start));
+        return v;
+    }
+
+    /**
+     * {@code 名前 = 値, 名前 = 値}。末尾の {@code ;} は呼び出し側。初期値は必須（クラスの型を書いたフィールドは省ける。
+     * 省けるかは検査で型から決める）。
+     */
+    private VarDecl parseDeclarators(int start, List<Mod> mods, VarKind kind, TypeNode type) {
         List<Declarator> decls = new ArrayList<>();
         do {
             int ds = cur().start();
@@ -505,18 +617,18 @@ public final class Parser {
             Expr init = null;
             if (eat("=")) {
                 init = parseAssignment();
-            } else {
+            } else if (!(ctx.classBody && kind == VarKind.TYPED)) {
                 String head = kind == VarKind.VAR ? "var" : kind == VarKind.CONST ? "const" : "";
                 report(DiagCode.MISSING_INITIALIZER, name.span(), (head.isEmpty() ? "" : head + " ") + name.name);
             }
             decls.add(fin(new Declarator(from(ds), name, init)));
         } while (eat(","));
-        return fin(new VarDecl(from(start), kind, type, decls));
+        return fin(new VarDecl(from(start), mods, kind, type, decls));
     }
 
-    private FunctionDecl parseFunctionRest(int start, boolean async, TypeNode returnType, Ident name) {
+    private FunctionDecl parseFunctionRest(int start, List<Mod> mods, boolean async, TypeNode returnType, Ident name) {
         List<Param> params = parseParams();
-        Context fnCtx = new Context(true, async, 0, 0);
+        Context fnCtx = new Context(true, async, 0, 0, false);
         Node body;
         if (at("{")) {
             body = withContext(fnCtx, this::parseBlock);
@@ -526,7 +638,7 @@ public final class Parser {
         } else {
             throw fail(DiagCode.EXPECTED, "'{'", cur().display());
         }
-        return fin(new FunctionDecl(from(start), async, returnType, name, params, body));
+        return fin(new FunctionDecl(from(start), mods, async, returnType, name, params, body));
     }
 
     /** 関数の引数 {@code (int a, string b = "x")}。型は必須。 */
@@ -579,7 +691,7 @@ public final class Parser {
             if (isIdent(cur()) && (peek(1).isIdent("of") || peek(1).is("in"))) {
                 fail(DiagCode.USE_INSTEAD, "for (… " + peek(1).text() + " …)", "foreach (var x in xs)");
             }
-            init = parseDeclarators(start, type == null ? VarKind.VAR : VarKind.TYPED, type);
+            init = parseDeclarators(start, List.of(), type == null ? VarKind.VAR : VarKind.TYPED, type);
         } else if (!at(";")) {
             int start = cur().start();
             Expr e = parseExpression();
@@ -1159,7 +1271,7 @@ public final class Parser {
     }
 
     private Expr finishLambda(int start, List<Param> params, boolean async) {
-        Context fnCtx = new Context(true, async, 0, 0);
+        Context fnCtx = new Context(true, async, 0, 0, false);
         Node body = at("{") ? withContext(fnCtx, this::parseBlock) : withContext(fnCtx, this::parseAssignment);
         return fin(new Lambda(from(start), params, body, async));
     }

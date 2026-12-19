@@ -517,7 +517,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             reply.putString("reason", reason);
             PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "save_result", reply));
         } else if (!status.equals("saved")) {
-            // 版を渡さない保存（.lx 以外の文字のファイル）はブラウザに結果が届かないので、保存しなかったことをチャットで知らせる（PL-7）
+            // 版を渡さない保存（.cs 以外の文字のファイル）はブラウザに結果が届かないので、保存しなかったことをチャットで知らせる（PL-7）
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§c[Lunex] " + target[0] + "/" + target[1]
                     + " was not saved (" + (reason.isEmpty() ? status : reason) + ")."));
         }

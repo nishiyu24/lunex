@@ -106,27 +106,29 @@ class ScriptLedgerTest {
     @Test
     void aiProgramsUseDerivedLeavesInsideConditionsAndActions() {
         String ok = """
-                Node main(Mob mob) {
-                    Pos? water = null;
-                    return bt.priority(
-                        bt.when(() => mob.burning() || mob.healthBelow(30.0), bt.run(() => mob.panic())),
-                        bt.sequence(
-                            bt.run(() => mob.findWater(p => { water = p; })),
-                            bt.run(() => {
-                                var w = water;
-                                if (w == null) {
-                                    return mob.lookAround();
-                                }
-                                return mob.moveTo(w, { speed: 1.2 });
-                            })
-                        ),
-                        bt.loop(3, bt.chance(0.5))
-                    );
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        Pos? water = null;
+                        return bt.priority(
+                            bt.when(() => mob.burning() || mob.healthBelow(30.0), bt.run(() => mob.panic())),
+                            bt.sequence(
+                                bt.run(() => mob.findWater(p => { water = p; })),
+                                bt.run(() => {
+                                    var w = water;
+                                    if (w == null) {
+                                        return mob.lookAround();
+                                    }
+                                    return mob.moveTo(w, { speed: 1.2 });
+                                })
+                            ),
+                            bt.loop(3, bt.chance(0.5))
+                        );
+                    }
                 }
                 """;
         assertEquals(List.of(), diagnose(ok, HostKind.AI));
         // 行動（Act を返す関数）は値を読むだけの関数ではないので、条件に書けない
-        String bad = "Node main(Mob mob) {\n    return bt.when(() => mob.panic() != null, bt.behavior(\"x\"));\n}\n";
+        String bad = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    return bt.when(() => mob.panic() != null, bt.behavior(\"x\"));\n}\n}\n";
         assertTrue(diagnose(bad, HostKind.AI).contains("observer_call"), diagnose(bad, HostKind.AI).toString());
     }
 
@@ -180,7 +182,7 @@ class ScriptLedgerTest {
 
     @Test
     void unconnectedFunctionsFailWithAMissingNativeErrorAndBindersReplaceThem() {
-        String src = "void main() {\n    system.chat(\"hi\");\n}\n";
+        String src = "public class Program : MachineScript {\npublic override void Main() {\n    system.chat(\"hi\");\n}\n}\n";
         Context ctx = LEDGER.full(HostKind.MACHINE);
         CompiledProgram program = LunexScript.compile(src, LEDGER.declarations(ctx));
         ScriptInstance stub = ScriptInstance.create(program, LEDGER.natives(ctx, null), new ScriptHost() {
@@ -206,11 +208,13 @@ class ScriptLedgerTest {
     // ==========================================
 
     private static final String HTTP_EXAMPLE = """
-            void main() {
-                on("redstone", async (side, power) => {
-                    var res = await http.get("https://example.com");
-                    console.log(res.body);
-                });
+            public class Program : MachineScript {
+                public override void Main() {
+                    on("redstone", async (side, power) => {
+                        var res = await http.get("https://example.com");
+                        console.log(res.body);
+                    });
+                }
             }
             """;
 
@@ -257,7 +261,7 @@ class ScriptLedgerTest {
         for (var g : ai.globals().entrySet()) collectTasks(g.getKey(), g.getValue(), tasks);
         for (var t : ai.namedTypes().entrySet()) collectTasks(t.getKey(), t.getValue(), tasks);
         assertEquals(List.of(), tasks, "AI の API は Task を返さない");
-        String src = "Node main(Mob mob) {\n    wait(1);\n    return bt.behavior(\"x\");\n}\n";
+        String src = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    wait(1);\n    return bt.behavior(\"x\");\n}\n}\n";
         assertTrue(diagnose(src, HostKind.AI).contains("undeclared"));
         assertTrue(LEDGER.fullDeclarations(HostKind.MOB).globals().containsKey("wait"));
         // AI のホストの関数の結び付けにも wait はない

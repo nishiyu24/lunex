@@ -1,6 +1,6 @@
 # マシンのプログラムのガイド（Lunex Script）
 
-マシン（シンプルマシンとメインフレーム）は、**Lunex Script（`.lx`）のプログラム**で動きます。
+マシン（シンプルマシンとメインフレーム）は、**Lunex Script（`.cs`）のプログラム**で動きます。
 
 - この文書は、マシンのプログラムの書き方・動かし方のガイドです。
 - 言語の規則は [SCRIPT_LANGUAGE.md](SCRIPT_LANGUAGE.md)、マシンの実行の規則は [§5.6](SCRIPT_LANGUAGE.md#pl6-rules) にあります。API の一覧はエディタの補完と説明で見られます。
@@ -23,12 +23,12 @@
 | 項目 | 規則 |
 | :--- | :--- |
 | 置き場所 | マシンのワークスペース（`<ゲーム>/<workspaceDir>/<ワークスペース ID>/`）。ブラウザのエディタ（端末の `/edit`。[1.4](#14-ブラウザのエディタ)）・ディスク・`fs.saveFile` で書く |
-| 起動プログラム | マシンの設定 `BootProgram`（`machine.setBootProgram` でも変えられる）。拡張子がなければ `.lx` を足す。空なら `startup.lx` |
+| 起動プログラム | マシンの設定 `BootProgram`（`machine.setBootProgram` でも変えられる）。拡張子がなければ `.cs` を足す。空なら `startup.cs` |
 | 起動・停止 | メインフレームの画面の Start / Stop、遠隔の `boot`・`stop`・`reboot`、スクリプトの `machine.reboot`・`machine.shutdown`・`machine.runRemoteProgram` |
 | 起動の検査 | 起動のたびに検査とコンパイルをします。誤りがあれば動かさず、位置付きの誤り（`行:列 文言`。最初の 5 件）を端末に出します |
-| ディスク | プログラムディスクをマシンに入れると、拡張子のない名前は `.lx` としてワークスペースに入ります |
+| ディスク | プログラムディスクをマシンに入れると、拡張子のない名前は `.cs` としてワークスペースに入ります |
 
-`main` が終わり、購読（`on`）も待ちも残っていなければ、プログラムは終わります（端末に「終わりました」と出て止まる）。イベントを受けるプログラムは、`on` で購読している間ずっと動きます。
+`Main` が終わり、購読（`on`）も待ちも残っていなければ、プログラムは終わります（端末に「終わりました」と出て止まる）。イベントを受けるプログラムは、`on` で購読している間ずっと動きます。
 
 ### 1.2 端末
 
@@ -42,14 +42,14 @@
 | `/help`・`/clear`・`/wipe`・`/assemble`・`/exit` | 端末の命令（`/wipe` は動いているプログラムと行を止めて端末を消す） |
 | `/edit`・`/edit miner` | ブラウザのエディタをこのマシンに結び付けて開く（[1.4](#14-ブラウザのエディタ)）。名前を省くと起動プログラム |
 
-- 動かせた行は、書き出し（プリンターのディスク）で `void main() { … }` にまとめたプログラムになります。
+- 動かせた行は、書き出し（プリンターのディスク）で `public class Program : MachineScript { public override void Main() { … } }` にまとめたプログラムになります。
 - 購読（`on`）や待ちを残した行は動き続けます。同時に動かせる行は 4 つまでです。
 - 補完の候補は、このマシンで使える関数です（台帳から作る）。
 
 ### 1.3 保存と読み込み
 
-- ワールドを保存すると、動いているプログラムの**実行状態**（変数・待ち・購読）をマシンの NBT に書きます。読み込んだ後は、`main` をやり直さずに**続きから**動きます。
-- 続きから動かせないとき（プログラムのファイルを書き換えた・消した・保存できない値があった）は、**止めたまま**にして理由を端末に出します。勝手に `main` からやり直すと、`main` の副作用（アイテムを動かすなど）が 2 回起きるからです。起動し直すと `main` から始まります。戻せなかったデータは、次に起動するまで NBT に残ります。
+- ワールドを保存すると、動いているプログラムの**実行状態**（フィールド・変数・待ち・購読）をマシンの NBT に書きます。読み込んだ後は、`Main` をやり直さずに**続きから**動きます。
+- 続きから動かせないとき（プログラムのファイルを書き換えた・消した・保存できない値があった）は、**止めたまま**にして理由を端末に出します。勝手に `Main` からやり直すと、`Main` の副作用（アイテムを動かすなど）が 2 回起きるからです。起動し直すと `Main` から始まります。戻せなかったデータは、次に起動するまで NBT に残ります。
 - 動いている間の HTTP の待ちは、読み込んだ後に失敗として返ります（`Interrupt`）。
 
 ### 1.4 ブラウザのエディタ
@@ -60,7 +60,7 @@
 | :--- | :--- |
 | 編集する場所 | このマシンのワークスペース。まだなければマシンの ID で作る |
 | 補完と検査 | このマシンの機能（部品）と権限で使える名前だけを出す。結び付ける前のページは、仮にすべての機能・権限を持つものとして補完する（起動の検査が最終の判定） |
-| 新しいファイル | 既定は Lunex Script。拡張子のない名前には `.lx` を足す。ひな形（Templates）は Lunex Script |
+| 新しいファイル | 既定は Lunex Script。拡張子のない名前には `.cs` を足す。ひな形（Templates）は Lunex Script |
 | 読み書きできる人 | OP（権限 2 以上）、1 人用のワールドの持ち主、**ゲームの中でそのマシンの画面を開いた人**（サーバーが動いている間だけ覚える）。他人の個人用（Private）のマシンは、画面を開いても読み書きできない |
 
 マルチプレイで OP でない人は、サーバーを再起動した後に一度ゲームの中でマシンの画面を開かないと、ブラウザから読み書きできません（「You cannot edit this workspace」と出る）。
@@ -69,13 +69,13 @@
 
 ## 2. 書き方の要点
 
-入口は `void main()` です。起動したときに **1 度だけ**呼ばれます。
+プログラムは `MachineScript` を継承するクラス 1 つで書きます（PC-1 から。C# の書き方）。入口は `public override void Main()` です。起動したときに **1 度だけ**呼ばれます。フィールド（クラスの変数）はプログラムが動いている間残り、イベントの関数からも読み書きできます。
 
 | 書くもの | 書き方 | 動き |
 | :--- | :--- | :--- |
 | 出力 | `console.log(値)` | 端末に 1 行出す |
 | イベント | `on("tick", () => { … })`、`on("net_receive", (ip, port, data) => { … })` | 届いたときに関数を呼ぶ。引数の型はイベントの宣言から決まる |
-| 待ち | `async Task` の関数の中で `await wait(20);` | 20 tick（1 秒）後に続きから動く。`void main()` の中では待てない |
+| 待ち | `async Task` の関数の中で `await wait(20);` | 20 tick（1 秒）後に続きから動く。`void Main()` の中では待てない |
 | 繰り返し | `async Task` の関数で `while (true) { …; await wait(n); }` | 決まった間隔で処理をくり返す |
 | HTTP | `var res = await http.get(url);` | 終わるまで tick を止めずに待つ。失敗は `res.ok` が偽、`res.error` に理由 |
 | JSON | `var data = JSON.parse(text); int n = data.count;` | 型を書いた変数に入れるときに確かめる（違えば位置付きの誤り） |
@@ -105,21 +105,23 @@
 
 東のチェストの丸石が 64 個を超えたら、マシンの中へ引き取ります。
 
-```lunex
-void main() {
-    console.log("監視を始めます");
-    watch();
-}
+```csharp
+public class Program : MachineScript {
+    public override void Main() {
+        console.log("監視を始めます");
+        watch();
+    }
 
-async Task watch() {
-    while (true) {
-        var found = inventory.searchItem("self:east", "minecraft:cobblestone");
-        foreach (var slot in found) {
-            if (slot.count > 64) {
-                inventory.pullItem("self:east", slot.slot, slot.count - 64);
+    async Task watch() {
+        while (true) {
+            var found = inventory.searchItem("self:east", "minecraft:cobblestone");
+            foreach (var slot in found) {
+                if (slot.count > 64) {
+                    inventory.pullItem("self:east", slot.slot, slot.count - 64);
+                }
             }
+            await wait(20);
         }
-        await wait(20);
     }
 }
 ```
@@ -128,28 +130,32 @@ async Task watch() {
 
 メインフレームにプローブを組み込むと、面の赤石の入力が変わったときに `redstone` が届きます。読み込みの直後は基準を取るだけで、届くのは次の変化からです。
 
-```lunex
-void main() {
-    on("redstone", (side, power) => {
-        if (side == Direction.EAST && power > 0) {
-            console.log($"東の入力: {power}");
-            rs.setRedstoneOutput("self:west", 15);
-        }
-    });
+```csharp
+public class Program : MachineScript {
+    public override void Main() {
+        on("redstone", (side, power) => {
+            if (side == Direction.EAST && power > 0) {
+                console.log($"東の入力: {power}");
+                rs.setRedstoneOutput("self:west", 15);
+            }
+        });
+    }
 }
 ```
 
 ### 3.3 ネットワーク
 
-```lunex
-void main() {
-    net.setConfig("10.0.0.2", "255.255.255.0", "10.0.0.1");
-    on("net_receive", (senderIp, port, data) => {
-        if (port == 80) {
-            console.log($"{senderIp} から: {data}");
-            net.send(senderIp, 81, "ok");
-        }
-    });
+```csharp
+public class Program : MachineScript {
+    public override void Main() {
+        net.setConfig("10.0.0.2", "255.255.255.0", "10.0.0.1");
+        on("net_receive", (senderIp, port, data) => {
+            if (port == 80) {
+                console.log($"{senderIp} から: {data}");
+                net.send(senderIp, 81, "ok");
+            }
+        });
+    }
 }
 ```
 
@@ -159,21 +165,23 @@ void main() {
 
 設定 `enableHttpApi` が真のマシンだけが `http` を使えます（偽なら `http` の名前がなく、起動の検査で誤りになる）。
 
-```lunex
-void main() {
-    on("tick", async () => {
-        if (machine.getEnergy("self") < 1000) {
-            return;
-        }
-        var res = await http.get("https://api.example.com/price");
-        if (!res.ok) {
-            console.log(res.error);
-            return;
-        }
-        var data = JSON.parse(res.body);
-        int price = data.price;
-        console.log($"価格: {price}");
-    });
+```csharp
+public class Program : MachineScript {
+    public override void Main() {
+        on("tick", async () => {
+            if (machine.getEnergy("self") < 1000) {
+                return;
+            }
+            var res = await http.get("https://api.example.com/price");
+            if (!res.ok) {
+                console.log(res.error);
+                return;
+            }
+            var data = JSON.parse(res.body);
+            int price = data.price;
+            console.log($"価格: {price}");
+        });
+    }
 }
 ```
 
@@ -181,24 +189,26 @@ void main() {
 
 ### 3.5 画面のスクリプト（クライアント）
 
-スクリーンに表示する画面のスクリプト（マシンの `screen.load(target, html, css, script)` の `script`）は、プレイヤーのクライアントで動く **Lunex Script**（ホスト `screen`）です（PL-6c）。入口は `void main()`、使える名前は `fetch`・`on`・`Direction` と言語の標準（`console`・`JSON`・`Math`・`wait`）です。
+スクリーンに表示する画面のスクリプト（マシンの `screen.load(target, html, css, script)` の `script`）は、プレイヤーのクライアントで動く **Lunex Script**（ホスト `screen`）です（PL-6c）。`ScreenScript` を継承するクラスで書き、入口は `public override void Main()`、使える名前は `fetch`・`on`・`Direction` と言語の標準（`console`・`JSON`・`Math`・`wait`）です。
 
-```lunex
-void main() {
-    on("action", (name, value) => {
-        if (name == "refresh") {
-            refresh();
-        }
-    });
-    on("server_event", (name, json) => {
-        console.log($"{name}: {json}");
-    });
-    refresh();
-}
+```csharp
+public class Program : ScreenScript {
+    public override void Main() {
+        on("action", (name, value) => {
+            if (name == "refresh") {
+                refresh();
+            }
+        });
+        on("server_event", (name, json) => {
+            console.log($"{name}: {json}");
+        });
+        refresh();
+    }
 
-async Task refresh() {
-    string status = await fetch("status");
-    console.log($"status: {status}");
+    async Task refresh() {
+        string status = await fetch("status");
+        console.log($"status: {status}");
+    }
 }
 ```
 
@@ -242,7 +252,7 @@ async Task refresh() {
 - **端末の変数は行をまたがない**。変数を貯めて試すことはできません。続けて試すときは、プログラムに書いて起動してください。
 - **時間の単位は tick**です（ミリ秒ではない）。サーバーが重いと実時間では遅れます。
 - **1 tick の予算**: すべてのマシンを合わせて 1 tick に 200,000 命令、1 台 20,000 命令、1 つの処理 5,000 命令まで。使い切った処理は次の tick に続きから動きます。終わらないループがあっても、サーバーと他のマシンは止まりません（そのマシンの他の処理は遅れます）。
-- **実行時の誤り**は、起きた処理（`main` かイベントの関数）だけを止めます。端末に位置付きで出し、最後に操作したプレイヤーへ通知します。購読している他の関数は動き続けます。
+- **実行時の誤り**は、起きた処理（`Main` かイベントの関数）だけを止めます。端末に位置付きで出し、最後に操作したプレイヤーへ通知します。購読している他の関数は動き続けます。
 - **ホストの関数はすぐ戻る**: 決まった時間を待つ関数はありません。間隔が要るときは `await wait(n)` を書いてください。
 - **1 ファイルが 1 つのプログラム**です。ほかのファイルを読み込む方法はありません。別のマシンでプログラムを動かすときは `machine.runRemoteProgram(target, "name")` でワークスペースのプログラムを指します（コードの文字列を渡して動かす方法はない）。
 - `machine.shutdown`・`machine.reboot`・`machine.runRemoteProgram` は、その tick のスクリプトが終わった後に効きます。

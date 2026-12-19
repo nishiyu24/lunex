@@ -284,8 +284,8 @@ class ScriptSyntaxTest {
                 AstDump.dump(parseClean("int twice(int x) => x * 2;").program()));
         assertEquals("(program [(async-function (:Task [:int]) f [] (block [(return (await (call g [])))]))])",
                 AstDump.dump(parseClean("async Task<int> f() { return await g(); }").program()));
-        assertEquals("(program [(function :void main [(param :Mob mob _)] (block []))])",
-                AstDump.dump(parseClean("void main(Mob mob) {}").program()));
+        assertEquals("(program [(class public Program :MobScript [(function public override :void Main [(param :Mob mob _)] (block []))])])",
+                AstDump.dump(parseClean("public class Program : MobScript { public override void Main(Mob mob) {} }").program()));
         assertEquals("(program [(expr (= f (async-lambda [(param _ x _)] (await x))))])",
                 AstDump.dump(parseClean("f = async x => await x;").program()));
         assertEquals("(program [(expr (= x (?: a (lambda [(param :int b _)] c) d)))])",
@@ -302,6 +302,18 @@ class ScriptSyntaxTest {
                 AstDump.dump(parseClean("foreach (Entity e in es) use(e);").program()));
     }
 
+    @Test
+    void classUsingsAndModifiers() {
+        assertEquals("(program [(using System.Collections.Generic) (class public P :AiScript [(typed public readonly :int [(decl n 1)])"
+                        + " (typed (:nullable :Entity) [(decl e _)]) (function private static :int F [] 1)])])",
+                AstDump.dump(parseClean("using System.Collections.Generic;\npublic class P : AiScript { public readonly int n = 1; Entity? e; private static int F() => 1; }").program()));
+        // 修飾子は C# の慣例の順（アクセス → static → override → readonly）に並べる。メンバーの字下げは 4 字。空行は書いたとおり
+        String messy = "using System;\nusing Lunex;\npublic class P:MachineScript{static private int F(){return 1;}\nreadonly public int n=1;const int K=2;public override void Main(){console.log(F());}}";
+        assertEquals("using System;\nusing Lunex;\npublic class P : MachineScript {\n    private static int F() { return 1; }\n    public readonly int n = 1;\n"
+                + "    const int K = 2;\n    public override void Main() { console.log(F()); }\n}\n", ScriptTestSupport.format(messy));
+        assertEquals("public class P : MachineScript {}\n", ScriptTestSupport.format("public class P : MachineScript { }"));
+    }
+
     // ------------------------------------------------------------------
     // 未対応の構文を黙って読み飛ばさない
     // ------------------------------------------------------------------
@@ -309,13 +321,20 @@ class ScriptSyntaxTest {
     @Test
     void unsupportedSyntaxIsReportedWithAReason() {
         String[][] cases = {
-                {"class A {}", "unsupported_class"},
+                {"class A<T> {}", "unsupported_class"},
+                {"class A : B, C {}", "unsupported_class"},
+                {"void f() { class A {} }", "unsupported_class"},
+                {"class A { class B {} }", "unsupported_class"},
+                {"interface I {}", "unsupported_class"},
                 {"struct P {}", "unsupported_class"},
                 {"enum E { A }", "unsupported_class"},
                 {"f(this);", "unsupported_this"},
                 {"try { a(); } catch (e) { b(); }", "unsupported_try"},
                 {"throw x;", "unsupported_throw"},
-                {"using System;", "unsupported_module"},
+                {"namespace N {}", "unsupported_module"},
+                {"using static System.Math;", "unsupported_using"},
+                {"using M = System.Math;", "unsupported_using"},
+                {"void f() { using System; }", "unsupported_module"},
                 {"import x from \"y\";", "unsupported_module"},
                 {"f(...xs);", "unsupported_spread"},
                 {"var (a, b) = t;", "unsupported_destructuring"},
@@ -334,7 +353,9 @@ class ScriptSyntaxTest {
                 {"var n = 1L;", "unsupported_numeric_type"},
                 {"var n = 1.5f;", "unsupported_numeric_type"},
                 {"var n = 1.5m;", "unsupported_numeric_type"},
-                {"public void f() {}", "unsupported_keyword"},
+                {"abstract void f() {}", "unsupported_keyword"},
+                {"virtual void f() {}", "unsupported_keyword"},
+                {"sealed class A {}", "unsupported_keyword"},
                 {"f(a: 1);", "unsupported_keyword"},
                 {"x = $\"{a:F2}\";", "unsupported_keyword"},
                 {"var x = new Foo { A = 1 };", "unsupported_keyword"},
@@ -378,11 +399,11 @@ class ScriptSyntaxTest {
 
     @Test
     void unreadableStatementsAreKeptVerbatimAndParsingContinues() {
-        Parser.Result r = Parser.parse("int a = 1;\nclass A { void x() {} }\nint b = 2;\n");
+        Parser.Result r = Parser.parse("int a = 1;\nstruct A { void x() {} }\nint b = 2;\n");
         assertEquals(List.of("unsupported_class"), codes(r.diagnostics()));
         assertEquals(3, r.program().body.size());
         assertInstanceOf(Ast.ErrorStmt.class, r.program().body.get(1));
-        assertEquals("class A { void x() {} }", ((Ast.ErrorStmt) r.program().body.get(1)).text);
+        assertEquals("struct A { void x() {} }", ((Ast.ErrorStmt) r.program().body.get(1)).text);
         assertInstanceOf(Ast.VarDecl.class, r.program().body.get(2));
     }
 

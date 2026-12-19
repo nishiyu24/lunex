@@ -4,6 +4,7 @@ import com.nishiyu.lunex.script.lang.DiagCode;
 import com.nishiyu.lunex.script.lang.Diagnostic;
 import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.Span;
+import com.nishiyu.lunex.script.lang.syntax.Ast;
 import com.nishiyu.lunex.script.lang.syntax.Ast.*;
 import com.nishiyu.lunex.script.lang.syntax.Formatter;
 import com.nishiyu.lunex.script.lang.syntax.Parser;
@@ -29,7 +30,10 @@ import java.util.Set;
  * 名前解決と型検査（PL-1）。C# に近い規則で、型は厳密に確かめる。
  *
  * <ul>
- *   <li>プログラム: 一番外側に書けるのは関数と const だけ。ホストが入口の形を決めたら {@code main} をその形で書く</li>
+ *   <li>プログラム: {@code using} の並びとクラス 1 つ（PC-1。C# の部分集合）。クラスはホストの基底を継承し、
+ *       ホストが決めた形の {@code public override … Main(…)} を書く。メンバーはフィールド（個体ごとの値）とメソッド</li>
+ *   <li>メンバー: フィールドの初期値は関数を呼べず、インスタンスのメンバーを使えない（C# の CS0236）。static のメソッドは
+ *       インスタンスのメンバーを使えない。static のフィールドは持てない。readonly のフィールドは初期値でしか値を入れられない</li>
  *   <li>名前: ローカル変数はブロックの範囲。宣言より前の参照、同じ範囲の重複、外側のローカルと同じ名前（C# と同じく誤り）、
  *       宣言していない名前への代入、const・関数・API への代入は誤り。関数はブロックの先頭へ持ち上げる</li>
  *   <li>型: {@code var} は初期値から決める。決まらないもの（{@code null} だけ、空の配列、型のないラムダ）は型を求める。
@@ -60,6 +64,8 @@ public final class Checker {
         /** 本体（内側の関数を含む）で代入される名前（宣言の後で代入されるか）。 */
         final Set<String> assignedInBody;
         final Deque<boolean[]> breakTargets = new ArrayDeque<>();
+        /** この関数を含むクラスのメソッド（ラムダ・ローカル関数ならそれを含むメソッド。クラスの外・初期値の中なら null）。 */
+        FunctionDecl member;
 
         FnCtx(FnCtx parent, boolean async, boolean observer, boolean isFunction, Object body) {
             this.parent = parent;
@@ -89,6 +95,18 @@ public final class Checker {
     private record Facts(Map<Symbol, Type> whenTrue, Map<Symbol, Type> whenFalse) {
     }
 
+    /** {@code using} に書ける名前空間（PC-1。API は using なしでも使える）。 */
+    public static final List<String> KNOWN_NAMESPACES = List.of(
+            "System", "System.Collections.Generic", "System.Linq", "System.Threading.Tasks", "Lunex");
+
+    private static final Set<Modifier> METHOD_MODIFIERS = java.util.EnumSet.of(
+            Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE, Modifier.STATIC, Modifier.OVERRIDE);
+    private static final Set<Modifier> FIELD_MODIFIERS = java.util.EnumSet.of(
+            Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE, Modifier.READONLY);
+    private static final Set<Modifier> CONST_MODIFIERS = java.util.EnumSet.of(
+            Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE);
+    private static final Set<Modifier> CLASS_MODIFIERS = java.util.EnumSet.of(Modifier.PUBLIC, Modifier.INTERNAL);
+
     private static final Set<String> UNSUPPORTED_GLOBALS = Set.of(
             "eval", "require", "Function", "globalThis", "window", "arguments", "process", "document", "module", "exports");
 
@@ -102,6 +120,9 @@ public final class Checker {
 
     private Scope scope;
     private FnCtx fn;
+    /** フィールドの初期値を検査している深さと、その文脈（初期値の中で直接の呼び出しを禁じる）。 */
+    private int fieldInit;
+    private FnCtx fieldInitFn;
     private Map<Symbol, Type> narrow = new HashMap<>();
     /** 呼び方の候補を試す間は診断を出さない。 */
     private int quiet;
@@ -195,16 +216,49 @@ public final class Checker {
             s.initialized = true;
             global.names.put(e.getKey(), s);
         }
-        // 一番外側の関数と const（クラスのメンバーに当たる。ローカル変数で隠してよい）
-        scope = new Scope(global, true);
-        fn = new FnCtx(null, false, false, false, program.body);
+        ClassDecl cls = null;
         for (Stmt s : program.body) {
-            boolean allowed = s instanceof FunctionDecl || (s instanceof VarDecl v && v.kind == VarKind.CONST)
-                    || s instanceof Empty || s instanceof ErrorStmt;
-            if (!allowed) report(DiagCode.TOP_LEVEL_STATEMENT, head(s, 1 + firstWordLength(s)));
+            switch (s) {
+                case UsingDirective u -> {
+                    if (cls != null) report(DiagCode.USING_AFTER_CLASS, u);
+                    else if (!KNOWN_NAMESPACES.contains(u.name.name)) {
+                        report(DiagCode.UNKNOWN_NAMESPACE, u.name, u.name.name, String.join(", ", KNOWN_NAMESPACES));
+                    }
+                }
+                case ClassDecl c -> {
+                    if (cls == null) cls = c;
+                    else report(DiagCode.MULTIPLE_CLASSES, c.name);
+                }
+                case Empty e -> {
+                }
+                case ErrorStmt e -> {
+                }
+                default -> {
+                    // クラスがなければ一番外側の宣言をクラスのメンバーとして調べる（下）。それ以外の文は外枠の誤り
+                    if (!(s instanceof FunctionDecl || s instanceof VarDecl) || program.classDecl() != null) {
+                        report(DiagCode.TOP_LEVEL_STATEMENT, head(s, 1 + firstWordLength(s)));
+                    }
+                }
+            }
         }
-        checkStatements(program.body);
-        checkEntry(program);
+        // クラスのメンバー（C# のクラスのメンバーと同じく、ローカル変数で隠してよい）
+        scope = new Scope(global, true);
+        List<Stmt> members;
+        if (cls != null) {
+            members = cls.members;
+            checkClassHeader(cls);
+        } else {
+            // クラスのない文字（入口を求めない部品の検査。入口があれば外枠の誤り）
+            if (decls.baseClass() != null) {
+                int end = source.text().length();
+                report(DiagCode.MISSING_CLASS, new Span(end, end), "public class Program : " + decls.baseClass() + " { … }");
+            }
+            members = new ArrayList<>();
+            for (Stmt s : program.body) if (s instanceof FunctionDecl || s instanceof VarDecl) members.add(s);
+        }
+        fn = new FnCtx(null, false, false, false, members);
+        checkMembers(members);
+        if (cls != null) checkEntry(cls);
     }
 
     private int firstWordLength(Stmt s) {
@@ -214,33 +268,157 @@ public final class Checker {
         return Math.max(0, i - 1);
     }
 
-    private void checkEntry(Program program) {
-        Type.Function entry = decls.entry();
-        if (entry == null) return;
-        String wanted = entrySignature(entry);
-        FunctionDecl main = null;
-        for (Stmt s : program.body) {
-            if (s instanceof FunctionDecl f && f.name.name.equals(Declarations.ENTRY_NAME)) {
-                main = f;
-                break;
+    private void checkClassHeader(ClassDecl cls) {
+        checkModifiers(cls.modifiers, CLASS_MODIFIERS);
+        String wanted = decls.baseClass();
+        if (cls.base == null) {
+            if (wanted != null) report(DiagCode.MISSING_BASE, cls.name, wanted);
+        } else if (wanted == null || !(cls.base instanceof NamedType n && n.name.equals(wanted) && n.args.isEmpty())) {
+            report(DiagCode.WRONG_BASE, cls.base, wanted == null ? "(none)" : wanted, source.slice(cls.base.span()));
+        }
+    }
+
+    /** 修飾子の重なりと、その場所で使えるかを確かめる。 */
+    private void checkModifiers(List<Mod> mods, Set<Modifier> allowed) {
+        Set<Modifier> seen = java.util.EnumSet.noneOf(Modifier.class);
+        boolean access = false;
+        for (Mod m : mods) {
+            if (!seen.add(m.kind()) || (m.kind().isAccess() && access)) {
+                report(DiagCode.DUPLICATE_MODIFIER, m.span(), m.kind().text());
+                continue;
+            }
+            access |= m.kind().isAccess();
+            if (allowed.contains(m.kind())) continue;
+            if (m.kind() == Modifier.STATIC && allowed == FIELD_MODIFIERS) report(DiagCode.STATIC_FIELD, m.span());
+            else report(DiagCode.MODIFIER_NOT_ALLOWED, m.span(), m.kind().text());
+        }
+    }
+
+    /**
+     * クラスのメンバー。フィールド・const・メソッドを先に宣言し（どの順でも参照できる）、フィールドの初期値を書いた順に、
+     * メソッドの本体を最後に（参照されたらその場で）検査する。
+     */
+    private void checkMembers(List<Stmt> members) {
+        List<Symbol> functions = new ArrayList<>();
+        for (Stmt s : members) hoistMember(s, functions);
+        for (Stmt s : members) {
+            switch (s) {
+                case VarDecl v -> {
+                    fieldInit++;
+                    fieldInitFn = fn;
+                    try {
+                        for (Declarator d : v.declarators) checkField(v, d);
+                    } finally {
+                        fieldInit--;
+                    }
+                }
+                case FunctionDecl f -> {
+                }
+                case Empty e -> {
+                }
+                case ErrorStmt e -> {
+                }
+                case UsingDirective u -> {
+                }
+                case ClassDecl c -> {
+                }
+                default -> {
+                    report(DiagCode.CLASS_MEMBER, head(s, 1 + firstWordLength(s)));
+                    checkStmt(s);
+                }
             }
         }
-        if (main == null) {
-            int end = source.text().length();
-            report(DiagCode.MISSING_MAIN, new Span(end, end), wanted);
+        for (Symbol f : functions) ensureFunction(f);
+    }
+
+    private void hoistMember(Stmt s, List<Symbol> functions) {
+        if (s instanceof FunctionDecl f) {
+            checkModifiers(f.modifiers, METHOD_MODIFIERS);
+            Symbol sym = declare(f.name, Symbol.Kind.FUNCTION, f);
+            sym.member = true;
+            sym.isStatic = Ast.has(f.modifiers, Modifier.STATIC);
+            sym.functionScope = scope;
+            sym.initialized = true;
+            sym.type = signature(f);
+            functions.add(sym);
+        } else if (s instanceof VarDecl v) {
+            boolean isConst = v.kind == VarKind.CONST;
+            checkModifiers(v.modifiers, isConst ? CONST_MODIFIERS : FIELD_MODIFIERS);
+            if (v.kind == VarKind.VAR) report(DiagCode.VAR_FIELD, head(v, 3));
+            Type declared = null;
+            if (v.type != null) {
+                declared = resolver.resolve(v.type);
+                types.put(v.type, declared);
+            }
+            for (Declarator d : v.declarators) {
+                Symbol sym = declare(d.name, isConst ? Symbol.Kind.CONST : Symbol.Kind.LOCAL, d);
+                sym.member = true;
+                sym.readonlyField = !isConst && Ast.has(v.modifiers, Modifier.READONLY);
+                if (sym.readonlyField) sym.reassigned = false;
+                if (declared != null) {
+                    // 型を書いたフィールドと const は、宣言の順によらず参照できる
+                    sym.type = declared;
+                    sym.initialized = true;
+                }
+            }
+        }
+    }
+
+    /** フィールド 1 つの初期値。省けるのは既定値のある型（int・double・bool と null になりうる型）だけ。 */
+    private void checkField(VarDecl v, Declarator d) {
+        if (v.kind == VarKind.TYPED && d.init == null) {
+            Symbol sym = resolutions.get(d.name);
+            Type t = sym == null ? null : sym.type;
+            if (t != null && t != Types.ERROR && !hasDefault(t)) {
+                report(DiagCode.FIELD_NEEDS_INITIALIZER, d.name, d.name.name, show(t));
+            }
             return;
+        }
+        checkDeclarator(v, d);
+        Symbol sym = resolutions.get(d.name);
+        if (sym != null) narrow.remove(sym);
+    }
+
+    private static boolean hasDefault(Type t) {
+        return t == Types.INT || t == Types.DOUBLE || t == Types.BOOL || Types.isNullable(t);
+    }
+
+    private void checkEntry(ClassDecl cls) {
+        Type.Function entry = decls.entry();
+        FunctionDecl main = null;
+        for (Stmt s : cls.members) {
+            if (!(s instanceof FunctionDecl f)) continue;
+            boolean isMain = entry != null && f.name.name.equals(Declarations.ENTRY_NAME) && main == null;
+            if (isMain) main = f;
+            for (Mod m : f.modifiers) {
+                if (m.kind() == Modifier.OVERRIDE && !isMain) report(DiagCode.OVERRIDE_NOTHING, m.span());
+            }
+        }
+        if (entry == null) return;
+        String wanted = entrySignature(entry);
+        if (main == null) {
+            report(DiagCode.MISSING_MAIN, cls.name, wanted); // クラスの名前を指す（エディタで印が見える所）
+            return;
+        }
+        if (!Ast.has(main.modifiers, Modifier.PUBLIC) || !Ast.has(main.modifiers, Modifier.OVERRIDE)
+                || Ast.has(main.modifiers, Modifier.STATIC)) {
+            report(DiagCode.MAIN_MODIFIERS, main.name, wanted);
         }
         Symbol sym = resolutions.get(main.name);
         if (sym == null || !(sym.type instanceof Type.Function actual)) return;
-        boolean ok = actual.params().size() == entry.params().size() && actual.result().equals(entry.result());
+        boolean ok = actual.params().size() == entry.params().size() && actual.result().equals(entry.result())
+                && main.async == (entry.result() instanceof Type.Task);
         for (int i = 0; ok && i < entry.params().size(); i++) {
             ok = actual.params().get(i).type().equals(entry.params().get(i).type()) && !actual.params().get(i).optional();
         }
         if (!ok) report(DiagCode.MAIN_SIGNATURE, main.name, wanted);
     }
 
+    /** 入口の書き方（{@code public override async Task Main(Mob mob)}）。 */
     private static String entrySignature(Type.Function entry) {
-        StringBuilder sb = new StringBuilder(show(entry.result())).append(' ').append(Declarations.ENTRY_NAME).append('(');
+        StringBuilder sb = new StringBuilder("public override ");
+        if (entry.result() instanceof Type.Task) sb.append("async ");
+        sb.append(show(entry.result())).append(' ').append(Declarations.ENTRY_NAME).append('(');
         for (int i = 0; i < entry.params().size(); i++) {
             if (i > 0) sb.append(", ");
             sb.append(show(entry.params().get(i).type())).append(' ').append(entry.params().get(i).name());
@@ -278,6 +456,7 @@ public final class Checker {
             return Types.ERROR;
         }
         resolutions.put(id, sym);
+        checkMemberAccess(id, sym);
         if (sym.kind == Symbol.Kind.FUNCTION) return ensureFunction(sym);
         if (!sym.initialized || sym.type == null) {
             report(DiagCode.USE_BEFORE_DECLARATION, id, id.name);
@@ -287,11 +466,22 @@ public final class Checker {
         return narrowed != null ? narrowed : sym.type;
     }
 
+    /** インスタンスのメンバーを、フィールドの初期値・static のメソッドの中で使っていないか。 */
+    private void checkMemberAccess(Ident id, Symbol sym) {
+        if (!sym.instanceMember()) return;
+        if (fieldInit > 0) report(DiagCode.FIELD_INITIALIZER_INSTANCE, id, id.name);
+        else if (fn != null && fn.member != null && Ast.has(fn.member.modifiers, Modifier.STATIC)) {
+            report(DiagCode.INSTANCE_FROM_STATIC, id, id.name);
+        }
+    }
+
     /** 関数宣言の型（本体がまだなら検査して、値を読むだけの関数かを決める）。 */
     private Type ensureFunction(Symbol sym) {
         if (sym.functionState != 0) return sym.type;
         int savedQuiet = quiet;
+        int savedFieldInit = fieldInit;
         quiet = 0;
+        fieldInit = 0; // フィールドの初期値から参照されても、メソッドの本体は初期値ではない
         try {
             FunctionDecl decl = (FunctionDecl) sym.declaration;
             sym.functionState = 1;
@@ -301,6 +491,7 @@ public final class Checker {
             return sym.type;
         } finally {
             quiet = savedQuiet;
+            fieldInit = savedFieldInit;
         }
     }
 
@@ -378,12 +569,14 @@ public final class Checker {
 
     private void hoist(Stmt s, List<Symbol> functions) {
         if (s instanceof FunctionDecl f) {
+            for (Mod m : f.modifiers) report(DiagCode.MODIFIER_NOT_ALLOWED, m.span(), m.kind().text());
             Symbol sym = declare(f.name, Symbol.Kind.FUNCTION, f);
             sym.functionScope = scope;
             sym.initialized = true;
             sym.type = signature(f);
             functions.add(sym);
         } else if (s instanceof VarDecl v) {
+            for (Mod m : v.modifiers) report(DiagCode.MODIFIER_NOT_ALLOWED, m.span(), m.kind().text());
             for (Declarator d : v.declarators) {
                 declare(d.name, v.kind == VarKind.CONST ? Symbol.Kind.CONST : Symbol.Kind.LOCAL, d);
             }
@@ -409,6 +602,14 @@ public final class Checker {
 
     private boolean checkStmt(Stmt s) {
         switch (s) {
+            case UsingDirective u -> {
+                report(DiagCode.UNSUPPORTED_MODULE, u, "using");
+                return true;
+            }
+            case ClassDecl c -> {
+                report(DiagCode.UNSUPPORTED_CLASS, c.name, "nested class");
+                return true;
+            }
             case VarDecl v -> {
                 for (Declarator d : v.declarators) checkDeclarator(v, d);
                 return true;
@@ -728,6 +929,8 @@ public final class Checker {
         boolean declared = f instanceof FunctionDecl;
         boolean observer = (!declared && contextual != null && contextual.observer()) || (lexical != null && lexical.observer);
         FnCtx ctx = new FnCtx(lexical, f.isAsync(), observer, true, f.body());
+        ctx.member = lexical != null && lexical.isFunction ? lexical.member
+                : (f instanceof FunctionDecl fd && fieldInit == 0 ? fd : null);
         try {
             scope = new Scope(defScope, false);
             fn = ctx;
@@ -1230,9 +1433,14 @@ public final class Checker {
                     return Types.ERROR;
                 }
                 resolutions.put(id, sym);
+                checkMemberAccess(id, sym);
                 if (!sym.kind.assignable()) {
                     report(DiagCode.ASSIGN_TO_CONST, id, id.name);
                     return Types.ERROR; // 値の型の誤りは重ねて出さない
+                }
+                if (sym.readonlyField) {
+                    report(DiagCode.ASSIGN_TO_READONLY, id, id.name);
+                    return Types.ERROR;
                 }
                 if (!sym.initialized || sym.type == null) {
                     report(DiagCode.USE_BEFORE_DECLARATION, id, id.name);
@@ -1411,6 +1619,7 @@ public final class Checker {
     }
 
     private Link callLink(Call c) {
+        if (fieldInit > 0 && fieldInitFn == fn) report(DiagCode.FIELD_INITIALIZER_CALL, c);
         Link callee = objectOf(c.callee, c.optional);
         Type ct = callee.own;
         String name = text(c.callee);

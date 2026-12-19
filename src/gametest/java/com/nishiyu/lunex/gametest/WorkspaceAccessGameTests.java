@@ -84,22 +84,22 @@ public class WorkspaceAccessGameTests {
         MinecraftServer server = helper.getLevel().getServer();
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         String ws = workspace("acc");
-        ProgramSync.save(server, ws, "a.lx", "void main() {\n}\n", null);
+        ProgramSync.save(server, ws, "a.cs", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n", null);
         helper.assertTrue(!WorkspaceAccess.canEdit(player, ws), "試験のプレイヤーは OP ではなく、まだ開いていない");
 
-        send(player, "sync_program", program(ws + "/a.lx", "changed"));
-        send(player, "delete_program", program(ws + "/a.lx", null));
-        helper.assertTrue(ProgramSync.read(server, ws, "a.lx").equals("void main() {\n}\n"), "読み書きできない人の保存・消去は行わない");
+        send(player, "sync_program", program(ws + "/a.cs", "changed"));
+        send(player, "delete_program", program(ws + "/a.cs", null));
+        helper.assertTrue(ProgramSync.read(server, ws, "a.cs").equals("public class Program : MachineScript {\npublic override void Main() {\n}\n}\n"), "読み書きできない人の保存・消去は行わない");
 
         WorkspaceAccess.grant(player, ws);
         helper.assertTrue(WorkspaceAccess.canEdit(player, ws), "開いた人は読み書きできる");
         helper.assertTrue(!WorkspaceAccess.canEdit(player, ws + "_other"), "開いたワークスペースだけ");
-        send(player, "sync_program", program(ws + "/a.lx", "changed"));
-        helper.assertTrue(ProgramSync.read(server, ws, "a.lx").equals("changed"), "保存する");
+        send(player, "sync_program", program(ws + "/a.cs", "changed"));
+        helper.assertTrue(ProgramSync.read(server, ws, "a.cs").equals("changed"), "保存する");
         send(player, "sync_program", program(ws + "/b", "b"));
-        helper.assertTrue(ProgramSync.read(server, ws, "b.lx").equals("b"), "拡張子のない名前は .lx（PL-6c）");
-        send(player, "delete_program", program(ws + "/a.lx", null));
-        helper.assertTrue(ProgramSync.read(server, ws, "a.lx").isEmpty(), "消す");
+        helper.assertTrue(ProgramSync.read(server, ws, "b.cs").equals("b"), "拡張子のない名前は .lx（PL-6c）");
+        send(player, "delete_program", program(ws + "/a.cs", null));
+        helper.assertTrue(ProgramSync.read(server, ws, "a.cs").isEmpty(), "消す");
         helper.succeed();
     }
 
@@ -112,15 +112,15 @@ public class WorkspaceAccessGameTests {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
 
         send(player, "bio_mob_command", mobCommand(mob, "touch", "first"));
-        helper.assertTrue(ProgramSync.read(server, mob.workspaceId, "first.lx").isEmpty(), "開く前はファイルを作れない");
+        helper.assertTrue(ProgramSync.read(server, mob.workspaceId, "first.cs").isEmpty(), "開く前はファイルを作れない");
 
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistries.PROGRAMMER_TABLET.get()));
         quietly(() -> MobInteractHandler.handleInteract(mob, player, InteractionHand.MAIN_HAND));
         helper.assertTrue(WorkspaceAccess.canEdit(player, mob.workspaceId), "タブレットで設定画面を開くと読み書きできる");
 
         send(player, "bio_mob_command", mobCommand(mob, "touch", "first"));
-        helper.assertTrue(ProgramSync.read(server, mob.workspaceId, "first.lx").equals(ScriptEditorService.template(HostKind.MOB)),
-                "拡張子のない新しいファイルは .lx で、モブのひな形が入る");
+        helper.assertTrue(ProgramSync.read(server, mob.workspaceId, "first.cs").equals(ScriptEditorService.template(HostKind.MOB)),
+                "拡張子のない新しいファイルは .cs で、モブのひな形が入る");
         helper.succeed();
     }
 

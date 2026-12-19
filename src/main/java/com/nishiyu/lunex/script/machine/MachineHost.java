@@ -6,6 +6,7 @@ import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.script.ScriptDirections;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.LunexScript;
+import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.decl.Permission;
 import com.nishiyu.lunex.script.lang.run.HostValue;
@@ -34,12 +35,12 @@ import java.util.UUID;
  * マシン 1 台の Lunex Script（PL-6。SCRIPT_LANGUAGE.md §5.6）。
  *
  * <ul>
- *   <li><b>起動</b>: ワークスペースの起動プログラム（{@code .lx}）を検査・コンパイルし、{@code void main()} をタスクとして始める。誤りがあれば
+ *   <li><b>起動</b>: ワークスペースの起動プログラム（{@code .cs}）を検査・コンパイルし、{@code public override void Main()} をタスクとして始める。誤りがあれば
  *       動かさず、位置付きの誤りを端末に出す</li>
  *   <li><b>実行</b>: スクリプトはサーバーの tick の終わりに主スレッドで進む（{@link MachineScripts}）。ホストの関数はその場でワールドを読み書きする。
- *       実行時の誤りは起きた処理（{@code main} かイベントの関数）だけを止め、端末と、起動した人へ通知する</li>
- *   <li><b>保存</b>: ワールドの保存で実行状態を BE の NBT に書き、読み込み後に続きから動かす（{@code main} をやり直さない）。戻せないとき
- *       （プログラムが変わった・壊れた・形式が違う）は動かさず、理由を端末に出し、元のデータを次に起動するまで残す（副作用のある {@code main}
+ *       実行時の誤りは起きた処理（{@code Main} かイベントの関数）だけを止め、端末と、起動した人へ通知する</li>
+ *   <li><b>保存</b>: ワールドの保存で実行状態を BE の NBT に書き、読み込み後に続きから動かす（{@code Main} をやり直さない）。戻せないとき
+ *       （プログラムが変わった・壊れた・形式が違う）は動かさず、理由を端末に出し、元のデータを次に起動するまで残す（副作用のある {@code Main}
  *       を勝手にやり直さない）</li>
  *   <li><b>端末</b>: 1 行を Lunex Script の文（または式）として動かす。行ごとに別のプログラムで、変数は次の行に残らない</li>
  * </ul>
@@ -49,7 +50,7 @@ public final class MachineHost implements ScriptHost {
     public enum State {
         /** 動いていない。 */
         STOPPED,
-        /** プログラムが動いている（{@code main} が終わっても、購読や待ちがあれば動き続ける）。 */
+        /** プログラムが動いている（{@code Main} が終わっても、購読や待ちがあれば動き続ける）。 */
         RUNNING
     }
 
@@ -163,7 +164,7 @@ public final class MachineHost implements ScriptHost {
     // 起動と停止
     // ==========================================
 
-    /** 起動プログラムの名前を、読むファイルの名前にする（拡張子がなければ {@code .lx}）。 */
+    /** 起動プログラムの名前を、読むファイルの名前にする（拡張子がなければ {@code .cs}）。 */
     public static String fileName(String name) {
         if (name == null || name.isBlank()) return "startup" + LunexScript.FILE_EXTENSION;
         String n = name.trim();
@@ -357,11 +358,11 @@ public final class MachineHost implements ScriptHost {
         }
         ScriptLedger.Context ctx = currentContext();
         String expr = body.endsWith(";") ? body.substring(0, body.length() - 1) : body;
-        MachineScripts.Compiled c = MachineScripts.compile("void main() {\n    console.log(" + expr + ");\n}\n", ctx);
+        MachineScripts.Compiled c = MachineScripts.compile(wrapLine("console.log(" + expr + ");"), ctx);
         String statement = body.endsWith(";") || body.endsWith("}") ? body : body + ";";
         String kept = "console.log(" + expr + ");";
         if (!c.ok()) {
-            c = MachineScripts.compile("void main() {\n" + statement + "\n}\n", ctx);
+            c = MachineScripts.compile(wrapLine(statement), ctx);
             kept = statement;
         }
         if (!c.ok()) {
@@ -386,12 +387,19 @@ public final class MachineHost implements ScriptHost {
         return true;
     }
 
-    /** 端末で動かせた行を {@code void main()} にまとめた書き出し用のプログラム（なければ空）。 */
+    /** 端末の 1 行を 1 つのプログラムにする（{@code Main} の中の 2 行目に置く。誤りの位置は PC-1 より前と同じく 2 行目になる）。 */
+    private static String wrapLine(String statement) {
+        return "public class Terminal : " + HostKind.MACHINE.baseClass() + " { public override void Main() {\n"
+                + statement + "\n} }\n";
+    }
+
+    /** 端末で動かせた行を {@code Main} にまとめた書き出し用のプログラム（なければ空）。 */
     public String exportProgram() {
         if (history.isEmpty()) return "";
-        StringBuilder sb = new StringBuilder("void main() {\n");
-        for (String l : history) sb.append("    ").append(l).append('\n');
-        sb.append("}\n");
+        StringBuilder sb = new StringBuilder("public class Program : ").append(HostKind.MACHINE.baseClass())
+                .append(" {\n    public override void Main() {\n");
+        for (String l : history) sb.append("        ").append(l).append('\n');
+        sb.append("    }\n}\n");
         try {
             return LunexScript.format(Source.of(sb.toString()));
         } catch (RuntimeException e) {
@@ -597,9 +605,9 @@ public final class MachineHost implements ScriptHost {
         rejected = kept;
         state = State.STOPPED;
         error(t("[System] " + tag.getString("Program") + " を続きから動かせません（" + reason + (detail == null || detail.isEmpty() ? "" : ": " + detail)
-                        + "）。止めたままにします。起動し直すと main から始まります",
+                        + "）。止めたままにします。起動し直すと Main から始まります",
                 "[System] Could not resume " + tag.getString("Program") + " (" + reason + (detail == null || detail.isEmpty() ? "" : ": " + detail)
-                        + "). It stays stopped; starting it again runs main from the beginning"));
+                        + "). It stays stopped; starting it again runs Main from the beginning"));
         machine.setChanged();
     }
 

@@ -2,6 +2,7 @@ package com.nishiyu.lunex.script.lang.syntax;
 
 import com.nishiyu.lunex.script.lang.syntax.Ast.*;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -187,11 +188,19 @@ public final class Formatter {
 
     private void statementCore(Stmt s) {
         switch (s) {
+            case UsingDirective u -> {
+                write("using ");
+                write(u.name.name);
+                write(";");
+            }
+            case ClassDecl c -> classDecl(c);
             case VarDecl v -> {
+                modifiers(v.modifiers);
                 varDecl(v);
                 write(";");
             }
             case FunctionDecl f -> {
+                modifiers(f.modifiers);
                 if (f.async) write("async ");
                 type(f.returnType);
                 write(" ");
@@ -337,6 +346,44 @@ public final class Formatter {
             }
             case ErrorStmt e -> write(e.text);
         }
+    }
+
+    /** 修飾子を正規の順（アクセス → static → override → readonly）で。 */
+    private void modifiers(List<Mod> mods) {
+        if (mods.isEmpty()) return;
+        List<Mod> sorted = new ArrayList<>(mods);
+        sorted.sort(java.util.Comparator.comparingInt(m -> m.kind().ordinal()));
+        for (Mod m : sorted) {
+            write(m.kind().text());
+            write(" ");
+        }
+    }
+
+    /** {@code public class Maid : AiScript { … }}。メンバーは 1 行に 1 つ（空行は残す）。 */
+    private void classDecl(ClassDecl c) {
+        modifiers(c.modifiers);
+        write("class ");
+        expr(c.name, P_PRIMARY);
+        if (c.base != null) {
+            write(" : ");
+            type(c.base);
+        }
+        write(" ");
+        if (c.members.isEmpty() && c.dangling().isEmpty()) {
+            write("{}");
+            return;
+        }
+        write("{");
+        indent++;
+        newline();
+        statementLines(c.members);
+        for (int i = 0; i < c.dangling().size(); i++) {
+            if (i > 0 || !c.members.isEmpty()) newline();
+            write(c.dangling().get(i).text());
+        }
+        indent--;
+        newline();
+        write("}");
     }
 
     private void varDecl(VarDecl v) {

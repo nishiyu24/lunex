@@ -118,7 +118,7 @@ public final class BlockEdit {
     private void insert(Insert ins) {
         BlockTree.StmtList list = list(ins.list());
         if (ins.index() < 0 || ins.index() > list.items().size()) throw new Failed(BAD_INDEX, String.valueOf(ins.index()));
-        String code = statements(ins.code(), list.kind() == BlockTree.ListKind.PROGRAM, false);
+        String code = statements(ins.code(), list.kind(), false);
         insertAt(list, ins.index(), code, null);
     }
 
@@ -150,7 +150,7 @@ public final class BlockEdit {
         switch (n) {
             case Stmt s -> {
                 if (s instanceof ErrorStmt) throw new Failed(NOT_EDITABLE, "error");
-                code = statements(rep.code(), tree.listOf(s) != null && tree.listOf(s).kind() == BlockTree.ListKind.PROGRAM, true);
+                code = statements(rep.code(), tree.listOf(s) != null ? tree.listOf(s).kind() : BlockTree.ListKind.BLOCK, true);
             }
             case Expr e -> {
                 if (tree.isNamePosition(e)) code = name(rep.code(), tree.parent(e) instanceof Property);
@@ -223,6 +223,13 @@ public final class BlockEdit {
     private int emptyListPoint(BlockTree.StmtList list) {
         return switch (list.kind()) {
             case PROGRAM -> text.length();
+            case CLASS -> {
+                ClassDecl c = (ClassDecl) list.owner();
+                int from = c.base != null ? c.base.span().end() : c.name.span().end();
+                int open = text.indexOf('{', from);
+                if (open < 0 || open >= c.span().end()) throw new Failed(BAD_TARGET, "class");
+                yield open + 1;
+            }
             case BLOCK -> list.owner().span().start() + 1;
             case CASE -> {
                 SwitchCase c = (SwitchCase) list.owner();
@@ -239,15 +246,25 @@ public final class BlockEdit {
     // 書き込む文字の形
     // ==========================================
 
-    /** 文（一番外側なら一番外側の宣言）だけからなる文字か。{@code exactlyOne} なら文 1 つ。 */
-    private static String statements(String code, boolean topLevel, boolean exactlyOne) {
+    /**
+     * 置く先の並びに合う文だけからなる文字か（一番外側なら using とクラス、クラスならメンバー、ほかは文）。
+     * {@code exactlyOne} なら文 1 つ。
+     */
+    private static String statements(String code, BlockTree.ListKind kind, boolean exactlyOne) {
         if (code == null) throw new Failed(BAD_CODE, "empty");
+        boolean topLevel = kind == BlockTree.ListKind.PROGRAM;
+        boolean member = kind == BlockTree.ListKind.CLASS;
         // break・continue・await は置く先で確かめる（形を見るときは async の関数のループの中に置く）
-        String wrapped = topLevel ? code : "async Task " + CHECK_FN + "() {\nwhile (true) {\n" + code + "\n}\n}";
+        String wrapped = topLevel ? code
+                : member ? "class " + CHECK_FN + " {\n" + code + "\n}"
+                : "async Task " + CHECK_FN + "() {\nwhile (true) {\n" + code + "\n}\n}";
         Parser.Result r = Parser.parse(wrapped);
         if (r.hasErrors()) throw new Failed(BAD_CODE, firstMessage(r));
         List<Stmt> body = r.program().body;
-        if (!topLevel) {
+        if (member) {
+            if (body.size() != 1 || !(body.get(0) instanceof ClassDecl c)) throw new Failed(BAD_CODE, "not members");
+            body = c.members;
+        } else if (!topLevel) {
             if (body.size() != 1 || !(body.get(0) instanceof FunctionDecl f) || !(f.body instanceof Block b) || b.body.size() != 1
                     || !(b.body.get(0) instanceof While w) || !(w.body instanceof Block wb)) {
                 throw new Failed(BAD_CODE, "not statements");

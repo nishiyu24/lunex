@@ -52,17 +52,19 @@ class ScriptEditTest {
     @Test
     void namesFollowTheCheckerScope() {
         Completion.Result r = complete("""
-                void main() {
-                    int a = 1;
-                    {
-                        int inner = 2;
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int a = 1;
+                        {
+                            int inner = 2;
+                        }
+                        |
+                        int later = 3;
+                        int helper2() => later;
                     }
-                    |
-                    int later = 3;
-                    int helper2() => later;
+                    int helper() => 1;
+                    const int LIMIT = 5;
                 }
-                int helper() => 1;
-                const int LIMIT = 5;
                 """, TestDeclarations.MACHINE);
         List<String> names = labels(r);
         assertTrue(names.contains("a"), names.toString());
@@ -87,10 +89,12 @@ class ScriptEditTest {
     @Test
     void lambdasSeeCapturedNamesAndTheirParameters() {
         Completion.Result r = complete("""
-                Node main(Mob mob) {
-                    var task = "idle";
-                    mob.on("command", name => { | });
-                    return bt.check(() => true);
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        var task = "idle";
+                        mob.on("command", name => { | });
+                        return bt.check(() => true);
+                    }
                 }
                 """, TestDeclarations.AI);
         assertEquals("string", item(r, "name").detail());
@@ -102,8 +106,10 @@ class ScriptEditTest {
     @Test
     void variableBeingDeclaredIsNotOffered() {
         Completion.Result r = complete("""
-                void main() {
-                    int count = |;
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int count = |;
+                    }
                 }
                 """, TestDeclarations.MACHINE);
         assertFalse(labels(r).contains("count"));
@@ -116,12 +122,14 @@ class ScriptEditTest {
     @Test
     void candidatesMatchingTheExpectedTypeComeFirst() {
         Completion.Result r = complete("""
-                Node main(Mob mob) {
-                    Entity? maybe = pick();
-                    int n = 3;
-                    string s = "a";
-                    use(|);
-                    return bt.check(() => true);
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        Entity? maybe = pick();
+                        int n = 3;
+                        string s = "a";
+                        use(|);
+                        return bt.check(() => true);
+                    }
                 }
                 """, TestDeclarations.AI);
         assertTrue(item(r, "mob").expected(), "Mob は Entity");
@@ -131,11 +139,13 @@ class ScriptEditTest {
         assertEquals("mob", r.items().get(0).label(), labels(r).toString());
 
         Completion.Result typed = complete("""
-                void main() {
-                    int n = 3;
-                    double d = 1.5;
-                    string s = "a";
-                    int m = |;
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int n = 3;
+                        double d = 1.5;
+                        string s = "a";
+                        int m = |;
+                    }
                 }
                 """, TestDeclarations.MACHINE);
         assertTrue(item(typed, "n").expected());
@@ -144,8 +154,10 @@ class ScriptEditTest {
         assertEquals("n", typed.items().get(0).label());
 
         Completion.Result bool = complete("""
-                void main() {
-                    bool ok = |;
+                public class Program : MachineScript {
+                    public override void Main() {
+                        bool ok = |;
+                    }
                 }
                 """, TestDeclarations.MACHINE);
         assertTrue(item(bool, "true").expected() && item(bool, "false").expected());
@@ -155,12 +167,14 @@ class ScriptEditTest {
     @Test
     void narrowingIsReflected() {
         Completion.Result r = complete("""
-                Node main(Mob mob) {
-                    Entity? e = pick();
-                    if (e != null) {
-                        use(|);
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        Entity? e = pick();
+                        if (e != null) {
+                            use(|);
+                        }
+                        return bt.check(() => true);
                     }
-                    return bt.check(() => true);
                 }
                 """, TestDeclarations.AI);
         assertEquals("Entity", item(r, "e").detail());
@@ -174,61 +188,73 @@ class ScriptEditTest {
     @Test
     void membersOfGameTypesNamespacesAndBuiltins() {
         Completion.Result mob = complete("""
-                Node main(Mob mob) {
-                    mob.|
-                    return bt.check(() => true);
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        mob.|
+                        return bt.check(() => true);
+                    }
                 }
                 """, TestDeclarations.AI);
         assertTrue(mob.member());
         List<String> names = labels(mob);
         assertTrue(names.containsAll(List.of("attack", "health", "idle", "on", "sense")), names.toString());
-        assertFalse(names.contains("main") || names.contains("if"), "項目だけ");
+        assertFalse(names.contains("Main") || names.contains("if"), "項目だけ");
         assertEquals("Entity", item(mob, "health").owner(), "親の型の項目は宣言した型の名前で引く");
         assertEquals("Mob.attack", item(mob, "attack").qualified());
         assertEquals(ItemKind.METHOD, item(mob, "attack").kind());
         assertEquals(ItemKind.PROPERTY, item(mob, "health").kind());
 
         Completion.Result ns = complete("""
-                void main() {
-                    http.g|
+                public class Program : MachineScript {
+                    public override void Main() {
+                        http.g|
+                    }
                 }
                 """, TestDeclarations.MACHINE);
         assertEquals(List.of("get"), labels(ns));
         assertEquals("http.get", ns.items().get(0).qualified());
-        assertEquals(new Span(23, 24), ns.replace(), "置き換えるのは入力中の語");
+        assertEquals(new Span(86, 87), ns.replace(), "置き換えるのは入力中の語");
 
         Completion.Result str = complete("""
-                void main() {
-                    var s = "x";
-                    var n = s.|;
+                public class Program : MachineScript {
+                    public override void Main() {
+                        var s = "x";
+                        var n = s.|;
+                    }
                 }
                 """, TestDeclarations.MACHINE);
         assertTrue(labels(str).containsAll(List.of("length", "includes", "split", "trim")), labels(str).toString());
 
         Completion.Result arr = complete("""
-                void main() {
-                    int[] xs = [1, 2];
-                    xs.|
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int[] xs = [1, 2];
+                        xs.|
+                    }
                 }
                 """, TestDeclarations.MACHINE);
         assertTrue(labels(arr).containsAll(List.of("length", "push", "map", "filter")), labels(arr).toString());
 
         Completion.Result obj = complete("""
-                void main() {
-                    on("redstone", async (side, power) => {
-                        var res = await http.get("u");
-                        console.log(res.|);
-                    });
+                public class Program : MachineScript {
+                    public override void Main() {
+                        on("redstone", async (side, power) => {
+                            var res = await http.get("u");
+                            console.log(res.|);
+                        });
+                    }
                 }
                 """, TestDeclarations.MACHINE);
         assertEquals(List.of("body", "error", "ok", "status"), labels(obj));
         assertEquals("int", item(obj, "status").detail());
 
         Completion.Result optional = complete("""
-                Node main(Mob mob) {
-                    Entity? e = pick();
-                    var h = e?.|;
-                    return bt.check(() => true);
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        Entity? e = pick();
+                        var h = e?.|;
+                        return bt.check(() => true);
+                    }
                 }
                 """, TestDeclarations.AI);
         assertEquals(List.of("health"), labels(optional), "?. の後は null を外した型の項目");
@@ -241,16 +267,16 @@ class ScriptEditTest {
     @Test
     void noCandidatesInsideStringsCommentsAndNumbers() {
         for (String src : List.of(
-                "void main() {\n    console.log(\"ab|c\");\n}\n",
-                "void main() {\n    // co|mment\n}\n",
-                "void main() {\n    /* blo|ck */\n}\n",
-                "void main() {\n    var x = 1.|\n}\n",
-                "void main() {\n    var x = 12|3;\n}\n",
-                "void main() {\n    var s = $\"a{1}b|c\";\n}\n")) {
+                "public class Program : MachineScript {\npublic override void Main() {\n    console.log(\"ab|c\");\n}\n}\n",
+                "public class Program : MachineScript {\npublic override void Main() {\n    // co|mment\n}\n}\n",
+                "public class Program : MachineScript {\npublic override void Main() {\n    /* blo|ck */\n}\n}\n",
+                "public class Program : MachineScript {\npublic override void Main() {\n    var x = 1.|\n}\n}\n",
+                "public class Program : MachineScript {\npublic override void Main() {\n    var x = 12|3;\n}\n}\n",
+                "public class Program : MachineScript {\npublic override void Main() {\n    var s = $\"a{1}b|c\";\n}\n}\n")) {
             assertEquals(List.of(), labels(complete(src, TestDeclarations.MACHINE)), src);
         }
         // 補間の {…} の中は式
-        Completion.Result interp = complete("void main() {\n    int n = 1;\n    var s = $\"a{|}\";\n}\n", TestDeclarations.MACHINE);
+        Completion.Result interp = complete("public class Program : MachineScript {\npublic override void Main() {\n    int n = 1;\n    var s = $\"a{|}\";\n}\n}\n", TestDeclarations.MACHINE);
         assertTrue(labels(interp).contains("n"), labels(interp).toString());
     }
 
@@ -258,8 +284,10 @@ class ScriptEditTest {
     void outsideCheckedCodeFallsBackToTopLevelNames() {
         // 型を書く位置（検査が名前の式として届かない）
         Completion.Result r = complete("""
-                void main() {
-                    Ht| x = null;
+                public class Program : MachineScript {
+                    public override void Main() {
+                        Ht| x = null;
+                    }
                 }
                 """, TestDeclarations.MACHINE);
         assertTrue(labels(r).contains("HttpResponse"), labels(r).toString());
@@ -273,11 +301,13 @@ class ScriptEditTest {
     @Test
     void hoverShowsTypesAndLedgerNames() {
         String src = """
-                Node main(Mob mob) {
-                    Entity? e = pick();
-                    var h = mob.health;
-                    console.log("x");
-                    return bt.run(() => mob.attack(mob));
+                public class Program : AiScript {
+                    public override Node Main(Mob mob) {
+                        Entity? e = pick();
+                        var h = mob.health;
+                        console.log("x");
+                        return bt.run(() => mob.attack(mob));
+                    }
                 }
                 """;
         Source s = Source.of(src);
@@ -325,21 +355,21 @@ class ScriptEditTest {
 
     @Test
     void diagnosticPositionsUseMonacoConventions() {
-        String src = "void main() {\r\n    var 名前 = \"😀😀\"; undeclaredName = 1;\r    int y = 2\n    console.log(名前 + y);\n}\n";
+        String src = "public class Program : MachineScript {\npublic override void Main() {\r\n    var 名前 = \"😀😀\"; undeclaredName = 1;\r    int y = 2\n    console.log(名前 + y);\n}\n}\n";
         LunexScript.Analysis a = LunexScript.analyze(src, TestDeclarations.MACHINE);
         Source s = a.syntax().source();
         Map<String, Ranges.Range> byCode = a.diagnostics().stream()
                 .collect(Collectors.toMap(d -> d.code().id(), d -> Ranges.display(s, d.span()), (x, y) -> x));
-        // 2 行目: "    var 名前 = \"😀😀\"; " は 4+4+2+3+6+2 = 21 単位（絵文字は 2 単位ずつ）なので、名前は 22 列目から
+        // 3 行目: "    var 名前 = \"😀😀\"; " は 4+4+2+3+6+2 = 21 単位（絵文字は 2 単位ずつ）なので、名前は 22 列目から
         Ranges.Range undeclared = byCode.get("assign_to_undeclared");
         assertNotNull(undeclared, byCode.toString());
-        assertEquals(2, undeclared.start().line());
+        assertEquals(3, undeclared.start().line());
         assertEquals(22, undeclared.start().column());
         assertEquals(22 + "undeclaredName".length(), undeclared.end().column());
-        // CR だけの改行の後の 3 行目。; の抜けは行末の 1 文字（2）に広げる
+        // CR だけの改行の後の 4 行目。; の抜けは行末の 1 文字（2）に広げる
         Ranges.Range semicolon = byCode.get("expected");
         assertNotNull(semicolon, byCode.toString());
-        assertEquals(3, semicolon.start().line());
+        assertEquals(4, semicolon.start().line());
         assertEquals(13, semicolon.start().column());
         assertEquals(14, semicolon.end().column());
         for (Diagnostic d : a.diagnostics()) {

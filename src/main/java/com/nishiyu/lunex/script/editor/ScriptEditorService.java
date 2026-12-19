@@ -557,13 +557,14 @@ public final class ScriptEditorService {
         return o;
     }
 
-    /** 新しいファイルのひな形（ホストの入口の形。台帳の宣言で診断 0 件になることを試験で確かめる）。 */
+    /** 新しいファイルのひな形（ホストのクラスと入口の形。台帳の宣言で診断 0 件・正規形になることを試験で確かめる）。 */
     public static String template(HostKind host) {
-        return switch (host) {
-            case MACHINE, SCREEN -> "void main() {\n    console.log(\"Hello!\");\n}\n";
-            case MOB -> "async Task main(Mob mob) {\n    console.log(\"Hello!\");\n}\n";
-            case AI -> "Node main(Mob mob) {\n    return bt.run(() => mob.lookAround());\n}\n";
-        };
+        String head = "public class Program : " + host.baseClass() + " {\n";
+        return head + switch (host) {
+            case MACHINE, SCREEN -> "    public override void Main() {\n        console.log(\"Hello!\");\n    }\n";
+            case MOB -> "    public override async Task Main(Mob mob) {\n        console.log(\"Hello!\");\n    }\n";
+            case AI -> "    public override Node Main(Mob mob) {\n        return bt.run(() => mob.lookAround());\n    }\n";
+        } + "}\n";
     }
 
     // ==========================================

@@ -34,7 +34,7 @@ final class ScriptRunner implements ScriptHost {
     }
 
     static final Declarations DECLS = declarations("void ()");
-    /** 入口が {@code async Task main()} の宣言（試験で main の中から待つため。§3.2 のマシンの入口は {@code void main()}）。 */
+    /** 入口が {@code async Task Main()} の宣言（試験で Main の中から待つため。§3.2 のマシンの入口は {@code void Main()}）。 */
     static final Declarations ASYNC_DECLS = declarations("Task ()");
 
     private static Declarations declarations(String entry) {
@@ -47,7 +47,7 @@ final class ScriptRunner implements ScriptHost {
             .global("on", "void (\"ping\" event, Action<int> handler)")
             .global("on", "void (\"message\" event, Action<string> handler)")
             .global("echo", "void (string text)")
-            .entry(entry)
+            .entry(entry, "MachineScript")
             .build();
     }
 
@@ -102,7 +102,7 @@ final class ScriptRunner implements ScriptHost {
     }
 
     static CompiledProgram compile(String src) {
-        Declarations decls = src.contains("async Task main(") ? ASYNC_DECLS : DECLS;
+        Declarations decls = src.contains("async Task Main(") ? ASYNC_DECLS : DECLS;
         LunexScript.Analysis a = LunexScript.analyze(src, decls);
         List<String> diags = a.diagnostics().stream().map(d -> d.describe(a.syntax().source())).toList();
         assertEquals(List.of(), diags, "診断:\n" + src);

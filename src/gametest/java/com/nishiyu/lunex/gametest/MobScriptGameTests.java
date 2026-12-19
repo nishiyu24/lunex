@@ -69,7 +69,7 @@ public class MobScriptGameTests {
     }
 
     private static MobHost start(GameTestHelper helper, CustomBioMobEntity mob, String code) {
-        program(helper, mob, "test.lx", code);
+        program(helper, mob, "test.cs", code);
         MobHost host = mob.script();
         helper.assertTrue(host != null, "サーバーのモブには個別プログラムのホストがある");
         helper.assertTrue(host.start(""), "起動する: " + mob.getPersistentData().getString("LastError"));
@@ -102,24 +102,26 @@ public class MobScriptGameTests {
         CustomBioMobEntity mob = spawn(helper, START, Direction.NORTH, 10_000, true);
         mob.inventory.setItem(0, new ItemStack(Items.COAL, 1));
         MobHost host = start(helper, mob, """
-                async Task main(Mob mob) {
-                    if (mob.isMechanical() && mob.getItemCount(1) == 1) {
-                        console.log("refuel:" + mob.refuel(1));
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        if (mob.isMechanical() && mob.getItemCount(1) == 1) {
+                            console.log("refuel:" + mob.refuel(1));
+                        }
+                        bool f1 = await mob.forward();
+                        bool t = await mob.turnRight();
+                        if (mob.getFacing() == Direction.EAST) {
+                            console.log("east");
+                        }
+                        bool f2 = await mob.forward();
+                        console.log("moved:" + f1 + "," + t + "," + f2);
+                        if (mob.getItemDetail(1) == null) {
+                            console.log("coal used");
+                        }
+                        if (!await mob.dig(1, 2, Direction.UP)) {
+                            console.log("dig:" + mob.getLastGridError());
+                        }
+                        console.log("done");
                     }
-                    bool f1 = await mob.forward();
-                    bool t = await mob.turnRight();
-                    if (mob.getFacing() == Direction.EAST) {
-                        console.log("east");
-                    }
-                    bool f2 = await mob.forward();
-                    console.log("moved:" + f1 + "," + t + "," + f2);
-                    if (mob.getItemDetail(1) == null) {
-                        console.log("coal used");
-                    }
-                    if (!await mob.dig(1, 2, Direction.UP)) {
-                        console.log("dig:" + mob.getLastGridError());
-                    }
-                    console.log("done");
                 }
                 """);
         helper.succeedWhen(() -> {
@@ -145,13 +147,15 @@ public class MobScriptGameTests {
         mob.inventory.setItem(0, new ItemStack(Items.COAL, 3));
         mob.inventory.setItem(2, new ItemStack(Items.COBBLESTONE, 10));
         MobHost host = start(helper, mob, """
-                async Task main(Mob mob) {
-                    console.log("refuelExplicit:" + mob.refuel(1, 1));
-                    console.log("refuelOmitted:" + mob.refuel(1));
-                    console.log("transfer:" + mob.transferTo(3, 4, 4));
-                    console.log("transferRest:" + mob.transferTo(3, 5, 64));
-                    mob.transferTo(3, 6, -1);
-                    console.log("not reached");
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        console.log("refuelExplicit:" + mob.refuel(1, 1));
+                        console.log("refuelOmitted:" + mob.refuel(1));
+                        console.log("transfer:" + mob.transferTo(3, 4, 4));
+                        console.log("transferRest:" + mob.transferTo(3, 5, 64));
+                        mob.transferTo(3, 6, -1);
+                        console.log("not reached");
+                    }
                 }
                 """);
         helper.succeedWhen(() -> {
@@ -159,7 +163,7 @@ public class MobScriptGameTests {
             helper.assertTrue(logged(host, "refuelOmitted:32000"), "refuel(1) は残り 2 個分: " + host.log());
             helper.assertTrue(logged(host, "transfer:4") && logged(host, "transferRest:6"), "transferTo: " + host.log());
             String err = mob.getPersistentData().getString("LastError");
-            helper.assertTrue(err.contains("count") && err.contains("6:"), "負の個数は位置付きの誤り: " + err);
+            helper.assertTrue(err.contains("count") && err.contains("7:"), "負の個数は位置付きの誤り: " + err);
             helper.assertTrue(!logged(host, "not reached"), "誤りで main は止まる");
             mob.discard();
         });
@@ -170,10 +174,12 @@ public class MobScriptGameTests {
         CustomBioMobEntity mob = spawn(helper, START, Direction.NORTH, 10_000, true);
         BlockPos target = helper.absolutePos(START.north());
         MobHost host = start(helper, mob, """
-                async Task main(Mob mob) {
-                    await mob.forward();
-                    mob.moveTo(%d, %d, %d);
-                    console.log("done");
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        await mob.forward();
+                        mob.moveTo(%d, %d, %d);
+                        console.log("done");
+                    }
                 }
                 """.formatted(target.getX(), target.getY(), target.getZ()));
         helper.succeedWhen(() -> {
@@ -190,8 +196,10 @@ public class MobScriptGameTests {
         CustomBioMobEntity mob = spawn(helper, new BlockPos(1, 2, 1), Direction.NORTH, 10_000, true);
         BlockPos target = helper.absolutePos(new BlockPos(5, 2, 5));
         start(helper, mob, """
-                async Task main(Mob mob) {
-                    mob.moveTo(%d, %d, %d);
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        mob.moveTo(%d, %d, %d);
+                    }
                 }
                 """.formatted(target.getX(), target.getY(), target.getZ()));
         helper.succeedWhen(() -> {
@@ -209,10 +217,12 @@ public class MobScriptGameTests {
     public static void discardReleasesTheProgramAndItsWaitingMove(GameTestHelper helper) {
         CustomBioMobEntity mob = spawn(helper, START, Direction.NORTH, 100_000, true);
         MobHost host = start(helper, mob, """
-                async Task main(Mob mob) {
-                    mob.on("click", p => { console.log("click"); });
-                    while (true) {
-                        await mob.turnLeft();
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        mob.on("click", p => { console.log("click"); });
+                        while (true) {
+                            await mob.turnLeft();
+                        }
                     }
                 }
                 """);
@@ -232,19 +242,23 @@ public class MobScriptGameTests {
     public static void anEndlessLoopDoesNotStopOtherMobsAndCanBeStopped(GameTestHelper helper) {
         CustomBioMobEntity busy = spawn(helper, new BlockPos(1, 2, 1), Direction.NORTH, 10_000, true);
         MobHost loop = start(helper, busy, """
-                async Task main(Mob mob) {
-                    int n = 0;
-                    while (true) {
-                        n = n + mob.getItemCount(1);
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        int n = 0;
+                        while (true) {
+                            n = n + mob.getItemCount(1);
+                        }
                     }
                 }
                 """);
         CustomBioMobEntity walker = spawn(helper, START, Direction.NORTH, 10_000, true);
         MobHost other = start(helper, walker, """
-                async Task main(Mob mob) {
-                    await mob.forward();
-                    await mob.turnLeft();
-                    console.log("done");
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        await mob.forward();
+                        await mob.turnLeft();
+                        console.log("done");
+                    }
                 }
                 """);
         helper.succeedWhen(() -> {
@@ -262,14 +276,16 @@ public class MobScriptGameTests {
     public static void runtimeErrorsGoToLastErrorWithAPosition(GameTestHelper helper) {
         CustomBioMobEntity mob = spawn(helper, START, Direction.NORTH, 10_000, true);
         MobHost host = start(helper, mob, """
-                async Task main(Mob mob) {
-                    console.log("before");
-                    mob.setAi("lunex:no_such_ai");
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        console.log("before");
+                        mob.setAi("lunex:no_such_ai");
+                    }
                 }
                 """);
         helper.succeedWhen(() -> {
             String err = mob.getPersistentData().getString("LastError");
-            helper.assertTrue(err.contains("no_such_ai") && err.contains("3:") && err.contains("test.lx"), "LastError に位置と理由: " + err);
+            helper.assertTrue(err.contains("no_such_ai") && err.contains("4:") && err.contains("test.cs"), "LastError に位置と理由: " + err);
             helper.assertTrue(logged(host, "before") && host.state() == MobHost.State.STOPPED, "誤りの後に止まる: " + host.log());
             helper.assertTrue(mob.ai.id() == null, "知らない AI は載せない");
             mob.discard();
@@ -283,16 +299,16 @@ public class MobScriptGameTests {
         MobHost host = mob.script();
         helper.assertTrue(!host.start("missing"), "ないプログラムは動かさない");
         String err = mob.getPersistentData().getString("LastError");
-        helper.assertTrue(err.contains("missing.lx"), "拡張子のない名前は .lx を探す: " + err);
+        helper.assertTrue(err.contains("missing.cs"), "拡張子のない名前は .cs を探す: " + err);
 
-        ProgramSync.save(helper.getLevel().getServer(), mob.workspaceId, "bad.lx", "async Task main(Mob mob) {\n    machine.getLabel();\n}\n", null);
-        helper.assertTrue(!host.start("bad.lx"), "型の誤りがあれば動かさない");
+        ProgramSync.save(helper.getLevel().getServer(), mob.workspaceId, "bad.cs", "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    machine.getLabel();\n}\n}\n", null);
+        helper.assertTrue(!host.start("bad.cs"), "型の誤りがあれば動かさない");
         err = mob.getPersistentData().getString("LastError");
-        helper.assertTrue(err.contains("bad.lx") && err.contains("2:"), "位置付きの誤り: " + err);
+        helper.assertTrue(err.contains("bad.cs") && err.contains("3:"), "位置付きの誤り: " + err);
         helper.assertTrue(!host.isRunning() && cellOf(helper, mob).equals(START), "何もしない");
 
         CustomBioMobEntity plain = spawn(helper, START.east(2), Direction.NORTH, 10_000, false);
-        program(helper, plain, "ok.lx", "async Task main(Mob mob) {\n    console.log(\"hi\");\n}\n");
+        program(helper, plain, "ok.cs", "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    console.log(\"hi\");\n}\n}\n");
         helper.assertTrue(!plain.script().start(""), "mechanical でないモブは動かせない");
         helper.assertTrue(plain.getPersistentData().getString("LastError").contains("mechanical"), plain.getPersistentData().getString("LastError"));
         mob.discard();
@@ -309,12 +325,14 @@ public class MobScriptGameTests {
         CustomBioMobEntity mob = spawn(helper, START, Direction.NORTH, 10_000, true);
         mob.inventory.setItem(0, new ItemStack(Items.COAL, 3));
         MobHost host = start(helper, mob, """
-                async Task main(Mob mob) {
-                    console.log("main");
-                    mob.refuel(1, 1);
-                    while (true) {
-                        if (!await mob.turnLeft()) {
-                            console.log("turn failed");
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        console.log("main");
+                        mob.refuel(1, 1);
+                        while (true) {
+                            if (!await mob.turnLeft()) {
+                                console.log("turn failed");
+                            }
                         }
                     }
                 }
@@ -363,15 +381,17 @@ public class MobScriptGameTests {
     public static void eventsAndAddonsReachTheProgram(GameTestHelper helper) {
         CustomBioMobEntity mob = spawn(helper, START, Direction.NORTH, 10_000, true);
         MobHost host = start(helper, mob, """
-                async Task main(Mob mob) {
-                    console.log("gt:" + gtaddon.ping("x"));
-                    int hurts = 0;
-                    mob.on("hurt", (amount, source, attacker) => {
-                        hurts = hurts + 1;
-                        console.log("hurt:" + hurts + ":" + source + ":" + (attacker == null));
-                    });
-                    mob.on("gt_ping", v => { console.log("gt_ping:" + v); });
-                    mob.on("click", p => { console.log("click:" + p.type); });
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        console.log("gt:" + gtaddon.ping("x"));
+                        int hurts = 0;
+                        mob.on("hurt", (amount, source, attacker) => {
+                            hurts = hurts + 1;
+                            console.log("hurt:" + hurts + ":" + source + ":" + (attacker == null));
+                        });
+                        mob.on("gt_ping", v => { console.log("gt_ping:" + v); });
+                        mob.on("click", p => { console.log("click:" + p.type); });
+                    }
                 }
                 """);
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -401,15 +421,17 @@ public class MobScriptGameTests {
     public static void setAiAndCommandReachTheSharedAi(GameTestHelper helper) {
         CustomBioMobEntity mob = spawn(helper, START, Direction.NORTH, 10_000, true);
         MobHost host = start(helper, mob, """
-                async Task main(Mob mob) {
-                    await mob.turnLeft();
-                    mob.setAi("lunex_gametest:guard");
-                    await wait(20);
-                    mob.command("stay");
-                    await wait(20);
-                    console.log("path:" + mob.getRunningPath());
-                    mob.clearAi();
-                    console.log("done");
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        await mob.turnLeft();
+                        mob.setAi("lunex_gametest:guard");
+                        await wait(20);
+                        mob.command("stay");
+                        await wait(20);
+                        console.log("path:" + mob.getRunningPath());
+                        mob.clearAi();
+                        console.log("done");
+                    }
                 }
                 """);
         helper.succeedWhen(() -> {
@@ -429,7 +451,7 @@ public class MobScriptGameTests {
         TreeSpec behaviors = mob.brain.rootSpec();
         mob.brain.setScriptTree(BtActions.WAIT.with("ticks", 0), false);
         helper.assertTrue(mob.brain.hasScriptTree(), "SCRIPT 段に載る");
-        MobHost host = start(helper, mob, "async Task main(Mob mob) {\n    console.log(\"started\");\n}\n");
+        MobHost host = start(helper, mob, "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    console.log(\"started\");\n}\n}\n");
         helper.succeedWhen(() -> {
             helper.assertTrue(logged(host, "started"), "動く");
             helper.assertTrue(!mob.brain.hasScriptTree(), "前の木は外れる");

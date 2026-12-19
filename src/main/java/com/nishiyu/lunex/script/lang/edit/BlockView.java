@@ -217,12 +217,25 @@ public final class BlockView {
         Rows r = new Rows();
         String cat = "control";
         switch (s) {
+            case UsingDirective u -> {
+                cat = "module";
+                r.kw("using").add(new Text(u.name.name, "lit"));
+            }
+            case ClassDecl c -> {
+                cat = "class";
+                modifiers(r, c.modifiers);
+                r.kw("class").add(new Text(c.name.name, "lit"));
+                if (c.base != null) r.punct(":").add(type(c.base));
+                r.body(body("members", tree.list(tree.id(c) + ":members")));
+            }
             case VarDecl v -> {
                 cat = "variable";
+                modifiers(r, v.modifiers);
                 varDecl(v, r);
             }
             case FunctionDecl f -> {
                 cat = "function";
+                modifiers(r, f.modifiers);
                 if (f.async) r.kw("async");
                 r.add(type(f.returnType));
                 r.add(new Var(f.name.name, tree.id(f.name), "function", typeOf(f.name), scopeOfFunction(f)[0], scopeOfFunction(f)[1]));
@@ -299,15 +312,22 @@ public final class BlockView {
         return view(s, cat, true, r);
     }
 
+    private static void modifiers(Rows r, List<Mod> mods) {
+        List<Mod> sorted = new ArrayList<>(mods);
+        sorted.sort(java.util.Comparator.comparingInt(m -> m.kind().ordinal()));
+        for (Mod m : sorted) r.kw(m.kind().text());
+    }
+
     private void varDecl(VarDecl v, Rows r) {
         if (v.kind == VarKind.CONST) r.kw("const");
         if (v.type == null) r.kw("var");
         else r.add(type(v.type));
         int[] scope = scopeOfDeclaration(v);
+        boolean field = tree.listOf(v) != null && tree.listOf(v).kind() == BlockTree.ListKind.CLASS;
         for (int i = 0; i < v.declarators.size(); i++) {
             Declarator d = v.declarators.get(i);
             if (i > 0) r.punct(",");
-            String kind = v.kind == VarKind.CONST ? "const" : "local";
+            String kind = v.kind == VarKind.CONST ? "const" : field ? "field" : "local";
             r.add(new Var(d.name.name, tree.id(d.name), kind, typeOf(d.name), scope[0], scope[1]));
             if (d.init != null) r.op("=").add(slot("init", d.init));
         }
@@ -338,14 +358,17 @@ public final class BlockView {
         if (parent instanceof For f && f.init == v) return new int[]{v.span().end(), f.span().end()};
         BlockTree.StmtList list = tree.listOf(v);
         if (list == null) return new int[]{v.span().end(), v.span().end()};
+        // クラスのメンバー（フィールド・const）はクラス全体から参照できる（宣言の順によらない）
         if (list.kind() == BlockTree.ListKind.PROGRAM) return new int[]{0, text.length()};
+        if (list.kind() == BlockTree.ListKind.CLASS) return new int[]{list.owner().span().start(), list.owner().span().end()};
         return new int[]{v.span().end(), containerEnd(list)};
     }
 
-    /** 関数の名前を参照できる範囲（持ち上げるので並びの全体。一番外側ならプログラム全体）。 */
+    /** 関数の名前を参照できる範囲（持ち上げるので並びの全体。クラスのメソッドならクラス全体）。 */
     private int[] scopeOfFunction(FunctionDecl f) {
         BlockTree.StmtList list = tree.listOf(f);
         if (list == null || list.kind() == BlockTree.ListKind.PROGRAM) return new int[]{0, text.length()};
+        if (list.kind() == BlockTree.ListKind.CLASS) return new int[]{list.owner().span().start(), list.owner().span().end()};
         return new int[]{containerStart(list), containerEnd(list)};
     }
 

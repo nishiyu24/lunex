@@ -13,14 +13,14 @@ import java.util.Locale;
  * <ul>
  *   <li>名前: {@code /} で区切った相対パス。空の区切り・{@code .}・{@code ..}・{@code .} で始まる区切り（隠しファイル）、
  *       {@code \}・{@code :}・制御文字などを含む名前、絶対パスは拒む（ワークスペースの外へ書けないようにする）</li>
- *   <li>拡張子: {@code .lx}・{@code .html}・{@code .css}・{@code .json}・{@code .txt}。ほかは {@code .lx} を足す</li>
+ *   <li>拡張子: {@code .cs}・{@code .html}・{@code .css}・{@code .json}・{@code .txt}。ほかは {@code .cs} を足す</li>
  *   <li>版: 保存されている内容の SHA-256（16 進）。保存時に基準の版と比べて、他の編集を上書きしない</li>
  * </ul>
  */
 public final class ProgramFiles {
 
     /** 拡張子を足さずに保存する種類。 */
-    public static final List<String> KNOWN_EXTENSIONS = List.of(".lx", ".html", ".css", ".json", ".txt");
+    public static final List<String> KNOWN_EXTENSIONS = List.of(".cs", ".html", ".css", ".json", ".txt");
     public static final int MAX_NAME_LENGTH = 255;
     public static final int MAX_WORKSPACE_LENGTH = 128;
 
@@ -57,7 +57,7 @@ public final class ProgramFiles {
     }
 
     /** 拡張子を足さない名前に足す拡張子（PL-6c から Lunex Script）。 */
-    public static final String DEFAULT_EXTENSION = ".lx";
+    public static final String DEFAULT_EXTENSION = ".cs";
 
     /** 知っている拡張子がなければ {@link #DEFAULT_EXTENSION} を足す（フォルダーはそのまま）。 */
     public static String withKnownExtension(String name) {
@@ -68,7 +68,7 @@ public final class ProgramFiles {
     }
 
     public static boolean isLunexScript(String name) {
-        return name != null && name.toLowerCase(Locale.ROOT).endsWith(".lx");
+        return name != null && name.toLowerCase(Locale.ROOT).endsWith(".cs");
     }
 
     /** 内容の版（SHA-256 の 16 進。ないファイルは空の内容と同じ版）。 */

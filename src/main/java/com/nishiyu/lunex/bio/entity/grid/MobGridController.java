@@ -505,35 +505,37 @@ public class MobGridController {
      */
     public static final class MobGridTemplates {
 
-        public static final String SAMPLE_FILE_NAME = "grid_miner.lx";
+        public static final String SAMPLE_FILE_NAME = "grid_miner.cs";
 
         /** グリッド移動・採掘の見本（Lunex Script。PL-6b。試験で台帳の宣言に対して診断 0 件・正規形を確かめる）。 */
         public static final String SAMPLE_PROGRAM = """
-                // grid_miner.lx: グリッド移動・採掘の見本
+                // grid_miner.cs: グリッド移動・採掘の見本
                 // スロットは 1 から。1 番にツルハシ、2 番を回収先、3 番に燃料を入れておく。
-                const int TOOL = 1;
-                const int LOOT = 2;
-                const int FUEL = 3;
-                const int LENGTH = 8;
+                public class GridMiner : MobScript {
+                    const int TOOL = 1;
+                    const int LOOT = 2;
+                    const int FUEL = 3;
+                    const int LENGTH = 8;
 
-                async Task main(Mob mob) {
-                    if (mob.getEnergy() < 2000) {
-                        mob.refuel(FUEL, 4);
-                    }
-                    console.log("energy: " + mob.getEnergy());
-                    for (int i = 1; i <= LENGTH; i++) {
-                        await mob.dig(TOOL, LOOT, Direction.FRONT);
-                        if (!await mob.forward()) {
-                            console.log("blocked at step " + i + ": " + mob.getLastGridError());
-                            break;
+                    public override async Task Main(Mob mob) {
+                        if (mob.getEnergy() < 2000) {
+                            mob.refuel(FUEL, 4);
                         }
+                        console.log("energy: " + mob.getEnergy());
+                        for (int i = 1; i <= LENGTH; i++) {
+                            await mob.dig(TOOL, LOOT, Direction.FRONT);
+                            if (!await mob.forward()) {
+                                console.log("blocked at step " + i + ": " + mob.getLastGridError());
+                                break;
+                            }
+                        }
+                        await mob.turnRight();
+                        await mob.turnRight();
+                        for (int i = 1; i <= LENGTH; i++) {
+                            await mob.forward();
+                        }
+                        mob.releaseGrid();
                     }
-                    await mob.turnRight();
-                    await mob.turnRight();
-                    for (int i = 1; i <= LENGTH; i++) {
-                        await mob.forward();
-                    }
-                    mob.releaseGrid();
                 }
                 """;
 

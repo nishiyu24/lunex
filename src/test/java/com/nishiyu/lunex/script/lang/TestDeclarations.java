@@ -12,7 +12,7 @@ final class TestDeclarations {
     private TestDeclarations() {
     }
 
-    /** BioMob の共有 AI（§3.1）。入口は {@code Node main(Mob mob)}。 */
+    /** BioMob の共有 AI（§3.1）。入口は {@code public override Node Main(Mob mob)}（基底 AiScript）。 */
     static final Declarations AI = Declarations.standard()
             .opaque("Entity")
             .member("Entity", "health", "double")
@@ -37,17 +37,17 @@ final class TestDeclarations {
             .global("use", "void (Entity target)")
             .global("later", "void (Action callback)")
             .global("tick", "void ()")
-            .entry("Node (Mob mob)")
+            .entry("Node (Mob mob)", "AiScript")
             .build();
 
-    /** マシンのイベントと HTTP（§3.2）。入口は {@code void main()}。 */
+    /** マシンのイベントと HTTP（§3.2）。入口は {@code public override void Main()}（基底 MachineScript）。 */
     static final Declarations MACHINE = Declarations.standard()
             .opaque("Direction")
             .alias("HttpResponse", "{ bool ok; int status; string body; string error; }")
             .namespace("http")
             .member("http", "get", "Task<HttpResponse> (string url)")
             .global("on", "void (\"redstone\" event, Action<Direction, int> handler)")
-            .entry("void ()")
+            .entry("void ()", "MachineScript")
             .build();
 
     /** 入口を求めない宣言（関数や文を切り出して調べる試験）。 */

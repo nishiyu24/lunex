@@ -744,3 +744,5 @@ input[type="text"]:disabled, input[type="number"]:disabled {
 .lx-cat-value { background: #0891b2; }
 .lx-cat-error { background: #7f1d1d; }
 .lx-cat-program { background: transparent; }
+.lx-cat-class { background: #475569; }
+.lx-cat-module { background: #64748b; }

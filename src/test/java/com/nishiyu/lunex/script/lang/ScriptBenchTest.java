@@ -17,26 +17,30 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class ScriptBenchTest {
 
     private static final String LOOP = """
-            void main() {
-                int sum = 0;
-                for (int i = 0; i < 2000000; i++) {
-                    sum = (sum + i * 3) % 1000003;
+            public class Program : MachineScript {
+                public override void Main() {
+                    int sum = 0;
+                    for (int i = 0; i < 2000000; i++) {
+                        sum = (sum + i * 3) % 1000003;
+                    }
+                    console.log(sum);
                 }
-                console.log(sum);
             }
             """;
 
     private static final String CLOSURES = """
-            void main() {
-                int[] xs = [];
-                for (int i = 0; i < 2000; i++) {
-                    xs.push(i);
+            public class Program : MachineScript {
+                public override void Main() {
+                    int[] xs = [];
+                    for (int i = 0; i < 2000; i++) {
+                        xs.push(i);
+                    }
+                    int total = 0;
+                    for (int round = 0; round < 100; round++) {
+                        total += xs.map(x => x * 2).filter(x => x % 3 == 0).length;
+                    }
+                    console.log(total);
                 }
-                int total = 0;
-                for (int round = 0; round < 100; round++) {
-                    total += xs.map(x => x * 2).filter(x => x % 3 == 0).length;
-                }
-                console.log(total);
             }
             """;
 
@@ -78,18 +82,20 @@ class ScriptBenchTest {
     @Test
     void snapshotSize() {
         ScriptRunner r = ScriptRunner.start("""
-                async Task main() {
-                    var m = new Map<string, int>();
-                    for (int i = 0; i < 1000; i++) {
-                        m.set($"key{i}", i);
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        var m = new Map<string, int>();
+                        for (int i = 0; i < 1000; i++) {
+                            m.set($"key{i}", i);
+                        }
+                        async Task Sleep(int n) {
+                            await wait(n);
+                        }
+                        for (int i = 0; i < 50; i++) {
+                            Sleep(100 + i);
+                        }
+                        await wait(1000);
                     }
-                    async Task Sleep(int n) {
-                        await wait(n);
-                    }
-                    for (int i = 0; i < 50; i++) {
-                        Sleep(100 + i);
-                    }
-                    await wait(1000);
                 }
                 """, Limits.DEFAULT);
         r.ticks(10);

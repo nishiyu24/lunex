@@ -51,7 +51,7 @@ export class MemoryStorage {
 export class ScriptDocument {
     /**
      * @param request  (action, payload) => Promise<応答>
-     * @param docId    "ワークスペース/名前.lx"
+     * @param docId    "ワークスペース/名前.cs"
      */
     constructor({request, docId, host = "", lang = "en_us", storage = new MemoryStorage(), delayMs = ANALYZE_DELAY_MS,
                     timers = {set: (f, ms) => setTimeout(f, ms), clear: id => clearTimeout(id)}}) {

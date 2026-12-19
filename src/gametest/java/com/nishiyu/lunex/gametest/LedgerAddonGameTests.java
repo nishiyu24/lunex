@@ -75,7 +75,7 @@ public class LedgerAddonGameTests {
         }
         helper.assertTrue(!ledger.fullDeclarations(HostKind.AI).globals().containsKey("gtaddon"), "AI には宣言していない");
         // BT の葉 bt.action.spin は宣言なしで mob.spin() になり、AI のプログラムが型検査を通る
-        String src = "Node main(Mob mob) {\n    mob.on(\"gt_ping\", v => { });\n    return bt.run(() => mob.spin({ degrees: 30.0 }));\n}\n";
+        String src = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    mob.on(\"gt_ping\", v => { });\n    return bt.run(() => mob.spin({ degrees: 30.0 }));\n}\n}\n";
         var analysis = LunexScript.analyze(src, ledger.fullDeclarations(HostKind.AI));
         helper.assertTrue(analysis.diagnostics().isEmpty(), "AI の例の診断: " + analysis.diagnostics());
         Natives natives = ledger.natives(ledger.full(HostKind.AI), null);

@@ -266,12 +266,17 @@ public final class Compiler {
     // プログラム
     // ==================================================================
 
+    /**
+     * プログラム（クラス 1 つ）。フィールド・const・メソッドは個体ごとの格納場所（{@code module}）に置き、初期化の関数
+     * {@code <module>} がメソッドの値を作ってからフィールドの初期値を書いた順に計算する（C# のコンストラクターに当たる）。
+     */
     private CompiledProgram compileProgram(Program program) {
         analyzeCaptures(program);
+        List<Stmt> members = program.members();
         Fn init = new Fn(null, program);
         cur = init;
         int entry = -1;
-        for (Stmt s : program.body) {
+        for (Stmt s : members) {
             if (s instanceof FunctionDecl f) {
                 int slot = moduleSlot(symbol(f.name));
                 if (f.name.name.equals(Declarations.ENTRY_NAME)) entry = slot;
@@ -279,7 +284,7 @@ public final class Compiler {
                 for (Declarator d : v.declarators) moduleSlot(symbol(d.name));
             }
         }
-        for (Stmt s : program.body) {
+        for (Stmt s : members) {
             if (s instanceof FunctionDecl f) {
                 out().span = f.name.span();
                 int idx = compileFunction(f, (Type.Function) symbol(f.name).type());
@@ -287,8 +292,15 @@ public final class Compiler {
                 store(symbol(f.name));
             }
         }
-        for (Stmt s : program.body) {
-            if (s instanceof VarDecl v) compileStmt(v);
+        for (Stmt s : members) {
+            if (!(s instanceof VarDecl v)) continue;
+            for (Declarator d : v.declarators) {
+                Symbol sym = symbol(d.name);
+                out().span = d.span();
+                if (d.init != null) exprTo(d.init, sym.type());
+                else emitDefault(sym.type());
+                store(sym);
+            }
         }
         out().emit(Op.NULL);
         out().emit(Op.RETURN);
@@ -298,6 +310,14 @@ public final class Compiler {
         contract.forEach((k, v) -> contractList.add(k + ": " + v));
         return new CompiledProgram(functions, constants, names, checkTypes, slots, entry, requiredNatives, contractList,
                 analysis.syntax().source());
+    }
+
+    /** 初期値を省いたフィールドの既定値（int は 0、double は 0.0、bool は false、null になりうる型は null）。 */
+    private void emitDefault(Type t) {
+        if (t == Types.INT) out().emit(Op.INT, 0);
+        else if (t == Types.DOUBLE) out().emit(Op.CONST, constant(0.0));
+        else if (t == Types.BOOL) out().emit(Op.FALSE);
+        else out().emit(Op.NULL);
     }
 
     private int moduleSlot(Symbol s) {
@@ -521,6 +541,8 @@ public final class Compiler {
 
     private void compileStmtCore(Stmt s) {
         switch (s) {
+            case UsingDirective u -> throw new IllegalStateException("using in a body"); // 検査で誤りにする
+            case ClassDecl c -> throw new IllegalStateException("class in a body");
             case VarDecl v -> {
                 for (Declarator d : v.declarators) {
                     Symbol sym = symbol(d.name);

@@ -1,4 +1,4 @@
-// Monaco に Lunex Script（.lx）をつなぐ（PL-4。SCRIPT_LANGUAGE.md §8.2）。
+// Monaco に Lunex Script（.cs）をつなぐ（PL-4。SCRIPT_LANGUAGE.md §8.2）。
 //
 // Monaco からは色分け（Monarch）と表示だけを使う。JS／TS の言語サービスは使わない（独自の言語 ID "lunex" で登録するので、
 // TS の診断・補完は動かない）。診断・補完・説明は Java（script_analyze / script_complete / script_hover）が返す。
@@ -15,7 +15,8 @@ export const LANGUAGE_ID = "lunex";
 const MARKER_OWNER = "lunex";
 
 const KEYWORDS = ["var", "const", "if", "else", "for", "foreach", "in", "while", "do", "switch", "case", "default", "break",
-    "continue", "return", "new", "async", "await", "true", "false", "null"];
+    "continue", "return", "new", "async", "await", "true", "false", "null",
+    "using", "class", "public", "private", "protected", "internal", "static", "readonly", "override"];
 const TYPE_KEYWORDS = ["void", "int", "double", "bool", "string", "json"];
 
 /** 色分けの規則（構文の検査には使わない）。 */
@@ -100,7 +101,7 @@ export const LunexEditor = {
         if (this.registered) return;
         this.registered = true;
         this.mountBlocks();
-        monaco.languages.register({id: LANGUAGE_ID, extensions: [".lx"]});
+        monaco.languages.register({id: LANGUAGE_ID, extensions: [".cs"]});
         monaco.languages.setMonarchTokensProvider(LANGUAGE_ID, MONARCH);
         monaco.languages.setLanguageConfiguration(LANGUAGE_ID, {
             comments: {lineComment: "//", blockComment: ["/*", "*/"]},
@@ -221,7 +222,7 @@ export const LunexEditor = {
         if (mode !== "text") this.refreshBlocks();
     },
 
-    /** 文字の表示とブロック表示の見せ方。.lx でなければ文字だけ。 */
+    /** 文字の表示とブロック表示の見せ方。.cs でなければ文字だけ。 */
     applyViewMode() {
         const area = document.getElementById('editor-area');
         const blocks = document.getElementById('blocks-container');

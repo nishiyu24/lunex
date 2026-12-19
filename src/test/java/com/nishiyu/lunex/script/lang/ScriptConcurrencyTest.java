@@ -28,14 +28,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class ScriptConcurrencyTest {
 
     private static final String COUNTER = """
-            void main() {
-                int total = 0;
-                int seen = 0;
-                on("ping", n => {
-                    total += n;
-                    seen++;
-                    console.log($"{seen} {total}");
-                });
+            public class Program : MachineScript {
+                public override void Main() {
+                    int total = 0;
+                    int seen = 0;
+                    on("ping", n => {
+                        total += n;
+                        seen++;
+                        console.log($"{seen} {total}");
+                    });
+                }
             }
             """;
 
@@ -113,20 +115,22 @@ class ScriptConcurrencyTest {
     void hostCompletionsFromVirtualThreadsResumeEachTaskOnce() throws Exception {
         int requests = 100;
         ScriptRunner r = ScriptRunner.start("""
-                async Task main() {
-                    async Task<int> Fetch(int i) {
-                        var res = await http.get($"https://example.com/{i}");
-                        return res.status;
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        async Task<int> Fetch(int i) {
+                            var res = await http.get($"https://example.com/{i}");
+                            return res.status;
+                        }
+                        var tasks = new Map<int, Task<int>>();
+                        for (int i = 0; i < %d; i++) {
+                            tasks.set(i, Fetch(i));
+                        }
+                        int sum = 0;
+                        foreach (var t in tasks.values()) {
+                            sum += await t;
+                        }
+                        console.log($"sum {sum}");
                     }
-                    var tasks = new Map<int, Task<int>>();
-                    for (int i = 0; i < %d; i++) {
-                        tasks.set(i, Fetch(i));
-                    }
-                    int sum = 0;
-                    foreach (var t in tasks.values()) {
-                        sum += await t;
-                    }
-                    console.log($"sum {sum}");
                 }
                 """.formatted(requests), Limits.DEFAULT.withMaxTasks(1_000));
         r.ticks(1);
@@ -149,19 +153,21 @@ class ScriptConcurrencyTest {
     @Test
     void instancesOnSeparateVirtualThreadsDoNotInterfere() throws Exception {
         String src = """
-                async Task main() {
-                    var m = new Map<string, int>();
-                    int x = 1;
-                    for (int round = 0; round < 200; round++) {
-                        for (int i = 0; i < 50; i++) {
-                            x = (x * 1103515245 + 12345) % 2147483647;
-                            m.set($"k{i}", x);
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        var m = new Map<string, int>();
+                        int x = 1;
+                        for (int round = 0; round < 200; round++) {
+                            for (int i = 0; i < 50; i++) {
+                                x = (x * 1103515245 + 12345) % 2147483647;
+                                m.set($"k{i}", x);
+                            }
+                            if (round % 20 == 0) {
+                                await wait(1);
+                            }
                         }
-                        if (round % 20 == 0) {
-                            await wait(1);
-                        }
+                        console.log($"{x} {m.size} {JSON.stringify(m.keys().slice(0, 2))}");
                     }
-                    console.log($"{x} {m.size} {JSON.stringify(m.keys().slice(0, 2))}");
                 }
                 """;
         ScriptRunner base = new ScriptRunner(Limits.DEFAULT);

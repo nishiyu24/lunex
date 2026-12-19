@@ -6,6 +6,7 @@ import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.Span;
 import com.nishiyu.lunex.script.lang.check.CheckResult;
 import com.nishiyu.lunex.script.lang.check.Symbol;
+import com.nishiyu.lunex.script.lang.syntax.Ast;
 import com.nishiyu.lunex.script.lang.syntax.Ast.*;
 import com.nishiyu.lunex.script.lang.syntax.Formatter;
 import com.nishiyu.lunex.script.lang.syntax.Lexer;
@@ -80,7 +81,7 @@ public final class Refactor {
         BlockTree.StmtList list = tree.list(listRef);
         if (list == null) return Result.fail(BlockEdit.UNKNOWN_LIST, listRef);
         if (from < 0 || to < from || to >= list.items().size()) return Result.fail(BlockEdit.BAD_INDEX, from + ".." + to);
-        if (list.kind() == BlockTree.ListKind.PROGRAM) return Result.fail("top_level", "");
+        if (list.kind() == BlockTree.ListKind.PROGRAM || list.kind() == BlockTree.ListKind.CLASS) return Result.fail("top_level", "");
         if (check.hasErrors()) return Result.fail("has_errors", "");
         String nameProblem = nameProblem(tree, decls, name);
         if (nameProblem != null) return Result.fail(nameProblem, name);
@@ -142,7 +143,9 @@ public final class Refactor {
                 params.add(shown + " " + sym.name());
             }
             if (narrowed && !anyNullable) break;
-            String fn = (async[0] ? "async Task " : "void ") + name + "(" + String.join(", ", params) + ") {\n" + body + "\n}";
+            // static のメソッドから切り出したら static にする（インスタンスのメンバーを使えないのは元と同じ）
+            String head = top instanceof FunctionDecl tf && Ast.has(tf.modifiers, Modifier.STATIC) ? "static " : "";
+            String fn = head + (async[0] ? "async Task " : "void ") + name + "(" + String.join(", ", params) + ") {\n" + body + "\n}";
             Span topSpan = BlockTree.fullSpan(top);
             StringBuilder sb = new StringBuilder(text);
             sb.insert(topSpan.end(), "\n\n" + fn);
@@ -196,9 +199,12 @@ public final class Refactor {
         return (p instanceof Assign a && a.target == id) || (p instanceof Update u && u.target == id);
     }
 
+    /** {@code n} を含むクラスのメンバー（クラスがなければ一番外側の文）。新しいメソッドはその後ろに置く。 */
     private static Node topLevelOf(BlockTree tree, Node n) {
         Node cur = n;
-        while (tree.parent(cur) != null && !(tree.parent(cur) instanceof Program)) cur = tree.parent(cur);
+        while (tree.parent(cur) != null && !(tree.parent(cur) instanceof Program) && !(tree.parent(cur) instanceof ClassDecl)) {
+            cur = tree.parent(cur);
+        }
         return cur;
     }
 
@@ -250,7 +256,7 @@ public final class Refactor {
         }
         if (name.equals(target.name)) return Result.ok(Formatter.format(tree.program()));
         if (sym.declaration() instanceof FunctionDecl f && f.name.name.equals(Declarations.ENTRY_NAME) && sym.topLevel()) {
-            return Result.fail("not_renamable", "main");
+            return Result.fail("not_renamable", Declarations.ENTRY_NAME);
         }
         String text = tree.source().text();
         List<Ident> occurrences = new ArrayList<>();

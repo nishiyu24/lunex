@@ -22,12 +22,12 @@ BioMob（`lunex:custom_bio_mob`）の判断を、**Lunex Script のプログラ�
 
 | 置き場所 | ID | 編集 |
 | :--- | :--- | :--- |
-| データパック `data/<名前空間>/lunex_ai/<パス>.lx` | `<名前空間>:<パス>` | ファイルを書いて `/reload` |
-| ワールドのフォルダ `<ワールド>/lunex_ai/<パス>.lx` | `world:<パス>` | エンティティのページで「AI definition (ai)」を選び、名前 `lunex_ai/<パス>` で開く。保存できるのは OP（権限 2）だけ。保存すると読み直す |
+| データパック `data/<名前空間>/lunex_ai/<パス>.cs` | `<名前空間>:<パス>` | ファイルを書いて `/reload` |
+| ワールドのフォルダ `<ワールド>/lunex_ai/<パス>.cs` | `world:<パス>` | エンティティのページで「AI definition (ai)」を選び、名前 `lunex_ai/<パス>` で開く。保存できるのは OP（権限 2）だけ。保存すると読み直す |
 | Lunex 本体（同梱） | `lunex:boss`・`lunex:npc`・`lunex:maid` | 本体の中のデータパック。同じ ID のデータパックで置き換えられる |
 
 - 読み直しは、すべての候補を検査・コンパイルしてからまとめて差し替えます。誤りのある定義は今の版を使い続け、`/lunex ai list` に誤りを出します。
-- 版が変わった定義のモブは、次の tick に新しい版で動き直します。コメント・書式・ローカル変数の名前だけの違いなら、変数を引き継いで続きから動きます。プログラムが変わったときは `main` からやり直します。
+- 版が変わった定義のモブは、次の tick に新しい版で動き直します。コメント・書式・ローカル変数の名前だけの違いなら、変数を引き継いで続きから動きます。プログラムが変わったときは `Main` からやり直します。
 
 ### 1.2 モブに載せる
 
@@ -49,7 +49,16 @@ BioMob は自然には湧かず、「種類」もないので、種類ごとの�
 
 ## 2. 書き方の要点
 
-入口は `Node main(Mob mob)` です。モブに AI を載せたとき（と、版が変わって作り直すとき）に **1 度だけ**呼ばれ、返した木（`Node`）でモブが動きます。`main` の中の変数は、そのモブだけのものです。
+プログラムは `AiScript` を継承するクラス 1 つで書きます（PC-1 から。C# の書き方）。入口は `public override Node Main(Mob mob)` です。モブに AI を載せたとき（と、版が変わって作り直すとき）に **1 度だけ**呼ばれ、返した木（`Node`）でモブが動きます。クラスはモブごとに作られるので、フィールド（`Entity? enemy;` など）と `Main` の中の変数は、そのモブだけのものです。
+
+```text
+public class Maid : AiScript {
+    Entity? enemy;            // フィールド: モブごとの状態。int・double・bool・T? は書かなければ 0・false・null
+    string task = "work";     // ほかの型は初期値が要る。初期値でメソッドを呼んだり、ほかのフィールドを読んだりはできない
+
+    public override Node Main(Mob mob) { … }
+}
+```
 
 | 書くもの | 書き方 | 動き |
 | :--- | :--- | :--- |
@@ -74,97 +83,101 @@ BioMob は自然には湧かず、「種類」もないので、種類ごとの�
 
 見えたプレイヤーか、攻撃してきた相手と戦います。体力が半分以下になると第 2 段階に移り、近づいて叩きつけ（`lunex:slam`）、突進（`lunex:dash`）を繰り返します。段階は変数 `phase` に持つので、回復しても第 1 段階には戻りません。
 
-```lunex
+```csharp
 // ボス（PE-6 の見本）。見えたプレイヤーか、攻撃してきた相手と戦う。
 // 体力が半分以下になると第 2 段階に移り、近づいて叩きつけ、突進を繰り返す（回復しても第 1 段階には戻らない）
-Node main(Mob mob) {
-    Entity? enemy = null;
-    var phase = 1;
+public class Boss : AiScript {
+    Entity? enemy;
+    int phase = 1;
 
-    // 敵がいれば make(敵) の行動、いなければ見回す
-    Act toEnemy(Func<Entity, Act> make) {
-        var target = enemy;
-        if (target == null) {
-            return mob.lookAround();
-        }
-        return make(target);
-    }
-
-    mob.sense("@player", { radius: 16, filter: "attackable" }, {
-        found: e => { enemy = e; },
-        lost: e => {
-            if (enemy == e) {
-                enemy = null;
+    public override Node Main(Mob mob) {
+        // 敵がいれば make(敵) の行動、いなければ見回す
+        Act ToEnemy(Func<Entity, Act> make) {
+            var target = enemy;
+            if (target == null) {
+                return mob.lookAround();
             }
+            return make(target);
         }
-    });
-    mob.on("hurt", (amount, cause, attacker) => {
-        if (attacker != null) {
-            enemy = attacker;
-        }
-        if (phase == 1 && mob.healthBelow(50)) {
-            phase = 2;
-        }
-    });
 
-    return bt.priority(
-        bt.named("enraged", bt.when(() => phase == 2 && enemy != null, bt.sequence(
-            bt.run(() => toEnemy(t => mob.moveTo(t, { distance: 2.5, speed: 1.4 }))),
-            bt.run(() => toEnemy(t => mob.skill("lunex:slam", { target: t }))),
-            bt.run(() => toEnemy(t => mob.skill("lunex:dash", { target: t })))
-        ))),
-        bt.named("fight", bt.when(() => enemy != null, bt.run(() => toEnemy(t => mob.attackMelee(t, { speed: 1.1 }))))),
-        bt.named("guard", bt.run(() => mob.lookAround()))
-    );
+        mob.sense("@player", { radius: 16, filter: "attackable" }, {
+            found: e => { enemy = e; },
+            lost: e => {
+                if (enemy == e) {
+                    enemy = null;
+                }
+            }
+        });
+        mob.on("hurt", (amount, cause, attacker) => {
+            if (attacker != null) {
+                enemy = attacker;
+            }
+            if (phase == 1 && mob.healthBelow(50)) {
+                phase = 2;
+            }
+        });
+
+        return bt.priority(
+            bt.named("enraged", bt.when(() => phase == 2 && enemy != null, bt.sequence(
+                bt.run(() => ToEnemy(t => mob.moveTo(t, { distance: 2.5, speed: 1.4 }))),
+                bt.run(() => ToEnemy(t => mob.skill("lunex:slam", { target: t }))),
+                bt.run(() => ToEnemy(t => mob.skill("lunex:dash", { target: t })))
+            ))),
+            bt.named("fight", bt.when(() => enemy != null, bt.run(() => ToEnemy(t => mob.attackMelee(t, { speed: 1.1 }))))),
+            bt.named("guard", bt.run(() => mob.lookAround()))
+        );
+    }
 }
 ```
 
 - **段階を条件に書かず、変数にしています。** `bt.when(() => mob.healthBelow(50), …)` と書くと、回復したときに第 1 段階へ戻ります。戻したくないので、被害のイベントで 1 度だけ `phase = 2` にします。
-- `toEnemy` は `main` の中の関数です。行動の関数（`bt.run`）から呼べます。相手が消えていれば見回します（条件と行動は別の時刻に動くので、行動の側でも相手を確かめます）。
+- `ToEnemy` は `Main` の中の関数（ローカル関数）です。`mob` を使うので `Main` の中に置きます。行動の関数（`bt.run`）から呼べます。相手が消えていれば見回します（条件と行動は別の時刻に動くので、行動の側でも相手を確かめます）。
 - 確かめた試験: `AiSamplesTest#bossEntersPhaseTwoAtHalfHealthAndStaysThere`（体力 80% は第 1 段階、45% で第 2 段階、回復しても戻らない）、`AiSamplesGameTests#bossEntersPhaseTwoAtHalfHealth`（ワールドで被害を与え、第 2 段階で技を使う）。
 
 ### 3.2 NPC（`lunex:npc`）: 時刻で予定を変える
 
 1 日の時刻で、仕事・自由・休むを切り替えます。朝から昼（1000〜9000）は近くのコンポスターで働き、夕方（9000〜12000）は辺りを歩き、夜（12000〜翌 1000）は赤いベッドのそばで休みます。時刻は `mob.timeBetween(from, to)`（PE-6 で追加。0 は朝 6 時、6000 は正午、12000 は夕方 6 時、18000 は真夜中。`from` が `to` より大きければ日付をまたぐ）で調べます。
 
-```lunex
+```csharp
 // 村人役の NPC（PE-6 の見本）。1 日の時刻で予定を変える。
 // 朝から昼（1000〜9000）は近くのコンポスターで働き、夕方（9000〜12000）は辺りを歩き、夜（12000〜1000）は赤いベッドのそばで休む
-Node main(Mob mob) {
-    Pos? workplace = null;
-    Pos? bed = null;
+public class Npc : AiScript {
+    Pos? workplace;
+    Pos? bed;
 
-    return bt.priority(
-        bt.named("sleep", bt.when(() => mob.timeBetween(12000, 1000), bt.sequence(
-            bt.run(() => mob.findBlock("minecraft:red_bed", p => { bed = p; })),
-            bt.run(() => {
-                var b = bed;
-                if (b == null) {
-                    return mob.lookAround();
-                }
-                return mob.moveTo(b, { distance: 1.5 });
-            }),
-            bt.run(() => mob.wait({ ticks: 0 }))
-        ))),
-        bt.named("work", bt.when(() => mob.timeBetween(1000, 9000), bt.sequence(
-            bt.run(() => mob.findBlock("minecraft:composter", p => { workplace = p; })),
-            bt.run(() => {
-                var w = workplace;
-                if (w == null) {
-                    return mob.lookAround();
-                }
-                return mob.moveTo(w, { distance: 2.0 });
-            }),
-            bt.run(() => {
-                var w = workplace;
-                if (w == null) {
-                    return mob.lookAround();
-                }
-                return mob.lookAt(w, { ticks: 100 });
-            })
-        ))),
-        bt.named("free", bt.run(() => mob.wander({ radius: 6 })))
-    );
+    public override Node Main(Mob mob) {
+        return bt.priority(
+            bt.named("sleep", bt.when(() => mob.timeBetween(12000, 1000), bt.sequence(
+                bt.run(() => mob.findBlock("minecraft:red_bed", p => { bed = p; })),
+                bt.run(() => {
+                    var b = bed;
+                    if (b == null) {
+                        return mob.lookAround();
+                    }
+                    return mob.moveTo(b, { distance: 1.5 });
+                }),
+                bt.run(() => mob.wait({ ticks: 0 }))
+            ))),
+            bt.named("work", bt.when(() => mob.timeBetween(1000, 9000), bt.sequence(
+                bt.run(() => mob.findBlock("minecraft:composter", p => { workplace = p; })),
+                bt.run(() => {
+                    var w = workplace;
+                    if (w == null) {
+                        return mob.lookAround();
+                    }
+                    return mob.moveTo(w, { distance: 2.0 });
+                }),
+                bt.run(() => {
+                    var w = workplace;
+                    if (w == null) {
+                        return mob.lookAround();
+                    }
+                    return mob.lookAt(w, { ticks: 100 });
+                })
+            ))),
+            bt.named("free", bt.run(() => mob.wander({ radius: 6 })))
+        );
+    }
 }
 ```
 
@@ -176,62 +189,64 @@ Node main(Mob mob) {
 
 仕事は近くのカボチャの収穫です。命令 `work`・`stay`・`follow` で仕事・待機・付き添いを切り替えます。付き添う相手は最後に右クリックしたプレイヤーです。敵が来たら何をしていても戦い、片付いたら元の仕事に戻ります。
 
-```lunex
+```csharp
 // メイド（PE-6 の見本）。仕事は近くのカボチャの収穫。
 // 命令（work・stay・follow）で仕事・待機・付き添いを切り替える。付き添う相手は最後に右クリックしたプレイヤー。
 // 敵が来たら何をしていても戦い、片付いたら元の仕事に戻る（収穫は残ったカボチャから続ける）
-Node main(Mob mob) {
-    Entity? enemy = null;
-    Player? master = null;
-    Pos? crop = null;
-    var task = "work";
+public class Maid : AiScript {
+    Entity? enemy;
+    Player? master;
+    Pos? crop;
+    string task = "work";
 
-    mob.sense("@monster", { radius: 10, filter: "attackable" }, {
-        found: e => { enemy = e; },
-        lost: e => {
-            if (enemy == e) {
-                enemy = null;
+    public override Node Main(Mob mob) {
+        mob.sense("@monster", { radius: 10, filter: "attackable" }, {
+            found: e => { enemy = e; },
+            lost: e => {
+                if (enemy == e) {
+                    enemy = null;
+                }
             }
-        }
-    });
-    mob.on("click", player => { master = player; });
-    mob.on("command", name => { task = name; });
+        });
+        mob.on("click", player => { master = player; });
+        mob.on("command", name => { task = name; });
 
-    return bt.priority(
-        bt.named("defend", bt.when(() => enemy != null, bt.run(() => {
-            var target = enemy;
-            if (target == null) {
-                return mob.lookAround();
-            }
-            return mob.attackMelee(target, { speed: 1.3 });
-        }))),
-        bt.named("stay", bt.when(() => task == "stay", bt.run(() => mob.wait({ ticks: 0 })))),
-        bt.named("follow", bt.when(() => task == "follow" && master != null, bt.run(() => {
-            var m = master;
-            if (m == null) {
-                return mob.lookAround();
-            }
-            return mob.moveTo(m, { distance: 3.0, speed: 1.2 });
-        }))),
-        bt.named("work", bt.when(() => task == "work", bt.sequence(
-            bt.run(() => mob.findBlock("minecraft:pumpkin", p => { crop = p; }, { radius: 12 })),
-            bt.run(() => {
-                var c = crop;
-                if (c == null) {
+        return bt.priority(
+            bt.named("defend", bt.when(() => enemy != null, bt.run(() => {
+                var target = enemy;
+                if (target == null) {
                     return mob.lookAround();
                 }
-                return mob.moveTo(c);
-            }),
-            bt.run(() => {
-                var c = crop;
-                if (c == null) {
+                return mob.attackMelee(target, { speed: 1.3 });
+            }))),
+            bt.named("stay", bt.when(() => task == "stay", bt.run(() => mob.wait({ ticks: 0 })))),
+            bt.named("follow", bt.when(() => task == "follow" && master != null, bt.run(() => {
+                var m = master;
+                if (m == null) {
                     return mob.lookAround();
                 }
-                return mob.mine(c);
-            })
-        ))),
-        bt.named("rest", bt.run(() => mob.lookAround()))
-    );
+                return mob.moveTo(m, { distance: 3.0, speed: 1.2 });
+            }))),
+            bt.named("work", bt.when(() => task == "work", bt.sequence(
+                bt.run(() => mob.findBlock("minecraft:pumpkin", p => { crop = p; }, { radius: 12 })),
+                bt.run(() => {
+                    var c = crop;
+                    if (c == null) {
+                        return mob.lookAround();
+                    }
+                    return mob.moveTo(c);
+                }),
+                bt.run(() => {
+                    var c = crop;
+                    if (c == null) {
+                        return mob.lookAround();
+                    }
+                    return mob.mine(c);
+                })
+            ))),
+            bt.named("rest", bt.run(() => mob.lookAround()))
+        );
+    }
 }
 ```
 
@@ -245,56 +260,58 @@ Node main(Mob mob) {
 
 近くのプレイヤーに付いて歩き、右クリックされるたびに「その場で待つ」と「付いて来る」を切り替えます。敵が来たら戦い、300 tick で打ち切ります。同梱の見本ではありません（使うときはデータパックかワールドのフォルダに書きます。[1.1](#11-置き場所と-id)）。
 
-```lunex
-// 相棒。右クリックで「待て」と「ついて来い」を切り替える
-Node main(Mob mob) {
-    Entity? enemy = null;
-    Entity? leader = null;
-    var staying = false;
+```csharp
+public class Program : AiScript {
+    // 相棒。右クリックで「待て」と「ついて来い」を切り替える
+    public override Node Main(Mob mob) {
+        Entity? enemy = null;
+        Entity? leader = null;
+        var staying = false;
 
-    mob.sense("@player", { radius: 24 }, {
-        found: p => { leader = p; },
-        lost: p => {
-            if (leader == p) {
-                leader = null;
+        mob.sense("@player", { radius: 24 }, {
+            found: p => { leader = p; },
+            lost: p => {
+                if (leader == p) {
+                    leader = null;
+                }
             }
-        }
-    });
-    mob.sense("@monster", { radius: 10, filter: "attackable" }, {
-        found: e => { enemy = e; },
-        lost: e => {
-            if (enemy == e) {
-                enemy = null;
+        });
+        mob.sense("@monster", { radius: 10, filter: "attackable" }, {
+            found: e => { enemy = e; },
+            lost: e => {
+                if (enemy == e) {
+                    enemy = null;
+                }
             }
-        }
-    });
-    mob.on("click", player => { staying = !staying; });
+        });
+        mob.on("click", player => { staying = !staying; });
 
-    return bt.priority(
-        bt.named("fight", bt.when(() => enemy != null, bt.timeout(300, bt.run(() => {
-            var target = enemy;
-            if (target == null) {
-                return mob.lookAround();
-            }
-            return mob.attackMelee(target);
-        })))),
-        bt.named("stay", bt.when(() => staying, bt.run(() => mob.wait({ ticks: 0 })))),
-        bt.named("follow", bt.when(() => {
-            var l = leader;
-            return l != null && !mob.near(l, { distance: 4.0 });
-        }, bt.run(() => {
-            var l = leader;
-            if (l == null) {
-                return mob.lookAround();
-            }
-            return mob.moveTo(l, { distance: 2.0 });
-        }))),
-        bt.named("idle", bt.run(() => mob.lookAround()))
-    );
+        return bt.priority(
+            bt.named("fight", bt.when(() => enemy != null, bt.timeout(300, bt.run(() => {
+                var target = enemy;
+                if (target == null) {
+                    return mob.lookAround();
+                }
+                return mob.attackMelee(target);
+            })))),
+            bt.named("stay", bt.when(() => staying, bt.run(() => mob.wait({ ticks: 0 })))),
+            bt.named("follow", bt.when(() => {
+                var l = leader;
+                return l != null && !mob.near(l, { distance: 4.0 });
+            }, bt.run(() => {
+                var l = leader;
+                if (l == null) {
+                    return mob.lookAround();
+                }
+                return mob.moveTo(l, { distance: 2.0 });
+            }))),
+            bt.named("idle", bt.run(() => mob.lookAround()))
+        );
+    }
 }
 ```
 
-- **記憶のキーは要りません。** `leader`・`enemy`・`staying` は `main` の中の変数です。打ち間違いは未宣言の変数として型検査で分かります。
+- **記憶のキーは要りません。** `leader`・`enemy`・`staying` は `Main` の中の変数です（見本のようにフィールドにしても同じ）。打ち間違いは未宣言の変数として型検査で分かります。
 - **「待て」はその場で止まります。** 共有 AI はエンティティの座標を読めない（取っ手は体力と種類だけ）ので、待つ場所を覚えて、戦った後にそこへ戻る動きは書けません。場所に戻したいときは、目印のブロックを置いて `mob.findBlock` で探します（[3.2](#32-npclunexnpc-時刻で予定を変える)）。
 - **`bt.when` が見張る条件は、値が変わったときだけ計算し直します。** `mob.near(l, …)` は主スレッドが毎 tick 調べ、変わったときだけスクリプトを動かします。
 
@@ -309,7 +326,7 @@ Node main(Mob mob) {
 | 失敗した行動 | `bt.run` の行動がすぐに失敗したら、その行動が決めた再試行の時刻（`mob.findBlock` なら探し直しの 20 tick ごと）までは、同じ `bt.run` を始め直しても関数を呼ばずに失敗する。イベント・感知・観測の値の変化があれば待たずに呼ぶ | 行動の関数の中で読むだけの変数を、別の行動の関数で変えても、待ちはやめない。急ぐなら条件（`bt.when`）で枝を分ける |
 | 失敗 | 実行時の誤り（予算超過を含む）は、そのモブの AI を止める。モブはビヘイビアの木だけで動く | `/lunex ai status` で理由を見て直し、保存（版が変わる）か `/lunex ai reset` でやり直す |
 | 予算 | 呼び出し 1 回は 10,000 命令、モブ 1 体は 1 tick 20,000 命令、全体は 1 tick 200,000 命令 | 重い計算はループを分けて書く。全体の予算が足りないモブは次の tick に回る |
-| 保存 | 変数と木は保存され、読み込むと続きから動く。一番外側の `const` に `Node`・行動を入れると復元できず `main` からやり直す | 木は `main` の戻り値として持つ |
+| 保存 | 変数と木は保存され、読み込むと続きから動く。フィールドに `Node`・行動を入れると復元できず `Main` からやり直す | 木は `Main` の戻り値として持つ |
 | 座標 | エンティティの座標・向きは読めない（取っ手は体力・種類だけ） | 目印のブロックと `mob.findBlock`、距離は `mob.near` |
 | 群れ | モブどうしで変数を共有する方法はない | 命令（`/lunex ai command`・アドオンの `MobAi.fire`）で伝える |
 | 編集 | データパックの定義はエディタから開けない。ワールドのフォルダの定義はエンティティのページの一覧に出ない（名前を入れて開く） | 見本はワールドのフォルダ（`<ワールド>/lunex_ai/`）に写して編集する |

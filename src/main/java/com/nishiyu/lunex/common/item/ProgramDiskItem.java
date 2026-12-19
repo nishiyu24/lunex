@@ -91,7 +91,7 @@ public class ProgramDiskItem extends Item {
         String programName = customData.copyTag().getString("ProgramName");
         String programCode = customData.copyTag().getString("ProgramCode");
 
-        // 拡張子のない名前は Lunex Script（.lx）
+        // 拡張子のない名前は Lunex Script（.cs）
         programName = com.nishiyu.lunex.script.machine.MachineHost.fileName(programName);
 
         BlockEntity be = level.getBlockEntity(pos);

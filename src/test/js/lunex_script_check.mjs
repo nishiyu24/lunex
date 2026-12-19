@@ -59,7 +59,7 @@ function fakeServer(handler) {
 
 const flush = () => new Promise(r => setTimeout(r, 0));
 
-const opened = (text, revision, extra = {}) => ({type: "script_opened", host: "machine", text, revision, template: "void main() {\n}\n", epoch: 0, ...extra});
+const opened = (text, revision, extra = {}) => ({type: "script_opened", host: "machine", text, revision, template: "public class Program : MachineScript {\n    public override void Main() {\n    }\n}\n", epoch: 0, ...extra});
 const diag = (version, message, extra = {}) => ({
     type: "script_diagnostics", version, stale: false, syntaxOk: true,
     diagnostics: [{code: "undeclared", severity: "error", message, range: {start: {line: 2, column: 5}, end: {line: 2, column: 9}}}], ...extra,
@@ -74,7 +74,7 @@ test("診断は Java の行・列のまま Monaco のマーカーになる", () 
 test("入力が止まるまで解析をまとめ、最後の版だけ送る", async () => {
     const timers = fakeTimers();
     const srv = fakeServer((a, p) => a === "script_open" ? opened("", "r0") : diag(p.version, "v" + p.version));
-    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx", timers});
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs", timers});
     await doc.open();
     const got = [];
     for (let v = 2; v <= 6; v++) doc.scheduleAnalyze("text" + v, v, (markers) => got.push(markers[0].message));
@@ -84,13 +84,13 @@ test("入力が止まるまで解析をまとめ、最後の版だけ送る", as
     const analyses = srv.calls.filter(c => c.action === "script_analyze");
     assert.deepEqual(analyses.map(c => c.version), [6]);
     assert.equal(analyses[0].text, "text6");
-    assert.equal(analyses[0].docId, "ws/a.lx");
+    assert.equal(analyses[0].docId, "ws/a.cs");
     assert.deepEqual(got, ["v6"]);
 });
 
 test("応答が逆に届いても古い版の診断は使わない", async () => {
     const srv = fakeServer((a, p) => a === "script_open" ? opened("", "r0") : diag(p.version, "v" + p.version));
-    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx"});
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs"});
     await doc.open();
     srv.holdReplies();
     const r1 = doc.analyzeNow("a", 1);
@@ -102,7 +102,7 @@ test("応答が逆に届いても古い版の診断は使わない", async () =>
 
 test("Java が stale と答えた応答は使わない", async () => {
     const srv = fakeServer((a, p) => a === "script_open" ? opened("", "r0") : {type: "script_diagnostics", version: p.version, stale: true});
-    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx"});
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs"});
     await doc.open();
     assert.equal(await doc.analyzeNow("a", 3), null);
 });
@@ -114,7 +114,7 @@ test("補完・説明も古い版の応答を捨てる", async () => {
         if (a === "script_hover") return {type: "script_hover", version: p.version, stale: false, found: true, name: "n"};
         return diag(p.version, "d");
     });
-    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx"});
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs"});
     await doc.open();
     srv.holdReplies();
     const c1 = doc.complete("t", 4, 1, 1);
@@ -133,14 +133,14 @@ test("保存すると Java の正規形と新しい版を受け取り、下書�
         if (a === "script_open") return opened("old", "r0");
         if (a === "script_save") return {type: "script_saved", revision: "r1", text: "formatted\n"};
     });
-    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx", storage});
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs", storage});
     await doc.open();
     doc.noteEdit("new text");
-    assert.ok(storage.getItem(draftKey("ws/a.lx")));
+    assert.ok(storage.getItem(draftKey("ws/a.cs")));
     const r = await doc.save("new text");
     assert.deepEqual(r, {ok: true, text: "formatted\n", revision: "r1"});
     assert.equal(srv.calls.at(-1).baseRevision, "r0", "開いたときの版を基準に送る");
-    assert.equal(storage.getItem(draftKey("ws/a.lx")), null);
+    assert.equal(storage.getItem(draftKey("ws/a.cs")), null);
     await doc.save("again");
     assert.equal(srv.calls.at(-1).baseRevision, "r1", "次の保存は新しい版が基準");
 });
@@ -155,7 +155,7 @@ test("競合なら今の版を返し、上書きを選ぶまで基準の版を�
             return {type: "script_saved", revision: "r10", text: p.text};
         }
     });
-    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx"});
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs"});
     await doc.open();
     const r = await doc.save("mine");
     assert.equal(r.ok, false);
@@ -172,52 +172,52 @@ test("誤りで拒まれた保存は診断を返し、下書きを残す", async
         if (a === "script_open") return opened("", "r0");
         return {type: "script_save_rejected", reason: "errors", diagnostics: diag(1, "bad").diagnostics};
     });
-    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx", storage});
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs", storage});
     await doc.open();
     doc.noteEdit("bad text");
     const r = await doc.save("bad text");
     assert.equal(r.reason, "errors");
     assert.equal(r.diagnostics[0].message, "bad");
-    assert.equal(JSON.parse(storage.getItem(draftKey("ws/a.lx"))).text, "bad text");
+    assert.equal(JSON.parse(storage.getItem(draftKey("ws/a.cs"))).text, "bad text");
 });
 
 test("下書きは文書ごとに残り、開き直すと基準の版ごと戻る", async () => {
     const storage = new MemoryStorage();
     const srv = fakeServer((a) => opened("stored", "r5"));
-    const a = new ScriptDocument({request: srv.request, docId: "ws/a.lx", storage});
+    const a = new ScriptDocument({request: srv.request, docId: "ws/a.cs", storage});
     const first = await a.open();
     assert.equal(first.text, "stored");
     assert.equal(first.restoredDraft, false);
     a.noteEdit("my edits");
     a.dispose();
-    const b = new ScriptDocument({request: srv.request, docId: "ws/b.lx", storage});
+    const b = new ScriptDocument({request: srv.request, docId: "ws/b.cs", storage});
     assert.equal((await b.open()).text, "stored", "別の文書には影響しない");
 
-    const again = new ScriptDocument({request: fakeServer(() => opened("changed elsewhere", "r6")).request, docId: "ws/a.lx", storage});
+    const again = new ScriptDocument({request: fakeServer(() => opened("changed elsewhere", "r6")).request, docId: "ws/a.cs", storage});
     const o = await again.open();
     assert.equal(o.text, "my edits");
     assert.equal(o.restoredDraft, true);
     assert.equal(o.staleBase, true, "下書きの後に別の保存があった");
     assert.equal(again.baseRevision, "r5", "保存すれば競合として知らせる");
     assert.equal(await again.discardAndReload(), "changed elsewhere");
-    assert.equal(storage.getItem(draftKey("ws/a.lx")), null);
+    assert.equal(storage.getItem(draftKey("ws/a.cs")), null);
     assert.equal(again.baseRevision, "r6");
 
     // 保存されている内容と同じに戻したら下書きを消す
     again.noteEdit("x");
     again.noteEdit("changed elsewhere");
-    assert.equal(storage.getItem(draftKey("ws/a.lx")), null);
+    assert.equal(storage.getItem(draftKey("ws/a.cs")), null);
 });
 
 test("新しいファイルはホストのひな形で始まる", async () => {
-    const doc = new ScriptDocument({request: fakeServer(() => opened("", "e")).request, docId: "ws/new.lx"});
+    const doc = new ScriptDocument({request: fakeServer(() => opened("", "e")).request, docId: "ws/new.cs"});
     const o = await doc.open();
     assert.equal(o.isNew, true);
-    assert.equal(o.text, "void main() {\n}\n");
+    assert.equal(o.text, "public class Program : MachineScript {\n    public override void Main() {\n    }\n}\n");
 });
 
 test("編集中の文字を保って開く（名前を入れた・再接続した）", async () => {
-    const doc = new ScriptDocument({request: fakeServer(() => opened("stored", "r1")).request, docId: "ws/a.lx"});
+    const doc = new ScriptDocument({request: fakeServer(() => opened("stored", "r1")).request, docId: "ws/a.cs"});
     const o = await doc.open({keepText: "typed"});
     assert.equal(o.text, "typed");
     assert.equal(o.differsFromStored, true);
@@ -236,7 +236,7 @@ test("unknown_document（対象の切替・再接続の後）なら開き直し�
         if (!known) return {type: "script_error", reason: "unknown_document", docId: p.docId};
         return diag(p.version, "ok");
     });
-    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx"});
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs"});
     await doc.open();
     known = false; // 切り替えで Java 側の文書が消えた
     const r = await doc.analyzeNow("t", 2);
@@ -245,7 +245,7 @@ test("unknown_document（対象の切替・再接続の後）なら開き直し�
     assert.equal(doc.baseRevision, "r1", "開き直しで基準の版は変えない（入力中の文字の基準のまま）");
 
     const never = fakeServer((a) => a === "script_open" ? opened("", "r") : {type: "script_error", reason: "unknown_document"});
-    const d2 = new ScriptDocument({request: never.request, docId: "ws/a.lx"});
+    const d2 = new ScriptDocument({request: never.request, docId: "ws/a.cs"});
     await d2.open();
     assert.equal(await d2.analyzeNow("t", 1), null);
     assert.equal(never.calls.filter(c => c.action === "script_open").length, 2, "やり直しは 1 回だけ");
@@ -254,7 +254,7 @@ test("unknown_document（対象の切替・再接続の後）なら開き直し�
 test("閉じたセッションの理由を覚え、閉じた文書は何もしない", async () => {
     const timers = fakeTimers();
     const srv = fakeServer((a) => a === "script_open" ? opened("", "r") : {type: "script_error", reason: "session_closed", detail: "replaced"});
-    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx", timers});
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs", timers});
     await doc.open();
     const r = await doc.save("t");
     assert.equal(r.reason, "session_closed");
@@ -268,14 +268,14 @@ test("閉じたセッションの理由を覚え、閉じた文書は何もし�
 });
 
 test("開けないときは理由付きの例外", async () => {
-    const doc = new ScriptDocument({request: fakeServer(() => ({type: "script_error", reason: "outside_workspace"})).request, docId: "x/a.lx"});
+    const doc = new ScriptDocument({request: fakeServer(() => ({type: "script_error", reason: "outside_workspace"})).request, docId: "x/a.cs"});
     await assert.rejects(doc.open(), e => e.reason === "outside_workspace");
 });
 
 // ---------- ブロック表示（PL-5） ----------
 // LunexScriptJsTest が Java（ScriptEditorService）の実際の応答を LUNEX_BLOCKS_FIXTURE に書いて渡す。単独で動かすときは小さな手書きの形を使う。
 
-const FIXTURE_TEXT = "void main() {\n    int total = 0;\n    for (int i = 0; i < 3; i++) {\n        total += i;\n    }\n    console.log(total + undefinedName);\n}\n";
+const FIXTURE_TEXT = "public class Program : MachineScript {\n    public override void Main() {\n        int total = 0;\n        for (int i = 0; i < 3; i++) {\n            total += i;\n        }\n        console.log(total + undefinedName);\n    }\n}\n";
 
 function handMadeFixture() {
     const t = FIXTURE_TEXT;
@@ -287,23 +287,28 @@ function handMadeFixture() {
     const undef = expr(31, at("undefinedName"), 13, [[name("undefinedName", 31)]]);
     const loopBody = {t: "body", role: "body", list: "12:body", items: [{id: 15, k: "ExprStmt", c: "variable", s: at("total += i"), e: at("total += i") + 11, st: true,
         rows: [[{t: "slot", role: "target", b: expr(17, at("total += i"), 5, [[name("total", 17)]])}, {t: "text", v: "+=", style: "op"}, {t: "slot", role: "value", b: iUse}]]}]};
-    const forStmt = {id: 5, k: "For", c: "control", s: at("for"), e: at("    }\n    console") + 5, st: true, rows: [
+    const forStmt = {id: 5, k: "For", c: "control", s: at("for"), e: at("        }\n        console") + 9, st: true, rows: [
         [{t: "text", v: "for", style: "kw"}, {t: "slot", role: "init", b: {id: 6, k: "VarDecl", c: "variable", s: at("int i"), e: at("i < 3"), st: true,
-            rows: [[{t: "name", v: "int", node: 7, role: "type"}, {t: "var", v: "i", node: 9, kind: "local", ty: "int", from: at("i < 3") - 2, to: at("    }\n    console") + 5}]]}}],
+            rows: [[{t: "name", v: "int", node: 7, role: "type"}, {t: "var", v: "i", node: 9, kind: "local", ty: "int", from: at("i < 3") - 2, to: at("        }\n        console") + 9}]]}}],
         [loopBody]]};
     const log = {id: 25, k: "ExprStmt", c: "call", s: at("console.log"), e: at("console.log") + 35, st: true, rows: [[name("console.log", 26, "callee"),
         {t: "slot", role: "arg", b: {id: 29, k: "Binary", c: "operator", s: at("total + und"), e: at("total + und") + 21, st: false,
             rows: [[{t: "slot", role: "left", b: totalUse}, {t: "text", v: "+", style: "op"}, {t: "slot", role: "right", b: undef}]]}}]]};
     const mainBody = {t: "body", role: "body", list: "4:body", items: [
         {id: 2, k: "VarDecl", c: "variable", s: at("int total"), e: at("int total") + 14, st: true,
-            rows: [[{t: "name", v: "int", node: 3, role: "type"}, {t: "var", v: "total", node: 8, kind: "local", ty: "int", from: at("int total") + 14, to: t.lastIndexOf("}")}]]},
+            rows: [[{t: "name", v: "int", node: 3, role: "type"}, {t: "var", v: "total", node: 8, kind: "local", ty: "int", from: at("int total") + 14, to: t.lastIndexOf("    }\n}") + 4}]]},
         forStmt, log]};
-    const main = {id: 1, k: "FunctionDecl", c: "function", s: 0, e: t.length - 1, st: true,
-        rows: [[{t: "name", v: "void", node: 40, role: "type"}, {t: "var", v: "main", node: 41, kind: "function", from: 0, to: t.length}], [mainBody]]};
+    const main = {id: 1, k: "FunctionDecl", c: "function", s: at("public override"), e: t.lastIndexOf("    }\n}") + 5, st: true,
+        rows: [[{t: "text", v: "public", style: "kw"}, {t: "text", v: "override", style: "kw"}, {t: "name", v: "void", node: 40, role: "type"},
+            {t: "var", v: "Main", node: 41, kind: "function", from: 0, to: t.length}], [mainBody]]};
+    // クラス（PC-1）: メンバーの並びに Main がある
+    const cls = {id: 50, k: "ClassDecl", c: "class", s: 0, e: t.length - 1, st: true,
+        rows: [[{t: "text", v: "public", style: "kw"}, {t: "text", v: "class", style: "kw"}, {t: "text", v: "Program", style: "lit"},
+            {t: "text", v: ":", style: "punct"}, {t: "name", v: "MachineScript", node: 51, role: "type"}], [{t: "body", role: "members", list: "50:members", items: [main]}]]};
     return {
         analyzed: {type: "script_diagnostics", version: 1, viewKey: "k1", syntaxOk: true,
             diagnostics: [{code: "undeclared", severity: "error", message: "undefinedName is not declared", node: 31, range: {}}],
-            blocks: {id: 0, k: "Program", c: "program", s: 0, e: t.length, st: true, rows: [[{t: "body", role: "body", list: "0:body", items: [main]}]]}},
+            blocks: {id: 0, k: "Program", c: "program", s: 0, e: t.length, st: true, rows: [[{t: "body", role: "body", list: "0:body", items: [cls]}]]}},
         catalog: {palette: [
             {group: "control", c: "control", label: "if", stmt: "if (true) {\n}", doc: {ja: "条件", en: "Condition"}},
             {group: "event", c: "event", label: "on(\"redstone\")", stmt: "on(\"redstone\", (side, power) => {\n});", doc: {ja: "", en: "Redstone"}},
@@ -324,8 +329,8 @@ const slotAt = (index, needle, nth = 0) => {
 
 test("ブロックの表示用データを索引し、並び・札・欄・診断を引ける", () => {
     const index = indexView(FIXTURE.analyzed.blocks);
-    assert.ok(index.lists.size >= 3, "一番外側・main・for の並び");
-    for (const [ref, l] of index.lists) assert.match(ref, /^\d+:(body|then|else)$/), assert.ok(Array.isArray(l.items));
+    assert.ok(index.lists.size >= 4, "一番外側・クラス・Main・for の並び");
+    for (const [ref, l] of index.lists) assert.match(ref, /^\d+:(body|then|else|members)$/), assert.ok(Array.isArray(l.items));
     assert.ok(findVar(index, "total") && findVar(index, "i"));
     const diags = diagnosticsByNode(FIXTURE.analyzed.diagnostics);
     const undef = FIXTURE.analyzed.diagnostics.find(d => d.message.includes("undefinedName"));
@@ -338,13 +343,13 @@ test("変数の札は範囲の中の欄にだけ置ける（for の i はルー�
     const index = indexView(FIXTURE.analyzed.blocks);
     const i = findVar(index, "i");
     const total = findVar(index, "total");
-    const inLoop = slotAt(index, "i;\n    }", 0) || index.slots.find(sl => FIXTURE_TEXT.slice(sl.view.s, sl.view.e) === "i" && sl.view.s > FIXTURE_TEXT.indexOf("+="));
+    const inLoop = slotAt(index, "i;\n        }", 0) || index.slots.find(sl => FIXTURE_TEXT.slice(sl.view.s, sl.view.e) === "i" && sl.view.s > FIXTURE_TEXT.indexOf("+="));
     const afterLoop = index.slots.find(sl => FIXTURE_TEXT.slice(sl.view.s, sl.view.e) === "undefinedName");
     assert.ok(inLoop && afterLoop, "欄");
     assert.ok(canDropVar(i, inLoop.view));
     assert.ok(!canDropVar(i, afterLoop.view), "ループの後");
     assert.ok(canDropVar(total, inLoop.view) && canDropVar(total, afterLoop.view));
-    assert.deepEqual(varsInScope(index, afterLoop.view).map(v => v.v).filter(v => v !== "main"), ["total"]);
+    assert.deepEqual(varsInScope(index, afterLoop.view).map(v => v.v).filter(v => v !== "Main"), ["total"]);
     assert.ok(varsInScope(index, inLoop.view).some(v => v.v === "i"));
     assert.ok(!canDropVar(null, inLoop.view));
 });
@@ -374,13 +379,13 @@ function fakeEditor(text) {
 }
 
 test("ブロックの操作は表示に使った文字と鍵で送り、書式化した文字に置き換える", async () => {
-    const after = FIXTURE_TEXT.replace("    int total = 0;\n", "    int total = 0;\n    console.log(1);\n");
+    const after = FIXTURE_TEXT.replace("        int total = 0;\n", "        int total = 0;\n        console.log(1);\n");
     const srv = fakeServer((a, p) => {
         if (a === "script_open") return opened(FIXTURE_TEXT, "r0");
         if (a === "script_apply") return {type: "script_applied", version: p.version, stale: false, text: after, viewKey: "k2", diagnostics: [], blocks: FIXTURE.analyzed.blocks};
         if (a === "script_refactor") return {type: "script_refactor_rejected", version: p.version, reason: "used_after", detail: "total"};
     });
-    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx"});
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs"});
     await doc.open();
     const editor = fakeEditor(FIXTURE_TEXT);
     const session = new BlockSession({doc, editor});
@@ -409,8 +414,8 @@ test("ブロックの操作は表示に使った文字と鍵で送り、書式�
 
 test("応答を待つ間に入力があれば、操作の結果で上書きしない", async () => {
     const srv = fakeServer((a, p) => a === "script_open" ? opened(FIXTURE_TEXT, "r0")
-        : {type: "script_applied", version: p.version, stale: false, text: "void main() {}\n", viewKey: "k9", diagnostics: [], blocks: FIXTURE.analyzed.blocks});
-    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.lx"});
+        : {type: "script_applied", version: p.version, stale: false, text: "public class Program : MachineScript {\n    public override void Main() {}\n}\n", viewKey: "k9", diagnostics: [], blocks: FIXTURE.analyzed.blocks});
+    const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs"});
     await doc.open();
     const editor = fakeEditor(FIXTURE_TEXT);
     const session = new BlockSession({doc, editor});

@@ -35,11 +35,11 @@ import java.util.UUID;
  * モブ 1 体の個別プログラム（ホスト {@code mob}。PL-6b。SCRIPT_LANGUAGE.md §5.7）。
  *
  * <ul>
- *   <li><b>起動</b>: モブのワークスペースのプログラム（{@code .lx}）を検査・コンパイルし、{@code async Task main(Mob mob)} をタスクとして始める。
+ *   <li><b>起動</b>: モブのワークスペースのプログラム（{@code .cs}）を検査・コンパイルし、{@code async Task Main(Mob mob)} をタスクとして始める。
  *       {@code mechanical} のモブだけが動かせる。誤りがあれば動かさず、位置付きの誤りを {@code LastError} に書く</li>
  *   <li><b>実行</b>: スクリプトはサーバーの tick の終わりに主スレッドで進む（{@link MobScripts}）。ホストの関数はその場でモブを読み書きする。
  *       グリッドの動作は {@code Task<bool>} を返し、モブの tick で動作が終わると結果が届く</li>
- *   <li><b>保存</b>: ワールドの保存で実行状態をエンティティの NBT に書き、読み込み後に続きから動かす（{@code main} をやり直さない）。戻せないときは
+ *   <li><b>保存</b>: ワールドの保存で実行状態をエンティティの NBT に書き、読み込み後に続きから動かす（{@code Main} をやり直さない）。戻せないときは
  *       止めたままにし、理由を {@code LastError} に書く。グリッドの動作の待ちは {@code false} で返す</li>
  *   <li><b>除去</b>: 除去・アンロードで実行状態を解放する（スレッドはない。待っているグリッドの動作の結果は捨てる）</li>
  * </ul>
@@ -137,7 +137,7 @@ public final class MobHost implements ScriptHost {
     // 起動と停止
     // ==========================================
 
-    /** プログラムの名前を、読むファイルの名前にする（拡張子がなければ {@code .lx}。空なら null）。 */
+    /** プログラムの名前を、読むファイルの名前にする（拡張子がなければ {@code .cs}。空なら null）。 */
     @Nullable
     public static String fileName(@Nullable String name) {
         if (name == null || name.isBlank()) return null;
@@ -487,7 +487,7 @@ public final class MobHost implements ScriptHost {
         rejected = kept;
         state = State.STOPPED;
         String d = detail == null || detail.isEmpty() ? "" : ": " + detail;
-        error(t("[System] " + tag.getString("Program") + " を続きから動かせません（" + reason + d + "）。止めたままにします。起動し直すと main から始まります",
-                "[System] Could not resume " + tag.getString("Program") + " (" + reason + d + "). It stays stopped; starting it again runs main from the beginning"));
+        error(t("[System] " + tag.getString("Program") + " を続きから動かせません（" + reason + d + "）。止めたままにします。起動し直すと Main から始まります",
+                "[System] Could not resume " + tag.getString("Program") + " (" + reason + d + "). It stays stopped; starting it again runs Main from the beginning"));
     }
 }

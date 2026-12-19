@@ -25,7 +25,7 @@ import java.util.Set;
  * <b>スレッド</b>: スクリプトは並列の区間（{@link AiRunner}）でワーカーが動かす（{@link #work}）。それ以外のメソッドは主スレッドが、
  * 区間の外で呼ぶ。区間の開始と終了で前後関係ができるので、同期は要らない。1 つの個体を 2 つのワーカーが同時に動かすことはない。
  * <p>
- * <b>1 回の区間でする仕事</b>（受付順）: (1) 初期化（復元か {@code main}）、(2) 届いたイベントの関数、(3) 要求された行動の関数（{@code bt.run}）、
+ * <b>1 回の区間でする仕事</b>（受付順）: (1) 初期化（復元か {@code Main}）、(2) 届いたイベントの関数、(3) 要求された行動の関数（{@code bt.run}）、
  * (4) 条件の関数（{@code bt.when}・{@code bt.check}）。条件は、イベント・行動・観測の値・取っ手の写しが変わったときだけ計算し直す
  * （条件は観測した値だけを読み、代入・乱数・時刻を使えない（{@code observe}）ので、それ以外では値が変わらない）。
  * 結果は主スレッドが区間の後に受け取り、次の tick の木の評価で使う（約 1 tick 遅れる）。
@@ -137,7 +137,7 @@ public final class AiAgent implements ScriptHost {
     private long lastPassInstructions;
 
     /**
-     * @param saved 保存した実行状態（なければ null。合わなければ捨てて {@code main} からやり直す）
+     * @param saved 保存した実行状態（なければ null。合わなければ捨てて {@code Main} からやり直す）
      */
     public AiAgent(AiDefinition definition, EntityRef self, byte[] saved, Limits limits) {
         this.definition = definition;
@@ -440,7 +440,7 @@ public final class AiAgent implements ScriptHost {
     private void link() {
         Object root = instance.pinned(PIN_ROOT);
         if (!AiValues.isNode(root)) {
-            fail("main did not return a Node");
+            fail("Main did not return a Node");
             return;
         }
         conditions.clear();

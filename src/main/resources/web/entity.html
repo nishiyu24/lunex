@@ -12,11 +12,11 @@
 
     <div class="program-settings">
         <label>Program : </label>
-        <input id="program-name-input" placeholder="Enter file name..." type="text" value="main.lx">
+        <input id="program-name-input" placeholder="Enter file name..." type="text" value="main.cs">
     </div>
     <div class="header-actions">
-        <!-- .lx（PL-5）: ホスト（この個体のプログラム・AI の定義）と表示 -->
-        <select class="btn-secondary hidden" id="lunex-host-select" title="What this .lx file is for">
+        <!-- .cs（PL-5）: ホスト（この個体のプログラム・AI の定義）と表示 -->
+        <select class="btn-secondary hidden" id="lunex-host-select" title="What this .cs file is for">
             <option value="mob">🐾 This mob's program (mob)</option>
             <option value="ai">🧠 AI definition (ai)</option>
         </select>
@@ -31,7 +31,7 @@
 </div>
 
 <div id="main-container">
-    <!-- 文字の編集器。.lx は文字とブロック（PL-5） -->
+    <!-- 文字の編集器。.cs は文字とブロック（PL-5） -->
     <div id="editor-area" style="flex: 1;">
         <div id="editor-container"></div>
         <div class="hidden" id="blocks-container"></div>

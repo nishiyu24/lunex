@@ -58,8 +58,8 @@ class MobNativesTest {
     void programNamesDefaultToLunexScriptAndBlankMeansNone() {
         assertNull(MobHost.fileName(""));
         assertNull(MobHost.fileName(null));
-        assertEquals("miner.lx", MobHost.fileName("miner"));
-        assertEquals("dir/miner.lx", MobHost.fileName(" dir/miner.lx "));
+        assertEquals("miner.cs", MobHost.fileName("miner"));
+        assertEquals("dir/miner.cs", MobHost.fileName(" dir/miner.cs "));
     }
 
     @Test
@@ -76,35 +76,43 @@ class MobNativesTest {
     void countArgumentsCanBeOmittedOrGiven() {
         // PE-0 で直した回帰（数値の count を渡すと変換の誤りになっていた）を、言語の型で確かめる
         String ok = """
-                async Task main(Mob mob) {
-                    int a = mob.refuel(1);
-                    int b = mob.refuel(1, 1);
-                    int c = mob.transferTo(3, 4, 4);
-                    console.log(a + b + c);
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        int a = mob.refuel(1);
+                        int b = mob.refuel(1, 1);
+                        int c = mob.transferTo(3, 4, 4);
+                        console.log(a + b + c);
+                    }
                 }
                 """;
         assertTrue(MobScripts.compile(ok).ok(), MobScripts.compile(ok).errors().toString());
         String missing = """
-                async Task main(Mob mob) {
-                    int c = mob.transferTo(3, 4);
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        int c = mob.transferTo(3, 4);
+                    }
                 }
                 """;
         MobScripts.Compiled bad = MobScripts.compile(missing);
         assertFalse(bad.ok(), "transferTo の個数は省けない（移動する個数を明示する）");
-        assertTrue(bad.errors().get(0).startsWith("2:"), bad.errors().get(0));
+        assertTrue(bad.errors().get(0).startsWith("3:"), bad.errors().get(0));
     }
 
     @Test
     void gridMovesMustBeAwaitedForTheirResult() {
         String text = """
-                async Task main(Mob mob) {
-                    bool moved = mob.forward();
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        bool moved = mob.forward();
+                    }
                 }
                 """;
         assertFalse(MobScripts.compile(text).ok(), "Task<bool> を bool に入れられない（await を忘れると型の誤り）");
         String machineOnly = """
-                async Task main(Mob mob) {
-                    machine.getLabel();
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        machine.getLabel();
+                    }
                 }
                 """;
         assertFalse(MobScripts.compile(machineOnly).ok(), "マシンの API はモブにない");

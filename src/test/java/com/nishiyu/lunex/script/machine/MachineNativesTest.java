@@ -97,11 +97,11 @@ class MachineNativesTest {
 
     @Test
     void bootProgramNamesDefaultToLunexScript() {
-        assertEquals("startup.lx", MachineHost.fileName(""));
-        assertEquals("startup.lx", MachineHost.fileName(null));
-        assertEquals("miner.lx", MachineHost.fileName("miner"));
-        assertEquals("miner.lx", MachineHost.fileName(" miner.lx "));
-        assertEquals("dir/x.lx", MachineHost.fileName("dir/x"));
+        assertEquals("startup.cs", MachineHost.fileName(""));
+        assertEquals("startup.cs", MachineHost.fileName(null));
+        assertEquals("miner.cs", MachineHost.fileName("miner"));
+        assertEquals("miner.cs", MachineHost.fileName(" miner.cs "));
+        assertEquals("dir/x.cs", MachineHost.fileName("dir/x"));
     }
 
     @Test
@@ -156,11 +156,11 @@ class MachineNativesTest {
     @Test
     void consoleLinesAndBootProgramsCompileAgainstTheMachineDeclarations() {
         ScriptLedger.Context ctx = MachineScripts.context(Set.of(), MachineScripts.permissions(false));
-        assertTrue(MachineScripts.compile("void main() {\n    console.log(machine.getLabel());\n}\n", ctx).ok());
-        MachineScripts.Compiled bad = MachineScripts.compile("void main() {\n    commands.execCommand(\"say hi\");\n}\n", ctx);
+        assertTrue(MachineScripts.compile("public class Program : MachineScript {\npublic override void Main() {\n    console.log(machine.getLabel());\n}\n}\n", ctx).ok());
+        MachineScripts.Compiled bad = MachineScripts.compile("public class Program : MachineScript {\npublic override void Main() {\n    commands.execCommand(\"say hi\");\n}\n}\n", ctx);
         assertFalse(bad.ok(), "command の権限がないマシンでは commands がない");
         assertFalse(bad.errors().isEmpty());
-        assertTrue(bad.errors().get(0).startsWith("2:"), bad.errors().get(0));
+        assertTrue(bad.errors().get(0).startsWith("3:"), bad.errors().get(0));
         // 機能・権限の組ごとに 1 組を共有する
         assertSame(MachineScripts.natives(ctx), MachineScripts.natives(MachineScripts.context(Set.of(), EnumSet.copyOf(MachineScripts.permissions(false)))));
     }
@@ -169,9 +169,11 @@ class MachineNativesTest {
     void anEventDispatchesOnlyToSubscribers() {
         ScriptLedger.Context ctx = LEDGER.full(HostKind.MACHINE);
         String src = """
-                void main() {
-                    int ticks = 0;
-                    on("tick", () => { ticks = ticks + 1; });
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int ticks = 0;
+                        on("tick", () => { ticks = ticks + 1; });
+                    }
                 }
                 """;
         MachineScripts.Compiled c = MachineScripts.compile(src, ctx);

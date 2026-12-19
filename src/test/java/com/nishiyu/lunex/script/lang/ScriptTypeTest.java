@@ -35,9 +35,9 @@ class ScriptTypeTest {
         return diagnose(src, TestDeclarations.AI);
     }
 
-    /** 共有 AI の main の本体として包む（{@code mob} が使える）。中身の 1 行目は 2 行目になる。 */
+    /** 共有 AI の Main の本体として包む（{@code mob} が使える）。中身の 1 行目は 2 行目になる（クラスと Main は 1 行目に並べる）。 */
     private static List<String> inMain(String body) {
-        return ai("Node main(Mob mob) {\n" + body + "\nreturn bt.behavior(\"x\");\n}\n");
+        return ai("public class T : AiScript { public override Node Main(Mob mob) {\n" + body + "\nreturn bt.behavior(\"x\");\n}\n}\n");
     }
 
     // ------------------------------------------------------------------
@@ -60,7 +60,7 @@ class ScriptTypeTest {
         DocExample ex = docExamples().stream()
                 .filter(e -> e.file().endsWith("SCRIPT_LANGUAGE.md") && e.code().contains("Mob mob")).findFirst().orElseThrow();
         LunexScript.Analysis a = LunexScript.analyze(ex.code(), LedgerDeclarations.forExample(ex.code()));
-        // mob は main の宣言から、e は sense のハンドラから、name はイベント "command" から決まる
+        // mob は Main の宣言から、e は sense のハンドラから、name はイベント "command" から決まる
         assertEquals("Mob", typeOfParam(a, "mob"));
         assertEquals("Entity", typeOfParam(a, "e"));
         assertEquals("string", typeOfParam(a, "name"));
@@ -102,23 +102,87 @@ class ScriptTypeTest {
     // プログラムの形
     // ------------------------------------------------------------------
 
+    /** 共有 AI のクラス（1 行目）。members はクラスの頭の後ろに、Main の前に入る。 */
+    private static String aiClass(String members) {
+        return "public class T : AiScript {" + members + " public override Node Main(Mob mob) { return bt.behavior(\"x\"); } }";
+    }
+
     @Test
-    void onlyFunctionsAndConstantsAtTheTopLevelAndMainHasTheHostShape() {
-        String main = "\nNode main(Mob mob) { return bt.behavior(\"x\"); }";
-        assertEquals(List.of(), ai("const string ID = \"a\";\nNode helper() { return bt.behavior(ID); }" + main));
-        assertEquals(List.of("1:top_level_statement"), ai("int x = 1;" + main));
-        assertEquals(List.of("1:top_level_statement"), ai("tick();" + main));
-        assertEquals(List.of("1:top_level_statement"), ai("if (true) { tick(); }" + main));
-        assertEquals(List.of("1:missing_main"), ai("Node helper() { return bt.behavior(\"x\"); }"));
-        assertEquals(List.of("1:main_signature"), ai("Node main() { return bt.behavior(\"x\"); }"));
-        assertEquals(List.of("1:main_signature"), ai("void main(Mob mob) {}"));
-        assertEquals(List.of("1:main_signature"), ai("Node main(Entity mob) { return bt.behavior(\"x\"); }"));
-        assertEquals(List.of(), diagnose("void main() {}", TestDeclarations.MACHINE));
-        assertEquals(List.of("1:main_signature"), diagnose("int main() { return 0; }", TestDeclarations.MACHINE));
-        // 入口を求めない宣言では main は普通の関数
+    void theProgramIsOneClassDerivedFromTheHostBase() {
+        String cls = aiClass("");
+        assertEquals(List.of(), ai("using System;\nusing System.Collections.Generic;\n" + cls));
+        assertEquals(List.of(), ai("using Lunex;\n" + aiClass("\nconst string ID = \"a\";\nNode Helper() { return bt.behavior(ID); }\n")));
+        // 外枠の外
+        assertEquals(List.of("1:top_level_statement"), ai("int x = 1;\n" + cls));
+        assertEquals(List.of("1:top_level_statement"), ai("tick();\n" + cls));
+        assertEquals(List.of("1:top_level_statement"), ai("if (true) { tick(); }\n" + cls));
+        assertEquals(List.of("2:multiple_classes"), ai(cls + "\npublic class U : AiScript {}"));
+        assertEquals(List.of("2:using_after_class"), ai(cls + "\nusing System;"));
+        assertEquals(List.of("1:unknown_namespace"), ai("using Foo.Bar;\n" + cls));
+        assertEquals(List.of("1:unsupported_using"), ai("using static System.Math;\n" + cls));
+        assertEquals(List.of("1:unsupported_using"), ai("using M = System.Math;\n" + cls));
+        // クラスがない（PC-1 より前の書き方を含む）
+        assertEquals(List.of("1:missing_class"), ai("Node main(Mob mob) { return bt.behavior(\"x\"); }"));
+        assertEquals(List.of("1:missing_class"), ai(""));
+        // 基底
+        assertEquals(List.of("1:missing_base"), ai("public class T { public override Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("1:wrong_base"), ai("public class T : MobScript { public override Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("1:wrong_base"), ai("public class T : AiScript<int> { public override Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
+        // クラスに書けるのはフィールド・const・メソッドだけ
+        assertEquals(List.of("2:class_member"), ai("public class T : AiScript {\ntick();\npublic override Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
+        // 入口を求めない宣言ではクラスなしの部品を調べられる
         assertEquals(List.of(), diagnose("int f() { return 1; }", TestDeclarations.MACHINE_SNIPPET));
         LunexScript.Analysis a = LunexScript.analyze("Node helper() { return bt.behavior(\"x\"); }", TestDeclarations.AI);
-        assertEquals("main がありません。Node main(Mob mob) を書いてください", a.diagnostics().get(0).message(Locale.JAPANESE));
+        assertEquals("プログラムのクラスがありません。public class Program : AiScript { … } と書いてください",
+                a.diagnostics().get(0).message(Locale.JAPANESE));
+    }
+
+    @Test
+    void mainOverridesTheHostEntry() {
+        assertEquals(List.of("1:missing_main"), ai("public class T : AiScript {\nNode Helper() { return bt.behavior(\"x\"); } }"));
+        LunexScript.Analysis a = LunexScript.analyze("public class T : AiScript {}", TestDeclarations.AI);
+        assertEquals("Main がありません。public override Node Main(Mob mob) を書いてください", a.diagnostics().get(0).message(Locale.JAPANESE));
+        // public override が要る。static は付けない
+        assertEquals(List.of("1:main_modifiers"), ai("public class T : AiScript { Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("1:main_modifiers"), ai("public class T : AiScript { public Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("1:main_modifiers"), ai("public class T : AiScript { public override static Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
+        // 形はホストの入口と同じ
+        assertEquals(List.of("1:main_signature"), ai("public class T : AiScript { public override Node Main() { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("1:main_signature"), ai("public class T : AiScript { public override void Main(Mob mob) {} }"));
+        assertEquals(List.of("1:main_signature"), ai("public class T : AiScript { public override Node Main(Entity mob) { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of(), diagnose("public class P : MachineScript { public override void Main() {} }", TestDeclarations.MACHINE));
+        assertEquals(List.of("1:main_signature"), diagnose("public class P : MachineScript { public override int Main() { return 0; } }", TestDeclarations.MACHINE));
+        assertEquals(List.of("1:main_signature"), diagnose("public class P : MachineScript { public override async Task Main() {} }", TestDeclarations.MACHINE));
+        // override できるのは Main だけ
+        assertEquals(List.of("1:override_nothing"), ai(aiClass(" public override Node Helper() { return bt.behavior(\"x\"); }")));
+    }
+
+    @Test
+    void modifiersFieldsAndStaticMembers() {
+        assertEquals(List.of("1:duplicate_modifier"), ai(aiClass(" public public Node Helper() { return bt.behavior(\"x\"); }")));
+        assertEquals(List.of("1:duplicate_modifier"), ai(aiClass(" public private int n = 0;")));
+        assertEquals(List.of("1:modifier_not_allowed"), ai(aiClass(" override int n = 0;")));
+        assertEquals(List.of("1:modifier_not_allowed"), ai(aiClass(" readonly const int N = 0;")));
+        assertEquals(List.of("1:modifier_not_allowed"), ai("private class T : AiScript { public override Node Main(Mob mob) { return bt.behavior(\"x\"); } }"));
+        assertEquals(List.of("2:modifier_not_allowed"), inMain("public int n = 0;"));
+        // フィールド: static は使えない（値は個体ごと）。var は使えない。既定値のない型は初期値が要る
+        assertEquals(List.of("1:static_field"), ai(aiClass(" static int n = 0;")));
+        assertEquals(List.of("1:var_field"), ai(aiClass(" var n = 0;")));
+        assertEquals(List.of("1:field_needs_initializer"), ai(aiClass(" string s;")));
+        assertEquals(List.of(), ai(aiClass(" int n; double d; bool b; Entity? e; private string s = \"\"; public readonly int r = 1;")));
+        // 初期値はほかのインスタンスのメンバーを読めず、関数を呼べない（const は読める）
+        assertEquals(List.of("1:field_initializer_instance"), ai(aiClass(" int a = 1; int b = a + 1;")));
+        assertEquals(List.of("1:field_initializer_call"), ai(aiClass(" int a = One(); static int One() { return 1; }")));
+        assertEquals(List.of(), ai(aiClass(" const int K = 2; int b = K * 3; int[] list = [K, 1];")));
+        // readonly は初期値でだけ値を入れる
+        assertEquals(List.of("1:assign_to_readonly"),
+                ai("public class T : AiScript { readonly int n = 1; public override Node Main(Mob mob) { n = 2; return bt.behavior(\"x\"); } }"));
+        // static のメソッドからはインスタンスのメンバーを使えない（static のメソッドと const は使える）
+        assertEquals(List.of("1:instance_from_static"), ai(aiClass(" int n = 0; static int Get() { return n; }")));
+        assertEquals(List.of("1:instance_from_static"), ai(aiClass(" int Inst() { return 1; } static int Get() { return Inst(); }")));
+        assertEquals(List.of(), ai(aiClass(" const int K = 1; static int One() { return K; } static int Two() { return One() + One(); }")));
+        // フィールドはローカル変数で隠してよい
+        assertEquals(List.of(), ai("public class T : AiScript { int n = 1; public override Node Main(Mob mob) { int n = 2; return bt.behavior(\"x\"); } }"));
     }
 
     // ------------------------------------------------------------------
@@ -151,7 +215,7 @@ class ScriptTypeTest {
         assertEquals(List.of("3:shadowed"), inMain("int s = 1;\nif (s > 0) { var s2 = 1; foreach (var s in [1]) {} }"));
         assertEquals(List.of("2:shadowed"), inMain("later(() => { var mob = 1; });"));
         // 一番外側の関数・const（クラスのメンバーに当たる）と、ホストの名前は隠してよい
-        assertEquals(List.of(), ai("const int n = 1;\nNode main(Mob mob) { int n = 2; return bt.behavior(\"x\"); }"));
+        assertEquals(List.of(), ai("public class T : AiScript { const int n = 1;\npublic override Node Main(Mob mob) { int n = 2; return bt.behavior(\"x\"); } }"));
         assertEquals(List.of(), inMain("int wait = 1;\nint tick = wait + 1;"));
         // 兄弟のラムダは同じ名前を使える
         assertEquals(List.of(), inMain("later(() => { int a = 1; });\nlater(() => { int a = 2; });"));
@@ -404,13 +468,13 @@ class ScriptTypeTest {
 
     @Test
     void diagnosticsCarryPositionsAndBilingualMessages() {
-        String src = "Node main(Mob mob) {\n    int 名前 = \"😀\";\n    return bt.behavior(\"x\");\n}\n";
+        String src = "public class Program : AiScript {\npublic override Node Main(Mob mob) {\n    int 名前 = \"😀\";\n    return bt.behavior(\"x\");\n}\n}\n";
         LunexScript.Analysis a = LunexScript.analyze(src, TestDeclarations.AI);
         assertEquals(1, a.diagnostics().size());
         Diagnostic d = a.diagnostics().get(0);
         assertEquals(DiagCode.TYPE_MISMATCH, d.code());
         Source.Position p = a.syntax().source().position(d.span().start());
-        assertEquals(2, p.line());
+        assertEquals(3, p.line());
         assertEquals(14, p.column()); // "    int 名前 = " は 13 単位
         assertEquals("\"😀\"", src.substring(d.span().start(), d.span().end()));
         assertEquals("string 型の値は int 型にできません", d.message(Locale.JAPANESE));
@@ -420,7 +484,7 @@ class ScriptTypeTest {
     @Test
     void syntaxErrorsAreReportedTogetherWithTypes() {
         LunexScript.Analysis a = LunexScript.analyze(
-                "Node main(Mob mob) {\nvar a = ;\nint b = \"x\";\nreturn bt.behavior(\"x\");\n}\n", TestDeclarations.AI);
+                "public class Program : AiScript {\npublic override Node Main(Mob mob) {\nvar a = ;\nint b = \"x\";\nreturn bt.behavior(\"x\");\n}\n}\n", TestDeclarations.AI);
         assertEquals(List.of("expected", "type_mismatch"), a.diagnostics().stream().map(d -> d.code().id()).toList());
         assertNull(LunexScript.format(Source.of("var a = ;")));
         assertEquals("var a = 1;\n", LunexScript.format(Source.of("var a=1;")));

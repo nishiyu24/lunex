@@ -19,8 +19,8 @@ import java.util.UUID;
  * サーバー側のプログラムの保存（PL-4。{@link ProgramSync}）。エディタの保存は版を比べ、ワークスペースの外には書かない。
  * <ul>
  *   <li>基準の版が今の版と同じなら保存し、新しい版を返す。違えば保存せず、今の版を返す（{@code conflict}）</li>
- *   <li>版を渡さない保存（.lx 以外のファイルの編集）は上書きする</li>
- *   <li>{@code ..}・隠しファイル・不正なワークスペース ID は読み書きしない。{@code .lx} は拡張子を保つ</li>
+ *   <li>版を渡さない保存（.cs 以外のファイルの編集）は上書きする</li>
+ *   <li>{@code ..}・隠しファイル・不正なワークスペース ID は読み書きしない。{@code .cs} は拡張子を保つ</li>
  * </ul>
  */
 @GameTestHolder(Lunex.MODID)
@@ -39,25 +39,25 @@ public class ProgramSyncGameTests {
         String ws = freshWorkspace();
         try {
             String empty = ProgramFiles.revision("");
-            ProgramSync.SaveResult first = ProgramSync.save(server, ws, "a.lx", "void main() {}\n", empty);
+            ProgramSync.SaveResult first = ProgramSync.save(server, ws, "a.cs", "public class Program : MachineScript {\npublic override void Main() {}\n}\n", empty);
             helper.assertTrue(first.status() == ProgramSync.Status.SAVED, "新しいファイルは空の版を基準に保存できる: " + first);
-            helper.assertTrue(first.revision().equals(ProgramFiles.revision("void main() {}\n")), "新しい版");
-            helper.assertTrue(ProgramSync.read(server, ws, "a.lx").equals("void main() {}\n"), "読み直せる");
-            helper.assertTrue(ServerProgramData.getPrograms(ws).containsKey("a.lx"), ".lx のまま保存");
+            helper.assertTrue(first.revision().equals(ProgramFiles.revision("public class Program : MachineScript {\npublic override void Main() {}\n}\n")), "新しい版");
+            helper.assertTrue(ProgramSync.read(server, ws, "a.cs").equals("public class Program : MachineScript {\npublic override void Main() {}\n}\n"), "読み直せる");
+            helper.assertTrue(ServerProgramData.getPrograms(ws).containsKey("a.cs"), ".cs のまま保存");
 
             // 別の編集が先に保存した後、古い版を基準にした保存は拒む
-            ProgramSync.SaveResult stale = ProgramSync.save(server, ws, "a.lx", "void main() { }\n", empty);
+            ProgramSync.SaveResult stale = ProgramSync.save(server, ws, "a.cs", "public class Program : MachineScript {\npublic override void Main() { }\n}\n", empty);
             helper.assertTrue(stale.status() == ProgramSync.Status.CONFLICT, "古い版を基準にした保存: " + stale);
             helper.assertTrue(stale.revision().equals(first.revision()), "今の版を返す");
-            helper.assertTrue(ProgramSync.read(server, ws, "a.lx").equals("void main() {}\n"), "上書きしない");
+            helper.assertTrue(ProgramSync.read(server, ws, "a.cs").equals("public class Program : MachineScript {\npublic override void Main() {}\n}\n"), "上書きしない");
 
-            ProgramSync.SaveResult next = ProgramSync.save(server, ws, "a.lx", "void main() {\n}\n", first.revision());
+            ProgramSync.SaveResult next = ProgramSync.save(server, ws, "a.cs", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n", first.revision());
             helper.assertTrue(next.status() == ProgramSync.Status.SAVED, "今の版を基準にすれば保存できる: " + next);
 
             // 版を渡さない保存は上書きする
-            ProgramSync.SaveResult plain = ProgramSync.save(server, ws, "boot", "void main() {\n}\n", null);
+            ProgramSync.SaveResult plain = ProgramSync.save(server, ws, "boot", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n", null);
             helper.assertTrue(plain.status() == ProgramSync.Status.SAVED, "版を渡さない保存");
-            helper.assertTrue(ProgramSync.read(server, ws, "boot.lx").equals("void main() {\n}\n"), "拡張子のない名前は .lx");
+            helper.assertTrue(ProgramSync.read(server, ws, "boot.cs").equals("public class Program : MachineScript {\npublic override void Main() {\n}\n}\n"), "拡張子のない名前は .cs");
             helper.succeed();
         } finally {
             cleanup(server, ws);
@@ -77,7 +77,7 @@ public class ProgramSyncGameTests {
                 helper.assertTrue(!ProgramSync.delete(server, ws, bad), bad + " は消さない");
             }
             helper.assertTrue(!Files.exists(base.resolve("escape.txt")), "ワークスペースの外に書いていない");
-            ProgramSync.SaveResult badWs = ProgramSync.save(server, "../" + ws, "a.lx", "x", null);
+            ProgramSync.SaveResult badWs = ProgramSync.save(server, "../" + ws, "a.cs", "x", null);
             helper.assertTrue(badWs.status() == ProgramSync.Status.REJECTED, "ワークスペース ID に .. : " + badWs);
             helper.succeed();
         } finally {

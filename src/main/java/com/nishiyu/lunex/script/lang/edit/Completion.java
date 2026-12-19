@@ -62,7 +62,9 @@ public final class Completion {
     /** 文の頭などで出す予約語（型の名前は {@link #BUILTIN_TYPES}）。 */
     static final List<String> KEYWORDS = List.of(
             "if", "else", "for", "foreach", "in", "while", "do", "switch", "case", "default", "break", "continue",
-            "return", "var", "const", "new", "async", "await", "true", "false", "null");
+            "return", "var", "const", "new", "async", "await", "true", "false", "null",
+            // PC-1: 外枠とメンバー
+            "using", "class", "public", "private", "protected", "internal", "static", "readonly", "override");
     static final List<String> BUILTIN_TYPES = List.of("int", "double", "bool", "string", "void", "Task", "Func", "Action", "Map");
 
     private Completion() {

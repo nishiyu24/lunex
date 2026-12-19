@@ -24,7 +24,9 @@ public final class Lexer {
     public static final Set<String> GRAMMAR_KEYWORDS = Set.of(
             "var", "const", "if", "else", "for", "foreach", "in", "while", "do", "switch", "case", "default",
             "break", "continue", "return", "true", "false", "null", "new", "async", "await",
-            "void", "int", "double", "bool", "string");
+            "void", "int", "double", "bool", "string",
+            // PC-1: プログラムの外枠とメンバーの修飾子
+            "using", "class", "public", "private", "protected", "internal", "static", "readonly", "override");
 
     /** 名前に使えない語。v1 で使わない語は、使ったときに理由を診断する。 */
     public static final Set<String> KEYWORDS;
@@ -32,9 +34,9 @@ public final class Lexer {
     static {
         Set<String> all = new java.util.HashSet<>(GRAMMAR_KEYWORDS);
         all.addAll(Set.of(
-                "class", "struct", "interface", "enum", "record", "this", "base", "try", "catch", "finally", "throw",
-                "using", "namespace", "import", "export", "goto", "yield", "let", "function", "typeof", "is", "as",
-                "static", "public", "private", "protected", "readonly", "delegate", "instanceof", "delete",
+                "struct", "interface", "enum", "record", "this", "base", "try", "catch", "finally", "throw",
+                "namespace", "import", "export", "goto", "yield", "let", "function", "typeof", "is", "as",
+                "abstract", "virtual", "sealed", "partial", "delegate", "instanceof", "delete",
                 "float", "long", "char", "byte", "short", "decimal", "uint", "ulong", "object", "dynamic"));
         KEYWORDS = Set.copyOf(all);
     }

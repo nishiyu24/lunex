@@ -27,7 +27,7 @@ import java.nio.file.Path;
 import java.util.UUID;
 
 /**
- * マシンの Lunex Script（PL-6a）。マシンは {@code .lx} のプログラムを {@link MachineHost} で動かす。
+ * マシンの Lunex Script（PL-6a）。マシンは {@code .cs} のプログラムを {@link MachineHost} で動かす。
  * <ul>
  *   <li>起動・{@code console.log} が端末に出る・{@code tick} のイベント・自分への {@code net.send}（{@code net_receive}）</li>
  *   <li>チェストの中身を読む・動かす（{@code "self:east"} の対象）、赤石の入力と、プローブからの {@code redstone} のイベント</li>
@@ -62,7 +62,7 @@ public class MachineScriptGameTests {
     }
 
     private static MachineHost start(GameTestHelper helper, String ws, String code) {
-        SimpleMachineBlockEntity m = place(helper, POS, ws, "startup.lx", code);
+        SimpleMachineBlockEntity m = place(helper, POS, ws, "startup.cs", code);
         MachineHost h = m.getCore().script();
         helper.assertTrue(h != null, "サーバーのマシンにはスクリプトのホストがある");
         h.start("");
@@ -102,9 +102,11 @@ public class MachineScriptGameTests {
     public static void mainRunsAndLogsToTheTerminal(GameTestHelper helper) {
         String ws = freshWorkspace();
         MachineHost h = start(helper, ws, """
-                void main() {
-                    machine.setLabel("gt");
-                    console.log("hello " + machine.getLabel());
+                public class Program : MachineScript {
+                    public override void Main() {
+                        machine.setLabel("gt");
+                        console.log("hello " + machine.getLabel());
+                    }
                 }
                 """);
         helper.assertTrue(h.isRunning(), "起動した: " + h.log());
@@ -120,19 +122,21 @@ public class MachineScriptGameTests {
     public static void tickAndNetReceiveEventsReachSubscribers(GameTestHelper helper) {
         String ws = freshWorkspace();
         MachineHost h = start(helper, ws, """
-                void main() {
-                    int n = 0;
-                    on("tick", () => {
-                        n = n + 1;
-                        if (n == 5) {
-                            console.log("five");
-                            net.send("127.0.0.1", 7, "ping");
-                        }
-                    });
-                    on("net_receive", (ip, port, data) => {
-                        console.log("got " + ip + " " + port + " " + data);
-                    });
-                    net.setConfig("10.0.0.2", "255.255.255.0", "10.0.0.1");
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int n = 0;
+                        on("tick", () => {
+                            n = n + 1;
+                            if (n == 5) {
+                                console.log("five");
+                                net.send("127.0.0.1", 7, "ping");
+                            }
+                        });
+                        on("net_receive", (ip, port, data) => {
+                            console.log("got " + ip + " " + port + " " + data);
+                        });
+                        net.setConfig("10.0.0.2", "255.255.255.0", "10.0.0.1");
+                    }
                 }
                 """);
         helper.succeedWhen(() -> {
@@ -150,14 +154,16 @@ public class MachineScriptGameTests {
         ChestBlockEntity chest = (ChestBlockEntity) helper.getBlockEntity(POS.east());
         chest.setItem(0, new ItemStack(Items.COBBLESTONE, 10));
         MachineHost h = start(helper, ws, """
-                void main() {
-                    console.log("size " + inventory.getInventorySize("self:east"));
-                    console.log("count " + inventory.getItemCount("self:east", 1));
-                    console.log("name " + inventory.getItemName("self:east", 1));
-                    console.log("moved " + inventory.moveItem("self:east", 1, 2, 4));
-                    var found = inventory.searchItem("self:east", "minecraft:cobblestone");
-                    console.log("found " + found.length + " " + found[0].slot + " " + found[0].count);
-                    console.log("missing " + inventory.getItemCount("nowhere", 1));
+                public class Program : MachineScript {
+                    public override void Main() {
+                        console.log("size " + inventory.getInventorySize("self:east"));
+                        console.log("count " + inventory.getItemCount("self:east", 1));
+                        console.log("name " + inventory.getItemName("self:east", 1));
+                        console.log("moved " + inventory.moveItem("self:east", 1, 2, 4));
+                        var found = inventory.searchItem("self:east", "minecraft:cobblestone");
+                        console.log("found " + found.length + " " + found[0].slot + " " + found[0].count);
+                        console.log("missing " + inventory.getItemCount("nowhere", 1));
+                    }
                 }
                 """);
         helper.succeedWhen(() -> {
@@ -175,12 +181,14 @@ public class MachineScriptGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 100)
     public static void probeReportsRedstoneChangesToItsMainframe(GameTestHelper helper) {
         String ws = freshWorkspace();
-        SimpleMachineBlockEntity m = place(helper, POS, ws, "startup.lx", """
-                void main() {
-                    on("redstone", (side, power) => {
-                        if (side == Direction.EAST) console.log("east " + power);
-                    });
-                    console.log("input " + rs.getAnalogRedstoneInput("self:west"));
+        SimpleMachineBlockEntity m = place(helper, POS, ws, "startup.cs", """
+                public class Program : MachineScript {
+                    public override void Main() {
+                        on("redstone", (side, power) => {
+                            if (side == Direction.EAST) console.log("east " + power);
+                        });
+                        console.log("input " + rs.getAnalogRedstoneInput("self:west"));
+                    }
                 }
                 """);
         // メインフレームの組み立ての代わりに、プローブの機能を持つ親機にする
@@ -210,19 +218,21 @@ public class MachineScriptGameTests {
     public static void aRuntimeErrorStopsOnlyThatTaskAndIsReported(GameTestHelper helper) {
         String ws = freshWorkspace();
         MachineHost h = start(helper, ws, """
-                void main() {
-                    int n = 0;
-                    on("tick", () => {
-                        n = n + 1;
-                        if (n == 10) console.log("still alive");
-                    });
-                    var broken = JSON.parse("{");
-                    console.log("unreachable");
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int n = 0;
+                        on("tick", () => {
+                            n = n + 1;
+                            if (n == 10) console.log("still alive");
+                        });
+                        var broken = JSON.parse("{");
+                        console.log("unreachable");
+                    }
                 }
                 """);
         helper.succeedWhen(() -> {
             helper.assertTrue(h.instance() != null && h.instance().errorCount() >= 1, "誤りを数える");
-            helper.assertTrue(h.log().stream().anyMatch(l -> l.startsWith("§c") && l.contains("7:")), "位置付きの誤りが端末に出る: " + h.log());
+            helper.assertTrue(h.log().stream().anyMatch(l -> l.startsWith("§c") && l.contains("8:")), "位置付きの誤りが端末に出る: " + h.log());
             helper.assertTrue(!logged(h, "unreachable"), "誤りの後は動かない");
             helper.assertTrue(logged(h, "still alive"), "購読した関数は動き続ける: " + h.log());
             helper.assertTrue(h.isRunning(), "プログラムは止まらない");
@@ -234,12 +244,14 @@ public class MachineScriptGameTests {
     public static void programsWithTypeErrorsDoNotStart(GameTestHelper helper) {
         String ws = freshWorkspace();
         MachineHost h = start(helper, ws, """
-                void main() {
-                    int x = "text";
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int x = "text";
+                    }
                 }
                 """);
         helper.assertTrue(!h.isRunning(), "誤りのあるプログラムは動かさない");
-        helper.assertTrue(h.log().stream().anyMatch(l -> l.contains("2:")), "位置付きの誤り: " + h.log());
+        helper.assertTrue(h.log().stream().anyMatch(l -> l.contains("3:")), "位置付きの誤り: " + h.log());
         cleanup(helper.getLevel().getServer(), ws);
         helper.succeed();
     }
@@ -248,13 +260,15 @@ public class MachineScriptGameTests {
     public static void commandsNeedTheUpgradeAndFilesStayInTheWorkspace(GameTestHelper helper) {
         String ws = freshWorkspace();
         String code = """
-                void main() {
-                    var r = commands.execCommand("time query daytime");
-                    console.log("cmd " + r.success);
-                    fs.saveFile("notes/a.txt", "saved");
-                    string? text = fs.readFile("notes/a.txt");
-                    if (text != null) console.log("read " + text);
-                    console.log("escape " + fs.saveFile("../escape.txt", "x"));
+                public class Program : MachineScript {
+                    public override void Main() {
+                        var r = commands.execCommand("time query daytime");
+                        console.log("cmd " + r.success);
+                        fs.saveFile("notes/a.txt", "saved");
+                        string? text = fs.readFile("notes/a.txt");
+                        if (text != null) console.log("read " + text);
+                        console.log("escape " + fs.saveFile("../escape.txt", "x"));
+                    }
                 }
                 """;
         MachineHost h = start(helper, ws, code);
@@ -280,13 +294,15 @@ public class MachineScriptGameTests {
     public static void savedStateResumesWithoutRerunningMain(GameTestHelper helper) {
         String ws = freshWorkspace();
         MachineHost first = start(helper, ws, """
-                void main() {
-                    console.log("started");
-                    int n = 0;
-                    on("tick", () => {
-                        n = n + 1;
-                        if (n == 40) console.log("forty");
-                    });
+                public class Program : MachineScript {
+                    public override void Main() {
+                        console.log("started");
+                        int n = 0;
+                        on("tick", () => {
+                            n = n + 1;
+                            if (n == 40) console.log("forty");
+                        });
+                    }
                 }
                 """);
         var registries = helper.getLevel().registryAccess();
@@ -315,15 +331,17 @@ public class MachineScriptGameTests {
     public static void changedProgramsAreNotResumed(GameTestHelper helper) {
         String ws = freshWorkspace();
         MachineHost first = start(helper, ws, """
-                void main() {
-                    on("tick", () => { });
+                public class Program : MachineScript {
+                    public override void Main() {
+                        on("tick", () => { });
+                    }
                 }
                 """);
         var registries = helper.getLevel().registryAccess();
         helper.runAfterDelay(3, () -> {
             CompoundTag saved = first.machine().saveWithFullMetadata(registries);
             helper.setBlock(POS, Blocks.AIR);
-            ProgramSync.save(helper.getLevel().getServer(), ws, "startup.lx", "void main() {\n    console.log(\"v2\");\n}\n", null);
+            ProgramSync.save(helper.getLevel().getServer(), ws, "startup.cs", "public class Program : MachineScript {\npublic override void Main() {\n    console.log(\"v2\");\n}\n}\n", null);
             helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
             SimpleMachineBlockEntity fresh = (SimpleMachineBlockEntity) helper.getBlockEntity(POS);
             fresh.loadWithComponents(saved, registries);
@@ -343,13 +361,15 @@ public class MachineScriptGameTests {
     public static void shutdownAndRebootFromTheScript(GameTestHelper helper) {
         String ws = freshWorkspace();
         MachineHost h = start(helper, ws, """
-                void main() {
-                    console.log("boot");
-                    if (!fs.exists("rebooted")) {
-                        fs.saveFile("rebooted", "1");
-                        machine.reboot("self");
-                    } else {
-                        machine.shutdown("self");
+                public class Program : MachineScript {
+                    public override void Main() {
+                        console.log("boot");
+                        if (!fs.exists("rebooted")) {
+                            fs.saveFile("rebooted", "1");
+                            machine.reboot("self");
+                        } else {
+                            machine.shutdown("self");
+                        }
                     }
                 }
                 """);
@@ -365,18 +385,22 @@ public class MachineScriptGameTests {
         String ws = freshWorkspace();
         String ws2 = freshWorkspace();
         MachineHost busy = start(helper, ws, """
-                void main() {
-                    int i = 0;
-                    while (true) { i = i + 1; }
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int i = 0;
+                        while (true) { i = i + 1; }
+                    }
                 }
                 """);
-        SimpleMachineBlockEntity other = place(helper, POS.east(2), ws2, "startup.lx", """
-                void main() {
-                    int n = 0;
-                    on("tick", () => {
-                        n = n + 1;
-                        if (n == 20) console.log("twenty");
-                    });
+        SimpleMachineBlockEntity other = place(helper, POS.east(2), ws2, "startup.cs", """
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int n = 0;
+                        on("tick", () => {
+                            n = n + 1;
+                            if (n == 20) console.log("twenty");
+                        });
+                    }
                 }
                 """);
         MachineHost calm = other.getCore().script();
@@ -398,7 +422,7 @@ public class MachineScriptGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void consoleLinesRunAndExport(GameTestHelper helper) {
         String ws = freshWorkspace();
-        SimpleMachineBlockEntity m = place(helper, POS, ws, "startup.lx", "void main() {\n}\n");
+        SimpleMachineBlockEntity m = place(helper, POS, ws, "startup.cs", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n");
         MachineHost h = m.getCore().script();
         helper.assertTrue(h.execute("1 + 2"), "式の行: " + h.log());
         helper.assertTrue(h.execute("machine.setLabel(\"from-console\")"), "文の行: " + h.log());
@@ -412,7 +436,7 @@ public class MachineScriptGameTests {
             helper.assertTrue(logged(h, "pong:x"), "拡張 MOD のモジュールが持つ実装: " + h.log());
             helper.assertTrue(h.consoleCount() == 0, "終わった行は片付ける");
             String exported = h.exportProgram();
-            helper.assertTrue(exported.startsWith("void main()") && exported.contains("machine.setLabel(\"from-console\");"), "書き出し: " + exported);
+            helper.assertTrue(exported.startsWith("public class Program : MachineScript {\n    public override void Main() {") && exported.contains("machine.setLabel(\"from-console\");"), "書き出し: " + exported);
             cleanup(helper.getLevel().getServer(), ws);
         });
     }
@@ -421,8 +445,10 @@ public class MachineScriptGameTests {
     public static void removingTheMachineStopsItsProgram(GameTestHelper helper) {
         String ws = freshWorkspace();
         MachineHost h = start(helper, ws, """
-                void main() {
-                    on("tick", () => { });
+                public class Program : MachineScript {
+                    public override void Main() {
+                        on("tick", () => { });
+                    }
                 }
                 """);
         helper.runAfterDelay(3, () -> {

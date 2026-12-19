@@ -79,13 +79,15 @@ class ScreenScriptsTest {
     @Test
     void fetchWaitsForTheResponseOfItsOwnRequest() {
         String text = """
-                void main() {
-                    load();
-                }
+                public class Program : ScreenScript {
+                    public override void Main() {
+                        load();
+                    }
 
-                async Task load() {
-                    string a = await fetch("status");
-                    console.log($"got {a}");
+                    async Task load() {
+                        string a = await fetch("status");
+                        console.log($"got {a}");
+                    }
                 }
                 """;
         assertTrue(scripts.load("s", text), log.toString());
@@ -108,13 +110,15 @@ class ScreenScriptsTest {
     @Test
     void eventsReachOnlySubscribedPrograms() {
         String text = """
-                void main() {
-                    on("action", (name, value) => {
-                        console.log($"action {name}={value}");
-                    });
-                    on("server_event", (name, json) => {
-                        console.log($"server {name} {json}");
-                    });
+                public class Program : ScreenScript {
+                    public override void Main() {
+                        on("action", (name, value) => {
+                            console.log($"action {name}={value}");
+                        });
+                        on("server_event", (name, json) => {
+                            console.log($"server {name} {json}");
+                        });
+                    }
                 }
                 """;
         assertTrue(scripts.load("s", text), log.toString());
@@ -127,40 +131,42 @@ class ScreenScriptsTest {
         assertTrue(logged("server door {\"open\":true}"), log.toString());
         assertEquals(Set.of("s"), scripts.sessions(), "購読しているので残る");
 
-        assertTrue(scripts.load("q", "void main() { console.log(\"quiet\"); }\n"));
+        assertTrue(scripts.load("q", "public class Program : ScreenScript {\npublic override void Main() { console.log(\"quiet\"); }\n}\n"));
         ticks(1);
         assertFalse(scripts.action("q", "open", 1), "購読していなければ渡さない");
     }
 
     @Test
     void errorsAreReportedWithPositions() {
-        assertFalse(scripts.load("s", "void main() {\n    int x = \"a\";\n}\n"));
-        assertTrue(logged("2:"), "位置付き: " + log);
+        assertFalse(scripts.load("s", "public class Program : ScreenScript {\npublic override void Main() {\n    int x = \"a\";\n}\n}\n"));
+        assertTrue(logged("3:"), "位置付き: " + log);
         assertEquals(Set.of(), scripts.sessions());
 
         log.clear();
-        assertTrue(scripts.load("s", "void main() {\n    int[] a = [];\n    console.log(a[3]);\n}\n"));
+        assertTrue(scripts.load("s", "public class Program : ScreenScript {\npublic override void Main() {\n    int[] a = [];\n    console.log(a[3]);\n}\n}\n"));
         ticks(2);
-        assertTrue(log.stream().anyMatch(l -> l.contains("[Error] 3:")), "実行時の誤りも位置付き: " + log);
+        assertTrue(log.stream().anyMatch(l -> l.contains("[Error] 4:")), "実行時の誤りも位置付き: " + log);
         assertEquals(Set.of(), scripts.sessions(), "止まったプログラムは外れる");
     }
 
     @Test
     void reloadingAndClosingDropTheOldProgramAndItsPendingFetch() {
         String text = """
-                void main() {
-                    load();
-                }
+                public class Program : ScreenScript {
+                    public override void Main() {
+                        load();
+                    }
 
-                async Task load() {
-                    string a = await fetch("x");
-                    console.log($"late {a}");
+                    async Task load() {
+                        string a = await fetch("x");
+                        console.log($"late {a}");
+                    }
                 }
                 """;
         assertTrue(scripts.load("s", text));
         ticks(1);
         String first = sent.get(0).requestId();
-        assertTrue(scripts.load("s", "void main() { on(\"action\", (n, v) => { console.log(\"new\"); }); }\n"));
+        assertTrue(scripts.load("s", "public class Program : ScreenScript {\npublic override void Main() { on(\"action\", (n, v) => { console.log(\"new\"); }); }\n}\n"));
         assertFalse(scripts.fetchResponse(first, "1"), "入れ替えた前のプログラムの応答は捨てる");
         ticks(2);
         assertFalse(logged("late"));
@@ -174,8 +180,8 @@ class ScreenScriptsTest {
 
     @Test
     void anEndlessLoopDoesNotStopOtherScreens() {
-        assertTrue(scripts.load("busy", "void main() {\n    while (true) {\n    }\n}\n"));
-        assertTrue(scripts.load("ok", "void main() {\n    later();\n}\n\nasync Task later() {\n    await wait(2);\n    console.log(\"done\");\n}\n"));
+        assertTrue(scripts.load("busy", "public class Program : ScreenScript {\npublic override void Main() {\n    while (true) {\n    }\n}\n}\n"));
+        assertTrue(scripts.load("ok", "public class Program : ScreenScript {\npublic override void Main() {\n    later();\n}\n\nasync Task later() {\n    await wait(2);\n    console.log(\"done\");\n}\n}\n"));
         long start = System.nanoTime();
         ticks(5);
         assertTrue((System.nanoTime() - start) / 1_000_000 < 5_000, "tick が戻る");

@@ -145,7 +145,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 ### 10.0 現在地
 
-**PL-7 まで実装済み（2026-12-19）。PE と PL（言語の段）を終えた。次は P2。** PL-0 の言語の判断は、はじめ「なるべく JS に近づける」方針で決め、同日に C# に近い書き方（型を前に書く宣言、必須の `;`、`main` から実行、`int` と `double`）へ改めた（[SCRIPT_LANGUAGE.md §2.1](SCRIPT_LANGUAGE.md#pl0-decisions)。LO-4・LO-6 を変更）。PL-0〜1 で Lunex Script の構文解析・書式化・型検査を、PL-2 で命令列・実行器・タスク・保存と復元を作った（[実行の規則](SCRIPT_LANGUAGE.md#pl2-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl2-results)）。PL-3 でゲームの API の型付き台帳（`lunex:script_module`）を作った（[台帳の規則](SCRIPT_LANGUAGE.md#pl3-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。宣言の部品を `script/lang/decl/` に置いたので、アドオンには破壊的変更になる（[付録](#pl3-history)）。PL-4 でマシンのページの文字の編集器が `.lx` を扱えるようにした。診断・補完・説明は Java が返し、保存では内容の版を比べる（[やり取りの規則](SCRIPT_LANGUAGE.md#pl4-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl4-results)）。あわせてエディタの接続を検証するようにしたので、ブラウザの使い方とメッセージにも破壊的変更がある（[付録](#pl4-history)）。PL-5 で `.lx` を文字とブロックの 2 つの表示で編集できるようにした。ブロックは Java が AST から作り、操作（追加・移動・削除・書き換え）と関数への切り出し・名前の変更は Java が文字に当てて正規形を返す。エンティティのページでも `.lx` を編集できる（[ブロックの規則](SCRIPT_LANGUAGE.md#pl5-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl5-results)、[破壊的変更](#pl5-history)）。PE-5 で、Lunex Script の共有 AI（`lunex_ai` の定義）をゲームにつないだ。定義 1 件の命令列を N 体が共有し、変数・購読・失敗は個体ごとに持つ。スクリプトの判断はサーバーの tick の終わりに固定数のスレッドで並列に動かし、ワールドの観測と行動は主スレッドで行う（判断は約 1 tick 遅れる）。定義はデータパックとワールドのフォルダに置き、AI 段はビヘイビアの段より優先する（[実装結果](#pe5-results)、[破壊的変更](#pe5-history)）。PE-6 で、共有 AI の見本 3 つ（ボス・NPC・メイド）を本体に同梱し、[ガイド](AI_GUIDE.md)を書いた。体力 50% での段階変更、時刻による予定変更、命令と割り込みの後の作業復帰を GameTest で確かめ、BioPrinter から AI を選べるようにした。見本を動かして見つけた `bt.run` の不具合 2 つ（探す行動が永久に失敗する、失敗する枝が下の枝を止める）を直し、ゲームの中で性能を測った（[実装結果](#pe6-results)、[破壊的変更](#pe6-history)）。PL-6 は 3 つに分けた（6a マシン、6b モブの個別プログラム、6c 画面・テンプレート・残り）。PL-6a で、マシンを Lunex Script で動かすようにした。ホストの関数は台帳のマシンの項目すべてを主スレッドで直接実装し、実行状態をワールドに保存して読み込み後に続きから動かす（[実装結果](#pl6-results)、[破壊的変更](#pl6-history)、[ガイド](MACHINE_GUIDE.md)）。PL-6b で、`mechanical` の BioMob の個別プログラムを Lunex Script で動かすようにした（`async Task main(Mob mob)`）。グリッドの動作は `Task<bool>` を返して `await` で待ち、実行状態はモブに保存して続きから動く。`setAi`・`command` で共有 AI を載せて命令を送る（[実装結果](#pl6b-results)、[破壊的変更](#pl6b-history)、[ガイド](MOB_PROGRAM_GUIDE.md)）。PL-6c で、画面（スクリーン）のクライアント側のスクリプトを Lunex Script（ホスト `screen`）で動かし、拡張子のない名前に足すのを `.lx` に、ブラウザのエディタのひな形を Lunex Script にした。ワークスペースを読み書きできるのは OP・1 人用のワールドの持ち主・ゲームの中でそのマシンかモブを開いた人だけにし、端末の `/edit` でエディタをマシンに結び付けて機能・権限で補完を絞る。届いたことのない WAN の 2 項目は宣言から外した（[実装結果](#pl6c-results)、[破壊的変更](#pl6c-history)）。画面のスクリプトを読み込む Enderframe の連携は退避中なので、画面のスクリプトは今のビルドではゲームの中で動かない。PL-7 で、使われなくなった依存・パッケージ・台帳・同梱のスクリプト・ブラウザの部品を消し、旧ワールドの互換（BioPrinter の旧形式、名前空間のない ID、実行状態の保存形式の版 1、モブの `WasRunning`）も消した。パッケージは 5 領域（`common`・`bio`・`machine`・`network`・`script`）、台帳は 7 つ（[実装結果](#pl7-results)、[破壊的変更](#pl7-history)）。PE はイベント駆動 AI、PL は言語と実行環境、P2〜P5 はコンパイルブロックを扱う。実装済みの段にも目視・計測の残件がある。次の段の成果と混ぜずに記録する。
+**PC-1 まで実装済み（2026-12-19）。PE と PL（言語の段）を終え、Lunex Script を C# の部分集合へ移す PC を始めた。次は PC-2（P2 と並行できる）。** PL-0 の言語の判断は、はじめ「なるべく JS に近づける」方針で決め、同日に C# に近い書き方（型を前に書く宣言、必須の `;`、`main` から実行、`int` と `double`）へ改めた（[SCRIPT_LANGUAGE.md §2.1](SCRIPT_LANGUAGE.md#pl0-decisions)。LO-4・LO-6 を変更）。PL-0〜1 で Lunex Script の構文解析・書式化・型検査を、PL-2 で命令列・実行器・タスク・保存と復元を作った（[実行の規則](SCRIPT_LANGUAGE.md#pl2-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl2-results)）。PL-3 でゲームの API の型付き台帳（`lunex:script_module`）を作った（[台帳の規則](SCRIPT_LANGUAGE.md#pl3-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl3-results)）。宣言の部品を `script/lang/decl/` に置いたので、アドオンには破壊的変更になる（[付録](#pl3-history)）。PL-4 でマシンのページの文字の編集器が `.lx` を扱えるようにした。診断・補完・説明は Java が返し、保存では内容の版を比べる（[やり取りの規則](SCRIPT_LANGUAGE.md#pl4-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl4-results)）。あわせてエディタの接続を検証するようにしたので、ブラウザの使い方とメッセージにも破壊的変更がある（[付録](#pl4-history)）。PL-5 で `.lx` を文字とブロックの 2 つの表示で編集できるようにした。ブロックは Java が AST から作り、操作（追加・移動・削除・書き換え）と関数への切り出し・名前の変更は Java が文字に当てて正規形を返す。エンティティのページでも `.lx` を編集できる（[ブロックの規則](SCRIPT_LANGUAGE.md#pl5-rules)、[実装結果](SCRIPT_LANGUAGE.md#pl5-results)、[破壊的変更](#pl5-history)）。PE-5 で、Lunex Script の共有 AI（`lunex_ai` の定義）をゲームにつないだ。定義 1 件の命令列を N 体が共有し、変数・購読・失敗は個体ごとに持つ。スクリプトの判断はサーバーの tick の終わりに固定数のスレッドで並列に動かし、ワールドの観測と行動は主スレッドで行う（判断は約 1 tick 遅れる）。定義はデータパックとワールドのフォルダに置き、AI 段はビヘイビアの段より優先する（[実装結果](#pe5-results)、[破壊的変更](#pe5-history)）。PE-6 で、共有 AI の見本 3 つ（ボス・NPC・メイド）を本体に同梱し、[ガイド](AI_GUIDE.md)を書いた。体力 50% での段階変更、時刻による予定変更、命令と割り込みの後の作業復帰を GameTest で確かめ、BioPrinter から AI を選べるようにした。見本を動かして見つけた `bt.run` の不具合 2 つ（探す行動が永久に失敗する、失敗する枝が下の枝を止める）を直し、ゲームの中で性能を測った（[実装結果](#pe6-results)、[破壊的変更](#pe6-history)）。PL-6 は 3 つに分けた（6a マシン、6b モブの個別プログラム、6c 画面・テンプレート・残り）。PL-6a で、マシンを Lunex Script で動かすようにした。ホストの関数は台帳のマシンの項目すべてを主スレッドで直接実装し、実行状態をワールドに保存して読み込み後に続きから動かす（[実装結果](#pl6-results)、[破壊的変更](#pl6-history)、[ガイド](MACHINE_GUIDE.md)）。PL-6b で、`mechanical` の BioMob の個別プログラムを Lunex Script で動かすようにした（`async Task main(Mob mob)`）。グリッドの動作は `Task<bool>` を返して `await` で待ち、実行状態はモブに保存して続きから動く。`setAi`・`command` で共有 AI を載せて命令を送る（[実装結果](#pl6b-results)、[破壊的変更](#pl6b-history)、[ガイド](MOB_PROGRAM_GUIDE.md)）。PL-6c で、画面（スクリーン）のクライアント側のスクリプトを Lunex Script（ホスト `screen`）で動かし、拡張子のない名前に足すのを `.lx` に、ブラウザのエディタのひな形を Lunex Script にした。ワークスペースを読み書きできるのは OP・1 人用のワールドの持ち主・ゲームの中でそのマシンかモブを開いた人だけにし、端末の `/edit` でエディタをマシンに結び付けて機能・権限で補完を絞る。届いたことのない WAN の 2 項目は宣言から外した（[実装結果](#pl6c-results)、[破壊的変更](#pl6c-history)）。画面のスクリプトを読み込む Enderframe の連携は退避中なので、画面のスクリプトは今のビルドではゲームの中で動かない。PL-7 で、使われなくなった依存・パッケージ・台帳・同梱のスクリプト・ブラウザの部品を消し、旧ワールドの互換（BioPrinter の旧形式、名前空間のない ID、実行状態の保存形式の版 1、モブの `WasRunning`）も消した。パッケージは 5 領域（`common`・`bio`・`machine`・`network`・`script`）、台帳は 7 つ（[実装結果](#pl7-results)、[破壊的変更](#pl7-history)）。PL を終えた後、利用者の判断で Lunex Script を C# の部分集合へ移すことにした（PC。[SCRIPT_LANGUAGE.md §2.2](SCRIPT_LANGUAGE.md#pc0-decisions)）。PC-1 で拡張子を `.cs` にし、プログラムを、ホストの基底クラス（`MachineScript`・`MobScript`・`AiScript`・`ScreenScript`）を継承するクラスで包んだ。入口は `public override … Main`、クラスのフィールドは個体ごとの状態（[規則](SCRIPT_LANGUAGE.md#pc1-rules)、[実装結果](SCRIPT_LANGUAGE.md#pc1-results)、[破壊的変更](#pc1-history)）。API の名前（camelCase）とオブジェクト `{ a: 1 }` は PC-2〜3 まで残るので、PC-1 のプログラムはまだ C# のコンパイラーでは通らない。PE はイベント駆動 AI、PL は言語と実行環境、PC は言語を C# の部分集合へ移す段、P2〜P5 はコンパイルブロックを扱う。実装済みの段にも目視・計測の残件がある。次の段の成果と混ぜずに記録する。
 
 - P0・P1 のタートル外観、ダッシュボード、WebIDE 連携と、PT の「防衛＋伐採＋追従」「追従中の収集」、ツリーエディタのブラウザ操作は、PE-0 でも目視していない（PE-0 は GameTest サーバーでの計測と自動試験だけ）。「防衛＋伐採＋追従」「追従中の収集」は GameTest のシナリオとしては PE-4 後も成功している。実機・ブラウザでの確認は未実施のまま残す。
 - PB の spark 前後比較は未実施。PE-0 の基準は GameTest サーバーでの計測（[PE の実装結果](#pe-results)）で、spark の値ではない。
@@ -157,6 +157,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 - PL-6c は単体試験と GameTest だけで確かめた。画面のスクリプトは読み込む所（Enderframe の連携）がないので、ゲームの中では一度も動かしていない（`ScreenScriptsTest` は送信と出力を差し替えた純粋な部分）。端末の `/edit` と全体画面の「Edit」でブラウザが開く流れ、マシンのページの補完が機能・権限で絞られること、メインフレームの画面の名前空間と権限の表示、ブラウザのひな形と新しいファイル、マルチプレイでの読み書きの拒否は、実機とブラウザで確かめていない。GameTest の偽のプレイヤーには MOD のパケットを送れないので、画面を開く・応答を送る部分は試験で通していない。`runGameTestServer` は最初に 4 件落ちた（偽のプレイヤーへの送信 3 件、拡張子を期待する既存の試験 1 件）。直した後は 5 回動かし、すべて 130 件合格した（最後の 1 回は、全体画面の「Edit」ボタンを足した後の最終のコード。既知の不安定な歩き回りも落ちなかった）。
 - PL-6a のマシンは GameTest と単体試験だけで確かめた。メインフレームの画面（端末の表示・補完・Start / Stop）、プリンターへの書き出し、ブラウザのマシンのページ、スクリーン・スピーカー・ルーターを組み込んだメインフレームでの動作、HTTP の実際の通信は、実機で確かめていない。
 - PL-7 は単体試験と GameTest、ブラウザの JS の構文の確認だけで確かめた。ブラウザのマシン・エンティティのページ（部品を外した後の表示、`.lx` 以外のファイルを色分けなしで開く流れ、動作中の誤りの印）、依存を外した jar を実機のクライアント・専用サーバーで起動すること、以前の版で保存したワールドを読み込んだときの様子は確かめていない。
+- PC-1 は単体試験と GameTest、ブラウザの JS の試験（Node）だけで確かめた。ブラウザの Monaco の色分け（新しい予約語）、クラスのブロックの描画と操作、ひな形、マシン・モブ・共有 AI を `.cs` で書いて動かす流れは、ブラウザと実機で確かめていない。PC-1 より前のワールドの `.lx` を手で直す手順（[SCRIPT_LANGUAGE.md §4.5](SCRIPT_LANGUAGE.md#pc1-rules)）も、実際のワールドでは試していない。
 
 <a id="plan-audit"></a>
 
@@ -226,12 +227,14 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | 5 | [PE-5](#pe) | PE-4、PL-5、LN の変更判断 | Lunex Script による共有 AI と個体の隔離 | 完了（2026-12-19。[実装結果](#pe5-results)。実機・ブラウザでの確認は残件） |
 | 6 | [PE-6](#pe) | PE-5 | 見本、実機、性能、ガイド | 完了（2026-12-19。[実装結果](#pe6-results)。実機・ブラウザでの確認と spark の計測は残件） |
 | 7 | [PL-6〜7](SCRIPT_LANGUAGE.md#phases) | PE-6、撤去は全ホスト移行後 | マシン、個別プログラム、クライアント、対話を Lunex Script で動かし、旧経路と旧ワールドの互換を撤去。PL-6 は 6a マシン（端末・タイマー・マシンのイベントを含む）→ 6b `mechanical` の個別プログラム → 6c 画面（クライアント）・テンプレート・エディタの権限と機能・残り → PL-7 の順 | PL-6a 完了（2026-12-19。[実装結果](#pl6-results)。実機・ブラウザでの確認は残件）。PL-6b 完了（2026-12-19。[実装結果](#pl6b-results)。実機・ブラウザでの確認は残件）。PL-6c 完了（2026-12-19。[実装結果](#pl6c-results)。実機・ブラウザでの確認は残件）。PL-7 完了（2026-12-19。[実装結果](#pl7-results)。実機・ブラウザでの確認は残件） |
-| 8 | [P2](#p2) | PL-7（完了）、保存・復旧方式の決定 | Basic と A/B の往復 | 未着手（次の段） |
-| 9 | [P3](#p3) | P2 | 2 モード、6 面 I/O、旧マシンの移行 | 未着手 |
-| 10 | [P4](#p4) | P3 | Advanced と資材精算 | 未着手 |
-| 11 | [P5](#p5) | P4、対応機械と検証条件の決定 | Layer C | 未着手 |
+| 8 | [PC-0〜1](SCRIPT_LANGUAGE.md#pc-plan) | PL-7、利用者の判断（2026-12-19） | C# の部分集合へ移す設計と、外枠（`.cs`・クラス・`Main`・フィールド） | 完了（2026-12-19。[実装結果](SCRIPT_LANGUAGE.md#pc1-results)。ブラウザと実機での確認は残件） |
+| 9 | [PC-2〜5](SCRIPT_LANGUAGE.md#pc-plan) | PC-1、各段は順次 | 標準ライブラリと台帳の API を C# の名前と書き方へ（PC-2・3。`json` は `dynamic`、`Math` は C# と同じ丸め。[判断](SCRIPT_LANGUAGE.md#pc2-decisions)）、エディタ・見本・ガイドの追従と実機確認（PC-4）、C# のスタブと Roslyn での照合（PC-5） | 未着手（次は PC-2） |
+| 10 | [P2](#p2) | PL-7（完了）、保存・復旧方式の決定 | Basic と A/B の往復 | 未着手（PC と並行できる） |
+| 11 | [P3](#p3) | P2 | 2 モード、6 面 I/O、旧マシンの移行 | 未着手 |
+| 12 | [P4](#p4) | P3 | Advanced と資材精算 | 未着手 |
+| 13 | [P5](#p5) | P4、対応機械と検証条件の決定 | Layer C | 未着手 |
 
-P2 の前提に PL-7 を置くのは、既存マシンと新マシンで実行器を重複させないための優先順位案。データ形式と復旧試験の設計は言語に依存しない。上表の順を維持する場合も、PL を待たずに設計検証できる。PE-0 は Java 側の基準を与える。PL の命令単価は PL-2 で実測した（1 命令 約 6〜8 ns、開発機）。予算の既定値（[§5.4](SCRIPT_LANGUAGE.md#pl2-rules)）は PE-6 で全体の目標と照合し、変えないと決めた（[PE-6 の実装結果](#pe6-results)）。
+PC を P2 より前の番号に置くのは、利用者が言語の移行を先に進めたいため（2026-12-19）。P2 は言語の書き方に依存しないので、並行してよい。ただし P2 でマシンの例やガイドを書くなら、PC-3 の後の書き方に直す手間が出る。P2 の前提に PL-7 を置くのは、既存マシンと新マシンで実行器を重複させないための優先順位案。データ形式と復旧試験の設計は言語に依存しない。上表の順を維持する場合も、PL を待たずに設計検証できる。PE-0 は Java 側の基準を与える。PL の命令単価は PL-2 で実測した（1 命令 約 6〜8 ns、開発機）。予算の既定値（[§5.4](SCRIPT_LANGUAGE.md#pl2-rules)）は PE-6 で全体の目標と照合し、変えないと決めた（[PE-6 の実装結果](#pe6-results)）。
 
 <a id="plan-retire"></a>
 
@@ -251,8 +254,10 @@ P2 の前提に PL-7 を置くのは、既存マシンと新マシンで実行�
 | 権限（network・file・command） | 権限がなければ名前が宣言・関数の結び付けに出ない。PL-6a で付与の規則を決めた: `file` は常に（自分のワークスペースの中だけ）、`network` は設定 `enableHttpApi`、`command` はコマンドのアップグレード（NBT `HasCommandUpgrade`。付ける道具はまだなく、NBT を直接書く） | 規則は解消（PL-6a。[SCRIPT_LANGUAGE.md §5.6](SCRIPT_LANGUAGE.md#pl6-rules)）。PL-6c で、メインフレームの全体画面に権限を出すようにした。`command` を与える道具は作らない（NBT を直接書く）と決めた。作るならアップグレードの部品として、P 系の部品の設計と合わせる |
 | マシンの画面のスクリプト（スクリーンの HTML・JS とクライアントのスクリプト） | PL-6a でサーバー側（`screen.*`・`fetch_request`）は Lunex Script のマシンから動く。`ScreenSessionManager` の持ち主を一般化した。PL-6c でクライアントの画面のスクリプトを Lunex Script（`script/screen/`）にした | 解消（PL-6c）。ただし画面のスクリプトを読み込むのは退避中の Enderframe の連携（`src/enderframe-parked`。呼び先は `ClientScreenScripts`）なので、ゲームの中では動かない |
 | マシンの WAN の宛先 | `net.send` の WAN の宛先へは届かない。届け先を登録する処理（`MCNetUtil.registerWanNode`）を呼ぶ所がなかった | 解消（PL-6c）。宣言から外した（`net_wan_receive`・`router.getWanIp` は廃止）。`MCNetUtil` の WAN の表は PL-7 で消した。作るなら WAN の IP の配り方から設計する |
-| 新しいファイルの既定の拡張子（`ProgramFiles`） | マシン・モブのホストは自分で `.lx` を足してから読む。モブの設定画面の新しいファイルは PL-6b で `New_File.lx` にした | 解消（PL-6c）。拡張子のない名前には `.lx` を足す（`ProgramFiles.DEFAULT_EXTENSION`。ブラウザの名前の欄も同じ規則）。`boot` は `boot.lx` を指す。PL-7 から、知っている拡張子は `.lx`・`.html`・`.css`・`.json`・`.txt` で、ほかの拡張子の名前にも `.lx` を足す |
+| 新しいファイルの既定の拡張子（`ProgramFiles`） | マシン・モブのホストは自分で `.lx` を足してから読む。モブの設定画面の新しいファイルは PL-6b で `New_File.lx` にした | 解消（PL-6c）。拡張子のない名前には `.lx` を足す（`ProgramFiles.DEFAULT_EXTENSION`。ブラウザの名前の欄も同じ規則）。`boot` は `boot.lx` を指す。PL-7 から、知っている拡張子は `.lx`・`.html`・`.css`・`.json`・`.txt` で、ほかの拡張子の名前にも `.lx` を足す。PC-1 で `.lx` を `.cs` に置き換えた（`boot` は `boot.cs`、`a.lx` は `a.lx.cs`） |
 | モブの右クリックの購読 | `mob.on("click", …)` を購読していると、サーバーは素手の右クリックを使う。クライアントは購読を知らないので使ったと予測しない | 見た目のずれが問題になれば、購読の有無をモブの同期値で送る |
+| PC-1 より前の `.lx` のプログラム（ワークスペース・ワールドの `lunex_ai`・データパック・ディスク） | 読まない。自動の変換も、起動時の案内もない。動いていたマシンとモブは、ファイルが見つからないので止まったままになる（PL-6a の規則） | 利用者が手で直す（[SCRIPT_LANGUAGE.md §4.5 の移行の手順](SCRIPT_LANGUAGE.md#pc1-rules)）。マシンの `BootProgram` やモブの起動プログラムに `.lx` の名前を入れていたら、`.cs` の名前に直す。変換の道具を作るかは、利用者が困ったら決める |
+| Lunex Script の C# との違い（camelCase の API、オブジェクト `{ a: 1 }`、`json`、`Map`、`int` を返す `Math.floor`、`on("名前")` のイベント） | PC-1 では残す（外枠だけ C#） | PC-2（標準ライブラリ）と PC-3（台帳の API）で C# の書き方に移す。PC-5 で、文書の例と見本を C# のコンパイラーで照合して確かめる |
 | `MainframeScanner`、常時展開と描画、`MainframeAdapterBlock` 系 | P2 では既存ワールドを維持。P3 で変換、回収、読込専用のいずれかを状態別に決定 | P3 で旧稼働経路を停止。未対応の外部機器は内容を回収できるまで読込経路を残し、P5 で再判定 |
 
 <a id="plan-phases"></a>
@@ -863,7 +868,7 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 | 変更前 | 変更後 |
 | :--- | :--- |
 | パッケージは 6 領域 | `script` を暫定の 7 領域目として許可（PL-7 で 5 領域に整理した）。`script/lang/` は JDK と `script/lang/` だけを参照する |
-| `docs/` の ` ```lunex ` のコードは検査しない | 正規形で書き、[試験用の型宣言](../src/test/java/com/nishiyu/lunex/script/lang/TestDeclarations.java)で診断 0 件にする。新しい API を例に使うときは、その宣言も足す。例は `main` から書く（AI は `Node main(Mob mob)`、マシンは `void main()`） |
+| `docs/` の ` ```lunex ` のコードは検査しない（PC-1 から囲みは ` ```csharp `、例はクラスから書く） | 正規形で書き、[試験用の型宣言](../src/test/java/com/nishiyu/lunex/script/lang/TestDeclarations.java)で診断 0 件にする。新しい API を例に使うときは、その宣言も足す。例は `main` から書く（AI は `Node main(Mob mob)`、マシンは `void main()`） |
 | 言語の合意 LO-4・LO-6 は `let`・`const` と、JS に近い構文・TypeScript 風の型注釈 | 型を書いた宣言・`var`・`const` と、C# に近い構文・厳密な型（`int`・`double`・`bool`・`string`、必須の `;`、ホストが形を決める `main`）。API の名前は camelCase のまま |
 
 <a id="pl3-history"></a>
@@ -1055,3 +1060,24 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 | 名前空間のない ID（`vitality`）を `lunex:` の ID として読んだ | 読まない。ID は必ず `名前空間:パス`（`ModRegistries.parseId` は `:` のない文字に null を返す） |
 | 実行状態の保存形式（`Snapshot`）は版 1 も読めた | 版 2 だけを読む（版 1 は `FORMAT_VERSION` で拒む） |
 | モブの NBT `WasRunning` があれば、最初の tick に 1 度プログラムの起動を試みた | 読まない（印のあるモブも起動しない） |
+
+<a id="pc1-history"></a>
+
+### PC-1　拡張子 `.cs` と C# のクラスの外枠
+
+結果は [SCRIPT_LANGUAGE.md §10.12](SCRIPT_LANGUAGE.md#pc1-results)、規則は [§4.5](SCRIPT_LANGUAGE.md#pc1-rules)、決定は [§2.2](SCRIPT_LANGUAGE.md#pc0-decisions)。PC-1 より前のプログラムは、そのままでは動かない。
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| プログラムの拡張子は `.lx`。拡張子のない名前には `.lx` を足した | `.cs`（`ProgramFiles`・`LunexScript.FILE_EXTENSION`）。`.lx` は知らない拡張子で、`.cs` を足す（`a.lx` は `a.lx.cs`）。マシンの既定は `startup.cs`、モブの新しいファイルは `New_File.cs`、見本は `grid_miner.cs` |
+| 共有 AI の定義は `data/<ns>/lunex_ai/*.lx`・`<ワールド>/lunex_ai/*.lx` | `*.cs`。同梱の見本（`boss`・`npc`・`maid`）と GameTest の定義（`guard`・`retry`）も `.cs` にし、状態をフィールドに移した |
+| 一番外側に関数と `const` を書き、`void main()`・`async Task main(Mob mob)`・`Node main(Mob mob)` から動いた | `public class 名前 : <基底> { … }` の中に書き、`public override void Main()` などから動く。基底はマシン `MachineScript`、モブ `MobScript`、共有 AI `AiScript`、画面 `ScreenScript`。クラスがなければ `missing_class` |
+| `Declarations.ENTRY_NAME` は `"main"`。`Declarations.Builder.entry(String signature)` | `"Main"`。`entry(String signature, String baseClass)`（基底クラスの名前を必ず渡す）。`Declarations.baseClass()` を足した |
+| `HostKind(entry)` | `HostKind(entry, baseClass)` と `baseClass()` |
+| `Ast.Stmt` の種類（sealed） | `UsingDirective`・`ClassDecl` を足した。`VarDecl`・`FunctionDecl` に `modifiers` を足した（前の構築子は残した）。`Program.classDecl()`・`Program.members()` を足した。`Ast.Stmt` を網羅する `switch` を書いたアドオンは、2 つの種類を足す必要がある |
+| 予約語でなかった `using`・`class`・`public`・`private`・`protected`・`internal`・`static`・`readonly`・`override` | 予約語（変数・関数の名前にできない）。`abstract`・`virtual`・`sealed`・`partial` は対象外の予約語 |
+| 診断は 86 種類 | 105 種類（外枠・基底・`Main`・修飾子・フィールド・`static` の 19 種類を足した。[§4.5](SCRIPT_LANGUAGE.md#pc1-rules)） |
+| 端末の 1 行は `void main() {` の次の行に置いて動かし、書き出しは `void main() { … }` | `public class Terminal : MachineScript { public override void Main() {` の次の行（誤りの位置は同じく 2 行目）。書き出しは `public class Program : MachineScript { public override void Main() { … } }` |
+| ブラウザ: Monaco の Lunex Script は `.lx`、ひな形は `void main()`、ブロックの道筋はプログラム → 関数 | `.cs`、ひな形はクラスの形、道筋はプログラム → クラス（分類 `class`、並び `<id>:members`）→ メソッド。`using` は分類 `module` |
+| 文書の例の囲みは ` ```lunex ` | ` ```csharp `（試験 `ScriptTestSupport.docExamples` も同じ） |
+| ビヘイビア `lunex:mechanical` の説明は「Lunex Script の `.lx`」 | 「Lunex Script の `.cs`」（`runData` で作り直した） |

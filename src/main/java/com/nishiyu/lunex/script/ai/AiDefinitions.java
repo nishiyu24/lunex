@@ -33,8 +33,8 @@ import java.util.stream.Stream;
 /**
  * 共有 AI の定義の置き場所と読み込み（PE-5）。
  * <ul>
- *   <li>データパック: {@code data/<namespace>/lunex_ai/<path>.lx} → ID {@code <namespace>:<path>}。{@code /reload} で読み直す</li>
- *   <li>ワールドのフォルダ: {@code <ワールド>/lunex_ai/<path>.lx} → ID {@code world:<path>}。エディタから保存できる（OP 権限 2 だけ。
+ *   <li>データパック: {@code data/<namespace>/lunex_ai/<path>.cs} → ID {@code <namespace>:<path>}。{@code /reload} で読み直す</li>
+ *   <li>ワールドのフォルダ: {@code <ワールド>/lunex_ai/<path>.cs} → ID {@code world:<path>}。エディタから保存できる（OP 権限 2 だけ。
  *       {@link #saveWorldFile}）。保存・{@code /reload}・{@code /lunex ai reload} で読み直す</li>
  * </ul>
  * <b>読み直しの規則</b>: すべての候補を検査・コンパイルしてから、まとめて差し替える（主スレッドの tick の間）。内容が同じ定義はそのまま
@@ -214,7 +214,7 @@ public final class AiDefinitions {
         return out;
     }
 
-    /** ワールドのフォルダの中の名前（{@code guards/maid.lx}）から ID（{@code world:guards/maid}）。使えない名前なら null。 */
+    /** ワールドのフォルダの中の名前（{@code guards/maid.cs}）から ID（{@code world:guards/maid}）。使えない名前なら null。 */
     @Nullable
     public static String idOfWorldFile(String name) {
         if (!ProgramFiles.isValidProgram(name) || !name.endsWith(LunexScript.FILE_EXTENSION)) return null;

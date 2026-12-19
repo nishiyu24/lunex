@@ -126,22 +126,23 @@ class EditorConnectionTest {
 
     @Test
     void programNamesStayInsideTheWorkspace() {
-        for (String ok : List.of("boot.txt", "a/b/c.lx", "日本語.lx", "folder/", "x y.txt")) assertTrue(ProgramFiles.isValidProgram(ok), ok);
+        for (String ok : List.of("boot.txt", "a/b/c.cs", "日本語.cs", "folder/", "x y.txt")) assertTrue(ProgramFiles.isValidProgram(ok), ok);
         for (String bad : List.of("", "/abs.txt", "../x.txt", "a/../../x.txt", "a//b.txt", "./x.txt", ".hidden", "a/.git/x",
                 "a\\b.txt", "C:x.txt", "x.txt.", "x ", "a\u0000b", "a/..", "/")) {
             assertFalse(ProgramFiles.isValidProgram(bad), bad);
         }
         for (String ok : List.of("default", "biomob_1a2b3c4d", "0f8e6a5c-1111-2222-3333-444455556666")) assertTrue(ProgramFiles.isValidWorkspace(ok), ok);
         for (String bad : List.of("", "..", ".x", "a/b", "a\\b", "a b", "C:")) assertFalse(ProgramFiles.isValidWorkspace(bad), bad);
-        assertEquals("a.lx", ProgramFiles.withKnownExtension("a.lx"), ".lx を保つ");
-        assertEquals("a.LX", ProgramFiles.withKnownExtension("a.LX"));
-        assertEquals("boot.lx", ProgramFiles.withKnownExtension("boot"), "拡張子のない名前には .lx を足す");
+        assertEquals("a.cs", ProgramFiles.withKnownExtension("a.cs"), ".cs を保つ");
+        assertEquals("a.CS", ProgramFiles.withKnownExtension("a.CS"));
+        assertEquals("a.lx.cs", ProgramFiles.withKnownExtension("a.lx"), "PC-1 より前の .lx は知らない拡張子");
+        assertEquals("boot.cs", ProgramFiles.withKnownExtension("boot"), "拡張子のない名前には .cs を足す");
         assertEquals("page.html", ProgramFiles.withKnownExtension("page.html"));
-        assertEquals("old.bin.lx", ProgramFiles.withKnownExtension("old.bin"), "知らない拡張子には .lx を足す");
+        assertEquals("old.bin.cs", ProgramFiles.withKnownExtension("old.bin"), "知らない拡張子には .cs を足す");
         assertEquals("dir/", ProgramFiles.withKnownExtension("dir/"));
-        assertArrayEquals(new String[]{"ws", "a/b.lx"}, ProgramFiles.split("ws/a/b.lx"));
-        assertNull(ProgramFiles.split("ws/../b.lx"));
-        assertNull(ProgramFiles.split("../ws/b.lx"));
+        assertArrayEquals(new String[]{"ws", "a/b.cs"}, ProgramFiles.split("ws/a/b.cs"));
+        assertNull(ProgramFiles.split("ws/../b.cs"));
+        assertNull(ProgramFiles.split("../ws/b.cs"));
         assertEquals(ProgramFiles.revision(""), ProgramFiles.revision(null), "ないファイルは空の内容と同じ版");
         assertNotEquals(ProgramFiles.revision("a"), ProgramFiles.revision("a\n"));
     }
@@ -369,13 +370,13 @@ class EditorConnectionTest {
                 assertEquals(7, mine.get("msgId").getAsInt());
                 assertEquals("ai", mine.get("host").getAsString());
                 // 開いていない文書は拒む
-                second.send("{\"action\":\"script_analyze\",\"msgId\":8,\"docId\":\"default/a.lx\",\"version\":1,\"text\":\"\"}");
+                second.send("{\"action\":\"script_analyze\",\"msgId\":8,\"docId\":\"default/a.cs\",\"version\":1,\"text\":\"\"}");
                 assertEquals("unknown_document", second.readJson().get("reason").getAsString());
                 // ping には同じ中身の pong
                 second.sendRaw(WebSocketFrames.clientFrame(true, WebSocketFrames.OP_PING, "hb".getBytes(StandardCharsets.UTF_8), MASK));
                 assertEquals("PONG:hb", second.read());
                 // 編集対象の切り替えは通知され、開き直しを求める
-                LocalWebSocketServer.setActiveVm(VmKind.ENTITY, "biomob_7", "biomob_7", "", "main.lx");
+                LocalWebSocketServer.setActiveVm(VmKind.ENTITY, "biomob_7", "biomob_7", "", "main.cs");
                 JsonObject linked = second.readJson();
                 assertEquals("biomob_7", linked.get("workspaceId").getAsString());
                 // 壊れた JSON にも応答する
@@ -411,7 +412,7 @@ class EditorConnectionTest {
             }
         }, 100);
         EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "");
-        JsonObject r = svc.handle(s, json("{\"action\":\"script_open\",\"docId\":\"ws1/a.lx\"}"));
+        JsonObject r = svc.handle(s, json("{\"action\":\"script_open\",\"docId\":\"ws1/a.cs\"}"));
         assertEquals("load_failed", r.get("reason").getAsString());
         assertEquals(java.util.Set.of(), s.openDocuments());
     }

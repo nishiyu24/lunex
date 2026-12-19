@@ -34,7 +34,7 @@ class ScriptRefactorTest {
     }
 
     private static Declarations decls(String src) {
-        return src.contains("async Task main(") ? ScriptRunner.ASYNC_DECLS : ScriptRunner.DECLS;
+        return src.contains("async Task Main(") ? ScriptRunner.ASYNC_DECLS : ScriptRunner.DECLS;
     }
 
     /** {@code main} の本体（または {@code n} 番目に見つかったブロック）の並び。 */
@@ -75,55 +75,61 @@ class ScriptRefactorTest {
     @Test
     void extractedStatementsTakeOuterVariablesAsParametersAndBehaveTheSame() {
         String src = """
-                void main() {
-                    int total = 0;
-                    var label = "sum";
-                    for (int i = 0; i < 4; i++) {
-                        total += i;
-                    }
-                    // 結果を出す
-                    console.log($"{label}: {total}");
-                    for (int k = 0; k < 2; k++) {
-                        if (k == 1) break;
-                        console.log(total * k);
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int total = 0;
+                        var label = "sum";
+                        for (int i = 0; i < 4; i++) {
+                            total += i;
+                        }
+                        // 結果を出す
+                        console.log($"{label}: {total}");
+                        for (int k = 0; k < 2; k++) {
+                            if (k == 1) break;
+                            console.log(total * k);
+                        }
                     }
                 }
                 """;
         String out = extractAndCompare(src, 0, 3, 4, "report", r -> r.ticks(3));
-        assertTrue(out.contains("    report(label, total);\n"), out);
-        assertTrue(out.contains("void report(string label, int total) {\n    // 結果を出す\n    console.log($\"{label}: {total}\");\n"), out);
+        assertTrue(out.contains("        report(label, total);\n"), out);
+        assertTrue(out.contains("    void report(string label, int total) {\n        // 結果を出す\n        console.log($\"{label}: {total}\");\n"), out);
         // ループの中の break はループごと切り出せば保てる
-        assertTrue(out.contains("\n        if (k == 1) break;\n"), out);
+        assertTrue(out.contains("\n            if (k == 1) break;\n"), out);
     }
 
     @Test
     void awaitMakesAnAsyncFunctionThatIsAwaited() {
         String src = """
-                async Task main() {
-                    int n = 3;
-                    console.log("start");
-                    await wait(2);
-                    console.log(n);
-                    await wait(1);
-                    console.log("end");
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        int n = 3;
+                        console.log("start");
+                        await wait(2);
+                        console.log(n);
+                        await wait(1);
+                        console.log("end");
+                    }
                 }
                 """;
         String out = extractAndCompare(src, 0, 2, 4, "middle", r -> r.ticks(10));
-        assertTrue(out.contains("    await middle(n);\n"), out);
-        assertTrue(out.contains("async Task middle(int n) {\n    await wait(2);\n"), out);
+        assertTrue(out.contains("        await middle(n);\n"), out);
+        assertTrue(out.contains("    async Task middle(int n) {\n        await wait(2);\n"), out);
     }
 
     @Test
     void eventHandlersAndClosuresStillSeeTheSameValues() {
         String src = """
-                void main() {
-                    int[] seen = [0];
-                    int offset = 10;
-                    on("ping", v => {
-                        seen[0] = v + offset;
-                        console.log(seen[0]);
-                    });
-                    echo("x");
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int[] seen = [0];
+                        int offset = 10;
+                        on("ping", v => {
+                            seen[0] = v + offset;
+                            console.log(seen[0]);
+                        });
+                        echo("x");
+                    }
                 }
                 """;
         String out = extractAndCompare(src, 0, 2, 2, "listen", r -> {
@@ -139,15 +145,17 @@ class ScriptRefactorTest {
     @Test
     void narrowedNullableVariablesBecomeNonNullParameters() {
         String src = """
-                string? pick(int n) {
-                    return n > 0 ? "abc" : null;
-                }
+                public class Program : MachineScript {
+                    string? pick(int n) {
+                        return n > 0 ? "abc" : null;
+                    }
 
-                void main() {
-                    string? s = pick(1);
-                    if (s != null) {
-                        console.log(s.length);
-                        console.log(s);
+                    public override void Main() {
+                        string? s = pick(1);
+                        if (s != null) {
+                            console.log(s.length);
+                            console.log(s);
+                        }
                     }
                 }
                 """;
@@ -160,53 +168,57 @@ class ScriptRefactorTest {
 
     @Test
     void extractionThatWouldChangeTheMeaningIsRefused() {
-        String assigns = "void main() {\n    int total = 0;\n    total += 1;\n    console.log(total);\n}\n";
+        String assigns = "public class Program : MachineScript {\npublic override void Main() {\n    int total = 0;\n    total += 1;\n    console.log(total);\n}\n}\n";
         assertEquals("assigns_outer", extract(assigns, 0, 1, 1, "f").reason());
-        String usedAfter = "void main() {\n    int a = 1;\n    console.log(a);\n}\n";
+        String usedAfter = "public class Program : MachineScript {\npublic override void Main() {\n    int a = 1;\n    console.log(a);\n}\n}\n";
         assertEquals("used_after", extract(usedAfter, 0, 0, 0, "f").reason());
-        String returns = "int g() {\n    console.log(1);\n    return 2;\n}\n\nvoid main() {\n    console.log(g());\n}\n";
+        String returns = "public class Program : MachineScript {\n    int g() {\n        console.log(1);\n        return 2;\n    }\n\n    public override void Main() {\n        console.log(g());\n    }\n}\n";
         assertEquals("return", extract(returns, 0, 0, 1, "f").reason());
-        String breaks = "void main() {\n    for (int i = 0; i < 3; i++) {\n        console.log(i);\n        break;\n    }\n}\n";
+        String breaks = "public class Program : MachineScript {\npublic override void Main() {\n    for (int i = 0; i < 3; i++) {\n        console.log(i);\n        break;\n    }\n}\n}\n";
         assertEquals("jump", extract(breaks, 1, 0, 1, "f").reason());
-        String continues = "void main() {\n    for (int i = 0; i < 3; i++) {\n        continue;\n    }\n}\n";
+        String continues = "public class Program : MachineScript {\npublic override void Main() {\n    for (int i = 0; i < 3; i++) {\n        continue;\n    }\n}\n}\n";
         assertEquals("jump", extract(continues, 1, 0, 0, "f").reason());
-        String localFn = "void main() {\n    void hello() {\n        console.log(1);\n    }\n    hello();\n}\n";
+        String localFn = "public class Program : MachineScript {\npublic override void Main() {\n    void hello() {\n        console.log(1);\n    }\n    hello();\n}\n}\n";
         assertEquals("local_function", extract(localFn, 0, 1, 1, "f").reason());
         // ラムダが捕まえる変数が後で変わる（元は新しい値を見る）
         String captured = """
-                void main() {
-                    int n = 1;
-                    on("ping", v => {
-                        console.log(n + v);
-                    });
-                    n = 2;
+                public class Program : MachineScript {
+                    public override void Main() {
+                        int n = 1;
+                        on("ping", v => {
+                            console.log(n + v);
+                        });
+                        n = 2;
+                    }
                 }
                 """;
         assertEquals("reassigned_outer", extract(captured, 0, 1, 1, "f").reason());
         // await の後で読む変数が他のタスクで変わりうる
         String waits = """
-                async Task main() {
-                    int n = 1;
-                    on("ping", v => {
-                        n = v;
-                    });
-                    await wait(5);
-                    console.log(n);
+                public class Program : MachineScript {
+                    public override async Task Main() {
+                        int n = 1;
+                        on("ping", v => {
+                            n = v;
+                        });
+                        await wait(5);
+                        console.log(n);
+                    }
                 }
                 """;
         assertEquals("reassigned_outer", extract(waits, 0, 2, 3, "f").reason());
         // 書けない型（オブジェクトの形）
-        String shaped = "void main() {\n    var o = { radius: 1 };\n    console.log(o.radius);\n}\n";
+        String shaped = "public class Program : MachineScript {\npublic override void Main() {\n    var o = { radius: 1 };\n    console.log(o.radius);\n}\n}\n";
         assertEquals("unnamed_type", extract(shaped, 0, 1, 1, "f").reason());
         // 名前と場所
-        String ok = "void main() {\n    console.log(1);\n}\n";
-        assertEquals("name_in_use", extract(ok, 0, 0, 0, "main").reason());
+        String ok = "public class Program : MachineScript {\npublic override void Main() {\n    console.log(1);\n}\n}\n";
+        assertEquals("name_in_use", extract(ok, 0, 0, 0, "Main").reason());
         assertEquals("name_in_use", extract(ok, 0, 0, 0, "console").reason());
         assertEquals("bad_name", extract(ok, 0, 0, 0, "1x").reason());
         assertEquals("bad_name", extract(ok, 0, 0, 0, "while").reason());
         assertEquals("top_level", Refactor.extract(target(ok, ScriptRunner.DECLS).tree(), target(ok, ScriptRunner.DECLS).analysis().check(),
                 ScriptRunner.DECLS, "0:body", 0, 0, "f").reason());
-        String broken = "void main() {\n    console.log(undefinedName);\n}\n";
+        String broken = "public class Program : MachineScript {\npublic override void Main() {\n    console.log(undefinedName);\n}\n}\n";
         assertEquals("has_errors", extract(broken, 0, 0, 0, "f").reason());
         assertEquals("bad_index", extract(ok, 0, 0, 3, "f").reason());
     }
@@ -256,15 +268,17 @@ class ScriptRefactorTest {
     @Test
     void renameChangesTheDeclarationAndEveryReferenceOnly() {
         String src = """
-                int helper(int x) => x + 1;
+                public class Program : MachineScript {
+                    int helper(int x) => x + 1;
 
-                void main() {
-                    int total = 0;
-                    foreach (var item in [1, 2]) {
-                        total += helper(item);
+                    public override void Main() {
+                        int total = 0;
+                        foreach (var item in [1, 2]) {
+                            total += helper(item);
+                        }
+                        var o = { total: 1 };
+                        console.log(total + o.total);
                     }
-                    var o = { total: 1 };
-                    console.log(total + o.total);
                 }
                 """;
         Refactor.Result r = rename(src, "total", 1, "sum"); // 参照から
@@ -278,7 +292,7 @@ class ScriptRefactorTest {
         // 別の名前を隠す・隠される
         assertEquals("captured", rename(src, "item", 0, "total").reason(), "外側の total を隠す");
         assertEquals("captured", rename(src, "total", 0, "helper").reason(), "一番外側の helper を隠す");
-        assertEquals("not_renamable", rename(src, "main", 0, "start").reason());
+        assertEquals("not_renamable", rename(src, "Main", 0, "Start").reason());
         assertEquals("not_renamable", rename(src, "console", 0, "out").reason());
         assertEquals("bad_name", rename(src, "total", 0, "for").reason());
         assertEquals(src.replace("\n\n\n", "\n\n"), rename(src, "total", 0, "total").text());

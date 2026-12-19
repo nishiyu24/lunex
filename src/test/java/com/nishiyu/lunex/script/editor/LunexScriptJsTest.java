@@ -49,14 +49,14 @@ class LunexScriptJsTest {
         EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws", "");
         com.google.gson.JsonObject open = new com.google.gson.JsonObject();
         open.addProperty("action", "script_open");
-        open.addProperty("docId", "ws/a.lx");
+        open.addProperty("docId", "ws/a.cs");
         service.handle(s, open);
         com.google.gson.JsonObject analyze = new com.google.gson.JsonObject();
         analyze.addProperty("action", "script_analyze");
-        analyze.addProperty("docId", "ws/a.lx");
+        analyze.addProperty("docId", "ws/a.cs");
         analyze.addProperty("version", 1);
-        analyze.addProperty("text", "void main() {\n    int total = 0;\n    for (int i = 0; i < 3; i++) {\n        total += i;\n    }\n"
-                + "    console.log(total + undefinedName);\n}\n");
+        analyze.addProperty("text", "public class Program : MachineScript {\n    public override void Main() {\n        int total = 0;\n"
+                + "        for (int i = 0; i < 3; i++) {\n            total += i;\n        }\n        console.log(total + undefinedName);\n    }\n}\n");
         analyze.addProperty("blocks", true);
         com.google.gson.JsonObject catalog = new com.google.gson.JsonObject();
         catalog.addProperty("action", "script_catalog");

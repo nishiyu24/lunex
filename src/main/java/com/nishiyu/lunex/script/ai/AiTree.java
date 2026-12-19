@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * {@code main} が返した木の形（PE-5）。ワーカーがスクリプトの値（{@link AiValues} の Node）から作り、主スレッドがこれから
+ * {@code Main} が返した木の形（PE-5）。ワーカーがスクリプトの値（{@link AiValues} の Node）から作り、主スレッドがこれから
  * {@code BtNode} の木を組む（{@link MobAi}）。スクリプトの関数は持たず、条件と行動の関数は番号（{@code slot}）で指す。
  *
  * @param kind     {@link #CHECK}・{@link #RUN} か、BT のノードの ID（{@code lunex:composite/sequence}）

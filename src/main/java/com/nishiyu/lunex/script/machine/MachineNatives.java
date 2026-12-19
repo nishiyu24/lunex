@@ -277,7 +277,7 @@ final class MachineNatives implements ScriptLedger.Binder {
         });
         fn("machine.getBootProgram", c -> {
             String p = machine(c).getCore().getProgramName();
-            return p == null || p.isEmpty() ? "startup.lx" : p;
+            return p == null || p.isEmpty() ? "startup.cs" : p;
         });
         fn("machine.setBootProgram", c -> {
             machine(c).getCore().setProgramName(c.stringArg(0));

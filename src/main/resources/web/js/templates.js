@@ -5,23 +5,27 @@ export const Templates = {
         {
             id: "basic",
             name: "Basic Structure (Hello World)",
-            code: `void main() {
-    console.log("Hello!");
-    system.chat("Hello!");
+            code: `public class Program : MachineScript {
+    public override void Main() {
+        console.log("Hello!");
+        system.chat("Hello!");
+    }
 }
 `
         },
         {
             id: "loop",
             name: "Loop Processing (wait between steps)",
-            code: `void main() {
-    count();
-}
+            code: `public class Program : MachineScript {
+    public override void Main() {
+        Count();
+    }
 
-async Task count() {
-    for (int i = 1; i <= 5; i++) {
-        system.chat($"Iteration: {i}");
-        await wait(20);
+    async Task Count() {
+        for (int i = 1; i <= 5; i++) {
+            system.chat($"Iteration: {i}");
+            await wait(20);
+        }
     }
 }
 `
@@ -29,10 +33,12 @@ async Task count() {
         {
             id: "event",
             name: "Event Handling (network)",
-            code: `void main() {
-    on("net_receive", (senderIp, port, data) => {
-        console.log($"{senderIp}:{port} {data}");
-    });
+            code: `public class Program : MachineScript {
+    public override void Main() {
+        on("net_receive", (senderIp, port, data) => {
+            console.log($"{senderIp}:{port} {data}");
+        });
+    }
 }
 `
         }

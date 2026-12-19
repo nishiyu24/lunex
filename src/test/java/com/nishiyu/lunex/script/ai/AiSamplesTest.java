@@ -36,7 +36,7 @@ class AiSamplesTest {
     static final List<String> SAMPLES = List.of("boss", "npc", "maid");
 
     static String sample(String name) {
-        try (InputStream in = AiSamplesTest.class.getResourceAsStream("/data/lunex/lunex_ai/" + name + ".lx")) {
+        try (InputStream in = AiSamplesTest.class.getResourceAsStream("/data/lunex/lunex_ai/" + name + ".cs")) {
             assertNotNull(in, "見本 " + name);
             return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         } catch (IOException e) {
@@ -126,7 +126,7 @@ class AiSamplesTest {
         assertNotNull(root);
         String guide = Files.readString(root.resolve("docs/AI_GUIDE.md"), StandardCharsets.UTF_8).replace("\r\n", "\n");
         for (String name : SAMPLES) {
-            assertTrue(guide.contains("```lunex\n" + sample(name) + "```"), "docs/AI_GUIDE.md に " + name + ".lx をそのまま載せる");
+            assertTrue(guide.contains("```csharp\n" + sample(name) + "```"), "docs/AI_GUIDE.md に " + name + ".cs をそのまま載せる");
         }
     }
 

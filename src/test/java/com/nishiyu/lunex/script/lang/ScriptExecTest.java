@@ -33,7 +33,7 @@ class ScriptExecTest {
     }
 
     private static List<String> run(String body) {
-        ScriptRunner r = runProgram("void main() {\n" + body + "\n}\n");
+        ScriptRunner r = runProgram("public class Program : MachineScript {\npublic override void Main() {\n" + body + "\n}\n}\n");
         assertEquals(List.of(), r.reported.stream().map(e -> e.describe(r.program.source())).toList(), "実行時の誤り");
         return r.logs;
     }
@@ -46,7 +46,7 @@ class ScriptExecTest {
 
     /** 誤りで止まることを確かめ、その誤りを返す。 */
     private static ScriptError failing(String body) {
-        ScriptRunner r = runProgram("void main() {\n" + body + "\n}\n");
+        ScriptRunner r = runProgram("public class Program : MachineScript {\npublic override void Main() {\n" + body + "\n}\n}\n");
         assertEquals(1, r.reported.size(), "誤りの数: " + r.reported);
         return r.reported.get(0);
     }
@@ -107,7 +107,7 @@ class ScriptExecTest {
     @Test
     void randomIntExpressionsMatchJavaSemantics() {
         Random rnd = new Random(7);
-        StringBuilder src = new StringBuilder("void main() {\n");
+        StringBuilder src = new StringBuilder("public class Program : MachineScript {\npublic override void Main() {\n");
         List<String> expected = new ArrayList<>();
         while (expected.size() < 400) {
             String[] e = intExpr(rnd, 4);
@@ -119,7 +119,7 @@ class ScriptExecTest {
                 // 0 除算・桁あふれの除算は別の試験
             }
         }
-        src.append("}\n");
+        src.append("}\n}\n");
         ScriptRunner r = runProgram(src.toString());
         assertEquals(List.of(), r.reported);
         assertEquals(expected, r.logs);
@@ -190,7 +190,7 @@ class ScriptExecTest {
     void randomDoubleExpressionsMatchJava() {
         Random rnd = new Random(11);
         double[] pool = {0.5, 1.25, -3.0, 1e-3, 7.0, 100.125, 3.0};
-        StringBuilder src = new StringBuilder("void main() {\n");
+        StringBuilder src = new StringBuilder("public class Program : MachineScript {\npublic override void Main() {\n");
         List<String> expected = new ArrayList<>();
         String[] ops = {"+", "-", "*", "/", "%"};
         for (int i = 0; i < 300; i++) {
@@ -206,7 +206,7 @@ class ScriptExecTest {
                     .append(" ").append(o1).append(" (").append(b).append(")) ").append(o2).append(" ")
                     .append(Double.toString(c)).append(");\n");
         }
-        src.append("}\n");
+        src.append("}\n}\n");
         ScriptRunner r = runProgram(src.toString());
         assertEquals(List.of(), r.reported);
         assertEquals(expected, r.logs);
@@ -235,12 +235,12 @@ class ScriptExecTest {
 
     @Test
     void errorPositionsPointAtTheFailingExpression() {
-        ScriptRunner r = runProgram("void main() {\n    int zero = 0;\n    console.log(10 / zero);\n}\n");
+        ScriptRunner r = runProgram("public class Program : MachineScript {\npublic override void Main() {\n    int zero = 0;\n    console.log(10 / zero);\n}\n}\n");
         ScriptError e = r.reported.get(0);
-        assertEquals(3, r.program.source().position(e.span().start()).line());
-        assertEquals("main", e.function());
+        assertEquals(4, r.program.source().position(e.span().start()).line());
+        assertEquals("Main", e.function());
         assertEquals("0 で割りました", e.message(Locale.JAPANESE));
-        assertTrue(e.describe(r.program.source()).startsWith("3:"), e.describe(r.program.source()));
+        assertTrue(e.describe(r.program.source()).startsWith("4:"), e.describe(r.program.source()));
     }
 
     // ------------------------------------------------------------------
@@ -423,12 +423,14 @@ class ScriptExecTest {
     @Test
     void topLevelFunctionsAndConstants() {
         ScriptRunner r = runProgram("""
-                const int LIMIT = 3;
-                const string NAME = "lx";
-                int Twice(int x) => x * 2;
+                public class Program : MachineScript {
+                    const int LIMIT = 3;
+                    const string NAME = "lx";
+                    int Twice(int x) => x * 2;
 
-                void main() {
-                    console.log($"{NAME}:{Twice(LIMIT)}");
+                    public override void Main() {
+                        console.log($"{NAME}:{Twice(LIMIT)}");
+                    }
                 }
                 """);
         assertEquals(List.of("lx:6"), r.logs);
@@ -542,15 +544,15 @@ class ScriptExecTest {
         for (DocExample ex : docExamples()) {
             CompiledProgram p = LunexScript.compile(ex.code(), LedgerDeclarations.forExample(ex.code()));
             assertFalse(p.functions().isEmpty(), ex.toString());
-            assertTrue(p.entrySlot() >= 0, ex + " の main");
+            assertTrue(p.entrySlot() >= 0, ex + " の Main");
         }
     }
 
     @Test
     void programIdIgnoresCommentsFormattingAndLocalNames() {
-        String a = "void main() {\n    int count = 1;\n    console.log(count + 1);\n}\n";
-        String b = "// コメント\nvoid main(){int   n=1; /* x */ console.log(n+1);}";
-        String c = "void main() {\n    int count = 1;\n    console.log(count + 2);\n}\n";
+        String a = "public class Program : MachineScript {\npublic override void Main() {\n    int count = 1;\n    console.log(count + 1);\n}\n}\n";
+        String b = "// コメント\npublic class Program:MachineScript{public override void Main(){int   n=1; /* x */ console.log(n+1);}}";
+        String c = "public class Program : MachineScript {\npublic override void Main() {\n    int count = 1;\n    console.log(count + 2);\n}\n}\n";
         String idA = ScriptRunner.compile(a).id();
         assertEquals(idA, ScriptRunner.compile(b).id(), "書式・コメント・ローカル変数の名前だけの違い");
         assertNotEquals(idA, ScriptRunner.compile(c).id(), "実行内容の違い");

@@ -238,7 +238,7 @@ public final class MobAi {
             } catch (RuntimeException e) {
                 // 大きすぎる・保存できない値。次の読み込みでは main からやり直す
                 state = null;
-                warnOnce("save", "AI {} の実行状態を保存できません（モブ {}。読み込み時に main からやり直します）: {}", id, mob.getUUID(), e.getMessage());
+                warnOnce("save", "AI {} の実行状態を保存できません（モブ {}。読み込み時に Main からやり直します）: {}", id, mob.getUUID(), e.getMessage());
             }
         }
         if (state != null) t.putByteArray("State", state);

@@ -110,7 +110,7 @@ export class BlockEditor {
         this.root.append(side, main);
         this.root.addEventListener("dragend", () => {
             dragging = null;
-            this.root.querySelectorAll(".lx-drop-ok").forEach(n => n.classList.remove("lx-drop-ok"));
+            this.root.querySelectorAll(".cs-drop-ok").forEach(n => n.classList.remove("lx-drop-ok"));
         });
         document.addEventListener("click", e => {
             if (this.popup && !this.popup.contains(e.target)) this.closePopup();
@@ -419,7 +419,7 @@ export class BlockEditor {
             const q = input.value.toLowerCase();
             let count = 0;
             if (target) {
-                const vars = varsInScope(this.session.index, target).filter(v => v.kind !== "function" || v.v !== "main")
+                const vars = varsInScope(this.session.index, target).filter(v => v.kind !== "function" || v.v !== "Main")
                     .filter(v => !q || v.v.toLowerCase().includes(q));
                 if (vars.length) list.append(el("div", "lx-palette-group", this.t.variables));
                 for (const v of vars) {
@@ -440,7 +440,7 @@ export class BlockEditor {
         input.addEventListener("keydown", e => {
             if (e.key === "Escape") this.closePopup();
             if (e.key === "Enter") {
-                const first = list.querySelector(".lx-popup-item");
+                const first = list.querySelector(".cs-popup-item");
                 if (first) first.click();
             }
         });

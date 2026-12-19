@@ -367,7 +367,7 @@ public final class ScriptLedger {
                 throw new IllegalArgumentException(e.source() + " " + e.qualified() + ": " + ex.getMessage(), ex);
             }
         }
-        b.entry(ctx.host().entry());
+        b.entry(ctx.host().entry(), ctx.host().baseClass());
         return b.build();
     }
 

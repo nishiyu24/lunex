@@ -21,7 +21,7 @@ import java.util.Map;
  *     .namespace("bt")
  *     .member("bt", "when", "Node (observe Func<bool> condition, Node child)")
  *     .global("wait", "Task (int ticks)")
- *     .entry("Node (Mob mob)")
+ *     .entry("Node (Mob mob)", "AiScript")
  *     .build();
  * }</pre>
  *
@@ -30,33 +30,43 @@ import java.util.Map;
  * 同じ名前の関数を 2 回宣言すると呼び方が増える（イベント名で引数が変わる {@code on} など。イベント名は {@code "command" name} と書く）。
  * {@code observe} を前に付けた関数は値を読むだけの関数で、条件（{@code bt.when} など）の中で呼べる。
  * 引数の型に付けると（{@code observe Func<bool> condition}）「渡す関数は副作用を持てない」の意味になる。
- * {@link Builder#entry} は入口の関数 {@code main} の形（ホストが決める）。
+ * {@link Builder#entry} は入口のメソッド {@code Main} の形とプログラムのクラスの基底（ホストが決める）。
  *
  * <p>ゲームの API の宣言は、PL-3 から宣言台帳（{@code ScriptLedger}）がこの形で作る。言語の試験は試験用の宣言を使う。
  */
 public final class Declarations {
 
-    /** 入口の関数の名前（C# の Main に当たる。ホストが形を決める）。 */
-    public static final String ENTRY_NAME = "main";
+    /** 入口のメソッドの名前（C# の Main。ホストが形を決め、プログラムのクラスが {@code public override} で書く）。 */
+    public static final String ENTRY_NAME = "Main";
 
     private final Map<String, Type> namedTypes;
     private final Map<String, Type> globals;
     private final Type.Function entry;
+    private final String baseClass;
 
-    private Declarations(Map<String, Type> namedTypes, Map<String, Type> globals, Type.Function entry) {
+    private Declarations(Map<String, Type> namedTypes, Map<String, Type> globals, Type.Function entry, String baseClass) {
         this.namedTypes = Collections.unmodifiableMap(namedTypes);
         this.globals = Collections.unmodifiableMap(globals);
         this.entry = entry;
+        this.baseClass = baseClass;
     }
 
-    /** 入口の関数 {@code main} の形。null なら入口を求めない（式や関数だけを調べるとき）。 */
+    /** 入口のメソッド {@code Main} の形。null なら入口を求めない（部品だけを調べるとき）。 */
     public Type.Function entry() {
         return entry;
     }
 
-    /** 入口を求めない同じ宣言（関数や文を切り出して調べるとき）。 */
+    /**
+     * プログラムのクラスが継承する基底のクラス（{@code AiScript}・{@code MachineScript} など。PC-1）。入口があるときだけ決まる。
+     * null なら基底を書かない（入口を求めない宣言）。
+     */
+    public String baseClass() {
+        return baseClass;
+    }
+
+    /** 入口と基底を求めない同じ宣言（メソッドだけを調べるとき）。 */
     public Declarations withoutEntry() {
-        return entry == null ? this : new Declarations(namedTypes, globals, null);
+        return entry == null ? this : new Declarations(namedTypes, globals, null, null);
     }
 
     /** 型注釈で使える名前（宣言した型と別名）。 */
@@ -84,16 +94,24 @@ public final class Declarations {
         private final Map<String, Type> namedTypes = new LinkedHashMap<>();
         private final Map<String, Type> globals = new LinkedHashMap<>();
         private Type.Function entry;
+        private String baseClass;
 
         private Builder() {
         }
 
-        /** 入口の関数 {@code main} の形（{@code "Node (Mob mob)"}・{@code "void ()"}）。 */
-        public Builder entry(String signature) {
+        /**
+         * 入口のメソッド {@code Main} の形（{@code "Node (Mob mob)"}・{@code "void ()"}）と、プログラムのクラスの基底
+         * （{@code "AiScript"} など）。プログラムは {@code public class 名前 : 基底 { public override 形 Main(…) { … } }} と書く。
+         */
+        public Builder entry(String signature, String baseClass) {
             if (!(parse(signature) instanceof Type.Function f) || !f.typeParams().isEmpty()) {
                 throw new IllegalArgumentException("entry must be a function signature: " + signature);
             }
+            if (baseClass == null || !baseClass.matches("[A-Z][A-Za-z0-9]*")) {
+                throw new IllegalArgumentException("base class must be a PascalCase name: " + baseClass);
+            }
             entry = f;
+            this.baseClass = baseClass;
             return this;
         }
 
@@ -153,7 +171,7 @@ public final class Declarations {
         }
 
         public Declarations build() {
-            return new Declarations(new LinkedHashMap<>(namedTypes), new LinkedHashMap<>(globals), entry);
+            return new Declarations(new LinkedHashMap<>(namedTypes), new LinkedHashMap<>(globals), entry, baseClass);
         }
 
         Type.Opaque ownerOf(String owner) {

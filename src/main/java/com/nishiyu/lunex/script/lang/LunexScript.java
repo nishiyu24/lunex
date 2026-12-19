@@ -11,7 +11,7 @@ import com.nishiyu.lunex.script.lang.types.Declarations;
 import java.util.List;
 
 /**
- * Lunex Script（拡張子 {@code .lx}）の入口。構文解析・書式化・名前解決と型検査をまとめる。
+ * Lunex Script（拡張子 {@code .cs}）の入口。構文解析・書式化・名前解決と型検査をまとめる。
  *
  * <p>{@code script/lang/} は Minecraft・NeoForge・MOD の他の領域に依存しない（{@code PackageLayoutTest} で検査する）。
  * ゲームへの接続と保存形式の変換は {@code script/} の側に置く（PL-6 以降）。
@@ -21,7 +21,7 @@ import java.util.List;
  */
 public final class LunexScript {
 
-    public static final String FILE_EXTENSION = ".lx";
+    public static final String FILE_EXTENSION = ".cs";
 
     private LunexScript() {
     }

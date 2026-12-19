@@ -1,6 +1,6 @@
 # Lunex Script 言語と実行環境の設計
 
-**Draft v1.3 ｜ 2026-12-19 ｜ Lunex Script、拡張子 `.lx`**
+**Draft v1.4 ｜ 2026-12-19 ｜ Lunex Script、拡張子 `.cs`（PC-1 から。PL では `.lx`）**
 
 **条件付きで採用を推奨する。** 文字とブロックで同じプログラムを編集し、Java で検査・実行を一元化する方針は、スコープの分かりにくさと二重実装を解消できる。実装上の難所は、途中で止めた処理を正しく再開することと、既存ホストを動かしたまま移行することにある。**PL-2 で中断・復元・負荷制御を実証してから API 全体に展開する。**
 
@@ -26,11 +26,13 @@
 
 **PL-7 を実装した（2026-12-19。破壊的変更）。** これで PL を終えた。Lunex Script 以外のスクリプトの実行環境と、その公開 API・台帳・同梱のプログラム・ブラウザの部品を消した。パッケージは 5 領域になった。台帳の説明はすべて宣言に書き、ノードから導かず宣言で書き表す BT のノードは `coversNodes` で示す。動かすプログラムは `.lx` だけで、ほかの拡張子は特別に扱わない。旧ワールドの互換（BioPrinter の古い保存形式、名前空間のない ID、実行状態の保存形式の版 1）も読まない。`.lx` 以外のファイル（HTML・CSS・JSON・txt）を文字で直す旧来の保存の経路は残した。規則は [§5.9](#pl7-rules)、結果と残件は [§10.11](#pl7-results-lang)・[全体計画](COMPILATION_SPEC.md#pl7-results)。**実機とブラウザでの確認はまだしていない。** 次は P2（[全体計画](COMPILATION_SPEC.md#plan-roadmap)）。
 
-- [監査結果](#audit) ／ [合意済みの方針](#decisions) ／ [記述例](#examples) ／ [型と構文](#language)
+**PC-1 を実装した（2026-12-19。破壊的変更）。** PL を終えた後、利用者の判断で Lunex Script を C# の部分集合へ移すことにした（PC。[§2.2](#pc0-decisions)）。目標は、Lunex Script で通るプログラムが、Lunex の型の宣言（スタブ）を足せば C# のコンパイラーでも同じ意味で通ること。PC-1 では外枠を C# にした。拡張子は `.cs` になった。プログラムは `using` とクラス 1 つで書く。クラスはホストの基底クラス（`MachineScript`・`MobScript`・`AiScript`・`ScreenScript`）を継承し、`public override … Main(…)` から動く。クラスの変数（フィールド）は個体ごとの状態で、実行状態と一緒に保存する。API の名前（camelCase）、オブジェクト `{ a: 1 }`、`json` などは、PC-2〜3 で C# の書き方に移すまで残る。そのため **PC-1 の時点のプログラムは、まだ C# のコンパイラーでは通らない**。`.lx` のファイルは読まなくなった。自動の変換はない（[移行の手順](#pc1-rules)）。規則は [§4.5](#pc1-rules)、結果と残件は [§10.12](#pc1-results)・[全体計画](COMPILATION_SPEC.md#pc1-history) にある。**ブラウザと実機での確認はまだしていない。** 次は PC-2（[§2.3](#pc-plan)）。
+
+- [監査結果](#audit) ／ [合意済みの方針](#decisions) ／ [C# の部分集合へ（PC）](#pc0-decisions) ／ [記述例](#examples) ／ [型と構文](#language)
 - [実行](#runtime) ／ [保存と復元](#persistence) ／ [台帳](#catalog) ／ [エディタ](#editor)
 - [互換性と撤去](#migration) ／ [段別の検証](#phases) ／ [未決事項](#open)
 
-本書は PL の仕様案。全体の着手順と進捗は [COMPILATION_SPEC.md §10.3](COMPILATION_SPEC.md#plan-roadmap) で管理する。[BioMob のビヘイビアツリー](BEHAVIOR_TREE.md) は Java 側の仕様。以下の `lunex` の例は PL-3 の台帳の宣言で型検査を通る。[§3.1](#examples) の共有 AI は PE-5 から、[§3.2](#examples) のマシンの例は PL-6a から、モブの個別プログラム（[MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md)）は PL-6b からゲームの中で動く。画面のホストは PL-6c でつないだ（[MACHINE_GUIDE.md §3.5](MACHINE_GUIDE.md#35-画面のスクリプトクライアント)）が、画面のスクリプトを読み込む Enderframe の連携を退避しているので、画面の例は今のビルドではゲームの中で動かない。
+本書は PL の仕様案。全体の着手順と進捗は [COMPILATION_SPEC.md §10.3](COMPILATION_SPEC.md#plan-roadmap) で管理する。[BioMob のビヘイビアツリー](BEHAVIOR_TREE.md) は Java 側の仕様。以下の例（` ```csharp ` の囲み。PC-1 より前は ` ```lunex `）は PL-3 の台帳の宣言で型検査を通る。[§3.1](#examples) の共有 AI は PE-5 から、[§3.2](#examples) のマシンの例は PL-6a から、モブの個別プログラム（[MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md)）は PL-6b からゲームの中で動く。画面のホストは PL-6c でつないだ（[MACHINE_GUIDE.md §3.5](MACHINE_GUIDE.md#35-画面のスクリプトクライアント)）が、画面のスクリプトを読み込む Enderframe の連携を退避しているので、画面の例は今のビルドではゲームの中で動かない。
 
 <a id="audit"></a>
 
@@ -71,7 +73,7 @@ PL-5 で 4 項目の部品と自動試験はそろえた（[§10.5](#pl5-results
 | LO-3 | 字句解析、構文、型、スコープ、書式、コンパイル、実行、組み込み宣言を Java に一元化する。ブラウザは入力と表示を担当する |
 | LO-4 | ブロックスコープのローカル変数（型を書いた宣言・`var`・`const`）を使う。型は可能な限り推論し、編集中に検査する（v0.4 までは `let` と `const`） |
 | LO-5 | スクリプト専用スレッドを持たず、tick ごとの命令予算で進める。中断状態をデータとして保存できるようにする |
-| LO-6 | C# に近い構文と厳密な型を採用する。型を前に書く宣言、`var` による推論、`int`・`double`・`bool`・`string`、必須の `;`、ホストが形を決める `main` から実行する。暗黙のグローバル、等価比較での暗黙変換、`undefined` は導入しない（v0.4 までは「JavaScript に近い構文と TypeScript 風の型注釈」） |
+| LO-6 | C# に近い構文と厳密な型を採用する。型を前に書く宣言、`var` による推論、`int`・`double`・`bool`・`string`、必須の `;`、ホストが形を決める入口から実行する（PC-1 からはホストの基底クラスの `Main` を override する）。PC で C# の部分集合に改める（[§2.2](#pc0-decisions)。2026-12-19）。暗黙のグローバル、等価比較での暗黙変換、`undefined` は導入しない（v0.4 までは「JavaScript に近い構文と TypeScript 風の型注釈」） |
 
 [全体計画の LN](COMPILATION_SPEC.md#plan-audit) は、専用スレッドで判断する方式まで含めた当初の合意。PE-5 の前に利用者の判断で改めた（2026-12-19）。判断は Lunex Script の命令列で、サーバーの tick の終わりに固定数のスレッドで並列に動かす。イベント駆動、種類ごとの共有、約 1 tick の遅れの許容は保つ（[§5.5](#pe5-rules)）。LO-5 の「スクリプト専用スレッドを持たない」とは、個体ごと・プログラムごとのスレッドを持たないという意味で整合する（ワーカーは全個体で共有する数本）。
 
@@ -83,19 +85,19 @@ PL-5 で 4 項目の部品と自動試験はそろえた（[§10.5](#pl5-results
 
 | 項目 | 決定 | 理由と代償 |
 | --- | --- | --- |
-| 名前・拡張子 | Lunex Script、`.lx` | v0.3 の候補のまま |
+| 名前・拡張子 | Lunex Script、`.lx` | v0.3 の候補のまま。PC-1 で `.cs` に改めた（[§2.2](#pc0-decisions)） |
 | 実装方式 | 字句解析、構文解析（再帰下降）、書式化、型検査を Java で自作した。実行器も PL-2 で自作する | §5.1 の推奨どおり。既存エンジンでは、中断した状態の保存と、未対応構文の診断を作り込む必要がある。代償は、C# と違う動作が出たときに自分たちで直すこと |
 | 宣言 | `int count = 0;`・`string task = "idle";` のように型を前に書く。`var e = pick();` で初期値から推論できる。初期値は必須。定数は `const int MAX = 10;` | C# と同じ。代償として、文の頭が宣言か式かを先読みで決める（`Entity? e = …` と `a ? b : c` など。[§4.4](#pl-rules)） |
 | 数値 | `int`（32 ビット、桁あふれは折り返す）と `double`。`int` → `double` だけ暗黙に変わり、逆は `(int)x`（小数点以下を切り捨て）。`5 / 2` は `2` | C# と同じ。代償は、JS に慣れた人には `5 / 2` が `2.5` にならないのが分かりにくいこと |
 | 文末 | `;` は必須。抜けていれば、前の字句の直後を指して診断し、続きを読む | JS の自動挿入の落とし穴（`(` で始まる行が前の行に続く）がなくなる |
-| 入口 | ホストが `main` の形を決める。AI は `Node main(Mob mob)`、マシンは `void main()`。一番外側に書けるのは関数と `const` だけ。ファイルの場所が ID になる（`ai.define` は不要） | C# の `Main` と同じ考え方。代償は、1 つのファイルに AI を 1 つしか書けないこと |
+| 入口 | ホストが `main` の形を決める。AI は `Node main(Mob mob)`、マシンは `void main()`。一番外側に書けるのは関数と `const` だけ。ファイルの場所が ID になる（`ai.define` は不要） | C# の `Main` と同じ考え方。代償は、1 つのファイルに AI を 1 つしか書けないこと。PC-1 でクラスの `public override … Main` に改めた |
 | `==` | `==`・`!=` だけ。`===`・`!==` は「`==` と書く」と診断し、`==` として読み続ける。重なりのない型どうしは比べられない（`no_overlap`） | C# と同じ |
 
 次の項目は利用者に任された（「いい感じに融合」）。C# を基準にして、ゲームの API と短く書けることを優先した。
 
 | 項目 | 決定 | 理由と代償 |
 | --- | --- | --- |
-| API の名前 | camelCase のまま（`console.log`、`Math.abs`、`JSON.parse`、`xs.length`、`mob.sense`）。入口も小文字の `main` | 既存の API・台帳・ブラウザ側の名前と揃う。代償は C# の PascalCase（`Console.WriteLine`、`Math.Abs`、`Count`）と違うこと。変えるなら台帳を作る PL-3 より前に決める |
+| API の名前 | camelCase のまま（`console.log`、`Math.abs`、`JSON.parse`、`xs.length`、`mob.sense`）。入口も小文字の `main` | 既存の API・台帳・ブラウザ側の名前と揃う。代償は C# の PascalCase（`Console.WriteLine`、`Math.Abs`、`Count`）と違うこと。変えるなら台帳を作る PL-3 より前に決める。PC-3 で PascalCase に改める（[§2.3](#pc-plan)） |
 | 丸め | `Math.floor`・`ceil`・`round`・`trunc` は `int` を返す | C# の `Math.Floor` は `double` を返すので、`(int)Math.Floor(x)` と書く手間を省いた。C# とは違う |
 | 文字列 | `"…"` と C# のエスケープ。埋め込みは `$"価格: {price}"`（中括弧は `{{`・`}}`）。`'…'` と `` `…` `` は代わりの書き方を示して誤り | C# と同じ。`char` 型は入れない |
 | 文字列の連結 | 片方が文字列なら、数・`bool`・`json` をつなげられる（`"a" + 1`） | C# と同じ。ゲームの値（`Entity` など）は表示の形が決まっていないのでつなげられない |
@@ -108,40 +110,104 @@ PL-5 で 4 項目の部品と自動試験はそろえた（[§10.5](#pl5-results
 | 文にできる式 | 代入・呼び出し・`++`・`--`・`await`・`new` だけ。`a + 1;` は誤り | C# と同じ |
 | `null` | `T?` で書く。同じ関数の中の確認で絞り込む。後で代入しない変数の絞り込みは、ラムダへ持ち込める | 詳しくは [§4.4](#pl-rules) |
 
+<a id="pc0-decisions"></a>
+
+### 2.2 PC-0 の判断（2026-12-19）
+
+PL-7 の後、利用者から次の依頼があった。「C# のようなもので中途半端なので、C# ライクに移行し、少しずつ拡充したい。`.cs` にし、基本構文も C# にする」。次の 4 点は利用者が選んだ（どれも推奨案）。
+
+| 項目 | 決定 | 理由と代償 |
+| --- | --- | --- |
+| 目標 | C# の部分集合にする。Lunex Script で通るプログラムは、Lunex の型の宣言（スタブ）を足せば、C# でも同じ意味で通る。逆は保証しない（C# の多くの機能は対象外のまま） | C# の資料と IDE の知識で、書き方をそのまま調べられる。代償は Lunex 独自の短い書き方を手放すこと（`{ radius: 12 }` のオプション、`json`、`int` を返す `Math.floor`）。オプションは名前付き引数で書くので、呼び出しは長くなる |
+| 外枠 | クラスで包む。`public class 名前 : 基底 { フィールド; メソッド; public override 戻り値 Main(…) { … } }`。基底はホストが決める | C# のプログラムの形と同じで、フィールドを個体ごとの状態として自然に読める。代償は、短いプログラムでも外枠が 3 行要ること。C# のトップレベルの文は、個体ごとの状態とホストの入口の形を表せないので採らない |
+| API の名前 | PascalCase に改める（`Console.WriteLine`、`mob.Sense`、`Math.Abs`、`xs.Count`）。イベントは C# のイベント（`mob.Command += …`）、オプションは名前付き引数にする | C# の慣例と揃う。代償は、台帳・ブラウザ・見本・ガイドの名前をすべて変えること（PC-2〜4）。アドオンの宣言も変わる |
+| 進め方 | 段に分け（[§2.3](#pc-plan)）、PC-1（外枠と `.cs`）から実装する | 一度に変えると、言語・台帳・エディタの不具合を切り分けられない |
+
+次の項目は設計で決めた（利用者には確かめていない）。
+
+| 項目 | 決定 | 理由と代償 |
+| --- | --- | --- |
+| 拡張子 | `.cs`。`.lx` は知らない拡張子になる（`a.lx` には `.cs` を足す）。読み替えも自動の変換もしない | PL-7 の「旧ワールドの互換は持たない」と同じ判断。代償は、PC-1 より前のプログラムが動かなくなること。直すには名前を `.cs` に変え、クラスで包む（[§4.5](#pc1-rules)） |
+| 基底クラス | `MachineScript`・`MobScript`・`AiScript`・`ScreenScript`（`HostKind.baseClass`）。実体の型はなく、宣言（`Declarations.baseClass`）に名前だけを持つ | ファイルがどのホスト向けかを、書き手と検査の両方が分かる。PC-5 で同じ名前の C# の抽象クラスをスタブとして作る |
+| 入口 | `Main`。`public override` が必須で、`static` は付けない | 基底クラスの抽象メソッドを実装する形にすれば、PC-5 のスタブで C# のコンパイラーが入口の形を検査できる。代償は、C# の `static void Main` と見た目が違うこと |
+| using | `System`・`System.Collections.Generic`・`System.Linq`・`System.Threading.Tasks`・`Lunex` だけを書ける（書かなくても名前は使える）。`using static` と別名は対象外 | C# で書いたファイルを貼れるように受け付ける。名前の解決には使わない（名前空間の区別がまだない） |
+| フィールド | 個体ごと（`static` のフィールドは誤り）。`int`・`double`・`bool`・`T?` は、初期値を書かなければ `0`・`0.0`・`false`・`null`。ほかの型は初期値が要る。初期値ではインスタンスのメンバーを読めず（C# と同じ）、関数を呼べない（C# より厳しい） | AI はモブごとに個体を作るので、`static` の共有は保存と並列の判断を壊す。関数の呼び出しを禁じた理由: 初期化中の観測が次の区間でのやり直し（PE-5 の `NOT_READY`）になったとき、フィールドの初期値が 2 度動かないようにするため。`Main` の中で代入すれば同じことができる |
+| メンバーの解決 | フィールドとメソッドは、宣言の順によらず参照できる。ローカル変数でフィールドを隠してよい（C# と同じ）。`this` はまだない | `this` は PC の後の拡充で入れる。それまでは、隠したフィールドを読めない |
+| 中括弧 | K&R（開き括弧を行末に書く）のまま | Allman（C# の慣例）にすると、全文書・全試験の正規形が変わる。必要なら書式化の設定として後で足す |
+| 文書の囲み | ` ```csharp `（` ```lunex ` から改めた） | GitHub などで C# として色分けされる。試験（`ScriptTestSupport.docExamples`）は ` ```csharp ` の囲みを抜き出す |
+
+<a id="pc-plan"></a>
+
+### 2.3 PC の段（C# の部分集合への移行）
+
+全体の順番は [全体計画 §10.3](COMPILATION_SPEC.md#plan-roadmap) で管理する。PC-2 以降の中身は案で、各段の前に見直す。
+
+| 段 | 作るもの | 終わりの判定 |
+| --- | --- | --- |
+| PC-0 | 方針と段の設計（[§2.2](#pc0-decisions)・本節） | 決定を本書と全体計画に記録する。済み |
+| PC-1 | `.cs`、`using`、クラスの外枠、修飾子、フィールド、`Main` | 実装済み（[§10.12](#pc1-results)） |
+| PC-2 | 標準ライブラリを C# の名前と型に移す。`Console.WriteLine`、`Math.Abs` など（`Math.Floor` は `double` を返す）、`List<T>`（`Count`・`Add`）と `T[]`（`Length`）、`Dictionary<K, V>`（`Map` の代わり）、`string` の C# のメソッド。`json` は `dynamic` にする（`Json.Parse` が返す。[§2.4](#pc2-decisions)）。コレクション式には渡し先の型を求める | 標準の名前の対応表がある。旧名には新しい名前を示す診断が出る。文書の例と見本を書き換える |
+| PC-3 | 台帳の API を C# に移す。PascalCase。オプションのオブジェクトは名前付き引数に、`on("名前", …)` は C# のイベント（`+=`）に、`bt.priority` は静的クラス `Bt.Priority` に、`Direction.EAST` は `Direction.East` に、`wait` などのホストの関数は基底クラスから継承したメソッドにする。オブジェクト `{ a: 1 }` を廃止する | 台帳の名前を検証できる。アドオンの移行手順がある。全例と見本が C# の書き方になる |
+| PC-4 | エディタ・ブロック・パレット・ガイド・見本の追従と、ブラウザと実機での確認 | 4 つのホストで、ブラウザから作って動かせる |
+| PC-2 の後 | `JsonNode` 系（`JsonNode`・`JsonObject`・`JsonArray`・`GetValue<T>()`）を足す。`dynamic` と併用できる | 型を確かめながら JSON を読みたい人向け。書きやすい `dynamic` を先に出してから |
+| PC-5 | C# のスタブ（基底クラスと台帳の型）を作り、文書の例と見本を C# のコンパイラー（Roslyn）で検査する | 全例がスタブと一緒に C# でコンパイルできる（「部分集合」の主張を試験で守る） |
+| 以降 | 必要に応じて拡充する。`this`、`enum`、`struct`・`record`、プロパティ、`switch` 式、パターン、`try`・`catch`、`static readonly` のフィールド、ジェネリックのメソッド | 項目ごとに段を切る |
+
+**弱点**
+
+- PC-3 を終えるまで、「C# の部分集合」は成り立たない。PC-1 のプログラムは、外枠は C# だが、中身は camelCase の API とオブジェクト `{ … }` を使う。
+- `.cs` のファイルは本物の C# のツールでも開ける。VS Code や Rider で開くと、PC-5 のスタブができるまでは未定義の名前だらけになる。Lunex のエディタは C# の言語サービスを使わない。
+- PC-3 は、全ホスト・全文書・アドオンを巻き込む破壊的変更になる。量は PL-3〜6 に近い。
+- 部分集合にするために、C# より厳しいまま残る検査がある（フィールドの初期値で関数を呼べないなど）。C# の普通の機能（`this`・`try`）もまだない。「C# なら書けるのに Lunex では書けない」ことは長く残る。
+
+<a id="pc2-decisions"></a>
+
+### 2.4 PC-2 の型の判断（2026-12-19）
+
+利用者の判断:「C# の型は推奨の方で。書きやすい方を先にサポートする」。
+
+| 項目 | 決定 | 理由と代償 |
+| --- | --- | --- |
+| `json` の型 | `dynamic` にする。`Json.Parse(string)` が `dynamic` を返し、`data.items[0].price` のように `.` と `[]` でたどる。型を書いた変数・引数・変換に入れる所で、実行時に確かめる（PL の `json` の境界と同じ）。`Json.Stringify` は値を JSON の文字にする | 今の `json` と同じ書き方のまま C# でも通る（C# の `dynamic` も、メンバーを実行時に解決する）。代償: 打ち間違いは実行時まで分からない。PC-5 の C# のコンパイラーでも、`dynamic` の中は検査されない。Lunex の `dynamic` で許すのは、メンバーと添字をたどること、比較、文字列の連結、型への変換だけ。メソッドの呼び出しは許さない（C# より狭いので、部分集合の主張は保てる） |
+| `JsonNode` 系 | 後で足す（[§2.3](#pc-plan) の「PC-2 の後」）。`dynamic` と併用できる | 書きやすい方を先に出す。`JsonNode` は `data["items"]![0]!["price"]!.GetValue<int>()` のように長い |
+| `Math` の丸め | C# と同じにする。`Math.Floor`・`Ceiling`・`Round`・`Truncate` は `double` を返す。`Math.Round` は C# の既定の偶数丸め（`Math.Round(2.5)` は `2`）。`int` が要るときは `(int)Math.Floor(x)` | 部分集合を守るため、C# と違う結果は返さない。代償: `int` を得るのに変換が要り、`2.5` の丸めが JS の感覚（`3`）と違う。旧名（`Math.floor` など）には、新しい書き方を示す診断を出す |
+
 <a id="examples"></a>
 
 ## 3. プログラムの例
 
 ### 3.1 BioMob の共有 AI
 
-`data/mymod/lunex_ai/maid.lx` に置く（PE-5 で実装）。ファイルの場所が AI の ID（`mymod:maid`）になる。ワールドのフォルダ `<ワールド>/lunex_ai/maid.lx` なら ID は `world:maid`。モブには `/lunex ai set <モブ> mymod:maid`、BioPrinter の AI タブ、召喚の NBT `{LunexAi:{Id:"mymod:maid"}}` で割り当てる。本体に同梱した見本（ボス・NPC・メイド）と書き方は [AI_GUIDE.md](AI_GUIDE.md) にある（PE-6）。ホストは入口を `Node main(Mob mob)` と決め、新しい個体の初期化時に 1 回呼ぶ。`enemy` と `task` は個体ごとに独立する。条件と行動は別の関数なので、行動を開始する側でも対象を確認する。
+`data/mymod/lunex_ai/maid.cs` に置く（PE-5 で実装。PC-1 より前は `.lx`）。ファイルの場所が AI の ID（`mymod:maid`）になる。ワールドのフォルダ `<ワールド>/lunex_ai/maid.cs` なら ID は `world:maid`。モブには `/lunex ai set <モブ> mymod:maid`、BioPrinter の AI タブ、召喚の NBT `{LunexAi:{Id:"mymod:maid"}}` で割り当てる。本体に同梱した見本（ボス・NPC・メイド）と書き方は [AI_GUIDE.md](AI_GUIDE.md) にある（PE-6）。プログラムは `AiScript` を継承するクラスで、ホストは入口を `public override Node Main(Mob mob)` と決め、新しい個体の初期化時に 1 回呼ぶ。`enemy` と `task` は個体ごとに独立する（この例は `Main` のローカル変数。同梱の見本のようにフィールドにしても同じ）。条件と行動は別の関数なので、行動を開始する側でも対象を確認する。
 
-```lunex
-Node main(Mob mob) {
-    Entity? enemy = null;
-    var task = "idle";
+```csharp
+public class Program : AiScript {
+    public override Node Main(Mob mob) {
+        Entity? enemy = null;
+        var task = "idle";
 
-    mob.sense("@monster", { radius: 12, filter: "attackable" }, {
-        found: e => { enemy = e; },
-        lost: e => {
-            if (enemy == e) {
-                enemy = null;
+        mob.sense("@monster", { radius: 12, filter: "attackable" }, {
+            found: e => { enemy = e; },
+            lost: e => {
+                if (enemy == e) {
+                    enemy = null;
+                }
             }
-        }
-    });
-    mob.on("command", name => { task = name; });
+        });
+        mob.on("command", name => { task = name; });
 
-    return bt.priority(
-        bt.when(() => enemy != null, bt.timeout(300, bt.run(() => {
-            var target = enemy;
-            if (target == null) {
-                return mob.lookAround();
-            }
-            return mob.attackMelee(target, { speed: 1.2 });
-        }))),
-        bt.when(() => task == "harvest", bt.behavior("lunex:farming")),
-        bt.run(() => mob.lookAround())
-    );
+        return bt.priority(
+            bt.when(() => enemy != null, bt.timeout(300, bt.run(() => {
+                var target = enemy;
+                if (target == null) {
+                    return mob.lookAround();
+                }
+                return mob.attackMelee(target, { speed: 1.2 });
+            }))),
+            bt.when(() => task == "harvest", bt.behavior("lunex:farming")),
+            bt.run(() => mob.lookAround())
+        );
+    }
 }
 ```
 
@@ -149,24 +215,26 @@ Node main(Mob mob) {
 
 ### 3.2 マシンのイベント、HTTP、JSON
 
-Probe の信号変化を通知する `redstone` と、`Task<HttpResponse>` を返す `http.get` を新設する例。`redstone` は機能 `lunex:probe` を、`http` は権限 `network` を持つマシンでだけ宣言に現れる（[§7.4](#pl3-rules)）。試験では固定の応答を使う。マシンの入口は `void main()` で、プログラムを読み込んだときに 1 回呼ぶ。
+Probe の信号変化を通知する `redstone` と、`Task<HttpResponse>` を返す `http.get` を新設する例。`redstone` は機能 `lunex:probe` を、`http` は権限 `network` を持つマシンでだけ宣言に現れる（[§7.4](#pl3-rules)）。試験では固定の応答を使う。マシンのプログラムは `MachineScript` を継承するクラスで、入口は `public override void Main()`。プログラムを読み込んだときに 1 回呼ぶ。
 
-```lunex
-void main() {
-    on("redstone", async (side, power) => {
-        if (power == 0) {
-            return;
-        }
-        var res = await http.get("https://api.example.com/price");
-        if (!res.ok) {
-            console.log(res.error);
-            return;
-        }
+```csharp
+public class Program : MachineScript {
+    public override void Main() {
+        on("redstone", async (side, power) => {
+            if (power == 0) {
+                return;
+            }
+            var res = await http.get("https://api.example.com/price");
+            if (!res.ok) {
+                console.log(res.error);
+                return;
+            }
 
-        var data = JSON.parse(res.body);
-        int price = data.items[0].price;
-        console.log($"価格: {price}");
-    });
+            var data = JSON.parse(res.body);
+            int price = data.items[0].price;
+            console.log($"価格: {price}");
+        });
+    }
 }
 ```
 
@@ -188,9 +256,9 @@ void main() {
 | 非同期 | `async Task` と `async Task<T>`。`await` は `Task<T>` を受けて `T` を返す。`Action` に渡す `async` のラムダは完了を待てない（C# の `async void`）。イベント名は台帳にある文字列リテラルに限定 |
 | 演算 | `int`・`double` の算術と比較、`int` のビット演算、文字列の連結、`==`、`!=`、短絡する `&&`・`\|\|`、`!`、`??`、`??=`、`?.`、`?[]`、`(int)`・`(double)` の変換。任意アクセスで対象が `null` なら結果も `null` |
 | 表記 | `$"…{x}…"`、配列 `[…]`、オブジェクト `{ a: 1 }`、行・ブロックコメント。文末の `;` は必須 |
-| プログラム | 一番外側は関数と `const` だけ。ホストが決めた形の `main` から実行する |
+| プログラム | `using`（任意）とクラス 1 つ。クラスはホストの基底クラスを継承し、メンバーはフィールド・`const`・メソッド。ホストが決めた形の `public override … Main` から実行する（PC-1。[§4.5](#pc1-rules)） |
 
-文法が似ていても C# との相互実行は保証しない。C# では通らない書き方（オブジェクト `{ a: 1 }`、camelCase の API）を含み、逆も同じ。`let`・`function`・`===`・`**`・`'…'`・テンプレート文字列・`for…of`・`new T[n]` には C# の書き方を代案として示す。`undefined` には `null` を示す。`class`・`struct`・`interface`・`enum`・`record`・`this`・`try` / `catch`・`throw`・`using`・`import`・`goto`・ラベル・`yield`・分解・スプレッド・`is`・`as`・`typeof`・カンマ演算子・名前付き引数・オブジェクト初期化子・書式指定（`{x:F2}`）・`long`・`float`・`decimal` は v1 の対象外。未対応構文は黙って読み飛ばさず、構文ごとの診断を出す。
+文法が似ていても、C# との相互実行はまだ保証しない。C# では通らない書き方（オブジェクト `{ a: 1 }`、camelCase の API、`json`）を含み、逆も同じ。これらは PC-2〜3 で C# の書き方に移す（[§2.3](#pc-plan)）。`let`・`function`・`===`・`**`・`'…'`・テンプレート文字列・`for…of`・`new T[n]` には C# の書き方を代案として示す。`undefined` には `null` を示す。プログラムの外枠のクラス 1 つと `using 名前空間;` は PC-1 から書ける。それ以外のクラス（入れ子・2 つ目・総称）・`struct`・`interface`・`enum`・`record`・`this`・`try` / `catch`・`throw`・`using static`・`namespace`・`import`・`abstract`・`virtual`・`sealed`・`partial`・`goto`・ラベル・`yield`・分解・スプレッド・`is`・`as`・`typeof`・カンマ演算子・名前付き引数・オブジェクト初期化子・書式指定（`{x:F2}`）・`long`・`float`・`decimal` は v1 の対象外。未対応構文は黙って読み飛ばさず、構文ごとの診断を出す。
 
 ### 4.2 型とエラー
 
@@ -227,13 +295,13 @@ void main() {
 | 構文エラー | `;` の抜けは行末を指して診断し、そのまま読み続ける。読めない文は原文のまま残し、次の文から解析を続ける。構文エラーがあると書式化しない（`LunexScript.format` は null を返す）ので、入力中の文字は書き換えない |
 | 上限 | 入れ子 128 段、木の高さ 512、ノード 200,000 個、ソース 512K 文字。超えると診断を出して解析をやめる。スタックは溢れさせない |
 | 位置 | 行・列は 1 から数える。列は UTF-16 の単位で数え、Monaco と同じ。`\r\n`・`\r`・`\n` はどれも改行 1 つ |
-| 診断 | 86 種類。すべて誤り（警告はない）。ID は小文字の英語（例: `possibly_null`）。文言は日本語と英語があり、どちらも同じ引数を使う |
+| 診断 | 105 種類（PL で 86 種類、PC-1 で 19 種類を足した）。すべて誤り（警告はない）。ID は小文字の英語（例: `possibly_null`）。文言は日本語と英語があり、どちらも同じ引数を使う |
 
 **名前と型**
 
 | 項目 | 規則 |
 | --- | --- |
-| 入口 | ホストが `Declarations.entry` で形を決める。`main` がなければ `missing_main`、形が違えば `main_signature`。一番外側の文（関数・`const` 以外）は `top_level_statement` |
+| 入口 | ホストが `Declarations.entry` で形を決める。`main` がなければ `missing_main`、形が違えば `main_signature`。一番外側の文（関数・`const` 以外）は `top_level_statement`。PC-1 でクラスの `Main` に改めた（[§4.5](#pc1-rules)） |
 | 関数 | 一番外側の関数とローカル関数は、ブロックの先頭へ持ち上げる。宣言より前から呼べる。本体は初めて参照したとき、または参照がなければブロックの最後に検査する |
 | 隠蔽 | 外側のローカル変数・引数と同じ名前は誤り（`shadowed`）。兄弟のブロック・ラムダでは同じ名前を使える。一番外側の関数・`const` と、ホストの名前（`mob`、`console` など）は隠してよい |
 | 推論 | `var` は初期値の型（`var task = "idle"` は `string`）。`null` だけ、空の配列、型のないラムダ、`new()` は、渡し先の型がなければ型を求める（`annotation_required`）。配列 `[1, 2.5]`・三項式・`??` は共通の型（この例では `double`）にまとめ、共通の型がなければ誤り |
@@ -258,6 +326,66 @@ void main() {
 **条件（`observe` の付いた関数）**
 
 `bt.when` などの宣言で `observe Func<bool> condition` と書いた引数に渡す関数は、値を読むだけにする。外側の変数・項目への代入（`observer_assign`）と、値を読むだけでない関数の呼び出し（`observer_call`）は誤り。`Math.random`、`console.log`、配列の `push`、`await` が該当する。利用者の関数は、本体に副作用がなければ読むだけの関数として扱う。関数をそのまま渡すとき（`bt.when(ready, …)`）も同じで、副作用のある関数は `not_observer`。条件の中で作った関数も同じ制約を受ける。条件の中で宣言した変数には代入できる。
+
+<a id="pc1-rules"></a>
+
+### 4.5 PC-1 で確定した規則（2026-12-19）
+
+試験は [ScriptTypeTest](../src/test/java/com/nishiyu/lunex/script/lang/ScriptTypeTest.java) の `theProgramIsOneClassDerivedFromTheHostBase`・`mainOverridesTheHostEntry`・`modifiersFieldsAndStaticMembers` と、[ScriptSyntaxTest](../src/test/java/com/nishiyu/lunex/script/lang/ScriptSyntaxTest.java) の `classUsingsAndModifiers`。
+
+```csharp
+using System;
+
+public class Guard : AiScript {
+    const int Radius = 8; // const: int・double・bool・string の定数
+    Entity? enemy; // フィールド: 個体ごと。int・double・bool・T? は省くと 0・0.0・false・null
+    string task = "look"; // ほかの型は初期値が要る（初期値で関数は呼べない）
+
+    public override Node Main(Mob mob) {
+        mob.sense("@monster", { radius: Radius }, {
+            found: e => { enemy = e; },
+            lost: e => {
+                if (enemy == e) {
+                    enemy = null;
+                }
+            }
+        });
+        mob.on("command", name => { task = name; });
+        return bt.priority(
+            bt.when(() => enemy != null, bt.run(() => Fight(mob))),
+            bt.run(() => mob.lookAround())
+        );
+    }
+
+    Act Fight(Mob mob) {
+        var target = enemy;
+        if (target == null) {
+            return mob.lookAround();
+        }
+        return mob.attackMelee(target);
+    }
+}
+```
+
+| 項目 | 規則 |
+| --- | --- |
+| ファイル | 拡張子は `.cs`（`ProgramFiles.DEFAULT_EXTENSION`）。知っている拡張子は `.cs`・`.html`・`.css`・`.json`・`.txt` で、拡張子のない名前とほかの拡張子の名前には `.cs` を足す（`boot` は `boot.cs`、`a.lx` は `a.lx.cs`）。共有 AI の定義は `lunex_ai/*.cs`。`.lx` は読まない |
+| 外枠 | `using` の後にクラス 1 つ。クラスの外に書けるのは `using` だけ（ほかは `top_level_statement`）。クラスがない（`missing_class`）、2 つ目のクラス（`multiple_classes`）、クラスの後の `using`（`using_after_class`）は誤り。クラスに付けられる修飾子は `public`・`internal`。総称・インターフェイスの実装・入れ子のクラス・`struct`・`interface`・`enum`・`record` は `unsupported_class`。`abstract`・`virtual`・`sealed`・`partial` は `unsupported_keyword`、`namespace` は `unsupported_module` |
+| using | `using 名前空間;` だけを書ける。`using static`・別名・ブロックの中の `using` は誤り。名前空間は `System`・`System.Collections.Generic`・`System.Linq`・`System.Threading.Tasks`・`Lunex`（ほかは `unknown_namespace`）。名前の解決には使わない |
+| 基底 | ホストの基底クラスを 1 つ継承する（ないと `missing_base`、違うと `wrong_base`）。クラスの名前は自由（ひな形は `Program`、見本は `Maid` など） |
+| メンバー | フィールド（型を書いた宣言）・`const`・メソッド。ほかの文は `class_member`。`var` のフィールドは `var_field` |
+| 修飾子 | メソッドは `public`・`protected`・`internal`・`private`・`static`・`override`、フィールドはアクセス修飾子と `readonly`、`const` はアクセス修飾子だけ。同じ修飾子やアクセス修飾子 2 つは `duplicate_modifier`。場所に合わない修飾子（ローカル変数・ローカル関数の修飾子を含む）は `modifier_not_allowed`。アクセス修飾子は検査だけで、動作は変えない（ほかのクラスがないため） |
+| Main | `public override` を付け、`static` は付けない（`main_modifiers`）。形はホストの入口と同じ（`main_signature`）。マシンと画面は `void Main()`、モブは `async Task Main(Mob mob)`、AI は `Node Main(Mob mob)`。ないと `missing_main`（クラスの名前を指す）。`override` できるのは `Main` だけ（`override_nothing`） |
+| フィールド | 値は個体ごとで、PL-2 の一番外側の変数と同じモジュールの枠に入る。実行状態と一緒に保存する。書いた順に初期化してから `Main` を呼ぶ。`static` は `static_field`。既定値のない型で初期値を省くと `field_needs_initializer`。初期値からインスタンスのメンバーを読むと `field_initializer_instance`、関数を呼ぶと `field_initializer_call`（`const` は読める）。`readonly` のフィールドには、初期値の後に代入できない（`assign_to_readonly`） |
+| static のメソッド | インスタンスのメンバー（フィールドと、`static` でないメソッド）を使えない（`instance_from_static`）。`const`・`static` のメソッド・ホストの名前は使える |
+| 名前 | メンバーは宣言の順によらず参照できる。ローカル変数と引数でメンバーを隠してよい。フィールドの `null` の絞り込みは、後で代入する外側の変数と同じく、関数の呼び出しと `await` の後で外す（上の例の `var target = enemy;`） |
+| 部品の検査 | 入口のない宣言（試験と補完の部品）では、クラスのない関数とフィールドを暗黙のメンバーとして調べる。ゲームのホストはどれも入口を持つので、ファイルでは使えない |
+| 書式化 | クラスの中を 4 字下げる。修飾子はアクセス → `static` → `override` → `readonly` の順に並べ直す。空行と 1 行の本体は書いたとおりに残す。中括弧は K&R |
+| ブロック | クラスは分類 `class` のブロックで、メンバーの並び（`<id>:members`）を持つ。`using` は分類 `module`。関数への切り出しはメソッドの本体から行い、元が `static` なら切り出したメソッドも `static` にする。`Main` の名前は変えられない |
+| 端末と書き出し | 端末の 1 行は `public class Terminal : MachineScript { public override void Main() {` の次の行に置いて動かす（誤りの位置は 2 行目）。書き出しは `public class Program : MachineScript { public override void Main() { … } }` |
+| ひな形 | ブラウザのひな形と新しいファイルは `public class Program : <基底> { public override … Main(…) { … } }`。モブの見本 `grid_miner.cs` のクラスは `GridMiner` |
+
+**移行の手順**（PC-1 より前のプログラム）: (1) 名前を `.lx` から `.cs` に変える。(2) 全体を `public class Program : <基底> { … }` で包む。基底は、マシンが `MachineScript`、モブの個別プログラムが `MobScript`、共有 AI が `AiScript`、画面が `ScreenScript`。(3) `void main()` を `public override void Main()` に変える（モブは `public override async Task Main(Mob mob)`、AI は `public override Node Main(Mob mob)`）。一番外側の関数と `const` は、そのままクラスのメンバーになる。`main` の中の変数は、そのままでもフィールドにしてもよい。動いていたマシンとモブは、ファイルが見つからないので止まったままになる。起動し直すと `Main` から動く（[§5.6](#pl6-rules) の規則のとおり）。
 
 <a id="runtime"></a>
 
@@ -700,7 +828,7 @@ AI の評価は、個体別の上限に相当する予算が全体に残る場�
 
 ## 10. PL の段別成果と検証
 
-全体の依存関係は [全体計画 §10.3](COMPILATION_SPEC.md#plan-roadmap) を参照。PE-5（共有 AI のホスト）の結果は [§10.6](#pe5-results-lang)、PE-6（見本とガイド）は [§10.7](#pe6-results-lang)。PL-0〜5 の試験は実装済み（[§10.1](#pl-results)・[§10.2](#pl2-results)・[§10.3](#pl3-results)・[§10.4](#pl4-results)・[§10.5](#pl5-results)）。PL-6a（マシン）は [§10.8](#pl6-results-lang)、PL-6b（モブの個別プログラム）は [§10.9](#pl6b-results-lang)、PL-6c（画面・テンプレート・エディタ）は [§10.10](#pl6c-results-lang)。PL-7（撤去）は [§10.11](#pl7-results-lang)。
+全体の依存関係は [全体計画 §10.3](COMPILATION_SPEC.md#plan-roadmap) を参照。PE-5（共有 AI のホスト）の結果は [§10.6](#pe5-results-lang)、PE-6（見本とガイド）は [§10.7](#pe6-results-lang)。PL-0〜5 の試験は実装済み（[§10.1](#pl-results)・[§10.2](#pl2-results)・[§10.3](#pl3-results)・[§10.4](#pl4-results)・[§10.5](#pl5-results)）。PL-6a（マシン）は [§10.8](#pl6-results-lang)、PL-6b（モブの個別プログラム）は [§10.9](#pl6b-results-lang)、PL-6c（画面・テンプレート・エディタ）は [§10.10](#pl6c-results-lang)。PL-7（撤去）は [§10.11](#pl7-results-lang)。PC-1（C# の外枠と `.cs`）は [§10.12](#pc1-results)。
 
 | 段 | 作るもの | 完了を確認する試験 |
 | --- | --- | --- |
@@ -936,6 +1064,39 @@ Lunex Script 以外の実行の経路と、旧ワールドの互換を消した�
 
 **件数**　`./gradlew test` は 359 件（計測用の 2 件は既定で飛ばす）、`./gradlew runGameTestServer` は 124 件すべて合格した。
 
+<a id="pc1-results"></a>
+
+### 10.12 PC-1 の実装結果（2026-12-19）
+
+拡張子を `.cs` にし、プログラムをクラスで包んだ。規則は [§4.5](#pc1-rules)、決定は [§2.2](#pc0-decisions)、破壊的変更は [全体計画の付録](COMPILATION_SPEC.md#pc1-history)。命令列・実行器・保存形式は変えていない（フィールドは、PL-2 の一番外側の変数と同じモジュールの枠に入る）。
+
+| 部分 | 変えたこと |
+| --- | --- |
+| 字句・構文 | `using`・`class` と修飾子 7 つ（`public`・`protected`・`internal`・`private`・`static`・`readonly`・`override`）を予約語にした。`Ast` に `UsingDirective`・`ClassDecl`・修飾子（`Mod`）を足し、`VarDecl`・`FunctionDecl` に修飾子を持たせた。構文解析は寛容なまま（外枠の誤りは検査で出す） |
+| 検査 | 外枠・基底・メンバー・修飾子・`Main`・フィールド・`static` の規則（診断 19 種類を追加）。入口の名前は `Main`（`Declarations.ENTRY_NAME`）。宣言は入口の形と一緒に基底クラスの名前を持つ（`Declarations.Builder.entry(signature, baseClass)`） |
+| コンパイル | クラスのメンバーを、これまでの一番外側の宣言と同じ枠に置く。初期値のないフィールドには既定値を入れる |
+| 書式・ブロック・書き換え | クラスの書式化と修飾子の並べ替え。ブロックの分類 `class`・`module` と、メンバーの並び。関数への切り出しと名前の変更はクラスの中で動く |
+| ホスト・ファイル | `.cs`（`ProgramFiles`・`LunexScript.FILE_EXTENSION`・共有 AI の定義・マシンの `startup.cs`・モブの `New_File.cs`）。端末の行と書き出し、ひな形、モブの見本 |
+| ブラウザ | Monaco の言語を `.cs` に登録し、新しい予約語を色分けする。ひな形はクラスの形。ブロックの分類 `class`・`module` の色。`.cs` を Lunex Script の文書として開く |
+| 見本・文書 | 共有 AI の見本 5 つ（同梱 3・GameTest 2）をクラスの形に書き直した（状態はフィールド）。ガイド 3 つと本書の例をクラスの形にし、囲みを ` ```csharp ` にした |
+
+**試験の書き換え**　試験の Java に埋め込んだプログラム約 200 個を、スクリプトで機械的にクラスへ包んだ（`main(Mob mob)` で `Node` を返せば `AiScript`、ほかに `Mob mob` を受ければ `MobScript`、画面の試験は `ScreenScript`、ほかは `MachineScript`）。行の位置・字下げ・ブロックの道筋（プログラム → クラス → `Main`）の期待値は手で直した。ブラウザの試験（`lunex_script_check.mjs`）の手書きのブロックにもクラスの段を足した。
+
+| 試験（件数） | 確認したこと |
+| --- | --- |
+| `ScriptTypeTest`（3 件を追加） | 外枠（`using`・クラスの数・順番・未知の名前空間・クラスのない文字）、基底、`Main` の修飾子と形、`override`、修飾子の重なりと場所、フィールドの既定値・初期値の制限・`readonly`、`static` のメソッド、フィールドを隠すローカル変数 |
+| `ScriptSyntaxTest`（1 件を追加、2 件を変更） | `using` とクラスと修飾子の構文木、書式化（修飾子の並べ替え・字下げ・空のクラス）。未対応の構文に、総称のクラス・インターフェイスの実装・入れ子のクラス・`using static`・別名・`abstract` などを足した |
+| 既存の試験すべて | 文書の例（` ```csharp `）の構文・型・ブロックの往復・切り出し・実行、見本の動作（`AiSamplesTest`）、ホストの GameTest が、クラスの形で通る |
+
+**件数**　`./gradlew test` は 362 件（計測用の 2 件は既定で飛ばす）、`./gradlew runGameTestServer` は 124 件すべて合格した。`./gradlew runData` で `.cs` の説明文を作り直した。`node --test src/test/js/lunex_script_check.mjs` も単独で合格した。
+
+**残件**
+
+- ブラウザ（Monaco の色分け・クラスのブロックの描画・ひな形）と実機（マシン・モブ・共有 AI を `.cs` で書いて動かす）は確かめていない。
+- PC-1 より前の `.lx` を変換する道具はない（手で直す。[移行の手順](#pc1-rules)）。
+- `this` がないので、ローカル変数で隠したフィールドは読めない。
+- 補完は新しい予約語（`class`・`public`・`override` など）を出すが、どこでも出す（クラスの中かメソッドの中かで絞らない）。`Main` の形やクラスの外枠を組み立てる補完はない。
+
 <a id="open"></a>
 
 ## 11. 着手前に決めること
@@ -954,3 +1115,6 @@ Lunex Script 以外の実行の経路と、旧ワールドの互換を消した�
 | PL-6b 中 | 個別プログラムの実行の場所、グリッドの動作の待ち方、SCRIPT 段と共有 AI、保存の時点で待っていた動作 | 決定済み（2026-12-19、[§5.7](#pl6b-rules)）。主スレッド（マシンと別の予算）。グリッドの動作は `Task<bool>` の外部の処理。スクリプトからは `setAi`・`command` で共有 AI を使う（SCRIPT 段は Java の入口だけ。PL-7）。待っていた動作は復元で `false` |
 | PL-6c 中 | 画面のスクリプトのイベントの形、既定の拡張子、ワークスペースの読み書きの権限、エディタとマシンの結び付け、WAN | 決定済み（2026-12-19、[§5.8](#pl6c-rules)）。画面の操作は `on("action")`、マシンからは `on("server_event")`。拡張子は `.lx`。読み書きは OP・持ち主・ゲームの中で開いた人。結び付けは端末の `/edit`。WAN は宣言から外した |
 | PL-7 中 | 旧来の保存の経路、SCRIPT 段、毎 tick 評価、`.lx` 以外の拡張子、旧ワールドの互換、宣言で書き表すノードの印 | 決定済み（2026-12-19、[§5.9](#pl7-rules)）。旧来の保存は残してチャットに理由を出す。SCRIPT 段は Java の入口として残す。毎 tick 評価の設定は残す。`.lx` 以外の拡張子は特別に扱わない。旧ワールドの互換は持たない（BioPrinter の古い形式・名前空間のない ID・保存形式の版 1・`WasRunning` を読まない）。ノードの印は `coversNodes` |
+| PC-0 | C# の部分集合へ移すか、外枠、API の名前、進め方、拡張子 | 決定済み（2026-12-19、[§2.2](#pc0-decisions)）。C# の部分集合にする。外枠はクラス、API は PascalCase（PC-3）、段に分けて PC-1 から。拡張子は `.cs` で、`.lx` は読まない |
+| PC-2 前 | `json` を C# のどの型にするか（`JsonNode` 系・`dynamic`・自前の型）。`Math` の丸めを C# どおり `double` にするか | 決定済み（2026-12-19、[§2.4](#pc2-decisions)）。書きやすい `dynamic` を先に出し、`JsonNode` 系は後で足す。`Math` は C# と同じ（`double` を返し、`Round` は偶数丸め） |
+| PC-3 前 | オプションの書き方（名前付き引数か、オプションの型か）、イベントの形（`+=` か `On…` メソッドか）、アドオンの宣言の移行 | 未決。推奨は名前付き引数と C# のイベント。台帳の宣言の形が決まる |

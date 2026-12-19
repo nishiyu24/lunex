@@ -42,7 +42,7 @@ async function createNewFile() {
     if (activeLockedFile) return;
 
     const nameInput = document.getElementById('program-name-input');
-    const name = "untitled.lx";
+    const name = "untitled.cs";
     if (nameInput) {
         nameInput.value = name;
         nameInput.focus();
@@ -52,13 +52,13 @@ async function createNewFile() {
     await openLunex(`${currentWorkspace}/${name}`);
 }
 
-/** 拡張子を足さない名前に .lx を足す（サーバーの ProgramFiles.withKnownExtension と同じ規則。PL-6c）。 */
-const KNOWN_EXTENSIONS = [".lx", ".html", ".css", ".json", ".txt"];
+/** 拡張子を足さない名前に .cs を足す（サーバーの ProgramFiles.withKnownExtension と同じ規則。PL-6c）。 */
+const KNOWN_EXTENSIONS = [".cs", ".html", ".css", ".json", ".txt"];
 
 function withKnownExtension(name) {
     if (!name || name.endsWith("/")) return name;
     const lower = name.toLowerCase();
-    return KNOWN_EXTENSIONS.some(ext => lower.endsWith(ext)) ? name : `${name}.lx`;
+    return KNOWN_EXTENSIONS.some(ext => lower.endsWith(ext)) ? name : `${name}.cs`;
 }
 
 /** 名前の欄の値を、拡張子をそろえて返す（欄も書き換える）。 */
@@ -71,14 +71,14 @@ function normalizedNameInput() {
 }
 
 // ==========================================
-// Lunex Script（.lx）: 開く・保存は script_open / script_save（PL-4）。ブロック表示と、エンティティのページの .lx は PL-5
+// Lunex Script（.cs）: 開く・保存は script_open / script_save（PL-4）。ブロック表示と、エンティティのページの .cs は PL-5
 // ==========================================
 
 function isLunexName(name) {
-    return !!name && name.toLowerCase().endsWith('.lx');
+    return !!name && name.toLowerCase().endsWith('.cs');
 }
 
-/** エンティティのページ: .lx のときだけホストの選択を見せる（それ以外のファイルはふつうの文字の編集）。 */
+/** エンティティのページ: .cs のときだけホストの選択を見せる（それ以外のファイルはふつうの文字の編集）。 */
 function showLunexHost(on) {
     const host = document.getElementById('lunex-host-select');
     if (host) host.classList.toggle('hidden', !on);
@@ -103,7 +103,7 @@ function lunexDocName(fullName) {
     return `${AI_WORKSPACE}/${i < 0 ? fullName : fullName.substring(i + 1)}`;
 }
 
-/** .lx の文書を開いて編集器に入れる。keepText を渡すと編集中の文字を保つ（名前を入れ替えた・再接続した）。 */
+/** .cs の文書を開いて編集器に入れる。keepText を渡すと編集中の文字を保つ（名前を入れ替えた・再接続した）。 */
 async function openLunex(fullName, {keepText = null} = {}) {
     fullName = lunexDocName(fullName);
     if (!TextEditor.editorInstance) {
@@ -234,7 +234,7 @@ function bindEditorEvents() {
         });
     }
     if (nameInput && isEntityMode) {
-        // .lx の名前に決まったら、その文書を開く（エンティティのページは入力中の文字を持ち込まない）
+        // .cs の名前に決まったら、その文書を開く（エンティティのページは入力中の文字を持ち込まない）
         nameInput.addEventListener('change', () => {
             const name = normalizedNameInput();
             TextEditor.updateLanguage(name);
@@ -253,7 +253,7 @@ function bindEditorEvents() {
         });
     }
     if (nameInput && !isEntityMode) {
-        // .lx の名前に決まったら文書を開く（入力中の文字は保つ）。保存の基準の版と Java の診断はこの文書のもの。拡張子がなければ .lx（PL-6c）
+        // .cs の名前に決まったら文書を開く（入力中の文字は保つ）。保存の基準の版と Java の診断はこの文書のもの。拡張子がなければ .cs（PL-6c）
         nameInput.addEventListener('change', () => {
             const name = normalizedNameInput();
             TextEditor.updateLanguage(name);
@@ -277,7 +277,7 @@ function bindEditorEvents() {
                     return;
                 }
 
-                const name = `untitled_${val}.lx`;
+                const name = `untitled_${val}.cs`;
                 if (nameInput) nameInput.value = name;
                 clearSessionData();
                 TextEditor.setCode(template.code);
@@ -630,7 +630,7 @@ async function loadSpecificProgram(fullName) {
         const data = await API.loadProgram(fullName);
 
         if (data.content !== undefined) {
-            // .lx 以外はふつうの文字として開く。言語を先に替えて .lx の文書を閉じる（その下書きに入れない）
+            // .cs 以外はふつうの文字として開く。言語を先に替えて .cs の文書を閉じる（その下書きに入れない）
             if (isEntityMode) showLunexHost(false);
             TextEditor.updateLanguage(fullName);
             TextEditor.setCode(data.content);

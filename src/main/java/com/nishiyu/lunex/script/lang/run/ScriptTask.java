@@ -12,7 +12,7 @@ public final class ScriptTask {
     public enum State { PENDING, DONE, FAILED }
 
     public enum Kind {
-        /** {@code async} 関数・イベントの処理・{@code main}。 */
+        /** {@code async} 関数・イベントの処理・{@code Main}。 */
         FIBER,
         /** {@code wait(n)}。 */
         TIMER,

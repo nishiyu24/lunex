@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <pre>{@code
  * ScriptInstance inst = ScriptInstance.create(program, natives, host, Limits.DEFAULT);
- * inst.start();               // void main() をタスクとして動かす
+ * inst.start();               // void Main() をタスクとして動かす
  * scheduler.add(inst);
  * scheduler.tick();            // tick ごと
  * byte[] saved = inst.save(); // tick の間で保存
@@ -55,7 +55,7 @@ public final class ScriptInstance {
     }
 
     /**
-     * ホストが持ち続ける値（PE-5）。AI の木（{@code main} が返した値）・イベントの関数など、スクリプトの変数からは届かないが
+     * ホストが持ち続ける値（PE-5）。AI の木（{@code Main} が返した値）・イベントの関数など、スクリプトの変数からは届かないが
      * ホストが後で使う値を、名前（{@code tag}）付きで個体に結び付ける。保存・復元される（共有と循環も保つ）。
      */
     public record Pin(String tag, Object value) {
@@ -122,7 +122,7 @@ public final class ScriptInstance {
     }
 
     /**
-     * 個体を作り、一番外側の const と関数を用意する（{@code main} はまだ呼ばない）。
+     * 個体を作り、一番外側の const と関数を用意する（{@code Main} はまだ呼ばない）。
      *
      * @throws LinkException プログラムが使う関数がホストにない
      * @throws ScriptError   一番外側の const の計算に失敗した
@@ -187,7 +187,7 @@ public final class ScriptInstance {
     }
 
     /**
-     * {@code main} をタスクとして始める（マシンの {@code void main()} など）。最初の tick から動く。
+     * {@code Main} をタスクとして始める（マシンの {@code void Main()} など）。最初の tick から動く。
      * 復元した個体はもう始まっているので呼べない（初期化を 2 度しない）。
      */
     public ScriptTask start(Object... args) {
@@ -198,7 +198,7 @@ public final class ScriptInstance {
         return f.task;
     }
 
-    /** {@code main} を同期で呼ぶ（AI の {@code Node main(Mob mob)} など。await は使えず、{@link Limits#syncBudget()} を超えたら誤り）。 */
+    /** {@code Main} を同期で呼ぶ（AI の {@code Node Main(Mob mob)} など。await は使えず、{@link Limits#syncBudget()} を超えたら誤り）。 */
     public InvokeResult invokeMain(Object... args) {
         Closure main = entry();
         started = true;
@@ -208,7 +208,7 @@ public final class ScriptInstance {
     private Closure entry() {
         if (stopped) throw new IllegalStateException("stopped");
         if (started) throw new IllegalStateException("already started");
-        if (program.entrySlot() < 0) throw new IllegalStateException("the program has no main");
+        if (program.entrySlot() < 0) throw new IllegalStateException("the program has no Main");
         return (Closure) module[program.entrySlot()];
     }
 
@@ -304,7 +304,7 @@ public final class ScriptInstance {
         return Snapshot.save(this);
     }
 
-    /** 保存した実行状態から個体を作り直す。{@code main} と一番外側の初期化はやり直さない。 */
+    /** 保存した実行状態から個体を作り直す。{@code Main} と一番外側の初期化はやり直さない。 */
     public static Snapshot.Result restore(CompiledProgram program, Natives natives, ScriptHost host, Limits limits, byte[] data) {
         return Snapshot.restore(program, natives, host, limits, data);
     }

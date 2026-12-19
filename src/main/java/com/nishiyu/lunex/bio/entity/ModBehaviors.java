@@ -247,7 +247,7 @@ public final class ModBehaviors {
 
     public static final DeferredHolder<BehaviorSpec, BehaviorSpec> MECHANICAL = behavior("mechanical", () -> BehaviorSpec.builder()
             .name("Program Control", "プログラム制御")
-            .describe("Controlled by its own Lunex Script program (.lx).", "個別プログラム（Lunex Script の .lx）によって行動を制御されます。")
+            .describe("Controlled by its own Lunex Script program (.cs).", "個別プログラム（Lunex Script の .cs）によって行動を制御されます。")
             .exclusive()
             .unlockWhen(ModRegistries.SIMPLE_MACHINE_ITEM, ModBehaviors::programControlUnlocked)
             // mob.moveTo(x, y, z) の目的地（記憶の destination。mob.stop() まで保持する）へ向かう
