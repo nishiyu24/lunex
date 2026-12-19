@@ -339,19 +339,4 @@ public class BehaviorScenarioGameTests {
         });
     }
 
-    @GameTest(template = TEMPLATE, timeoutTicks = 400)
-    public static void mechanicalMovesToDestination(GameTestHelper helper) {
-        CustomBioMobEntity mob = mob(helper, new BlockPos(1, 2, 1), "mechanical");
-        mob.energy.setStored(10_000);
-        BlockPos target = helper.absolutePos(new BlockPos(5, 2, 5));
-        mob.vm.startCode("mob.moveTo(" + target.getX() + ", " + target.getY() + ", " + target.getZ() + ")\n"
-                + "while true do system.sleep(1000) end\n", "scenario_move.lua");
-        helper.succeedWhen(() -> {
-            String err = mob.getPersistentData().getString("LastError");
-            if (!err.isEmpty()) helper.fail("Lua エラー: " + err);
-            helper.assertTrue(mob.position().distanceTo(Vec3.atBottomCenterOf(target)) < 1.6, "目的地へ着く: " + mob.position());
-            mob.vm.stopProgram();
-            mob.discard();
-        });
-    }
 }

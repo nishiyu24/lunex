@@ -2,6 +2,7 @@
 
 BioMob（`lunex:custom_bio_mob`）の AI は、**1 体につき 1 本のビヘイビアツリー（BT）**で動きます。Lua の `mob.setTree` で、その木を自分で組めます（以前の `mob.addGoal` / `mob.buildGoal` / `GoalAction` / `GoalCondition` は廃止しました）。
 
+- **PL-6b（2026-12-19）から Lua の個別プログラムは動きません。** この文書の Lua の `mob.setTree` の例も、ゲームの中ではもう動きません。木は [AI_GUIDE.md](AI_GUIDE.md) の共有 AI（Lunex Script）で書き、個別プログラム（[MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md)）から `mob.setAi` で載せてください。ノードの考え方とリファレンス（第 2 部）は今も共有 AI に当てはまります。
 - **これから木を組む人は、第 1 部（1〜7 章）を順に読んでください。** 考え方・組む手順・つまずきやすい点をまとめています。
 - 第 2 部（8 章以降）はリファレンスです。全ノードの引数は [14 章 命令セット](#14-命令セットノード一覧)。
 - **Lunex Script の共有 AI**: 同じ判断を Lunex Script の定義 1 つで書き、多くのモブで共有できます（PE-5・PE-6）。書き方、同梱の見本（ボス・NPC・メイド）、この文書の Lua の木からの移行は [AI_GUIDE.md](AI_GUIDE.md) にあります。この文書は Lua の `mob.setTree` の書き方です（Lua の木は PL-7 で撤去する予定。計画は [COMPILATION_SPEC.md §10.3](COMPILATION_SPEC.md#plan-roadmap)）。ノードの一覧（[14 章](#14-命令セットノード一覧)）は両方で同じです。

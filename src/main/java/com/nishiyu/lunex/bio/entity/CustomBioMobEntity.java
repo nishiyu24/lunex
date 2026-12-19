@@ -2,7 +2,6 @@ package com.nishiyu.lunex.bio.entity;
 
 import com.nishiyu.lunex.common.registry.ModRegistries;
 
-import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.grid.GridMath;
 import com.nishiyu.lunex.bio.entity.grid.MobEnergyBuffer;
 import com.nishiyu.lunex.bio.entity.grid.MobGridController;
@@ -10,8 +9,6 @@ import com.nishiyu.lunex.bio.entity.bt.BehaviorTreeRunner;
 import com.nishiyu.lunex.bio.entity.bt.BrainMetrics;
 import com.nishiyu.lunex.bio.entity.bt.MobBrain;
 import com.nishiyu.lunex.bio.entity.bt.PathBudget;
-import com.nishiyu.lunex.lua.EntityServerLuaVM;
-import com.nishiyu.lunex.lua.ServerProgramData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -88,10 +85,9 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
     public SimpleContainer inventory;
     public int inventorySize = 0;
-    public EntityServerLuaVM vm = null;
-
-    /** 保存時に Lua プログラムが動いていた。ワールド参加後の最初の tick で 1 回だけ再開する（決定 LI）。 */
-    private boolean pendingAutoStart = false;
+    /** 個別プログラム（Lunex Script。PL-6b。サーバーだけ。最初に使うときに作る）。 */
+    @Nullable
+    private com.nishiyu.lunex.script.mob.MobHost script;
 
     public String workspaceId = "";
     public String programName = "";
@@ -274,10 +270,6 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         this.goalSelector.removeAllGoals(goal -> true);
         this.targetSelector.removeAllGoals(goal -> true);
 
-        if (this.isMechanical()) {
-            if (this.vm == null) this.vm = new EntityServerLuaVM(this);
-        }
-
         // Goal は水に浮く FloatGoal と、木を動かす BehaviorTreeRunner（唯一の移動・視線の Goal）の 2 つだけ（PT・決定 LM）
         this.goalSelector.addGoal(0, new net.minecraft.world.entity.ai.goal.FloatGoal(this));
         this.goalSelector.addGoal(1, new BehaviorTreeRunner(this.brain));
@@ -354,13 +346,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
             int staggeredTick = this.tickCount + this.getId();
 
             this.traitManager.tick(staggeredTick);
-            if (this.pendingAutoStart) {
-                this.pendingAutoStart = false;
-                this.autoStartProgram();
-            }
-            if (this.isMechanical() && this.vm != null) {
-                this.vm.tick();
-            }
+            if (this.script != null) this.script.tick();
             this.grid.tick();
             this.ai.tick();
         }
@@ -369,9 +355,9 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
     @Override
     public void remove(@NotNull RemovalReason reason) {
         if (!this.level().isClientSide) {
-            // 待機中の Lua（mob.forward() 等）を解放する
+            // 待機中のグリッドの動作を解放し、個別プログラムを止める
             this.grid.release();
-            this.shutdownVm();
+            this.disposeScript();
             PathBudget.cancelAll(this);
             this.ai.onRemoved();
         }
@@ -387,32 +373,27 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         super.onRemovedFromLevel();
         if (!this.level().isClientSide) {
             this.grid.release();
-            this.shutdownVm();
+            this.disposeScript();
             PathBudget.cancelAll(this);
             this.ai.onRemoved();
         }
     }
 
-    private void shutdownVm() {
-        EntityServerLuaVM v = this.vm;
-        if (v != null && v.hasActiveThread()) v.shutdown();
+    private void disposeScript() {
+        if (this.script != null) this.script.dispose();
     }
 
-    /** 保存時に動いていたプログラムを再開する（ワールド参加後の最初の tick で 1 回だけ）。 */
-    private void autoStartProgram() {
-        if (!this.isMechanical() || this.vm == null || this.vm.isRunning || this.programName == null || this.programName.isEmpty()) return;
-        try {
-            String wsId = this.workspaceId != null && !this.workspaceId.isEmpty() ? this.workspaceId : "biomob_" + this.getUUID().toString().substring(0, 8);
-            ServerProgramData.load(wsId);
-            String code = ServerProgramData.getPrograms(wsId).get(this.programName);
-            if (code != null && !code.isEmpty()) {
-                this.vm.startCode(code, this.programName);
-            } else {
-                Lunex.LOGGER.warn("[BioMob] 自動再開するプログラム '{}' がワークスペース '{}' に見つかりません", this.programName, wsId);
-            }
-        } catch (Exception e) {
-            Lunex.LOGGER.error("[BioMob] Auto-start failed", e);
-        }
+    /** 個別プログラム（サーバーだけ。最初に使うときに作る。クライアントでは null）。 */
+    @Nullable
+    public com.nishiyu.lunex.script.mob.MobHost script() {
+        if (this.level().isClientSide) return null;
+        if (this.script == null) this.script = new com.nishiyu.lunex.script.mob.MobHost(this);
+        return this.script;
+    }
+
+    /** 個別プログラムが動いている（サーバー）。 */
+    public boolean isProgramRunning() {
+        return this.script != null && this.script.isRunning();
     }
 
     @Override
@@ -456,9 +437,8 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         }
 
         // 実際にダメージが入ったときだけ通知する（無敵時間中に弾かれた呼び出し・窒息の毎 tick の判定では出さない）
-        if (wasHurt && !this.level().isClientSide() && this.isMechanical() && this.vm != null) {
-            String sourceName = source.getEntity() != null ? source.getEntity().getName().getString() : "unknown";
-            com.nishiyu.lunex.api.LuaEvents.HURT.get().fire(this.vm, amount, sourceName);
+        if (wasHurt && !this.level().isClientSide() && this.script != null) {
+            this.script.onHurt(amount, source);
         }
         return wasHurt;
     }
@@ -632,7 +612,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         tag.putInt("Energy", this.energy.getEnergyStored());
         this.grid.save(tag);
         this.ai.save(tag);
-        tag.putBoolean("WasRunning", (this.vm != null && this.vm.isRunning) || this.pendingAutoStart);
+        if (this.script != null) this.script.save(tag);
     }
 
     public void resetForProgram() {
@@ -702,9 +682,11 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         setupAI();
         syncDataToClient();
 
-        // VM の再開は読み込み処理中ではなく、ワールドに参加した後の最初の tick で行う（決定 LI）
-        this.pendingAutoStart = !this.level().isClientSide && tag.getBoolean("WasRunning")
-                && this.isMechanical() && this.programName != null && !this.programName.isEmpty();
+        // 個別プログラムの実行状態は読み込み処理中ではなく、ワールドに参加した後の最初の tick で戻す（決定 LI。PL-6b）
+        if (!this.level().isClientSide && (tag.contains(com.nishiyu.lunex.script.mob.MobHost.TAG) || tag.getBoolean("WasRunning"))) {
+            com.nishiyu.lunex.script.mob.MobHost host = script();
+            if (host != null) host.load(tag);
+        }
     }
 
     public String getCustomSkinName() {

@@ -20,11 +20,13 @@
 
 **PL-6a を実装した（2026-12-19。破壊的変更）。** マシン（シンプルマシンとメインフレーム）が Lunex Script（`.lx`）のプログラムで動く。Lua のプログラム（`.lua`）は動かさず、端末に書き直しの案内を出す（原文は残す）。ホストの関数は台帳のマシンの項目すべて（`unconnected` は 0）を主スレッドで直接実装した。動いているプログラムの実行状態はマシンの NBT に保存し、読み込み後は `main` をやり直さずに続きから動く。端末の 1 行は Lunex Script の文か式として動く（変数は行をまたがない）。権限は `file` を常に、`network` を設定 `enableHttpApi` で、`command` をコマンドのアップグレードで与える。PL-6 は 3 つに分けた（6a マシン、6b モブの個別プログラム、6c 画面・テンプレート・残り）。規則は [§5.6](#pl6-rules)、結果と残件は [§10.8](#pl6-results-lang)・[全体計画](COMPILATION_SPEC.md#pl6-results)、使い方と移行は [MACHINE_GUIDE.md](MACHINE_GUIDE.md) にある。**実機とブラウザでの確認はまだしていない。** 次は PL-6b（[全体計画](COMPILATION_SPEC.md#plan-roadmap)）。
 
+**PL-6b を実装した（2026-12-19。破壊的変更）。** `mechanical` の BioMob の個別プログラムが Lunex Script（`.lx`）の `async Task main(Mob mob)` で動く。グリッドの動作（`forward`・`dig` など）は `Task<bool>` を返し、`await` で終わりを待つ。ホストの関数は台帳のモブの項目すべて（`unconnected` は 0）を主スレッドで直接実装した。実行状態はモブの NBT に保存し、読み込み後は続きから動く（待っていたグリッドの動作は `false` で返る）。Lua のプログラム（`.lua`）と Lua の版で動いていたモブは動かさず、`LastError` に書き直しの案内を出す（原文は残す）。Lua の `mob.setTree`・記憶の読み書きは廃止し、`mob.setAi`・`mob.command` で共有 AI を載せて命令を送る。規則は [§5.7](#pl6b-rules)、結果と残件は [§10.9](#pl6b-results-lang)・[全体計画](COMPILATION_SPEC.md#pl6b-results)、使い方と移行は [MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md) にある。**実機とブラウザでの確認はまだしていない。** 次は PL-6c（[全体計画](COMPILATION_SPEC.md#plan-roadmap)）。
+
 - [監査結果](#audit) ／ [合意済みの方針](#decisions) ／ [記述例](#examples) ／ [型と構文](#language)
 - [実行](#runtime) ／ [保存と復元](#persistence) ／ [台帳](#catalog) ／ [エディタ](#editor)
 - [移行範囲](#migration) ／ [段別の検証](#phases) ／ [未決事項](#open)
 
-本書は PL の仕様案。全体の着手順と進捗は [COMPILATION_SPEC.md §10.3](COMPILATION_SPEC.md#plan-roadmap) で管理する。現行の [BioMob の使い方](BEHAVIOR_TREE.md) は Lua 版。以下の `lunex` の例は PL-3 の台帳の宣言で型検査を通る。[§3.1](#examples) の共有 AI は PE-5 から、[§3.2](#examples) のマシンの例は PL-6a からゲームの中で動く。ほかのホスト（個体のプログラム・画面）につなぐのは PL-6b・6c なので、それらの例はまだゲームの中では動かない。
+本書は PL の仕様案。全体の着手順と進捗は [COMPILATION_SPEC.md §10.3](COMPILATION_SPEC.md#plan-roadmap) で管理する。現行の [BioMob の使い方](BEHAVIOR_TREE.md) は Lua 版。以下の `lunex` の例は PL-3 の台帳の宣言で型検査を通る。[§3.1](#examples) の共有 AI は PE-5 から、[§3.2](#examples) のマシンの例は PL-6a から、モブの個別プログラム（[MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md)）は PL-6b からゲームの中で動く。画面のホストにつなぐのは PL-6c なので、画面の例はまだゲームの中では動かない。
 
 <a id="audit"></a>
 
@@ -379,6 +381,29 @@ AI の評価は、個体別の上限に相当する予算が全体に残る場�
 | `fs` | Lua と同じ隔離（`..`・`:` を拒む、`.lifespan` を隠す）。`readFile` は文字列を返す（ないファイルは `null`）。JSON の自動変換はしない | 型が決まらない値を返さない |
 | ネットワーク | `net.send` は同じルーターにつながった、プログラムが動いているマシンに `net_receive` を届ける。自分の IP と `127.0.0.1` は自分に届く。WAN の宛先へは届かない | Lua の版も WAN の届け先を登録する処理がなかった（同じ結果） |
 
+<a id="pl6b-rules"></a>
+
+### 5.7 PL-6b で確定したモブの個別プログラムの規則（2026-12-19）
+
+実装は `script/mob/`（`MobScripts`・`MobHost`・`MobNatives`）。ホストの関数の過不足と純粋な部分は単体試験（`MobNativesTest`）で、ゲームにつなぐ部分は GameTest（`MobScriptGameTests`）で確かめた。使い方は [MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md)。マシン（[§5.6](#pl6-rules)）と同じ規則は繰り返さない（起動の検査、終わり、誤りは起きた処理だけを止める、`.lua` を動かさない、戻せなければ止めたまま）。
+
+| 項目 | 規則 | 理由と代償 |
+| --- | --- | --- |
+| 実行 | サーバーの主スレッドで、すべてのワールドの tick の後に、全モブで共有する 1 つの `ScriptScheduler` で進める。予算はマシンと別（全体 200,000・1 体 20,000・1 処理 5,000 命令／tick） | ホストの関数がモブ・インベントリ・木を読み書きするので、AI（[§5.5](#pe5-rules)）のような並列の区間を作らない。Lua の版の 1 体 1 本の仮想スレッドと「主スレッドに頼んで待つ」処理はなくなった。代償は、主スレッドの時間を使うこと。マシンと合わせると最大 400,000 命令／tick |
+| 対象 | `mechanical` のモブだけが起動できる。ホストはサーバーのモブが最初に使うときに作る（`CustomBioMobEntity.script()`） | Lua の版と同じ条件 |
+| 入口 | `async Task main(Mob mob)`。`mob` はこのモブの取っ手（UUID で保存し、復元で同じモブに戻す）。関数は受け手にかかわらずホストのモブに働く | 個体のプログラムに渡るモブは 1 体だけ |
+| グリッドの動作 | `forward`・`back`・`up`・`down`・`turnLeft`・`turnRight`・`dig`・`place` は外部の処理（`HostOp`、種類 `grid`）として始め、`Task<bool>` を返す。動作はモブの tick で進み、終わった tick のスクリプトの番に結果が届く。`place` は即時に終わるが、形をそろえて同じく次の番に届く | `await` を忘れると型の誤りになる。Lua の版は呼んだスレッドを止めて待った |
+| 方向 | `Direction` の値。相対方向（`FRONT`・`BACK`・`LEFT`・`RIGHT`）はグリッドの向きから決める | マシンのプローブの面と違い、モブには向きがある |
+| スロットと個数 | スロットは 1 から。範囲外は失敗の値（`0`・`false`・`null`）。`refuel` の個数は省ける（上限なし）。`transferTo` の個数は省けない。負の個数は位置付きの誤り | Lua の書き方を保つ。PE-0 の回帰（数値の個数で変換の誤り）は型で起きない |
+| 止める | 止める・起動し直すと、`resetForProgram`（進行中のグリッドの動作・目的地・SCRIPT 段の木・記憶を消す。グリッドのロックは残す）。`main` が終わって止まったときは消さない | Lua の版と同じ |
+| 除去 | 除去・アンロードで実行状態を放し、実行の順番から外す。待っていたグリッドの動作は解放し、後から届く完了は世代が違うので捨てる | スレッドがないので、止まらないスレッドの問題（Lua の版の決定 LI）は起きない |
+| 保存と復元 | モブの NBT `LunexScript` に実行状態（形式版 2）を書き、ワールドに参加した最初の tick に戻す。待っていたグリッドの動作は `false` で返す（`restorePending` が `Complete(false)`）。ほかの外部の処理は中断 | 動作は保存されないので続けられない。誤りにすると、動作の失敗を `if` で扱う普通の書き方が壊れる |
+| 旧ワールド | `LunexScript` がなく `WasRunning`（Lua の版の印）があれば、最初の tick に 1 度だけ起動を試みる（`.lua` なら案内）。`WasRunning` はもう書かない | 案内を 1 度だけ出す |
+| 誤りの出し先 | モブの `LastError`（設定画面のダッシュボード）、起動した人へのトースト、DebugLog なら 10 ブロック以内のチャット、ブラウザのエンティティのページ（`vm_error`）。`console.log` はログと DebugLog のチャット | Lua の版と同じ出し先 |
+| イベント | `hurt(double amount, string source, Entity? attacker)`（実際にダメージが入ったときだけ。`source` は損傷の種類の ID）、`click(Player player)`（素手・スニークでない右クリック。購読していればクリックを使う）、拡張 MOD のイベント（`MobHost.fire`）。購読していないイベントは積まない | 共有 AI と同じ値。Lua の版は攻撃した相手の名前を `source` に入れていた |
+| 共有 AI | `setAi(id)` は定義があるときだけ載せ（なければ位置付きの誤り）、グリッドモードを抜ける。BioPrinter・`/lunex ai set` と同じ枠で、プログラムを止めても外れない。`clearAi` で外す。`command(name)` は AI の `mob.on("command")` へ（AI が動いて購読しているときだけ。届かなければ捨てる） | Lua の `setTree`（SCRIPT 段）の代わり。SCRIPT 段は Lua の撤去（PL-7）まで残すが、ゲームの中から載せる道はなくなった |
+| 新しいファイル | 設定画面のファイル作成の既定の名前は `New_File.lx`。`.lx` ならモブのひな形を書く。見本 `grid_miner.lx` | `.lua` を新しく作らせない |
+
 <a id="persistence"></a>
 
 ## 6. 保存と復元
@@ -640,7 +665,7 @@ Lua のソース、`@BT_TREE_DATA`、テンプレート、アドオンは互換�
 | --- | --- |
 | パッケージ | PL-0 で `script/` を暫定許可した（2026-12-18）。PL-7 で `lua/` を外し、再び 6 領域にする。`api/` の配置規則と補完生成元の検査も更新する |
 | 共有 AI | PE-5 で新方式を導入。PE-6 で見本 3 つと[移行ガイド](AI_GUIDE.md)を加えた（文書の `lunex` の例は型検査、見本はファイルとの一致を試験する）。現行 Lua の文書テストは残す |
-| 既存ホスト | PL-6 でマシン、`mechanical` の個別プログラム、画面、対話、タイマー、イベントを切り替える。時間の単位がミリ秒から tick に変わる箇所は移行表に明記。PL-6a でマシン・対話（端末）・タイマー・マシンのイベントを切り替えた（[§5.6](#pl6-rules)、[MACHINE_GUIDE.md](MACHINE_GUIDE.md)）。`.lua` の起動プログラムは動かさず、案内を出し、原文を残す |
+| 既存ホスト | PL-6 でマシン、`mechanical` の個別プログラム、画面、対話、タイマー、イベントを切り替える。時間の単位がミリ秒から tick に変わる箇所は移行表に明記。PL-6a でマシン・対話（端末）・タイマー・マシンのイベントを切り替えた（[§5.6](#pl6-rules)、[MACHINE_GUIDE.md](MACHINE_GUIDE.md)）。PL-6b で `mechanical` の個別プログラムとモブのイベントを切り替えた（[§5.7](#pl6b-rules)、[MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md)）。`.lua` のプログラムは動かさず、案内を出し、原文を残す |
 | 実行資産 | PL-7 で [build.gradle](../build.gradle) の LuaJ 同梱・実行依存、VM、`LuaJHardening`、`scheduler.lua`、`modules/fs.lua`、`modules/http.lua` と旧登録を撤去 |
 | エディタと試験 | `luaparse.js`、`nodeToLua`、旧読み込み、サンプル生成、Lua 専用の試験・スナップショットを引継ぎ後に整理。`BEHAVIOR_TREE.md` の現行手順も更新 |
 | 削除判定 | 配布物、実行時クラスパス、現役ソース、同梱資産、テストの実行経路に Lua 依存が残っていないことを検証。履歴、移行診断、読込専用の形式識別子は区別する |
@@ -651,7 +676,7 @@ Lua のソース、`@BT_TREE_DATA`、テンプレート、アドオンは互換�
 
 ## 10. PL の段別成果と検証
 
-全体の依存関係は [全体計画 §10.3](COMPILATION_SPEC.md#plan-roadmap) を参照。PE-5（共有 AI のホスト）の結果は [§10.6](#pe5-results-lang)、PE-6（見本と移行ガイド）は [§10.7](#pe6-results-lang)。PL-0〜5 の試験は実装済み（[§10.1](#pl-results)・[§10.2](#pl2-results)・[§10.3](#pl3-results)・[§10.4](#pl4-results)・[§10.5](#pl5-results)）。PL-6a（マシン）は [§10.8](#pl6-results-lang)。PL-6b 以降は**これから追加する試験**。現行の `BehaviorTreeDocTest` は Lua 版の利用ガイドを対象としている。
+全体の依存関係は [全体計画 §10.3](COMPILATION_SPEC.md#plan-roadmap) を参照。PE-5（共有 AI のホスト）の結果は [§10.6](#pe5-results-lang)、PE-6（見本と移行ガイド）は [§10.7](#pe6-results-lang)。PL-0〜5 の試験は実装済み（[§10.1](#pl-results)・[§10.2](#pl2-results)・[§10.3](#pl3-results)・[§10.4](#pl4-results)・[§10.5](#pl5-results)）。PL-6a（マシン）は [§10.8](#pl6-results-lang)、PL-6b（モブの個別プログラム）は [§10.9](#pl6b-results-lang)。PL-6c 以降は**これから追加する試験**。現行の `BehaviorTreeDocTest` は Lua 版の利用ガイドを対象としている。
 
 | 段 | 作るもの | 完了を確認する試験 |
 | --- | --- | --- |
@@ -661,7 +686,7 @@ Lua のソース、`@BT_TREE_DATA`、テンプレート、アドオンは互換�
 | PL-3 | 型付き台帳と移行対応表 | 試験用の宣言を実際の台帳に置換して例を型検査。未分類の公開項目が 0 件。候補・呼び出し・説明の一致、アドオン、権限拒否を検証 |
 | PL-4 | 文字編集と `script_*` | Monaco と Java の位置・診断の一致。応答の逆転、競合、切断、対象の切替、旧 Lua 編集の回帰を確認 |
 | PL-5 | ブロック編集と関数抽出 | [往復の保証](#editor)と [4 項目の実機確認](#audit)を満たす。全例を文字・ブロックから同じ構造へ戻せる |
-| PL-6 | 既存ホストの実行を移行（6a マシン・6b モブの個別プログラム・6c 画面とテンプレートと残り） | API 対応表に沿って実ホストで試験。エラー、再起動、除去、UI、対話、テンプレート、旧ワールドの読み込みを確認。6a は実装済み（[§10.8](#pl6-results-lang)） |
+| PL-6 | 既存ホストの実行を移行（6a マシン・6b モブの個別プログラム・6c 画面とテンプレートと残り） | API 対応表に沿って実ホストで試験。エラー、再起動、除去、UI、対話、テンプレート、旧ワールドの読み込みを確認。6a・6b は実装済み（[§10.8](#pl6-results-lang)・[§10.9](#pl6b-results-lang)） |
 | PL-7 | 依存と旧経路の撤去 | [撤去範囲](#migration)をビルドと配布物で検査。新しい文書・台帳・エディタ試験と [共通の検証](COMPILATION_SPEC.md#plan-gates)に合格 |
 
 <a id="pl-results"></a>
@@ -837,6 +862,19 @@ Lua のソース、`@BT_TREE_DATA`、テンプレート、アドオンは互換�
 
 **文書の例**　[MACHINE_GUIDE.md](MACHINE_GUIDE.md) の `lunex` の例（5 つ）は、ほかの文書の例と同じく書式化・型検査・ブロックの往復・コンパイルの試験を通る。`ScriptTypeTest#httpExampleRecordsTheJsonBoundary` は、ガイドにも `http.get` の例ができたので、§3.2 の例を名指しで選ぶようにした。
 
+<a id="pl6b-results-lang"></a>
+
+### 10.9 PL-6b の実装結果（2026-12-19）
+
+モブの個別プログラムのホストを Lunex Script に切り替えた。規則は [§5.7](#pl6b-rules)、段全体の結果と残件は [全体計画の PL-6b](COMPILATION_SPEC.md#pl6b-results)、使い方と移行は [MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md)。言語・実行器（`script/lang/`）は変えていない（PL-2 の外部の処理 `HostOp` と、PL-6a で足した `isSubscribed`・`implement` で足りた）。
+
+| 試験（件数） | 確認したこと |
+| --- | --- |
+| `MobNativesTest`（6） | 台帳のモブの名前に実装の過不足がない（モブには機能・権限がないので、全部入りと同じ名前）。プログラムの名前（空は選ばれていない、拡張子なし → `.lx`、`.lua` はそのまま）。見本 `grid_miner.lx` とひな形がモブの宣言で診断 0 件・正規形。`refuel` の個数を省ける・`transferTo` の個数は省けない（PE-0 の回帰を型で）。`await` を忘れたグリッドの動作とマシンの API は型の誤り。保存の時点で待っていたグリッドの動作は `false` で戻る |
+| `MobScriptGameTests`（13） | グリッドの動作を `await` で 1 つずつ待つ（位置・向き・燃料・コスト・掘るものがないときの理由）。個数の省略・明示と負の個数の誤り。`moveTo` でグリッドモードを抜け、目的地へ歩く。除去で実行状態と待っていた動作を放す。終わらないループのモブがあっても他のモブが進み、止められる。実行時の誤りが位置付きで `LastError` に出る（知らない AI）。`.lua`・型の誤り・`mechanical` でないモブは動かさない（原文は残る）。保存と読み込みで `main` をやり直さず、待っていた旋回が `false` で返る。旧ワールドの `WasRunning` で案内を 1 度だけ出す。`hurt`（ダメージが入ったときだけ）・`click`・拡張 MOD の関数とイベント。`setAi`・`command` が共有 AI に届き、`clearAi` で外れる。起動で SCRIPT 段の木が外れ、ビヘイビアの木は残る |
+
+**文書の例**　[MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md) の `lunex` の例（3 つ）は、ほかの文書の例と同じく書式化・型検査・ブロックの往復・コンパイルの試験を通る（ホストは入口の形 `main(Mob mob)` で決まる）。
+
 <a id="open"></a>
 
 ## 11. 着手前に決めること
@@ -852,3 +890,4 @@ Lua のソース、`@BT_TREE_DATA`、テンプレート、アドオンは互換�
 | PE-5 前 | LN の実行方式、定義の保存先、個別プログラムとの優先関係 | 決定済み（2026-12-19、[§5.5](#pe5-rules)）。Lua を前提にしない。判断は tick の終わりに固定数のスレッドで並列（約 1 tick の遅れを許す）、観測と行動は主スレッド。定義はデータパックとワールドのフォルダ（保存は OP だけ）。優先は SCRIPT 段 → AI 段 → ビヘイビアの段 |
 | PL-6 前 | 旧資産をどう持ち出すか、移行告知と撤去の時期 | LO-1 に従い移行後に撤去する。既存利用者向けの原文保存と移行ガイドを切替前に用意する。マシンは決定済み（2026-12-19、[§5.6](#pl6-rules)）。原文はワークスペースにそのまま残し、起動時に案内を出す。移行ガイドは [MACHINE_GUIDE.md](MACHINE_GUIDE.md)。Lua の実行資産の撤去は PL-7 |
 | PL-6a 中 | マシンの権限、復元できないときの動作、端末の変数 | 決定済み（2026-12-19、[§5.6](#pl6-rules)）。`file` は常に、`network` は設定、`command` はアップグレード。復元できなければ止めたまま（`main` をやり直さない）。端末の変数は行をまたがない |
+| PL-6b 中 | 個別プログラムの実行の場所、グリッドの動作の待ち方、SCRIPT 段と `setTree`、保存の時点で待っていた動作 | 決定済み（2026-12-19、[§5.7](#pl6b-rules)）。主スレッド（マシンと別の予算）。グリッドの動作は `Task<bool>` の外部の処理。`setTree` は廃止して `setAi`・`command`（SCRIPT 段は PL-7 まで残すが、ゲームから載せる道はない）。待っていた動作は復元で `false` |

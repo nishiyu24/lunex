@@ -307,9 +307,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     }
                     break;
                 case "wipe_memory":
-                    if (bioMob.vm != null) {
-                        bioMob.vm.stopProgram();
-                    }
+                    if (bioMob.script() != null) bioMob.script().wipe();
                     player.displayClientMessage(net.minecraft.network.chat.Component.literal("§e[System] Mob memory wiped successfully.§r"), true);
                     break;
                 case "set_startup":
@@ -319,30 +317,19 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     bioMob.programName = "";
                     break;
                 case "boot":
-                    if (bioMob.vm != null) {
-                        String progName = dat.isEmpty() ? bioMob.programName : dat;
-                        if (progName != null && !progName.isEmpty()) {
-                            bioMob.programName = progName;
-                            bioMob.vm.currentPlayer = player;
-                            String code = ServerProgramData.getPrograms(wsId).getOrDefault(progName, "while true do system.sleep(1000) end");
-                            bioMob.vm.startCode(code, progName);
-                        }
+                case "reboot": {
+                    // Lunex Script の個別プログラム（PL-6b）。.lua は動かさず、LastError に書き直しの案内を出す
+                    com.nishiyu.lunex.script.mob.MobHost host = bioMob.script();
+                    String progName = dat.isEmpty() ? bioMob.programName : dat;
+                    if (host != null && progName != null && !progName.isEmpty()) {
+                        bioMob.programName = progName;
+                        host.setOperator(player.getUUID());
+                        host.start(progName);
                     }
                     break;
+                }
                 case "stop":
-                    if (bioMob.vm != null) bioMob.vm.stopProgram();
-                    break;
-                case "reboot":
-                    if (bioMob.vm != null) {
-                        bioMob.vm.stopProgram();
-                        String progName = dat.isEmpty() ? bioMob.programName : dat;
-                        if (progName != null && !progName.isEmpty()) {
-                            bioMob.programName = progName;
-                            bioMob.vm.currentPlayer = player;
-                            String code = ServerProgramData.getPrograms(wsId).getOrDefault(progName, "while true do system.sleep(1000) end");
-                            bioMob.vm.startCode(code, progName);
-                        }
-                    }
+                    if (bioMob.script() != null) bioMob.script().stop();
                     break;
                 case "touch":
                     dat = enforceValidExtension(dat);
@@ -350,7 +337,8 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                         player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] Cannot create files starting with '.'§r"), true);
                         break;
                     }
-                    ServerProgramData.getPrograms(wsId).putIfAbsent(dat, "-- New File\n");
+                    ServerProgramData.getPrograms(wsId).putIfAbsent(dat, com.nishiyu.lunex.common.util.ProgramFiles.isLunexScript(dat)
+                            ? com.nishiyu.lunex.script.editor.ScriptEditorService.template(com.nishiyu.lunex.script.lang.decl.HostKind.MOB) : "");
                     ServerProgramData.save(wsId);
                     break;
                 case "mkdir":

@@ -35,13 +35,10 @@ public class MobInteractHandler {
         }
 
         if (mob.isMechanical()) {
-            if (mob.vm != null && mob.vm.isRunning && !player.isShiftKeyDown() && stackInHand.isEmpty()) {
-                if (hand == InteractionHand.MAIN_HAND) {
-                    if (!mob.level().isClientSide) {
-                        com.nishiyu.lunex.api.LuaEvents.MOB_CLICK.get().fire(mob.vm);
-                    }
-                    return InteractionResult.sidedSuccess(mob.level().isClientSide);
-                }
+            // 個別プログラムが mob.on("click", …) を購読していれば、素手の右クリックはプログラムへ渡す（サーバーだけが購読を知る）
+            if (!mob.level().isClientSide && !player.isShiftKeyDown() && stackInHand.isEmpty() && hand == InteractionHand.MAIN_HAND) {
+                com.nishiyu.lunex.script.mob.MobHost host = mob.script();
+                if (host != null && host.isRunning() && host.onClick(player)) return InteractionResult.SUCCESS;
             }
         }
 

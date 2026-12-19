@@ -188,7 +188,8 @@ public class BioFileManagerTab implements IMachineTab {
 
             String typeText;
             if (item.isDir) typeText = item.name.equals("..") ? "Up" : "Folder";
-            else if (item.name.endsWith(".lua")) typeText = "Lua Script";
+            else if (item.name.endsWith(".lx")) typeText = "Lunex Script";
+            else if (item.name.endsWith(".lua")) typeText = "Lua (not run)";
             else if (item.name.endsWith(".html")) typeText = "HTML";
             else if (item.name.endsWith(".css")) typeText = "CSS";
             else if (item.name.endsWith(".json")) typeText = "JSON";
@@ -396,7 +397,7 @@ public class BioFileManagerTab implements IMachineTab {
     private void handleContextMenuAction(String action, TreeItem item) {
         String path = this.currentDirectory + (item != null ? item.name : "");
         switch (action) {
-            case "New File" -> openModal("Create New File", "touch", "New_File.lua");
+            case "New File" -> openModal("Create New File", "touch", "New_File.lx");
             case "Grid Sample" -> {
                 // グリッド移動・採掘のサンプル（旧タートル IDE のスニペットを統合）
                 this.screen.sendCommand("create_grid_sample", this.currentDirectory);

@@ -1,7 +1,6 @@
 package com.nishiyu.lunex.gametest;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.api.bio.EntitySystemAPI;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
 import com.nishiyu.lunex.bio.entity.BehaviorSpec;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
@@ -10,7 +9,6 @@ import com.nishiyu.lunex.bio.entity.bt.BlockSearch;
 import com.nishiyu.lunex.bio.entity.bt.TreeSpec;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import com.nishiyu.lunex.common.registry.ModRegistries;
-import com.nishiyu.lunex.lua.ServerProgramData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestGenerator;
@@ -38,7 +36,6 @@ import static com.nishiyu.lunex.bio.entity.bt.BtNodes.*;
  * <ul>
  *   <li>全ビヘイビア（20 種）の「生成 → 200 tick → 保存 → 読込 → 200 tick」が例外・木のエラーなしで通り、読込後も同じ木になる</li>
  *   <li>保存・読込を繰り返しても traits / behaviors / abilities が重複しない</li>
- *   <li>Lua 実行中のモブを除去すると VM スレッド・タイマースレッドが残らない（決定 LI）</li>
  *   <li>代表動作（follower / wander の葉 / collector / farming）</li>
  * </ul>
  * テンプレート {@code lunex:grid_floor}（7×6×7 の石床。床は相対 y=1）。実行: {@code ./gradlew runGameTestServer}
@@ -212,99 +209,7 @@ public class BioMobBehaviorGameTests {
         helper.succeed();
     }
 
-    // ==========================================
-    // VM の寿命（PB-1・決定 LI）
-    // ==========================================
-
-    private static CustomBioMobEntity spawnLua(GameTestHelper helper, String code) {
-        CustomBioMobEntity mob = spawn(helper, CENTER, List.of(), List.of("mechanical"), 0);
-        mob.energy.setStored(10_000);
-        mob.vm.startCode(code, "lifetime_test.lua");
-        return mob;
-    }
-
-    // スレッドの終了は実時間（待機の 50ms 周期）で起きる。GameTest サーバーは tick を詰めて進めるため、tick 数に余裕を持たせる
-    // （旧実装の不具合＝永久に待ち続ける、は余裕を持たせても検出できる）
-    @GameTest(template = TEMPLATE, timeoutTicks = 1200)
-    public static void discardStopsVmAndTimerThreads(GameTestHelper helper) {
-        CustomBioMobEntity mob = spawnLua(helper, "system.startTimer(50, 'ping')\n");
-        EntitySystemAPI[] api = new EntitySystemAPI[1];
-        helper.runAfterDelay(20, () -> {
-            api[0] = mob.vm.systemApi();
-            helper.assertTrue(mob.vm.isRunning, "VM は動いている: " + mob.getPersistentData().getString("LastError"));
-            helper.assertTrue(api[0] != null && api[0].liveTimerThreads() == 1, "タイマースレッドが 1 本");
-            mob.discard();
-            helper.succeedWhen(() -> {
-                helper.assertTrue(!mob.vm.isRunning, "除去で VM が止まる");
-                helper.assertTrue(!mob.vm.hasActiveThread(), "VM スレッドが終了している");
-                helper.assertTrue(api[0].liveTimerThreads() == 0, "タイマースレッドが終了している: " + api[0].liveTimerThreads());
-            });
-        });
-    }
-
-    // スレッドの終了は実時間（待機の 50ms 周期）で起きる。GameTest サーバーは tick を詰めて進めるため、tick 数に余裕を持たせる
-    // （旧実装の不具合＝永久に待ち続ける、は余裕を持たせても検出できる）
-    @GameTest(template = TEMPLATE, timeoutTicks = 1200)
-    public static void discardReleasesThreadWaitingForMainThread(GameTestHelper helper) {
-        // メインスレッド呼び出し（getItemCount）を繰り返す。除去後はモブが tick せず要求が処理されないため、
-        // 旧実装では future.get() で永久に待っていた。
-        // （メインスレッドを経由しない純 Lua の無限ループは割り込めない。tick 駆動ランタイムの P3 で扱う）
-        CustomBioMobEntity mob = spawnLua(helper, "while true do mob.getItemCount(1) end\n");
-        helper.runAfterDelay(20, () -> {
-            helper.assertTrue(mob.vm.hasActiveThread(), "VM スレッドが動いている");
-            mob.discard();
-            helper.succeedWhen(() -> helper.assertTrue(!mob.vm.hasActiveThread(), "待機中のスレッドも解放される"));
-        });
-    }
-
-    @GameTest(template = TEMPLATE, timeoutTicks = 200)
-    public static void luaErrorIsRecordedOnMainThread(GameTestHelper helper) {
-        CustomBioMobEntity mob = spawnLua(helper, "error('pb boom')\n");
-        helper.succeedWhen(() -> {
-            String err = mob.getPersistentData().getString("LastError");
-            helper.assertTrue(err.contains("pb boom"), "LastError はモブの tick で記録される: '" + err + "'");
-            mob.discard();
-        });
-    }
-
-    @GameTest(template = TEMPLATE, timeoutTicks = 300)
-    public static void reloadRestartsProgramOnceAfterJoin(GameTestHelper helper) {
-        String ws = "lunex_gametest_autostart";
-        ServerProgramData.getPrograms(ws).put("auto.lua", "system.startTimer(50, 'ping')\n");
-        ServerProgramData.save(ws);
-
-        CustomBioMobEntity mob = spawn(helper, CENTER, List.of(), List.of("mechanical"), 0);
-        mob.workspaceId = ws;
-        mob.programName = "auto.lua";
-        mob.vm.startCode(ServerProgramData.getPrograms(ws).get("auto.lua"), "auto.lua");
-
-        helper.runAfterDelay(20, () -> {
-            helper.assertTrue(mob.vm.isRunning, "元のモブで実行中");
-            CompoundTag tag = mob.saveWithoutId(new CompoundTag());
-            helper.assertTrue(tag.getBoolean("WasRunning"), "実行中フラグを保存");
-            mob.discard();
-
-            CustomBioMobEntity copy = ModRegistries.CUSTOM_BIO_MOB.get().create(helper.getLevel());
-            helper.assertTrue(copy != null, "エンティティ生成");
-            copy.load(tag);
-            helper.assertTrue(!copy.vm.isRunning, "読込処理中には VM を起動しない");
-            helper.assertTrue(helper.getLevel().addFreshEntity(copy), "ワールドへ追加");
-
-            helper.succeedWhen(() -> {
-                helper.assertTrue(copy.vm.isRunning, "ワールド参加後に再開: " + copy.getPersistentData().getString("LastError"));
-                helper.assertTrue(!mob.vm.hasActiveThread(), "元のモブの VM は止まっている");
-                EntitySystemAPI api = copy.vm.systemApi();
-                helper.assertTrue(api != null && api.liveTimerThreads() == 1, "タイマーは 1 本だけ（重複起動しない）");
-                CompoundTag again = copy.saveWithoutId(new CompoundTag());
-                copy.vm.stopProgram();
-                helper.assertTrue(again.getBoolean("WasRunning"), "再開後も実行中として保存");
-                helper.assertTrue(!copy.saveWithoutId(new CompoundTag()).getBoolean("WasRunning"), "停止後は自動再開しない");
-                copy.discard();
-                ServerProgramData.getPrograms(ws).clear();
-                ServerProgramData.save(ws);
-            });
-        });
-    }
+    // 個別プログラムの寿命（除去・誤り・読み込み）は MobScriptGameTests（PL-6b。Lua の VM のスレッドはなくなった）
 
     // ==========================================
     // 代表動作（PB-1）

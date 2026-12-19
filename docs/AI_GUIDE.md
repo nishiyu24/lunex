@@ -38,7 +38,7 @@ BioMob（`lunex:custom_bio_mob`）の判断を、**Lunex Script のプログラ�
 | 召喚の NBT | `/summon lunex:custom_bio_mob ~ ~ ~ {LunexAi:{Id:"lunex:maid"}}` |
 | Java（アドオン） | `mob.ai.assign("lunex:maid")`（`CustomBioMobEntity#ai` は `MobAi`） |
 
-- AI を載せたモブの木は `root > AI > …` から始まります。AI 段は、Lua の `mob.setTree`（SCRIPT 段）の次、ビヘイビアの段より前です。AI が何もしない・止まったときは、ビヘイビアの木が動きます。
+- AI を載せたモブの木は `root > AI > …` から始まります。AI 段は、ビヘイビアの段より前です（その前の SCRIPT 段は Lua の `mob.setTree` が使っていた段で、PL-6b から個別プログラムが Lunex Script になり、ゲームの中から載せる道はなくなりました）。AI が何もしない・止まったときは、ビヘイビアの木が動きます。
 - 状態は `/lunex ai status <モブ>` で見られます（版・状態・止めた理由・実行中の枝）。止まった AI は `/lunex ai reset <モブ>` でやり直せます。
 - 命令は `/lunex ai command <モブ> <名前>` で送れます。AI は `mob.on("command", …)` で受けます。
 
@@ -242,7 +242,7 @@ Node main(Mob mob) {
 
 ## 4. Lua のビヘイビアツリーからの移行
 
-Lua の `mob.setTree` で木を組んでいたプログラムは、自動では変換しません。次の表に沿って書き直してください（全項目の対応は [SCRIPT_API_MIGRATION.md](SCRIPT_API_MIGRATION.md)）。Lua の木は PL-7 で撤去する予定です。それまでは両方使えます（両方を載せたモブは、Lua の木 → 共有 AI → ビヘイビアの順）。
+Lua の `mob.setTree` で木を組んでいたプログラムは、自動では変換しません。次の表に沿って書き直してください（全項目の対応は [SCRIPT_API_MIGRATION.md](SCRIPT_API_MIGRATION.md)）。PL-6b から Lua の個別プログラムは動かないので、Lua の木はもう使えません（コードの撤去は PL-7）。個別プログラムから共有 AI を載せるには `mob.setAi("ID")` を使います（[MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md)）。
 
 | Lua（[BEHAVIOR_TREE.md](BEHAVIOR_TREE.md)） | Lunex Script の共有 AI | 違い |
 | :--- | :--- | :--- |
@@ -256,7 +256,7 @@ Lua の `mob.setTree` で木を組んでいたプログラムは、自動では�
 | `bt.action.find_block{ block, store = "log" }` | `bt.run(() => mob.findBlock(block, p => { log = p; }))` | 見つけた位置を関数で受ける |
 | `bt.cond.daytime` | `mob.daytime()`、時刻の範囲は `mob.timeBetween(from, to)` | `timeBetween` は PE-6 で追加（Lua では `bt.cond.time_between{ from, to }`） |
 | `bt.behavior("lunex:farming")` | `bt.behavior("lunex:farming")` | 同じ |
-| `mob.setBlackboard("stay_at", …)` で命令を伝える | 送る側は `/lunex ai command <モブ> stay`（個体のプログラムからの `mob.command("stay")` は PL-6b でつなぐ）、受ける側は `mob.on("command", name => { … })` | 命令は変数を書き換えるイベント |
+| `mob.setBlackboard("stay_at", …)` で命令を伝える | 送る側は `/lunex ai command <モブ> stay`、または個別プログラムの `mob.command("stay")`（[MOB_PROGRAM_GUIDE.md](MOB_PROGRAM_GUIDE.md#33-共有-ai-を載せて命令を送る)）、受ける側は `mob.on("command", name => { … })` | 命令は変数を書き換えるイベント |
 | `function on_click() … end` | `mob.on("click", player => { … })` | 押したプレイヤーを受け取る |
 | `bt.cond.owner_threat{ store }` | `mob.on("threat", attacker => { … })` | 相手を受け取るイベント |
 | `mob.getBlackboard("enemy")` で中身を見る | `/lunex ai status <モブ>`（実行中の枝と状態） | 変数の中身を外から読む方法はまだない |

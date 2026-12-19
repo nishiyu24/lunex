@@ -22,7 +22,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.luaj.vm2.LuaValue;
 
 import java.util.List;
 
@@ -33,7 +32,6 @@ import static com.nishiyu.lunex.gametest.BioMobBehaviorGameTests.spawn;
  * <ul>
  *   <li>段の割り込み: 敵が来たら伐採を中断し（掘りかけは元に戻る）、敵がいなくなったら伐採に戻る</li>
  *   <li>そばにいるプレイヤーへの追従は、仕事（伐採）を妨げない</li>
- *   <li>Lua: {@code mob.setTree}（SCRIPT 段・replace）・{@code mob.clearTree}・黒板の読み書き・{@code mob.getRunningPath}</li>
  *   <li>プログラムの再起動はビヘイビアの木を残す（旧実装は Goal を全部消し、mechanical の移動が止まっていた）</li>
  *   <li>実行中の枝が設定画面へ同期される・旧 NBT（素のビヘイビアキー）から木が組まれる</li>
  * </ul>
@@ -148,120 +146,9 @@ public class BehaviorTreeGameTests {
         helper.succeed();
     }
 
-    // ==========================================
-    // Lua
-    // ==========================================
-
-    private static CustomBioMobEntity spawnLua(GameTestHelper helper, String code) {
-        CustomBioMobEntity mob = spawn(helper, new BlockPos(1, 2, 1), List.of(), List.of("mechanical"), 9);
-        mob.energy.setStored(10_000);
-        mob.vm.startCode(code, "bt_test.lua");
-        return mob;
-    }
-
-    private static LuaValue global(CustomBioMobEntity mob, String name) {
-        return mob.vm.globals == null ? LuaValue.NIL : mob.vm.globals.get(name);
-    }
-
-    private static void noLuaError(GameTestHelper helper, CustomBioMobEntity mob) {
-        String err = mob.getPersistentData().getString("LastError");
-        if (!err.isEmpty()) helper.fail("Lua エラー: " + err);
-    }
-
-    // VM は別スレッドで実時間で動く。tick 数には余裕を持たせる
-    @GameTest(template = TEMPLATE, timeoutTicks = 1200)
-    public static void luaTreeRunsAboveTheBehaviorsAndUsesTheBlackboard(GameTestHelper helper) {
-        BlockPos home = helper.absolutePos(new BlockPos(5, 2, 5));
-        String code = String.join("\n",
-                "mob.setBlackboard('home', {x = " + home.getX() + ", y = " + home.getY() + ", z = " + home.getZ() + "})",
-                "local h = mob.getBlackboard('home')",
-                "home_kind = h.kind",
-                "home_x = h.x",
-                "mob.setBlackboard('count', 3)",
-                "count = mob.getBlackboard('count')",
-                "mob.setBlackboard('count', nil)",
-                "count_after = mob.getBlackboard('count')",
-                "mob.setTree(bt.named('go_home', bt.sequence(bt.action.move_to{key = 'home', distance = 1}, bt.action.wait(0))), {inputs = {'home'}})",
-                "ready = true",
-                "while true do",
-                "  path = mob.getRunningPath()",
-                "  system.sleep(50)",
-                "end",
-                "");
-        CustomBioMobEntity mob = spawnLua(helper, code);
-        helper.startSequence()
-                .thenWaitUntil(() -> {
-                    noLuaError(helper, mob);
-                    helper.assertTrue(global(mob, "ready").toboolean(), "スクリプトが setTree まで進む");
-                })
-                .thenExecute(() -> {
-                    helper.assertTrue(global(mob, "home_kind").tojstring().equals("block") && global(mob, "home_x").toint() == home.getX(),
-                            "{x, y, z} はブロック位置として入る: " + global(mob, "home_kind"));
-                    helper.assertTrue(global(mob, "count").todouble() == 3.0 && global(mob, "count_after").isnil(), "数値の読み書きと nil で消す");
-                    helper.assertTrue(mob.brain.hasScriptTree(), "SCRIPT 段に載る");
-                })
-                .thenWaitUntil(() -> {
-                    helper.assertTrue(mob.blockPosition().distManhattan(home) <= 1, "黒板の home へ着く: " + mob.blockPosition());
-                    helper.assertTrue(path(mob).startsWith("root > SCRIPT > go_home") && path(mob).endsWith("wait"), "実行中の枝: " + path(mob));
-                    helper.assertTrue(global(mob, "path").tojstring().contains("go_home"), "Lua からも実行中の枝が読める: " + global(mob, "path"));
-                })
-                .thenExecute(() -> {
-                    helper.assertTrue(mob.getSyncedRunningPath().equals(path(mob)), "設定画面へ同期する値");
-                    mob.vm.stopProgram();
-                    mob.discard();
-                })
-                .thenSucceed();
-    }
-
-    @GameTest(template = TEMPLATE, timeoutTicks = 1200)
-    public static void luaReplaceAndClearTree(GameTestHelper helper) {
-        String code = String.join("\n",
-                "mob.setTree(bt.action.wait(0), {replace = true})",
-                // 表示用の枝は数 tick ごとに更新される。実時間の固定待ちでは負荷しだいで更新前に読むため、変わるまで待つ
-                "for i = 1, 200 do",
-                "  replaced = mob.getRunningPath()",
-                "  if replaced == \"SCRIPT > script\" then break end",
-                "  system.sleep(50)",
-                "end",
-                "mob.clearTree()",
-                "cleared = true",
-                "while true do system.sleep(1000) end",
-                "");
-        CustomBioMobEntity mob = spawnLua(helper, code);
-        TreeSpec behaviors = mob.brain.rootSpec();
-        helper.startSequence()
-                .thenWaitUntil(() -> {
-                    noLuaError(helper, mob);
-                    helper.assertTrue(global(mob, "replaced").tojstring().equals("SCRIPT > script"), "replace = true は根を置き換える: " + global(mob, "replaced"));
-                })
-                .thenWaitUntil(() -> helper.assertTrue(global(mob, "cleared").toboolean(), "clearTree"))
-                .thenExecute(() -> {
-                    helper.assertTrue(!mob.brain.hasScriptTree(), "Lua の木が外れる");
-                    helper.assertTrue(java.util.Objects.equals(mob.brain.rootSpec(), behaviors), "ビヘイビアの木に戻る");
-                    mob.vm.stopProgram();
-                    mob.discard();
-                })
-                .thenSucceed();
-    }
-
-    @GameTest(template = TEMPLATE, timeoutTicks = 1200)
-    public static void restartingTheProgramKeepsBehaviorTreesAndDropsTheScriptTree(GameTestHelper helper) {
-        CustomBioMobEntity mob = spawnLua(helper, "mob.setTree(bt.action.wait(0))\nready = true\nwhile true do system.sleep(1000) end\n");
-        TreeSpec behaviors = mob.brain.rootSpec();
-        helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(global(mob, "ready").toboolean() && mob.brain.hasScriptTree(), "1 回目の木が載る"))
-                .thenExecute(() -> mob.vm.startCode("started = true\nwhile true do system.sleep(1000) end\n", "bt_test2.lua"))
-                .thenWaitUntil(() -> helper.assertTrue(global(mob, "started").toboolean(), "2 回目のプログラムが動く"))
-                .thenExecute(() -> {
-                    helper.assertTrue(!mob.brain.hasScriptTree(), "前のプログラムの木は外れる");
-                    helper.assertTrue(behaviors != null && java.util.Objects.equals(mob.brain.rootSpec(), behaviors),
-                            "mechanical の木（目的地への移動）は残る: " + mob.brain.rootSpec());
-                    BioMobBehaviorGameTests.assertOnlyTreeGoals(helper, mob);
-                    mob.vm.stopProgram();
-                    mob.discard();
-                })
-                .thenSucceed();
-    }
+    // Lua の mob.setTree・黒板の読み書きは PL-6b で廃止した（個別プログラムは Lunex Script。木は共有 AI の setAi）。
+    // SCRIPT 段そのものは Java から載せる試験（上の試験・BioMobBehaviorGameTests）が確かめる。プログラムの再起動で SCRIPT 段が外れることは
+    // MobScriptGameTests
 
     // ==========================================
     // 旧 NBT・段の並び

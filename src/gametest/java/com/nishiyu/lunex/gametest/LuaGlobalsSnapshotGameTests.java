@@ -63,7 +63,9 @@ public class LuaGlobalsSnapshotGameTests {
         helper.setBlock(CENTER, ModRegistries.SIMPLE_MACHINE.get());
         // Entity VM（Lua 制御 BioMob）
         CustomBioMobEntity mob = BioMobBehaviorGameTests.spawn(helper, CENTER.east(2), List.of(), List.of("mechanical"), 0);
-        mob.vm.startCode(INTROSPECT, "globals_snapshot.lua");
+        // PL-6b からモブの個別プログラムも Lunex Script で動き、Lua の VM を作らない。旧来の Lua の面を PL-7 まで固定するため、ここで直接作る
+        com.nishiyu.lunex.lua.EntityServerLuaVM entityVm = new com.nishiyu.lunex.lua.EntityServerLuaVM(mob);
+        entityVm.startCode(INTROSPECT, "globals_snapshot.lua");
 
         BaseLuaVM[] machineVm = new BaseLuaVM[1];
         helper.runAfterDelay(2, () -> {
@@ -75,12 +77,12 @@ public class LuaGlobalsSnapshotGameTests {
 
             helper.succeedWhen(() -> {
                 String m = withoutAddons(snapshotOf(machineVm[0]), com.nishiyu.lunex.lua.VmKind.MACHINE);
-                String e = withoutAddons(snapshotOf(mob.vm), com.nishiyu.lunex.lua.VmKind.ENTITY);
+                String e = withoutAddons(snapshotOf(entityVm), com.nishiyu.lunex.lua.VmKind.ENTITY);
                 helper.assertTrue(m != null, "マシン VM の列挙が終わっていない");
                 helper.assertTrue(e != null, "Entity VM の列挙が終わっていない: " + mob.getPersistentData().getString("LastError"));
                 String actual = "[machine]\n" + m + "\n[entity]\n" + e + "\n";
                 machineVm[0].stopProgram();
-                mob.vm.stopProgram();
+                entityVm.stopProgram();
                 String problem = compare(actual);
                 if (problem != null) helper.fail(problem);
             });

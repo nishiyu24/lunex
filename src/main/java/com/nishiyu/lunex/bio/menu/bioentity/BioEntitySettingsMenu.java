@@ -38,8 +38,8 @@ public class BioEntitySettingsMenu extends AbstractContainerMenu {
     public void broadcastChanges() {
         if (!this.level.isClientSide()) {
             CustomBioMobEntity mob = getBioMob();
-            if (mob != null && mob.vm != null) {
-                this.isRunningSlot.set(mob.vm.isRunning ? 1 : 0);
+            if (mob != null) {
+                this.isRunningSlot.set(mob.isProgramRunning() ? 1 : 0);
             } else {
                 this.isRunningSlot.set(0);
             }
