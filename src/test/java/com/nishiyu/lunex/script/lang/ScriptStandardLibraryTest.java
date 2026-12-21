@@ -156,7 +156,7 @@ class ScriptStandardLibraryTest {
                 Console.WriteLine(7.ToString("F3"));
                 Console.WriteLine(1.5.ToString());
                 """));
-        ScriptError fmt = failing("Console.WriteLine(1.5.ToString(\"N2\"));");
+        ScriptError fmt = failing("string f = \"0.00\"; Console.WriteLine(1.5.ToString(f));");
         assertEquals(RuntimeCode.FORMAT_NOT_SUPPORTED, fmt.code());
         // Json.Stringify は JSON のまま（true・null は小文字）
         assertEquals("[true,null,1.5]", eval("Json.Stringify(Json.Parse(\"[true, null, 1.5]\"))"));
@@ -519,8 +519,8 @@ class ScriptStandardLibraryTest {
     @Test
     void olderSnapshotFormatsAreRejected() {
         assertEquals(7, Snapshot.FORMAT_VERSION); // PC-6e: タプルと KeyValuePair
-        assertEquals(8, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6e: タプル・分解・辞書の foreach
-        assertEquals(8, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6e: NEW_TUPLE・TUPLE_ITEM・CONVERT_TUPLE
+        assertEquals(9, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6f: 書式・Parse・out var
+        assertEquals(9, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6f: FORMAT
     }
 
     // ------------------------------------------------------------------

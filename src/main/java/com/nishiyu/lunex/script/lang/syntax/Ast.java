@@ -168,19 +168,27 @@ public final class Ast {
         return false;
     }
 
+    /** 式の中で宣言する変数（C# の expression variable）。{@code declaration} は {@link TypePattern} か、{@code out} の {@link DeclExpr}。 */
+    public record ExpressionVariable(Ident name, Node declaration) {
+    }
+
     /**
-     * {@code roots} の中で宣言するパターンの変数（{@code Mob m} の {@code m}。破棄 {@code _} を除く。PC-6b）。
+     * {@code roots} の式の中で宣言する変数: パターンの変数（{@code Mob m} の {@code m}。PC-6b）と {@code out var n} の {@code n}（PC-6f）。
+     * 破棄 {@code _} を除く。どちらも C# と同じ範囲の規則に従う。
      * ラムダ・ローカル関数・{@code switch} 式の腕は別の範囲なので中を見ない（腕の前の調べる式は見る）。
      * 検査器とコンパイラーが同じ規則で範囲の頭に変数を置くのに使う。
      */
-    public static List<TypePattern> patternVariables(Node... roots) {
-        List<TypePattern> out = new ArrayList<>();
+    public static List<ExpressionVariable> expressionVariables(Node... roots) {
+        List<ExpressionVariable> out = new ArrayList<>();
         java.util.ArrayDeque<Node> stack = new java.util.ArrayDeque<>();
         for (int i = roots.length - 1; i >= 0; i--) if (roots[i] != null) stack.push(roots[i]);
         while (!stack.isEmpty()) {
             Node n = stack.pop();
             if (n instanceof Lambda || n instanceof FunctionDecl || n instanceof SwitchArm) continue;
-            if (n instanceof TypePattern tp && tp.designation != null && !tp.designation.name.equals("_")) out.add(tp);
+            if (n instanceof TypePattern tp && tp.designation != null && !tp.designation.name.equals("_")) {
+                out.add(new ExpressionVariable(tp.designation, tp));
+            }
+            if (n instanceof OutArg o && o.target instanceof DeclExpr d && !d.isDiscard()) out.add(new ExpressionVariable(d.name, d));
             List<Node> children = n.children();
             for (int i = children.size() - 1; i >= 0; i--) stack.push(children.get(i));
         }
@@ -679,7 +687,7 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Expr extends Node
-            permits Ident, NumberLit, StringLit, InterpolatedString, BoolLit, NullLit, ArrayLit, NamedArg, Lambda,
+            permits Ident, NumberLit, StringLit, InterpolatedString, BoolLit, NullLit, ArrayLit, NamedArg, OutArg, Lambda,
             Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, IsPattern, SwitchExpr, WithExpr, TupleExpr, DeclExpr, ErrorExpr {
         /** ソースで括弧に囲まれていた。 */
         public boolean parenthesized;
@@ -747,17 +755,35 @@ public final class Ast {
         /** 文字の部分の中身。 */
         public final List<String> cooked;
         public final List<Expr> exprs;
+        /** 置換ごとの幅と書式（どちらもなければ null。{@code exprs} と同じ数。PC-6f）。 */
+        public final List<HoleFormat> formats;
 
-        public InterpolatedString(Span span, List<String> raws, List<String> cooked, List<Expr> exprs) {
+        /**
+         * 置換の幅と書式 {@code {x,5:F1}}（PC-6f）。
+         *
+         * @param width  幅の式（なければ null。定数だけ。負なら左寄せ）
+         * @param format 書式の文字（なければ null）
+         * @param at     書式の位置（なければ null）
+         */
+        public record HoleFormat(Expr width, String format, Span at) {
+        }
+
+        public InterpolatedString(Span span, List<String> raws, List<String> cooked, List<Expr> exprs, List<HoleFormat> formats) {
             super(span);
             this.raws = raws;
             this.cooked = cooked;
             this.exprs = exprs;
+            this.formats = formats;
         }
 
         @Override
         public List<Node> children() {
-            return list(exprs);
+            List<Node> out = new ArrayList<>();
+            for (int i = 0; i < exprs.size(); i++) {
+                out.add(exprs.get(i));
+                if (formats.get(i) != null && formats.get(i).width() != null) out.add(formats.get(i).width());
+            }
+            return out;
         }
     }
 
@@ -821,6 +847,24 @@ public final class Ast {
         @Override
         public List<Node> children() {
             return list(name, value);
+        }
+    }
+
+    /**
+     * {@code out} の引数（PC-6f）: {@code out var n}・{@code out int n}（{@link DeclExpr}）・{@code out n}・{@code out _}（{@link Ident}）。
+     * 呼び出しの引数にだけ書ける（名前付き引数 {@code result: out var n} の値にもなる）。
+     */
+    public static final class OutArg extends Expr {
+        public final Expr target;
+
+        public OutArg(Span span, Expr target) {
+            super(span);
+            this.target = target;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(target);
         }
     }
 
@@ -1170,7 +1214,7 @@ public final class Ast {
     }
 
     /**
-     * 分解で宣言する変数 1 つ（PC-6e）: {@code (int a, var b) = …} の {@code int a}・{@code var b} と、{@code var (a, b)} の中の名前だけの
+     * 分解か {@code out} の引数（{@link OutArg}。PC-6f）で宣言する変数 1 つ（PC-6e）: {@code (int a, var b) = …} の {@code int a}・{@code var b} と、{@code var (a, b)} の中の名前だけの
      * {@code a}（{@code bare}）。名前が {@code _} なら値を捨てる。
      */
     public static final class DeclExpr extends Expr {

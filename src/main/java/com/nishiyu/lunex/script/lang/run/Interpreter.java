@@ -10,8 +10,6 @@ import com.nishiyu.lunex.script.lang.run.Fiber.ScriptFrame;
 import com.nishiyu.lunex.script.lang.types.Type;
 import com.nishiyu.lunex.script.lang.types.Types;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -400,6 +398,14 @@ final class Interpreter {
                 String[] parts = new String[n];
                 for (int i = n - 1; i >= 0; i--) parts[i] = Values.text(fr.pop());
                 String s = String.join("", parts);
+                inst.checkString(s);
+                fr.push(s);
+                fr.pc = pc + 2;
+            }
+            case Op.FORMAT -> {
+                int width = (Integer) fr.pop();
+                String s = Formats.value(fr.pop(), code[pc + 1] < 0 ? null : program.name(code[pc + 1]));
+                s = com.nishiyu.lunex.script.lang.types.NumberFormat.align(s, width);
                 inst.checkString(s);
                 fr.push(s);
                 fr.pc = pc + 2;
@@ -998,7 +1004,7 @@ final class Interpreter {
         return Character.isSpaceChar(c) || (c >= 0x09 && c <= 0x0D) || c == 0x85;
     }
 
-    private static String trim(String s) {
+    static String trim(String s) {
         int start = 0;
         int end = s.length();
         while (start < end && isWhiteSpace(s.charAt(start))) start++;
@@ -1030,34 +1036,7 @@ final class Interpreter {
     private static Object numberMethod(Number n, String name, Object[] args) {
         if (!name.equals("ToString")) throw new ScriptError(RuntimeCode.MISSING_NATIVE, Values.typeName(n) + "." + name);
         if (!present(args, 0)) return Values.text(n);
-        return format(n, (String) args[0]);
-    }
-
-    /**
-     * 数の書式（C# の標準の書式のうち {@code F}・{@code F0}〜{@code F99} だけ。ほかは実行時の誤り）。
-     * {@code F} は小数点以下 2 桁（InvariantCulture）。double の正確な値を、ちょうど半分なら偶数の方へ丸める（.NET 10 と同じ。
-     * {@code 0.5.ToString("F0")} は {@code "0"}、{@code 2.5} は {@code "2"}。試験 {@code CSharpRunTest} で .NET と比べる）。
-     */
-    private static String format(Number n, String fmt) {
-        if (fmt.isEmpty() || fmt.equals("G")) return Values.text(n);
-        char kind = fmt.charAt(0);
-        int digits = 2;
-        boolean ok = kind == 'F' || kind == 'f';
-        if (ok && fmt.length() > 1) {
-            String rest = fmt.substring(1);
-            ok = rest.length() <= 2 && rest.chars().allMatch(Character::isDigit);
-            if (ok) digits = Integer.parseInt(rest);
-        }
-        if (!ok) throw new ScriptError(RuntimeCode.FORMAT_NOT_SUPPORTED, fmt);
-        if (n instanceof Integer i) return new BigDecimal(i).setScale(digits, RoundingMode.UNNECESSARY).toPlainString();
-        double d = n.doubleValue();
-        if (Double.isNaN(d) || Double.isInfinite(d)) return Values.formatDouble(d);
-        String out = new BigDecimal(d).setScale(digits, RoundingMode.HALF_EVEN).toPlainString();
-        // -0.001 を F2 にすると C# は "-0.00"（符号を残す）。BigDecimal は符号を落とすので足す
-        if (d < 0 || (d == 0 && 1 / d < 0)) {
-            if (!out.startsWith("-")) out = "-" + out;
-        }
-        return out;
+        return Formats.number(n, (String) args[0]);
     }
 
     // ---- 配列・List・IEnumerable ----

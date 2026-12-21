@@ -992,6 +992,101 @@ class CSharpRunTest {
             Console.WriteLine(string.Join(" ", odd.OrderBy(o => o)) + " " + odd.Max() + " " + odd.Min());
             """);
 
+    /** 書式・Parse・TryParse・string.Format（PC-6f）。値ごとの網羅は {@code NumbersMatchDotNetTest}。ここでは言語の中での形を比べる。 */
+    private static final List<String> FORMAT_CASES = List.of("""
+            double x = 1234.5678; int n = -42; int? none = null; double? some = 2.5; string? s = null; bool b = true;
+            Console.WriteLine($"{x:F1}|{x:N}|{x:N0}|{x:P1}|{x:E3}|{x:e0}|{x:G}|{x:g}");
+            Console.WriteLine($"{n:D5}|{n:X}|{n:x4}|{n:N1}|{n:P0}|{n:F0}|{n:E1}|{255:X4}");
+            Console.WriteLine($"[{n,8}|{n,-8}|{x,12:F2}|{x,-12:N1}|{x,3:F2}|{n,0}|{b,6}|{b,-6}|{Direction.Up,4}|{"ab",-4}|{(1, 2.5),12}]");
+            Console.WriteLine($"[{none:D3}|{none,4}|{none,4:D3}|{some:F2}|{s,3}|{null,2}|{null:F1}]");
+            Console.WriteLine($"{{{x:F1}}}{x:F0}{{}}{(n < 0 ? "minus" : "plus"),7}{(n < 0 ? 1 : 2):D2}");
+            const int W = 6;
+            Console.WriteLine($"[{n,W}|{n,-W}|{n,W * 2}|{n,-(3)}]");
+            double z = 0.0;
+            Console.WriteLine($"{z / z:F1}|{1 / z:N2}|{-1 / z:P}");
+            """, """
+            foreach (var f in new List<string>(["", "F", "f3", "N1", "P", "E2", "e2", "G"])) {
+                Console.WriteLine(1234.5.ToString(f) + " " + (-7).ToString(f) + " " + $"{0.000123}");
+            }
+            foreach (var f in new List<string>(["D", "D4", "X", "x8"])) Console.WriteLine((-300).ToString(f) + " " + 300.ToString(f));
+            int? q = 5; int? r = null;
+            Console.WriteLine(q?.ToString("D3") + "[" + r?.ToString("D3") + "]");
+            """, """
+            List<string> inputs = ["5", " -7 ", "+3", "", "x", "1.5", "2147483647", "2147483648", "-2147483649", "1,000", "1e3", "NaN", "-Infinity", ".5", "0x1F", "00012"];
+            foreach (var s in inputs) {
+                bool i = int.TryParse(s, out var n);
+                bool d = double.TryParse(s, out double x);
+                Console.WriteLine($"[{s}] {i} {n} {d} {x}");
+            }
+            Console.WriteLine(int.Parse(" 12 ") + 1);
+            Console.WriteLine(double.Parse("3") / 2);
+            Console.WriteLine(string.Join(",", inputs.Where(s => int.TryParse(s, out _)).Select(int.Parse).OrderBy(v => v)));
+            Console.WriteLine(new List<string>(["1.5", "2"]).Sum(double.Parse));
+            """, """
+            int kept = 9;
+            Console.WriteLine(int.TryParse("bad", out kept) + " " + kept);
+            kept = 3;
+            Console.WriteLine(int.TryParse(kept.ToString() + "1", out kept) + " " + kept);
+            string? nothing = null;
+            Console.WriteLine($"{int.TryParse(nothing, out var n)} {n}");
+            Console.WriteLine(int.TryParse(s: "8", result: out var m) ? m : -1);
+            if (!int.TryParse("12", out var a) || a < 10) return;
+            Console.WriteLine(a);
+            List<Func<int>> later = [];
+            foreach (var s in new List<string>(["1", "2", "x"])) {
+                if (int.TryParse(s, out var v)) later.Add(() => v);
+                later.Add(() => v * 10);
+            }
+            int k = 0;
+            while (int.TryParse(k < 3 ? k.ToString() : "end", out var w)) { later.Add(() => w + 100); k++; }
+            Console.WriteLine(string.Join(" ", later.Select(f => f())));
+            int total = 0;
+            Action<string> add = s => { if (int.TryParse(s, out var p)) total += p; int.TryParse(s, out kept); };
+            add("4"); Console.WriteLine($"{total} {kept}"); add("z"); Console.WriteLine($"{total} {kept}");
+            Console.WriteLine("7" switch { "x" => 0, _ when int.TryParse("70", out var u) => u, _ => 1 });
+            """, """
+            int count = 0;
+            int Next() { count++; return count; }
+            Console.WriteLine(string.Format("{0} {1} {0}", Next(), Next()));
+            Console.WriteLine(string.Format("[{0,6:F1}|{0,-8:N0}|{1,5}|{1,-5}|{2}|{3}]", 1234.56, "ab", true, Direction.North));
+            Console.WriteLine(string.Format("{{{0}}} {1} {2}", new Pos(1, 2, 3), (1, "x"), null));
+            Console.WriteLine(string.Format("{0:D3}{1:X}", 7, 255) + string.Format("none") + string.Format("{0}{1:F2}", "", 1));
+            """, """
+            Console.WriteLine($"{int.MaxValue} {int.MinValue} {double.MaxValue} {double.MinValue} {double.NaN} {double.PositiveInfinity} {double.NegativeInfinity}");
+            const int Limit = int.MaxValue - 1;
+            const double Turn = Math.PI * 2;
+            Console.WriteLine(Limit + " " + Turn);
+            foreach (var x in new List<int>([int.MaxValue, int.MinValue, 0])) {
+                Console.WriteLine(x switch { int.MaxValue => "max", int.MinValue => "min", _ => "other" });
+            }
+            foreach (var d in new List<double>([double.NaN, double.PositiveInfinity, double.NegativeInfinity, double.MaxValue, 0])) {
+                Console.WriteLine($"{double.IsNaN(d)} {double.IsInfinity(d)} {double.IsFinite(d)} {d is double.PositiveInfinity} {d is >= double.MaxValue}");
+            }
+            int top = int.MaxValue; top++; Console.WriteLine(top);
+            Console.WriteLine(double.NaN == double.NaN);
+            """, """
+            List<string> xs = ["1", "x", "3"];
+            Console.WriteLine(xs.Sum(s => int.TryParse(s, out var n) ? n : 0));
+            Console.WriteLine(xs.Sum(s => double.TryParse(s, out var n) ? n / 2 : 0.25));
+            Console.WriteLine(xs.Max(s => { if (int.TryParse(s, out var n)) return n; return -1; }));
+            Console.WriteLine(string.Join(",", xs.Select(s => (int.TryParse(s, out var n), n)).OrderBy(t => t)));
+            for (int i = int.TryParse("2", out var k) ? k : 0; i > 0; i -= int.TryParse("1", out var step) ? step : 9) Console.WriteLine($"{i} {k}");
+            foreach (var c in (int.TryParse("2", out var size) ? xs.Take(size) : xs)) Console.WriteLine(c + size);
+            switch (int.TryParse("5", out var v) ? v : 0) { case 5 when int.TryParse("6", out var w): Console.WriteLine(v + w); break; default: break; }
+            Console.WriteLine(v * 2);
+            bool on = true; double y = 1.25;
+            Console.WriteLine($"{(on ? $"{y:F1}[{xs[0],3}]" : "")}{new Dictionary<string, int>().Count(kv => kv.Value > 0):D2}{(on ? (y, 1) : (2, 3)),10}");
+            string Show(double a, int digits) => a.ToString("F" + digits) + a.ToString($"N{digits}");
+            Console.WriteLine(Show(12345.675, 2));
+            int Read(string s, int fallback) { return int.TryParse(s, out var n) ? n : fallback; }
+            Console.WriteLine(Read("12", 1) + Read("", 100));
+            """);
+
+    @Test
+    void formatsPrintTheSameAsDotNet() throws IOException {
+        assertSameAsDotNet(FORMAT_CASES, "format");
+    }
+
     @Test
     void programsPrintTheSameAsDotNet() throws IOException {
         assertSameAsDotNet(CASES, "run");

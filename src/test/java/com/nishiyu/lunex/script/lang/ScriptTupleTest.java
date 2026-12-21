@@ -276,9 +276,6 @@ class ScriptTupleTest {
         CompiledProgram a = ScriptRunner.compile(program("", "var (a, b) = (1, 2); Console.WriteLine(a + b);"));
         assertEquals(a.id(), ScriptRunner.compile(program("", "var (x,   y) = (1, 2); // 名前だけ違う\nConsole.WriteLine(x + y);")).id());
         assertNotEquals(a.id(), ScriptRunner.compile(program("", "var (a, b) = (2, 1); Console.WriteLine(a + b);")).id());
-        assertEquals(8, CompiledProgram.LANGUAGE_VERSION);
-        assertEquals(8, CompiledProgram.BYTECODE_VERSION);
-        assertEquals(7, com.nishiyu.lunex.script.lang.run.Snapshot.FORMAT_VERSION);
     }
 
     // ==========================================

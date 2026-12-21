@@ -76,7 +76,7 @@
 <tr><td>Constants</td><td>Use <code>const</code> with <code>int</code>, <code>double</code>, <code>bool</code>, <code>string</code> or an enum and a constant expression. Default arguments and <code>case</code> labels also require constant expressions. Class constants can refer to constants declared later, but a constant that depends on itself reports <code>constant_cycle</code>. As in C#, Lunex evaluates constant expressions while checking: <code>2147483647 + 1</code> reports <code>constant_overflow</code>, <code>1 / 0</code> reports <code>constant_division_by_zero</code>, <code>(int)1e20</code> reports <code>constant_conversion</code> and a repeated <code>case</code> label reports <code>duplicate_case</code>.</td></tr>
 <tr><td>Numbers</td><td>An <code>int</code> is a signed 32-bit value. Integer arithmetic on variables wraps and integer division truncates. Divide by zero with integers and the task fails. Widen to <code>double</code> implicitly or use <code>(int)x</code> to truncate toward zero.</td></tr>
 <tr><td>Rounding</td><td><code>Math.Floor</code>, <code>Math.Ceiling</code>, <code>Math.Round</code> and <code>Math.Truncate</code> return <code>double</code>, as in C#. Write <code>(int)Math.Floor(x)</code> for an <code>int</code>. Ties in <code>Math.Round</code> go to the even number.</td></tr>
-<tr><td>Strings</td><td>Use double quotes and interpolate expressions with <code>$"Fuel {energy}"</code>. A <code>null</code> value becomes an empty string. Strings have no indexer, so use <code>s.Substring(i, 1)</code>. Conditions require <code>bool</code>. Use <code>==</code> for equality.</td></tr>
+<tr><td>Strings</td><td>Use double quotes and interpolate expressions with <code>$"Fuel {energy}"</code>. Add a <a href="#formats">format or width</a> as in <code>$"{energy:N0}"</code>. A <code>null</code> value becomes an empty string. Strings have no indexer, so use <code>s.Substring(i, 1)</code>. Conditions require <code>bool</code>. Use <code>==</code> for equality.</td></tr>
 <tr><td>Records</td><td>Host values such as <code>Pos</code> and <code>HttpResponse</code> are C# positional records with PascalCase fields. Create one with <code>new Pos(1, 64, 2)</code> or <code>new Pos(X: 1, Y: 64, Z: 2)</code>. Fields are read-only, so assigning <code>p.X = 5</code> reports <code>record_init_only</code>. Two records are equal when their fields are equal, and a record prints as <code>Pos { X = 1, Y = 64, Z = 2 }</code>. Records with the same fields but different names are different types. Use <code>p with { X = 5 }</code> for a changed copy, and <a href="#records">declare your own records</a>. Object literals such as <code>{ radius: 10 }</code> are not C# and report a syntax error. Use named arguments for options and <code>new Dictionary&lt;string, T&gt;()</code> for keys chosen at runtime.</td></tr>
 <tr><td>JSON</td><td><code>var data = Json.Parse(text);</code> produces a <code>dynamic</code> value. Read it with <code>.</code> and <code>[]</code>. Assigning <code>data.price</code> to <code>int price</code> checks the type at runtime. A mismatch reports the source location. A <code>dynamic</code> value has no methods and does not support arithmetic, so copy it into a typed local first.</td></tr>
 </tbody></table></div>
@@ -313,14 +313,68 @@
 <tr><td><code>Json</code></td><td><code>Parse</code> returns <code>dynamic</code>. <code>Stringify</code> returns JSON text.</td></tr>
 <tr><td><code>Math</code></td><td><code>PI</code>, <code>E</code>, <code>Abs</code>, <code>Sign</code>, <code>Min</code>, <code>Max</code>, <code>Clamp</code>, <code>Floor</code>, <code>Ceiling</code>, <code>Round</code>, <code>Truncate</code>, <code>Sqrt</code>, <code>Pow</code>, <code>Exp</code>, <code>Log</code>, <code>Log10</code>, the trigonometric functions and <code>Atan2</code></td></tr>
 <tr><td><code>Random.Shared</code></td><td><code>Next()</code>, <code>Next(max)</code>, <code>Next(min, max)</code> and <code>NextDouble()</code>. The upper bound is exclusive. Each program instance saves its own random state.</td></tr>
-<tr><td><code>string</code></td><td><code>Length</code>, <code>Contains</code>, <code>StartsWith</code>, <code>EndsWith</code>, <code>IndexOf</code>, <code>Substring</code>, <code>ToUpper</code>, <code>ToLower</code>, <code>Trim</code>, <code>Split</code>, <code>Replace</code>, <code>PadLeft</code>, <code>PadRight</code>, and static <code>string.Join</code> and <code>string.IsNullOrEmpty</code></td></tr>
-<tr><td>Numbers</td><td><code>ToString()</code> and <code>ToString("F2")</code>. Lunex supports only the <code>F</code> format, which rounds an exact tie to the even digit as .NET does: <code>0.5.ToString("F0")</code> is <code>0</code>.</td></tr>
+<tr><td><code>string</code></td><td><code>Length</code>, <code>Contains</code>, <code>StartsWith</code>, <code>EndsWith</code>, <code>IndexOf</code>, <code>Substring</code>, <code>ToUpper</code>, <code>ToLower</code>, <code>Trim</code>, <code>Split</code>, <code>Replace</code>, <code>PadLeft</code>, <code>PadRight</code>, and static <code>string.Join</code>, <code>string.IsNullOrEmpty</code> and <code>string.Format</code></td></tr>
+<tr><td>Numbers</td><td><code>ToString()</code> and <code>ToString("F2")</code> with the <a href="#formats">formats</a> below.</td></tr>
+<tr><td><code>int</code></td><td><code>Parse</code>, <code>TryParse</code>, <code>MaxValue</code> and <code>MinValue</code></td></tr>
+<tr><td><code>double</code></td><td><code>Parse</code>, <code>TryParse</code>, <code>IsNaN</code>, <code>IsInfinity</code>, <code>IsFinite</code>, <code>MaxValue</code>, <code>MinValue</code>, <code>NaN</code>, <code>PositiveInfinity</code> and <code>NegativeInfinity</code></td></tr>
 <tr><td><code>T[]</code></td><td>Fixed size. <code>Length</code> and the <a href="#linq">LINQ methods</a>, plus static <code>Array.IndexOf</code>, <code>Exists</code>, <code>TrueForAll</code>, <code>FindIndex</code>, <code>FindAll</code>, <code>ConvertAll</code> and <code>ForEach</code></td></tr>
 <tr><td><code>List&lt;T&gt;</code></td><td><code>Count</code>, <code>Add</code>, <code>AddRange</code>, <code>Insert</code>, <code>Remove</code>, <code>RemoveAt</code>, <code>Clear</code>, <code>Contains</code>, <code>IndexOf</code>, <code>Find</code>, <code>FindIndex</code>, <code>FindAll</code>, <code>Exists</code>, <code>TrueForAll</code>, <code>ConvertAll</code>, <code>ForEach</code>, <code>GetRange</code>, <code>Reverse</code>, <code>ToArray</code>, <code>ToList</code>, <code>list[i]</code> and the <a href="#linq">LINQ methods</a>. <code>Reverse()</code> reverses the list in place and returns nothing, as in C#. As in C#, <code>Find</code>, <code>FindAll</code>, <code>Exists</code> and <code>TrueForAll</code> take a <code>Predicate&lt;T&gt;</code> and <code>ConvertAll</code> takes a <code>Converter&lt;T, U&gt;</code>. A lambda works for both, but a <code>Func&lt;T, bool&gt;</code> variable does not.</td></tr>
 <tr><td><code>Dictionary&lt;K, V&gt;</code></td><td><code>Count</code>, <code>Add</code>, <code>ContainsKey</code>, <code>ContainsValue</code>, <code>Remove</code>, <code>Clear</code>, <code>Keys</code>, <code>Values</code>, <code>GetValueOrDefault</code>, <code>dict[key]</code> and the <a href="#linq">LINQ methods</a>. Keys must be <code>int</code>, <code>double</code>, <code>bool</code>, <code>string</code>, an enum or a <a href="#tuples">tuple</a> of these.</td></tr>
 <tr><td><code>KeyValuePair&lt;K, V&gt;</code></td><td><code>Key</code> and <code>Value</code>. One entry of a dictionary, read with <code>foreach</code> or LINQ. Programs cannot create one.</td></tr>
 <tr><td><code>IEnumerable&lt;T&gt;</code></td><td>Accepts an array, a list, a dictionary, its <code>Keys</code> or <code>Values</code>, or a LINQ result. The elements of a dictionary are <code>KeyValuePair&lt;K, V&gt;</code>. The <a href="#linq">LINQ methods</a>. <code>IOrderedEnumerable&lt;T&gt;</code> is the result of <code>OrderBy</code> and also has <code>ThenBy</code> and <code>ThenByDescending</code>.</td></tr>
 </tbody></table></div>
+
+<h3 id="formats">Number formats and parsing</h3>
+
+<p>Write a width after a comma and a format after a colon inside an interpolated string. <code>TryParse</code> reads a number from text and reports whether it succeeded.</p>
+
+<pre><code class="language-csharp">public class Gauge : MachineScript {
+    public override void Main() {
+        double fuel = 1234.567;
+        int count = 7;
+        Console.WriteLine($"{fuel:F1} {fuel:N0} {0.256:P0} {count:D3} {255:X}");
+        Console.WriteLine($"[{count,5}] [{"coal",-6}] [{fuel,10:F2}]");
+        string text = "42";
+        if (int.TryParse(text, out var n)) {
+            Console.WriteLine(n + 1);
+        } else {
+            Console.WriteLine($"{text} is not a number");
+        }
+    }
+}
+</code></pre>
+
+<p>This prints <code>1234.6 1,235 26 % 007 FF</code>, then <code>[    7] [coal  ] [   1234.57]</code>, then <code>43</code>.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Format</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>F</code>, <code>N</code></td><td>Fixed decimals. <code>N</code> adds thousands separators. The default is two decimals.</td></tr>
+<tr><td><code>P</code></td><td>Multiplies by 100 and adds <code> %</code>. The default is two decimals.</td></tr>
+<tr><td><code>E</code></td><td>Exponent notation, such as <code>1.234567E+003</code>. The default is six decimals.</td></tr>
+<tr><td><code>D</code>, <code>X</code></td><td><code>int</code> only. Decimal digits padded with zeros, and hexadecimal. Use <code>x</code> for lowercase.</td></tr>
+<tr><td><code>G</code></td><td>The same text as no format.</td></tr>
+</tbody></table></div>
+
+<p>Add 0 to 99 digits to any of these except <code>G</code>. The same formats work in <code>ToString("F1")</code> and <code>string.Format("{0:F1}", x)</code>. Results match .NET 10 with invariant globalization. A <code>double</code> exactly halfway between two results rounds to the even digit, so <code>0.5.ToString("F0")</code> is <code>0</code>.</p>
+
+<ul>
+  <li>Put <code>?:</code> in parentheses inside an interpolated string, as in <code>$"{(on ? 1 : 0)}"</code>. Without them the colon starts a format, and Lunex reports <code>interpolation_conditional</code>.</li>
+  <li><code>int.Parse</code> and <code>double.Parse</code> fail the task with <code>invalid_number</code> if the text is not a number. Use <code>TryParse</code> for text you do not control. <code>double.Parse</code> accepts commas, exponents and <code>NaN</code>. <code>int.Parse</code> accepts only digits, a sign and surrounding spaces.</li>
+  <li><code>out var n</code> declares a variable, <code>out n</code> assigns an existing one of the same type and <code>out _</code> discards the result. After a failed <code>TryParse</code> the variable is <code>0</code>.</li>
+  <li><code>int.MaxValue</code>, <code>double.NaN</code>, <code>Math.PI</code> and the other limits are constants, so <code>const</code> declarations can use them.</li>
+</ul>
+
+<p>Lunex supports fewer format and parsing features than C#:</p>
+<ul>
+  <li>Custom formats such as <code>0.00</code>, the formats <code>C</code>, <code>B</code> and <code>R</code>, digits after <code>G</code> and culture arguments are unavailable. A literal format of this kind reports <code>unsupported_format</code>.</li>
+  <li>Only numbers and <code>dynamic</code> values take a format. Other types report <code>invalid_format</code>, and so do <code>D</code> and <code>X</code> on a <code>double</code>. A width works with every value.</li>
+  <li><code>out</code> works only with <code>TryParse</code> and only with a variable. Your own functions cannot declare <code>out</code> or <code>ref</code> parameters. Return a <a href="#tuples">tuple</a> instead.</li>
+  <li>A local function cannot use a variable declared with <code>out var</code>. A lambda can.</li>
+  <li>Field initializers cannot call <code>Parse</code>. Assign the field in <code>Main</code>.</li>
+  <li><code>string.Format</code> does not accept <code>dynamic</code> values or a single <code>null</code>. Use an interpolated string.</li>
+  <li><code>bool.Parse</code> and <code>Convert</code> are unavailable.</li>
+</ul>
 
 <h3 id="collections">Collections and output</h3>
 
@@ -423,6 +477,9 @@
 <tr><td><code>nullable_tuple</code></td><td>Give a nullable tuple a fallback with <code>??</code>, or read an element with <code>?.</code>.</td></tr>
 <tr><td><code>deconstruction_count</code></td><td>Write one variable or <code>_</code> for each element.</td></tr>
 <tr><td><code>instance_from_record</code></td><td>A record method cannot use the program’s fields or host functions. Pass the value as an argument.</td></tr>
+<tr><td><code>interpolation_conditional</code></td><td>Put <code>?:</code> in parentheses inside the interpolated string.</td></tr>
+<tr><td><code>invalid_format</code> or <code>unsupported_format</code></td><td>Use a format from <a href="#formats">the format table</a> that fits the type.</td></tr>
+<tr><td><code>unassigned</code></td><td>The variable has no value on a path where the pattern did not match or <code>TryParse</code> did not run.</td></tr>
 <tr><td><code>constant_overflow</code></td><td>The constant result does not fit in an <code>int</code>. Use a <code>double</code> or a variable.</td></tr>
 <tr><td><code>collection_target</code></td><td>Assign the <code>[ … ]</code> expression to a typed variable or parameter.</td></tr>
 </tbody></table></div>
@@ -433,17 +490,17 @@
 
 <p><a href="https://github.com/nishiyu24/lunex/blob/master/docs/csharp/LunexApi.cs"><code>docs/csharp/LunexApi.cs</code></a> declares every host API as C# classes, generated from the same declarations the Lunex checker uses. Each host has its own namespace, such as <code>Lunex.MachineApi</code> or <code>Lunex.AiApi</code>, because a <code>Mob</code> offers different members to an individual program and to a shared AI. Lunex value types become <code>record</code> types, events become C# <code>event</code> members, and functions that only read values carry an <code>[Lunex.Observe]</code> attribute.</p>
 
-<p>The Lunex test suite compiles every example in these guides, the bundled AIs and the editor templates with the C# compiler. It checks more than a hundred short programs to confirm that Lunex and C# accept and reject the same code, apart from features Lunex leaves out. It also runs programs on both Lunex and .NET and compares their output. The reference setup is .NET 10 with nullable reference types enabled, nullable warnings treated as errors, invariant globalization, and global <code>using</code> directives for <code>System</code>, <code>System.Collections.Generic</code>, <code>System.Linq</code> and <code>System.Threading.Tasks</code>.</p>
+<p>The Lunex test suite compiles every example in these guides, the bundled AIs and the editor templates with the C# compiler. It checks more than 900 short programs to confirm that Lunex and C# accept and reject the same code, apart from features Lunex leaves out. It also runs programs on both Lunex and .NET and compares their output. The reference setup is .NET 10 with nullable reference types enabled, nullable warnings treated as errors, invariant globalization, and global <code>using</code> directives for <code>System</code>, <code>System.Collections.Generic</code>, <code>System.Linq</code> and <code>System.Threading.Tasks</code>.</p>
 
 <p>To read a program in a C# IDE, make a project for one host, add <code>LunexApi.cs</code> and a global <code>using Lunex.MachineApi;</code> (or the namespace for your host), and add your files. The classes have no implementation, so the project compiles but does not run.</p>
 
-<p>Lunex is a subset of C#. Enums have <a href="#enums">fewer features</a>. Patterns have <a href="#patterns">fewer forms</a>. LINQ has <a href="#linq">fewer methods</a>. Records have <a href="#records">fewer features</a>. Tuples have <a href="#tuples">fewer features</a>. <code>long</code>, <code>char</code>, <code>object</code>, <code>try</code>, <code>throw</code>, object initializers, <code>default</code>, <code>nameof</code>, verbatim and raw strings, ranges and the <code>!</code> operator are unavailable. Some of them report a plain syntax error rather than naming the missing feature.</p>
+<p>Lunex is a subset of C#. Enums have <a href="#enums">fewer features</a>. Patterns have <a href="#patterns">fewer forms</a>. LINQ has <a href="#linq">fewer methods</a>. Records have <a href="#records">fewer features</a>. Tuples have <a href="#tuples">fewer features</a>. Numbers have <a href="#formats">fewer formats</a>. <code>long</code>, <code>char</code>, <code>object</code>, <code>try</code>, <code>throw</code>, object initializers, <code>default</code>, <code>nameof</code>, verbatim and raw strings, ranges and the <code>!</code> operator are unavailable. Some of them report a plain syntax error rather than naming the missing feature.</p>
 
 <h2 id="migration">Upgrade older files</h2>
 
 <p>Rename <code>.lx</code> files to <code>.cs</code> manually. Wrap the program in a class with the appropriate base, move functions and constants into that class and replace lowercase <code>main</code> with the host signature above. Update the selected startup file. Restarting runs <code>Main</code> from the beginning, so check for side effects such as item transfers first.</p>
 
-<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. <code>Direction</code> is now an enum, so <code>Console.WriteLine(Direction.Up)</code> prints <code>Up</code> and a direction can be a dictionary key. A <code>case</code> label is now a pattern, so a <code>switch</code> statement on a <code>dynamic</code> value cannot use a constant label such as <code>case 1:</code>. Write <code>case int n when n == 1:</code> instead. Arrays and sequences now have <code>Reverse()</code> from LINQ, which returns a new sequence. <code>List&lt;T&gt;.Reverse()</code> still reverses the list in place. Reading a record property by name, as in <code>pos["X"]</code>, now reports <code>index_type</code>. Write <code>pos.X</code>. As in C#, a <code>Task&lt;int&gt;</code> no longer converts to <code>Task&lt;double&gt;</code>, and a method that returns <code>int</code> no longer converts to <code>Func&lt;double&gt;</code>. Use a lambda such as <code>() =&gt; F()</code> for the second case. <code>KeyValuePair</code> is now a standard type name, so rename any enum or record that uses it. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
+<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. <code>Direction</code> is now an enum, so <code>Console.WriteLine(Direction.Up)</code> prints <code>Up</code> and a direction can be a dictionary key. A <code>case</code> label is now a pattern, so a <code>switch</code> statement on a <code>dynamic</code> value cannot use a constant label such as <code>case 1:</code>. Write <code>case int n when n == 1:</code> instead. Arrays and sequences now have <code>Reverse()</code> from LINQ, which returns a new sequence. <code>List&lt;T&gt;.Reverse()</code> still reverses the list in place. Reading a record property by name, as in <code>pos["X"]</code>, now reports <code>index_type</code>. Write <code>pos.X</code>. As in C#, a <code>Task&lt;int&gt;</code> no longer converts to <code>Task&lt;double&gt;</code>, and a method that returns <code>int</code> no longer converts to <code>Func&lt;double&gt;</code>. Use a lambda such as <code>() =&gt; F()</code> for the second case. <code>KeyValuePair</code> is now a standard type name, so rename any enum or record that uses it. A <code>?:</code> inside an interpolated string now needs parentheses, as in <code>$"{(on ? 1 : 0)}"</code>. A <code>const string</code> can no longer join a string and a number, and <code>var f = Math.Abs;</code> now needs an explicit type such as <code>Func&lt;int, int&gt;</code>. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>Before</th><th>Now</th></tr></thead>

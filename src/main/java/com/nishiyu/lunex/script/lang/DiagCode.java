@@ -64,6 +64,8 @@ public enum DiagCode {
     UNSUPPORTED_USING(ERROR, "この using の書き方は使えません（using 名前空間; だけ書けます）",
             "This form of using is not supported (only using Namespace;)"),
     INTERPOLATION_BRACE(ERROR, "補間文字列の中の } は }} と書きます", "A '}' in an interpolated string must be doubled as '}}'"),
+    INTERPOLATION_CONDITIONAL(ERROR, "補間文字列の中の ?: は括弧で囲みます（$\"{(a ? b : c)}\"）。括弧の外の : は書式の始まりです",
+            "Put ?: in parentheses inside an interpolated string ($\"{(a ? b : c)}\"); a ':' outside parentheses starts a format"),
     UNSUPPORTED_ARRAY_CREATION(ERROR, "new T[n]・new T[] { … } は使えません。コレクション式 [ … ] を型のある変数に入れます",
             "new T[n] and new T[] { … } are not supported; assign a collection expression [ … ] to a typed variable"),
     UNSUPPORTED_SPREAD(ERROR, "展開 .. は使えません", "The spread element .. is not supported"),
@@ -225,10 +227,10 @@ public enum DiagCode {
             "The pattern variable {0} cannot be declared inside or (or inside not in a switch)"),
     DISCARD_PLACE(ERROR, "_ だけのパターンは switch 式の腕にだけ書けます（switch 文では default: を使います）",
             "A lone _ pattern can only be a switch expression arm (use default: in a switch statement)"),
-    UNASSIGNED(ERROR, "{0} には値が入っていないことがあります（パターンに合わなかった経路）",
-            "{0} may not have been assigned (on the path where the pattern did not match)"),
-    PATTERN_VARIABLE_CAPTURE(ERROR, "パターンの変数 {0} はローカル関数の中からは使えません（ラムダからは使えます）",
-            "The pattern variable {0} cannot be used inside a local function (lambdas can use it)"),
+    UNASSIGNED(ERROR, "{0} には値が入っていないことがあります（パターンに合わなかった経路・out の呼び出しを通らなかった経路）",
+            "{0} may not have been assigned (on a path where the pattern did not match or the call with out did not run)"),
+    PATTERN_VARIABLE_CAPTURE(ERROR, "パターン・out var の変数 {0} はローカル関数の中からは使えません（ラムダからは使えます）",
+            "The variable {0} (declared by a pattern or out var) cannot be used inside a local function (lambdas can use it)"),
 
     // ---- LINQ（PC-6c） ----
     NOT_COMPARABLE(ERROR, "{1} は {0} 型の値の大小を比べられません（比べられるのは int・double・string・bool・enum とそのタプル、その T?）",
@@ -271,7 +273,24 @@ public enum DiagCode {
             "{0} cannot receive a deconstructed value (only variables, indexes, declarations such as int a or var b, and _; in foreach, only declarations and _)"),
     DECONSTRUCTION_COUNT(ERROR, "{0} 個の値を {1} 個には分解できません", "{0} values cannot be deconstructed into {1}"),
     NOT_DECONSTRUCTIBLE(ERROR, "{0} 型は分解できません（分解できるのはタプル・KeyValuePair・record だけ）",
-            "Type {0} cannot be deconstructed (only tuples, KeyValuePair and records can)");
+            "Type {0} cannot be deconstructed (only tuples, KeyValuePair and records can)"),
+
+    // ---- 書式と数の読み取り（PC-6f） ----
+    INVALID_FORMAT(ERROR, "書式 \"{0}\" は {1} 型の値に使えません（D・X は int だけ。書式を付けられるのは数だけ）",
+            "The format \"{0}\" cannot be used on a value of type {1} (D and X are for int only; only numbers take a format)"),
+    UNSUPPORTED_FORMAT(ERROR, "書式 \"{0}\" はありません。使えるのは F・N・P・E・D・X（桁数 0〜99 を付けられます）と G です",
+            "The format \"{0}\" is not supported; use F, N, P, E, D or X (optionally with 0 to 99 digits) or G"),
+    INVALID_WIDTH(ERROR, "幅には -32767〜32767 の int の定数を書きます（{x,5} は右寄せ、{x,-5} は左寄せ）",
+            "The width must be an int constant from -32767 to 32767 ({x,5} aligns right, {x,-5} aligns left)"),
+    OUT_ARGUMENT(ERROR, "out は out の引数（int.TryParse・double.TryParse の 2 つ目）にだけ書けます",
+            "out can only be used for an out parameter (the second argument of int.TryParse and double.TryParse)"),
+    OUT_REQUIRED(ERROR, "引数 {0} には out を付けます（out var n で変数を宣言、out n でいまある変数、out _ で捨てます）",
+            "The argument {0} must be passed with out (out var n declares a variable, out n uses an existing one, out _ discards it)"),
+    OUT_TARGET(ERROR, "out には変数だけを渡せます（{0} は渡せません）", "Only a variable can be passed with out ({0} cannot)"),
+    NOT_A_METHOD_GROUP(ERROR, "{0} は、呼ばずに値として渡せません。ラムダで包みます",
+            "{0} cannot be used without calling it; wrap it in a lambda"),
+    FORMAT_ARGUMENT(ERROR, "string.Format に {0} の値は渡せません（C# で配列として扱われることがあるため）。$\"{…}\" を使います",
+            "string.Format cannot take a value of type {0} (C# may treat it as the argument array); use $\"{…}\" instead");
 
     private final Diagnostic.Severity severity;
     private final String ja;

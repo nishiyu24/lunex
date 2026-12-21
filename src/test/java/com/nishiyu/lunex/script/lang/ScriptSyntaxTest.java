@@ -368,7 +368,7 @@ class ScriptSyntaxTest {
                 {"abstract void f() {}", "unsupported_keyword"},
                 {"virtual void f() {}", "unsupported_keyword"},
                 {"sealed class A {}", "unsupported_keyword"},
-                {"x = $\"{a:F2}\";", "unsupported_keyword"},
+                {"x = $\"{a ? b : c}\";", "interpolation_conditional"},
                 {"var x = new Foo { A = 1 };", "unsupported_keyword"},
                 {"x = 'a';", "unsupported_keyword"},
                 {"x = `a${b}`;", "unexpected_char"},
@@ -608,7 +608,7 @@ class ScriptSyntaxTest {
         assertEquals("x = (a = b) + 1;\n", format("x = (a = b) + 1;"));
         assertEquals("x = (int)(a + b);\n", format("x = (int)(a + b);"));
         assertEquals("x = -(int)a.b;\n", format("x = -((int)a.b);"));
-        assertEquals("x = $\"{(a ? b : c)}\";\n", format("x = $\"{a ? b : c}\";"));
+        assertEquals("x = $\"{(a ? b : c)}\";\n", format("x = $\"{(a ? b : c)}\";"));
         assertEquals("Func<int, bool>? p = null;\n", format("Func<int,bool>? p = null;"));
         assertEquals("Dictionary<string, Dictionary<string, int>> m = new();\n", format("Dictionary<string,Dictionary<string,int>> m = new();"));
         assertEquals("async Task<int> f() => 1;\n", format("async Task<int> f() => 1;"));

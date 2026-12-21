@@ -56,7 +56,7 @@ public final class Lexer {
     private final List<Diagnostic> diagnostics;
     private final List<Token> tokens = new ArrayList<>();
     private final List<Comment> comments = new ArrayList<>();
-    /** 補間文字列の {…} の中にいる間、置換ごとの波括弧の深さ。 */
+    /** 補間文字列の {…} の中にいる間、置換ごとの {波括弧の深さ, 丸括弧・角括弧の深さ}。 */
     private final Deque<int[]> interpDepth = new ArrayDeque<>();
     private int pos;
     private boolean newlineBefore;
@@ -91,6 +91,11 @@ public final class Lexer {
                 interpDepth.pop();
                 pos++;
                 lexInterpolated(start, false);
+            } else if (c == ':' && !interpDepth.isEmpty() && interpDepth.peek()[0] == 0 && interpDepth.peek()[1] == 0) {
+                // 括弧の外の : は書式の始まり（C# と同じ。?: は括弧で囲む）。書式は } までの文字そのもの
+                pos++;
+                while (pos < s.length() && s.charAt(pos) != '}' && s.charAt(pos) != '"' && !isLineTerminator(s.charAt(pos))) pos++;
+                add(Token.Kind.INTERP_FORMAT, start, pos, s.substring(start + 1, pos));
             } else if (c == '"') {
                 lexString('"');
             } else if (c == '\'') {
@@ -208,6 +213,8 @@ public final class Lexer {
                 if (!interpDepth.isEmpty()) {
                     if (p.equals("{")) interpDepth.peek()[0]++;
                     else if (p.equals("}")) interpDepth.peek()[0]--;
+                    else if (p.equals("(") || p.equals("[")) interpDepth.peek()[1]++;
+                    else if (p.equals(")") || p.equals("]")) interpDepth.peek()[1]--;
                 }
                 add(Token.Kind.PUNCT, start, pos, null);
                 return;
@@ -350,7 +357,7 @@ public final class Lexer {
             } else if (c == '{') {
                 pos++;
                 add(head ? Token.Kind.INTERP_HEAD : Token.Kind.INTERP_MIDDLE, start, pos, sb.toString());
-                interpDepth.push(new int[]{0});
+                interpDepth.push(new int[]{0, 0});
                 return;
             } else if (c == '}') {
                 pos++;

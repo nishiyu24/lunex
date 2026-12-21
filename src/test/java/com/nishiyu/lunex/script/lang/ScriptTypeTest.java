@@ -290,8 +290,12 @@ class ScriptTypeTest {
 
     @Test
     void constantsMustBeCompileTimeValues() {
-        assertEquals(List.of(), inMain("const int A = 1 + 2;\nconst string S = \"a\" + A;\nconst bool B = A > 2 && true;"));
+        assertEquals(List.of(), inMain("const int A = 1 + 2;\nconst string S = \"a\" + \"b\";\nconst bool B = A > 2 && true;"));
         assertEquals(List.of("2:not_constant"), inMain("const int B = Math.Abs(1);"));
+        // 文字列と数の連結・数を埋め込んだ補間は、C# と同じく定数ではない（CS0133。PC-6f）
+        assertEquals(List.of("3:not_constant"), inMain("const int A = 1;\nconst string S = \"a\" + A;"));
+        assertEquals(List.of("3:not_constant"), inMain("const int A = 1;\nconst string S = $\"a{A}\";"));
+        assertEquals(List.of(), inMain("const string A = \"a\";\nconst string S = $\"{A}b\";\nconst int M = int.MaxValue - 1;"));
         assertEquals(List.of("2:const_type"), inMain("const Entity E = null;"));
         assertEquals(List.of("3:not_constant"), inMain("int count = 1;\nint f(int a = count) { return a; }"));
         assertEquals(List.of(), inMain("const int D = 3;\nint f(int a = D, string s = \"x\") { return a; }\nint g = f() + f(1) + f(1, \"y\");"));

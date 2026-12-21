@@ -604,12 +604,12 @@ public final class Compiler {
     }
 
     /**
-     * パターンの変数のうち、ラムダが捕捉するものの格納場所を範囲の頭で新しく作る（PC-6b）。while・for の条件では反復ごとに作り直す
+     * パターンの変数と out var の変数（PC-6f）のうち、ラムダが捕捉するものの格納場所を範囲の頭で新しく作る（PC-6b）。while・for の条件では反復ごとに作り直す
      * （C# と同じく反復ごとに別の変数）。捕捉されない変数は枠を取るだけ。
      */
     private void newPatternCells(Node... roots) {
-        for (TypePattern tp : Ast.patternVariables(roots)) {
-            Symbol s = symbol(tp.designation);
+        for (Ast.ExpressionVariable v : Ast.expressionVariables(roots)) {
+            Symbol s = symbol(v.name());
             if (s == null) continue;
             int slot = cur.allocate(s);
             if (captured.contains(s)) out().emit(Op.NEW_CELL, slot);
@@ -1030,7 +1030,6 @@ public final class Compiler {
     private void compileSwitch(Switch sw) {
         int disc = cur.temp();
         Type discType = typeOf(sw.discriminant);
-        newPatternCells(sw.discriminant);
         expr(sw.discriminant);
         out().emit(Op.STORE_LOCAL, disc);
         // switch の節は全体で 1 つの範囲（C# と同じ）
@@ -1279,6 +1278,14 @@ public final class Compiler {
                     }
                     if (i < t.exprs.size()) {
                         expr(t.exprs.get(i));
+                        InterpolatedString.HoleFormat h = t.formats.get(i);
+                        if (h != null) {
+                            if (h.width() == null) out().emit(Op.INT, 0);
+                            else expr(h.width());
+                            out().span = t.exprs.get(i).span();
+                            out().emit(Op.FORMAT, h.format() == null ? -1 : name(h.format()));
+                            out().span = t.span();
+                        }
                         parts++;
                     }
                 }
@@ -1292,6 +1299,7 @@ public final class Compiler {
                 out().emit(Op.NEW_ARRAY, a.elements.size());
             }
             case NamedArg n -> throw new IllegalStateException("named argument outside a call");
+            case OutArg o -> throw new IllegalStateException("out argument outside a call");
             case DeclExpr d -> throw new IllegalStateException("declaration outside a deconstruction");
             case TupleExpr t -> {
                 Type.Tuple type = (Type.Tuple) Types.nonNull(typeOf(t));
@@ -1825,6 +1833,10 @@ public final class Compiler {
             chainObject(m.object, end);
             if (m.optional) out().jump(Op.JUMP_IF_NULL, end);
             requireMember(typeOf(m.object), m.property.name);
+            if (sig != null && sig.hasOut()) {
+                callWithOut(c, m, sig);
+                return;
+            }
             int argc = arguments(c.args, sig);
             out().span = c.span();
             // LINQ の多重定義は検査器の決めた名前で呼ぶ（Sum$int・FirstOrDefault$d・$Reverse など。PC-6c）
@@ -1838,6 +1850,38 @@ public final class Compiler {
         int argc = arguments(c.args, sig);
         out().span = c.span();
         out().emit(Op.CALL, argc);
+    }
+
+    /**
+     * {@code int.TryParse(s, out n)}（PC-6f）。標準の関数は読めた値か null を返すので、null なら 0 を変数に入れ、null でないかを結果にする
+     * （C# と同じく、失敗すると変数は 0 になる）。変数への代入は呼び出しの後（{@code out} は最後の引数で、変数だけなので評価の順は変わらない）。
+     */
+    private void callWithOut(Call c, Member m, Type.Function sig) {
+        List<Expr> in = new ArrayList<>();
+        Expr target = null;
+        for (Expr a : c.args) {
+            if (Arguments.value(a) instanceof OutArg o) target = o.target;
+            else in.add(a);
+        }
+        List<Type.Param> params = sig.params().stream().filter(p -> !p.out()).toList();
+        Type result = sig.params().get(sig.params().size() - 1).type();
+        int argc = arguments(in, new Type.Function(List.of(), params, sig.result(), sig.observer()));
+        out().span = c.span();
+        out().emit(Op.CALL_METHOD, name(m.property.name), argc);
+        int slot = cur.temp();
+        out().emit(Op.STORE_LOCAL, slot);
+        if (!isDiscard(target)) {
+            Label parsed = new Label();
+            out().emit(Op.LOAD_LOCAL, slot);
+            out().jump(Op.JUMP_IF_NOT_NULL, parsed);
+            if (result == Types.INT) out().emit(Op.INT, 0);
+            else out().emit(Op.CONST, constant(0.0));
+            out().place(parsed);
+            store(symbol(target instanceof DeclExpr d ? d.name : (Ident) target));
+        }
+        out().emit(Op.LOAD_LOCAL, slot);
+        out().emit(Op.NULL);
+        out().emit(Op.NE);
     }
 
     /**

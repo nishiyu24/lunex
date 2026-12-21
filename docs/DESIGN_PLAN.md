@@ -6,9 +6,9 @@
 
 | 判断したいこと | 参照先 |
 | --- | --- |
-| 次に何を実装するか | PE・PL・PC-1〜3・PC-5（前倒し）と PC-6a（`enum`）・PC-6b（パターンと `switch` 式）・PC-6c（LINQ の基本）・PC-6d（自分で書く `record`）・PC-6e（タプルと辞書の `foreach`）まで実装済み。次は [PC-6f の書式と数の読み取り](#pc6-plan)。PC-6 を [PC-4 のブラウザ・実機での確認](#pc-plan)より先に進める（[B11](#open)。2026-12-20 決定）。[PC-4〜6 の完了条件](#pc-plan) |
+| 次に何を実装するか | PE・PL・PC-1〜3・PC-5（前倒し）と PC-6a（`enum`）・PC-6b（パターンと `switch` 式）・PC-6c（LINQ の基本）・PC-6d（自分で書く `record`）・PC-6e（タプルと辞書の `foreach`）・PC-6f（書式と数の読み取り）まで実装済み。次は [PC-6g の `try`/`catch`](#pc6-plan)。PC-6 を [PC-4 のブラウザ・実機での確認](#pc-plan)より先に進める（[B11](#open)。2026-12-20 決定）。[PC-4〜6 の完了条件](#pc-plan) |
 | 並行して進められる作業は何か | [PI-0](#pi-plan) ではゲーム内 IDE の編集の層を、Enderframe を待たずに作れる。[PG-0](#pg-plan) では Lunex Script のブラウザ実行を検証できる。[P2 の Basic](#p2) は[保存・復旧方式](#pipeline)の決定後に着手できる。 |
-| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)、[PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)、[PC-3 の台帳の API・名前付き引数・イベント](#pc3-rules)、[PC-3 の是正（C# との照合・record・定数）](#pc3-csharp-rules)、[PC-6a の `enum`](#pc6a-rules)、[PC-6b のパターンと `switch` 式](#pc6b-rules)、[PC-6c の LINQ](#pc6c-rules)、[PC-6d の `record` と `with`](#pc6d-rules)、[PC-6e のタプルと分解](#pc6e-rules)。拡張子は `.cs`。API の C# のクラスは [`docs/csharp/LunexApi.cs`](csharp/LunexApi.cs) |
+| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)、[PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)、[PC-3 の台帳の API・名前付き引数・イベント](#pc3-rules)、[PC-3 の是正（C# との照合・record・定数）](#pc3-csharp-rules)、[PC-6a の `enum`](#pc6a-rules)、[PC-6b のパターンと `switch` 式](#pc6b-rules)、[PC-6c の LINQ](#pc6c-rules)、[PC-6d の `record` と `with`](#pc6d-rules)、[PC-6e のタプルと分解](#pc6e-rules)、[PC-6f の書式と数の読み取り](#pc6f-rules)。拡張子は `.cs`。API の C# のクラスは [`docs/csharp/LunexApi.cs`](csharp/LunexApi.cs) |
 | 何を確認してから完了にするか | [実機・ブラウザ・計測の残件](#plan-status) ・ [共通の試験](#plan-gates) ・ [運用ルール](#plan-rules) |
 
 <a id="contents"></a>
@@ -23,7 +23,7 @@
   - [監査](#audit) ・ [設計判断](#decisions) ・ [C# への移行](#pc-plan) ・ [Lunex Playground](#pg-plan) ・ [ゲーム内 IDE](#pi-plan) ・ [例](#examples) ・ [構文と型](#language) ・ [標準ライブラリ](#pc2-rules)
   - [実行](#runtime) ・ [共有 AI](#pe5-rules) ・ [マシン](#pl6-rules) ・ [個別プログラム](#pl6b-rules) ・ [画面](#pl6c-rules)
   - [保存](#persistence) ・ [API](#catalog) ・ [エディタ](#editor) ・ [互換性](#migration) ・ [段別の検証](#phases) ・ [事前判断](#open)
-- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history) ・ [PC-3 の変更点とアドオンの移行](#pc3-history) ・ [PC-6a の変更点とアドオンの移行](#pc6a-history) ・ [PC-6b の変更点とアドオンの移行](#pc6b-history) ・ [PC-6c の変更点とアドオンの移行](#pc6c-history) ・ [PC-6d の変更点とアドオンの移行](#pc6d-history) ・ [PC-6e の変更点とアドオンの移行](#pc6e-history)
+- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history) ・ [PC-3 の変更点とアドオンの移行](#pc3-history) ・ [PC-6a の変更点とアドオンの移行](#pc6a-history) ・ [PC-6b の変更点とアドオンの移行](#pc6b-history) ・ [PC-6c の変更点とアドオンの移行](#pc6c-history) ・ [PC-6d の変更点とアドオンの移行](#pc6d-history) ・ [PC-6e の変更点とアドオンの移行](#pc6e-history) ・ [PC-6f の変更点とアドオンの移行](#pc6f-history)
 
 ### 読み方
 
@@ -218,7 +218,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 #### A10.2 完了した段の記録
 
-PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5・PE-6・PL-6a・PL-6b・PL-6c・PL-7・PC-1・PC-2・PC-3 は 2026-12-19、PC-6a・PC-6b・PC-6c は 2026-12-20、PC-6d・PC-6e は 2026-12-22 の記録。件数は各段の当時の結果であり、累計ではない。GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する。PE-4 で 12 件、PE-6 で 21 件）を含まない。破壊的変更・実測条件は[付録](#history)に残した。
+PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5・PE-6・PL-6a・PL-6b・PL-6c・PL-7・PC-1・PC-2・PC-3 は 2026-12-19、PC-6a・PC-6b・PC-6c は 2026-12-20、PC-6d・PC-6e・PC-6f は 2026-12-22 の記録。件数は各段の当時の結果であり、累計ではない。GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する。PE-4 で 12 件、PE-6 で 21 件）を含まない。破壊的変更・実測条件は[付録](#history)に残した。
 
 | 段 | 到達点 | 単体 ／ GameTest |
 | --- | --- | ---: |
@@ -248,6 +248,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | [PC-6c](#pc6c-results) | LINQ の基本（`Where`・`Select`・`OrderBy`・`ThenBy`・`Skip`・`Take`・`Distinct`・`Reverse`・`Any`・`All`・`Count`・`Contains`・`First`・`Last`・`Single`・`…OrDefault`・`Sum`・`Average`・`Min`・`Max`・`ToList`・`ToArray`・`ToDictionary`）。.NET 10 の実装を写した遅延評価で、関数を呼ぶ順と回数も .NET と同じ。途中で予算が切れても保存・復元しても続きから動く。保存形式・言語・コンパイラ・命令形式の版 6（[破壊的変更](#pc6c-history)）。ブラウザと実機での確認は未実施 | 436 ／ 124 |
 | [PC-6d](#pc6d-results) | クラスの中に書く `record`（メソッド・既定値・自分を項目に持つ形）と `with` 式。比較・文字・JSON は C# と同じ（台帳の `record` にも `with` を使える）。クラスの `const` は書いた順によらず使える。命令 `CALL_MODULE`・`WITH`、言語・コンパイラ・命令形式の版 7、保存形式は 6 のまま（[破壊的変更](#pc6d-history)）。ブラウザと実機での確認は未実施 | 456 ／ 124 |
 | [PC-6e](#pc6e-results) | タプル `(int, string)`・分解 `var (a, b) = …`・`KeyValuePair<K, V>`・辞書の `foreach` と LINQ。タプルを辞書の鍵と並べ替えに使える。`Task<int>` → `Task<double>` などの変換を C# に合わせて誤りにした。命令 `NEW_TUPLE`・`TUPLE_ITEM`・`CONVERT_TUPLE`、言語・コンパイラ・命令形式の版 8、保存形式 7（[破壊的変更](#pc6e-history)）。ブラウザと実機での確認は未実施 | 473 ／ 124 |
+| [PC-6f](#pc6f-results) | 補間の書式 `{x:F1}` と幅 `{x,5}`、書式 `F`・`N`・`P`・`E`・`D`・`X`、`int.Parse`・`double.Parse`・`TryParse(s, out var n)`、`int.MaxValue`・`double.NaN` など、`string.Format`。補間の中の `?:` は C# と同じく括弧が要る。命令 `FORMAT`、言語・コンパイラ・命令形式の版 9、保存形式 7（[破壊的変更](#pc6f-history)）。ブラウザと実機での確認は未実施 | 487 ／ 124 |
 
 <a id="plan-roadmap"></a>
 
@@ -266,7 +267,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | 7 | [PL-6〜7](#phases) | PE-6、撤去は全ホスト移行後 | マシン、個別プログラム、クライアント、対話を Lunex Script で動かし、旧経路と旧ワールドの互換を撤去。PL-6 は 6a マシン（端末・タイマー・マシンのイベントを含む）→ 6b `mechanical` の個別プログラム → 6c 画面（クライアント）・テンプレート・エディタの権限と機能・残り → PL-7 の順 | PL-6a 完了（2026-12-19。[実装結果](#pl6-results)。実機・ブラウザでの確認は残件）。PL-6b 完了（2026-12-19。[実装結果](#pl6b-results)。実機・ブラウザでの確認は残件）。PL-6c 完了（2026-12-19。[実装結果](#pl6c-results)。実機・ブラウザでの確認は残件）。PL-7 完了（2026-12-19。[実装結果](#pl7-results)。実機・ブラウザでの確認は残件） |
 | 8 | [PC-0〜1](#pc-plan) | PL-7、利用者の判断（2026-12-19） | C# の部分集合へ移す設計と、外枠（`.cs`・クラス・`Main`・フィールド） | 完了（2026-12-19。[実装結果](#pc1-results)。ブラウザと実機での確認は残件） |
 | 9 | [PC-2〜5](#pc-plan) | PC-1、各段は順次 | 標準ライブラリと台帳の API を C# の名前と書き方へ（PC-2・3。`json` は `dynamic`、`Math` は C# と同じ丸め、オプションは名前付き引数、イベントは `+=`。[PC-2 の判断](#pc2-decisions)・[PC-3 の判断](#pc3-decisions)）、エディタ・見本・ガイドの追従と実機確認（PC-4）、C# のスタブと Roslyn での照合（PC-5） | PC-2 完了（2026-12-19。[実装結果](#pc2-results)。ブラウザと実機での確認は残件）。PC-3 完了（2026-12-19。[実装結果](#pc3-results)。判断は [B2.5](#pc3-decisions)。ブラウザと実機での確認は残件）。PC-3 の是正と PC-5 の前倒し完了（2026-12-19。[実装結果](#pc3-csharp-results)。判断は [B2.6](#pc3-csharp-decisions)）。次は PC-4 |
-| 10 | [PC-6](#pc6-plan) | PC-5、各小段は順次。PC-4 より先に進める（[B11](#open)。2026-12-20 決定） | よく使う C# を足す（`enum`・パターンと `switch` 式・LINQ・自分で書く `record`・タプルと辞書の `foreach`・書式と数の読み取り・`try`/`catch`・小物・クラスのメンバー）。各小段を C# のコンパイラーと .NET 10 で照合する | 設計済み（2026-12-19。[B2.7](#pc6-plan)）。PC-6a 完了（2026-12-20。[実装結果](#pc6a-results)。規則は [B4.9](#pc6a-rules)）。PC-6b 完了（2026-12-20。[実装結果](#pc6b-results)。規則は [B4.10](#pc6b-rules)）。PC-6c 完了（2026-12-20。[実装結果](#pc6c-results)。規則は [B4.11](#pc6c-rules)）。PC-6d 完了（2026-12-22。[実装結果](#pc6d-results)。規則は [B4.12](#pc6d-rules)）。PC-6e 完了（2026-12-22。[実装結果](#pc6e-results)。規則は [B4.13](#pc6e-rules)）。ブラウザと実機での確認は残件。次は PC-6f |
+| 10 | [PC-6](#pc6-plan) | PC-5、各小段は順次。PC-4 より先に進める（[B11](#open)。2026-12-20 決定） | よく使う C# を足す（`enum`・パターンと `switch` 式・LINQ・自分で書く `record`・タプルと辞書の `foreach`・書式と数の読み取り・`try`/`catch`・小物・クラスのメンバー）。各小段を C# のコンパイラーと .NET 10 で照合する | 設計済み（2026-12-19。[B2.7](#pc6-plan)）。PC-6a 完了（2026-12-20。[実装結果](#pc6a-results)。規則は [B4.9](#pc6a-rules)）。PC-6b 完了（2026-12-20。[実装結果](#pc6b-results)。規則は [B4.10](#pc6b-rules)）。PC-6c 完了（2026-12-20。[実装結果](#pc6c-results)。規則は [B4.11](#pc6c-rules)）。PC-6d 完了（2026-12-22。[実装結果](#pc6d-results)。規則は [B4.12](#pc6d-rules)）。PC-6e 完了（2026-12-22。[実装結果](#pc6e-results)。規則は [B4.13](#pc6e-rules)）。PC-6f 完了（2026-12-22。[実装結果](#pc6f-results)。規則は [B4.14](#pc6f-rules)）。ブラウザと実機での確認は残件。次は PC-6g |
 | 11 | [PG-0〜5](#pg-plan) | PC-3 の是正・PC-5（完了）。PG-0 は PC-4・6 と並行できる | 本体の言語処理系をブラウザで動かす検証、構文・型検査、実行、編集支援、ガイドとの連携、仮想ホスト | 提案（2026-12-19）。未着手 |
 | 12 | [PI-0〜5](#pi-plan) | PI-0 は今すぐ（PC-4・6 と並行できる）。PI-1 以降は Enderframe の M6f-7 の配布候補。PI-5 は Bulix の `contenteditable` | Enderframe の上の Scratch 風のブロックと簡易 IDE。編集の層、ブロックの自由配置、文字の編集（C2 → C1）、実行とコンソール、PI-4 で Web エディタを撤去 | 決定（2026-12-20。[B2.9](#pi-plan)）。未着手 |
 | 13 | [P2](#p2) | PL-7（完了）、保存・復旧方式の決定 | Basic と A/B の往復 | 未着手（PC と並行できる） |
@@ -700,7 +701,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 
 [目次に戻る](#contents) ・ [工程表](#plan-roadmap) ・ [英語の言語ガイド](guide/language.html)
 
-PL の規則に対する PC-1 の変更は [B4.5](#pc1-rules)、PC-2 の変更は [B4.6](#pc2-rules)、PC-3 の変更は [B4.7](#pc3-rules)、PC-3 の是正は [B4.8](#pc3-csharp-rules)、PC-6a の `enum` は [B4.9](#pc6a-rules)、PC-6b のパターンと `switch` 式は [B4.10](#pc6b-rules)、PC-6c の LINQ は [B4.11](#pc6c-rules)、PC-6d の `record` と `with` は [B4.12](#pc6d-rules)、PC-6e のタプルと辞書の `foreach` は [B4.13](#pc6e-rules) を優先する。PL の記録に出てくる `.lx` と `main` は旧形式。現行の入口はホストの基底クラスを継承したクラスの `Main`。PL・PE の記録の `console.log`・`json`・`Map`・`Math.floor` などは PC-2 より前の名前（[対応表](#pc2-rules)）。`bt.run`・`mob.attackMelee`・`on("tick", …)`・`mob.on("hurt", …)`・`system.chat`・`wait`・オプションのオブジェクト `{ speed: 1.2 }` などは PC-3 より前の書き方（[規則](#pc3-rules)・[変更点](#pc3-history)）。
+PL の規則に対する PC-1 の変更は [B4.5](#pc1-rules)、PC-2 の変更は [B4.6](#pc2-rules)、PC-3 の変更は [B4.7](#pc3-rules)、PC-3 の是正は [B4.8](#pc3-csharp-rules)、PC-6a の `enum` は [B4.9](#pc6a-rules)、PC-6b のパターンと `switch` 式は [B4.10](#pc6b-rules)、PC-6c の LINQ は [B4.11](#pc6c-rules)、PC-6d の `record` と `with` は [B4.12](#pc6d-rules)、PC-6e のタプルと辞書の `foreach` は [B4.13](#pc6e-rules)、PC-6f の書式と数の読み取りは [B4.14](#pc6f-rules) を優先する。PL の記録に出てくる `.lx` と `main` は旧形式。現行の入口はホストの基底クラスを継承したクラスの `Main`。PL・PE の記録の `console.log`・`json`・`Map`・`Math.floor` などは PC-2 より前の名前（[対応表](#pc2-rules)）。`bt.run`・`mob.attackMelee`・`on("tick", …)`・`mob.on("hurt", …)`・`system.chat`・`wait`・オプションのオブジェクト `{ speed: 1.2 }` などは PC-3 より前の書き方（[規則](#pc3-rules)・[変更点](#pc3-history)）。
 
 <a id="audit"></a>
 
@@ -899,7 +900,7 @@ PC-3 の是正で「Lunex が通すプログラムは C# でもある」こと�
 | PC-6c LINQ の基本（実装済み。[B4.11](#pc6c-rules)・[B10.18](#pc6c-results)） | `IEnumerable<T>` に `Where`・`Select`・`Any`・`All`・`Count(pred)`・`First`・`FirstOrDefault`・`Last`・`Single`・`Sum`・`Min`・`Max`・`Average`・`OrderBy`・`OrderByDescending`・`ThenBy`・`Take`・`Skip`・`Distinct`・`Reverse`・`ToList`・`ToArray`・`ToDictionary`・`Contains`。`List` の `Count()` も使えるようにした。`ThenByDescending`・`LastOrDefault`・`SingleOrDefault`・既定値を渡す `…OrDefault`・選ぶ関数を渡す `Sum` などの形も足した | `GroupBy`・`Join`・`SelectMany`・`Aggregate`・`ElementAt`・`MinBy`・`MaxBy`・添字を受ける形・クエリ式（`from … select`） | C# と同じ遅延評価（[B11](#open)）。.NET 10 の `System.Linq` を写し、途中まで進んだ列挙を保存・復元できる形にした。`First` の空は実行時の誤り、値の型の `FirstOrDefault()` は `default_of_value_type` |
 | PC-6d 自分で書く `record`（実装済み。[B4.12](#pc6d-rules)・[B10.19](#pc6d-results)） | クラスの中に書く位置指定の `record`（`record Waypoint(int X, int Z);`）、`with` 式、比較・文字・`Json.Stringify`。メソッドを持てる `record`（本体 `{ … }` の中にメソッド） | `record struct`・継承・`init` のプロパティを個別に書く形、`static` のメソッド・オーバーロード・分解、辞書の鍵にすること | `record` の型は名前で区別し、自分を項目に持てるようにした。メソッドは受け手を最初の引数に取る関数にした。保存形式は変えずに済んだ。台帳の型・ホストの名前との衝突は誤り |
 | PC-6e タプルと辞書の `foreach`（実装済み。[B4.13](#pc6e-rules)・[B10.20](#pc6e-results)） | タプル `(int, string)`・名前付きの要素 `(int X, int Z)`・分解 `var (a, b) = …`・`(a, b) = (b, a)`、`KeyValuePair<K, V>`（`Key`・`Value`）、`foreach (var (k, v) in dict)`・`foreach (var kv in dict)` | タプルの要素への代入（C# のタプルは書き換えられる値の型。Lunex は値を共有するので誤りにする。[B11](#open)） | 値の型の写し（C# の struct の意味）を、書き換えを禁じることで避ける。辞書の `foreach` は今の `not_iterable` をやめる |
-| PC-6f 書式と数の読み取り | 補間の書式 `{x:F1}`・幅 `{x,5}`、`ToString` の `N`・`D`・`X`・`P`・`E`、`int.Parse`・`double.Parse`・`int.TryParse(s, out var n)`（`out var` は標準の `TryParse` だけ）、`int.MaxValue`・`MinValue`、`double.NaN`・`PositiveInfinity`・`IsNaN`・`IsInfinity`、`string.Format` | ユーザー定義の書式・カルチャーの指定・`out` を自分の関数で宣言すること | どの書式も .NET 10（InvariantCulture）と同じ文字にする（試験で比べる）。`Parse` の失敗は実行時の誤り（PC-6g で `catch` できる） |
+| PC-6f 書式と数の読み取り（実装済み。[B4.14](#pc6f-rules)・[B10.21](#pc6f-results)） | 補間の書式 `{x:F1}`・幅 `{x,5}`、`ToString` の `N`・`D`・`X`・`P`・`E`、`int.Parse`・`double.Parse`・`int.TryParse(s, out var n)`（`out var` は標準の `TryParse` だけ）、`int.MaxValue`・`MinValue`、`double.NaN`・`PositiveInfinity`・`IsNaN`・`IsInfinity`、`string.Format` | ユーザー定義の書式・カルチャーの指定・`out` を自分の関数で宣言すること | どの書式も .NET 10（InvariantCulture）と同じ文字にする（試験で比べる）。`Parse` の失敗は実行時の誤り（PC-6g で `catch` できる） |
 | PC-6g `try`/`catch`/`finally`/`throw` | `try`・`catch (KeyNotFoundException e)`・型のない `catch`・`when`・`finally`・`throw;`・`throw new InvalidOperationException("…")`。実行時の誤りを .NET の例外の型に対応させる（`KeyNotFoundException`・`InvalidOperationException`・`ArgumentOutOfRangeException`・`NullReferenceException`・`DivideByZeroException`・`OverflowException`・`FormatException` など）。`e.Message` | 自分で書く例外のクラス、`using` 文、例外のフィルターでの副作用の順の保証 | どの誤りを `catch` できるか（予算の超過・保存の失敗・ホストの内部の誤りは捕まえさせない）。`Message` の文字は .NET と同じにしない（Lunex の文言。[B11](#open)）。`await` をまたぐ `try`・`finally` を保存・復元できる形にする（命令と保存形式を上げる） |
 | PC-6h 小物 | `char` と `s[i]`・`'a'`・`char` のメソッド（`IsDigit`・`IsLetter`・`ToUpper`）、`default`・`default(T)`、`nameof`、`!`（null を許す）、逐語的文字列 `@"…"`・生文字列 `"""…"""`、`^1`・範囲 `xs[1..3]`（C# と同じく配列と文字列だけ。`List` にはない）、`HashSet<T>`・`Queue<T>`・`Stack<T>`、`StringBuilder`、`Console.Write` | `long`・`float`・`decimal`・`byte`、`Span<T>` | `char` は新しい値の型（数との変換・連結・比較・辞書の鍵）。範囲は写しを作る（C# と同じ）。新しい集まりは変更の検出と保存を足す |
 | PC-6i クラスのメンバー | `this`、自動プロパティ `{ get; set; }`・`{ get; }`・式のプロパティ `=> …`、`static` のフィールドと `static readonly`、フィールドの初期値で関数を呼ぶこと（今は誤り） | 自分で書くクラスの入れ子・継承・インターフェイス（[以降](#pc-plan)） | 初期化の順（C# の順に合わせる）。`static` のフィールドが共有 AI の個体の間で共有されるか（C# なら共有。共有 AI は個体を隔てたいので、誤りにするか、個体ごとにするかを決める。[B11](#open)） |
@@ -915,7 +916,7 @@ PC-3 の是正で「Lunex が通すプログラムは C# でもある」こと�
 - 足すほど実行器と保存形式が大きくなる。特に LINQ の遅延評価（PC-6c）と、`await` をまたぐ `try`・`finally`（PC-6g）は、途中の状態を保存・復元できる形にする必要があり、PL-2 以来の保存の仕組みに手が入る。誤りが入りやすい。
 - 書き方が増えると、ブロックの種類とパレットも増える。ブロックで書く人には覚えることが増える（文字で書く人向けの機能が多い）。
 - C# の例外の文言（`Message`）や、遅延評価の細かな順番など、照合しきれない違いが残る。
-- PC-4（ブラウザと実機での確認）の前に PC-6 を進めると、確かめていない変更が積み重なる。利用者はこの順を選んだ（2026-12-20）。PC-1〜3 と PC-6a〜PC-6e の変更は、ブラウザと実機でまだ確かめていない。
+- PC-4（ブラウザと実機での確認）の前に PC-6 を進めると、確かめていない変更が積み重なる。利用者はこの順を選んだ（2026-12-20）。PC-1〜3 と PC-6a〜PC-6f の変更は、ブラウザと実機でまだ確かめていない。
 - `Direction` を `enum` にした（PC-6a）のは、台帳と C# のクラスとアドオンの宣言の形を変える破壊的変更だった（[変更点](#pc6a-history)）。
 
 <a id="pg-plan"></a>
@@ -1278,7 +1279,7 @@ public class Program : MachineScript {
 | `Array` | `IndexOf`・`Exists`・`TrueForAll`・`FindIndex`・`FindAll`・`ConvertAll`・`ForEach`（C# の `Array` の静的なメソッド） |
 | `string` | `string.Join(string separator, IEnumerable<T> values)`（`T` は `string`・`string?`・`int`・`double`・`bool`・`dynamic`）・`string.IsNullOrEmpty(string? value)` |
 | 文字列のメソッド | `Length`・`Contains`・`StartsWith`・`EndsWith`・`IndexOf`・`Substring(start)`・`Substring(start, length)`・`ToUpper`・`ToLower`・`Trim`・`Split(string)`・`Replace`・`PadLeft(width)`・`PadRight(width)`・`ToString` |
-| 数・`bool` | `ToString()`。数は `ToString(string format)` も（書式は `F`・`F0`〜`F99` だけ） |
+| 数・`bool` | `ToString()`。数は `ToString(string format)` も（書式は PC-6f から `F`・`N`・`P`・`E`・`D`・`X`・`G`。[B4.14](#pc6f-rules)。それまでは `F`・`F0`〜`F99` だけ） |
 | `T[]` | 大きさは変わらない。`Length`・`Contains`・`Count()`・`ToList()`・`ToArray()`。要素は書き換えられる |
 | `List<T>` | `Count`・`Add`・`AddRange`・`Insert`・`Remove`・`RemoveAt`・`Clear`・`Contains`・`IndexOf`・`Find`・`FindIndex`・`FindAll`・`Exists`・`TrueForAll`・`ConvertAll`・`ForEach`・`GetRange`・`Reverse`・`ToArray`・`ToList`、添字 `xs[i]` |
 | `IEnumerable<T>` | `Contains`・`Count()`・`ToList()`・`ToArray()`。配列・`List<T>`・辞書の `Keys`・`Values` を受ける |
@@ -1324,7 +1325,7 @@ public class Program : MachineScript {
 | 項目 | 規則 |
 | --- | --- |
 | 文字にする | C# と同じ。`bool` は `True`・`False`、`null` は空の文字。`double` は往復できる最短の表記で、絶対値が `1E+17` 以上か `0.0001` 未満なら指数（`0.00001` は `1E-05`。PL では `0.00001` だった。PC-3 の是正までは `1E+15` からにしていたが、.NET 10 と比べて直した。最短の桁も .NET と同じく 1 桁で足りれば 1 桁: `5E-324`）。無限大と非数は `Infinity`・`-Infinity`・`NaN`、負のゼロは `-0`（.NET Core 3.0 以降を InvariantCulture で書いたとき）。誤りの文言とホストの表示は従来どおり小文字（`true`・`null`） |
-| 書式 | `ToString("F2")` は double の正確な値を、ちょうど半分なら偶数の方へ丸める（`0.5.ToString("F0")` は `0`、`2.5` は `2`、`0.125.ToString("F2")` は `0.12`、`2.345` は `2.35`、`1.005` は `1.00`。.NET 10 と比べて確かめた。PC-3 の是正までは 0 から遠い方へ丸めていた）。負の数が 0 に丸まると `-0.00`。`F` 以外の書式は実行時の誤り `format_not_supported` |
+| 書式 | `ToString("F2")` は double の正確な値を、ちょうど半分なら偶数の方へ丸める（`0.5.ToString("F0")` は `0`、`2.5` は `2`、`0.125.ToString("F2")` は `0.12`、`2.345` は `2.35`、`1.005` は `1.00`。.NET 10 と比べて確かめた。PC-3 の是正までは 0 から遠い方へ丸めていた）。負の数が 0 に丸まると `-0.00`。`F` 以外の書式は PC-6f で足した（[B4.14](#pc6f-rules)） |
 | `Math` | 丸めは `double` を返し、`Round` は偶数への丸め。`Abs(int.MinValue)` は `overflow`、`Sign(NaN)` と `Clamp` の `min > max` は `host_error`（C# の例外に当たる）。`Pow(1, NaN)` と `Pow(-1, ±∞)` は `1` |
 | 文字列 | `Substring` の範囲外と `Replace("", …)` は `argument_out_of_range`（C# の `ArgumentOutOfRangeException`・`ArgumentException` に当たる）。`Split("")` は元の文字 1 つの配列。`Trim` は `char.IsWhiteSpace` と同じ文字を除く。`IndexOf`・`StartsWith`・`EndsWith`・`ToUpper`・`ToLower` は文字コードで比べる（ordinal・invariant）。`ToUpper`・`ToLower` は .NET 10 の文化に依らない対応とすべての文字で同じ（`ı`・`ſ` は大文字にせず、`İ` は小文字にしない。Java の文字の表にない Unicode 16.0 の対応は表で足す） |
 | `List<T>` | 範囲外の `Insert`・`RemoveAt`・`GetRange` は `argument_out_of_range`、添字は `index_out_of_range`。`ConvertAll`・`FindAll`・`Exists` などは、C# と同じくその時の `Count` まで読む（途中で足した要素も読む） |
@@ -1341,7 +1342,7 @@ public class Program : MachineScript {
 - `Dictionary` の順番は .NET の実装（空いた所の使い回し）に合わせて試験で確かめた。.NET の文書は順番を決めていないので、.NET の将来の版が変えれば違いうる。
 - （PC-3 の是正で解消）`Find`・`FindAll`・`Exists` などのコールバックを `Func<T, bool>` として宣言していた。今は C# と同じく `Predicate<T>`・`Converter<T, U>` で、`Func<int, bool>` の変数は渡せない。
 - 型の推論が C# より狭い（総称の引数へのコレクション式、`new List<T>(10)`、`dynamic` の算術、`Find` を値の型に使う）。C# で書けるのに Lunex で書けないことが増えた。
-- `char`・`Console.Write`・`Split(char)`・`PadLeft(int, char)`・`F` 以外の書式はない（LINQ は PC-6c、`KeyValuePair` は PC-6e で足した）。
+- `char`・`Console.Write`・`Split(char)`・`PadLeft(int, char)` はない（LINQ は PC-6c、`KeyValuePair` は PC-6e、`F` 以外の書式は PC-6f で足した）。
 - `Random.Shared` の数列は .NET と違う（範囲と分布は同じ）。
 - イベントのハンドラーが `List` を変えると、別のタスクの `foreach` が次の要素で `collection_modified` になる。C# と同じ規則だが、イベント駆動のプログラムでは起きやすい。
 - 保存形式・言語の版を上げたので、PC-1 の版で保存した実行状態は復元できない（[付録](#pc2-history)）。
@@ -1483,8 +1484,9 @@ PC-3 の後に、C# と違う所を直した（PC-5 の照合を前倒しした�
 | 試験 | 確かめること |
 | --- | --- |
 | `CSharpCompileTest` | 台帳から作ったクラスが `docs/csharp/LunexApi.cs` と同じ（`LUNEX_UPDATE_SNAPSHOTS=true` で作り直す）。文書の例・同梱の AI・GameTest の AI・`templates.js` のひな形・ホストのひな形・モブの見本（33 本）が、それぞれのホストの名前空間で C# としてコンパイルできる |
-| `CSharpAgreementTest` | 短いプログラムを Lunex と C# の両方で検査し、表と同じ判断になる（是正の時点で 115。どちらも通す 35・どちらも誤り 51・部分集合の外 29。PC-6a で 187、PC-6b で 286、PC-6c で 335、PC-6d で 491、PC-6e で 762）。行が `mob:` で始まればモブの個別プログラム（PC-6b）。行の `@@` の前はクラスのメンバー、`##` の前はクラスの外に書く（PC-6a）。C# のコンパイラは構文の誤りがあると本体の検査をしないので、誤りの出たファイルを除いて組み立て直す |
+| `CSharpAgreementTest` | 短いプログラムを Lunex と C# の両方で検査し、表と同じ判断になる（是正の時点で 115。どちらも通す 35・どちらも誤り 51・部分集合の外 29。PC-6a で 187、PC-6b で 286、PC-6c で 335、PC-6d で 491、PC-6e で 762、PC-6f で 956）。行が `mob:` で始まればモブの個別プログラム（PC-6b）。行の `@@` の前はクラスのメンバー、`##` の前はクラスの外に書く（PC-6a）。C# のコンパイラは構文の誤りがあると本体の検査をしないので、誤りの出たファイルを除いて組み立て直す |
 | `CSharpRunTest` | 同じプログラムを Lunex と .NET で動かし、出力が同じ（`Dictionary` の順番と列挙の途中の変更、`record` の比較と文字、文字列のメソッド、数の表示と `F` の書式・整数の割り算とあふれ・`Math`、`List` と配列）。`ToUpper`・`ToLower` は U+0000〜U+10FFFF のすべての文字で比べる。LINQ は関数の中で書き出し、呼ぶ順と回数も比べる（PC-6c） |
+| `NumbersMatchDotNetTest` | 書式・`Parse`・`TryParse` の約 10 万件（境界の値と乱数で作った値）を Lunex と .NET で計算し、文字が同じ（PC-6f） |
 
 **C# でない書き方の案内を消した**
 
@@ -1706,6 +1708,46 @@ PC-3 の後に、C# と違う所を直した（PC-5 の照合を前倒しした�
 - `List`・配列・関数を要素に持つタプルは、文字・並べ替え・辞書の鍵にできない。`record` を要素に持つタプルも鍵にできない。
 - 辞書の初期化子（`new() { ["a"] = 1 }`）と写し（`new Dictionary<…>(d)`）、番号付きの `Select((x, i) => …)` はまだない。タプルと組み合わせて使いたくなる書き方なので、不便が目立つ。
 - `Contains`・`IndexOf`・`Distinct`・辞書の鍵の中で大きなタプルを比べる手間は、`record` と同じく予算に数えない。
+- Web エディタとゲームの中での見た目・動きは、ブラウザと実機で確かめていない。
+
+<a id="pc6f-rules"></a>
+
+#### B4.14 PC-6f で確定した規則: 書式と数の読み取り（2026-12-22）
+
+決定は [B2.7](#pc6-plan)・[B11](#open)、結果は [B10.21](#pc6f-results)、破壊的変更とアドオンの移行は [付録](#pc6f-history)。意味は C# と同じにし、同じにできない所は誤りにした（C# より狭い）。C# と同じ判断であることは `CSharpAgreementTest`、同じ結果であることは `CSharpRunTest`（7 例）と `NumbersMatchDotNetTest`（約 10 万件）で確かめた。
+
+| 項目 | 規則 |
+| --- | --- |
+| 書ける所 | 補間 `$"{x:F1}"`・`$"{x,5}"`・`$"{x,-8:N0}"`、`x.ToString("F1")`、`string.Format("{0,5:F1}", x)`。3 つは同じ処理（`types/NumberFormat`）を使う |
+| 書式の種類 | `F`（固定小数点）・`N`（3 桁区切り）・`P`（100 倍して ` %`）・`E`（指数）は `int` と `double`。`D`（0 で埋める）・`X`（16 進）は `int` だけ。どれも桁数 0〜99 を付けられる。`G` は桁数なしだけ。小文字は `x`（小文字の 16 進）・`e`・`g`（指数の `e` が小文字）だけ結果が違う |
+| 桁数を省いたとき | .NET の InvariantCulture と同じ: `F`・`N`・`P` は 2 桁、`E` は 6 桁 |
+| 丸め | `double` は正確な値を、ちょうど半分なら偶数の方へ。`int` は 0 から遠い方へ（`25.ToString("E0")` は `3E+001`）。.NET 10 と同じ。負の数が 0 に丸まると `-0.00` |
+| `NaN`・無限大 | どの書式でも `NaN`・`Infinity`・`-Infinity` |
+| 補間の `:` | 括弧の外の `:` は書式の始まり（C# と同じ）。`?:` は括弧で囲む（`$"{(a ? b : c)}"`）。囲まなければ `interpolation_conditional`。書式は `}` までの文字そのもので、空白も書式に入る |
+| 幅 | -32767〜32767 の `int` の定数（`const` でもよい）。正なら右寄せ、負なら左寄せ。どの値にも付けられる。範囲の外は `invalid_width`（C# は警告だけ） |
+| 書式の誤り | 数でない値の書式・`double` の `D`・`X`・知らない文字は `invalid_format`、C# にはあるが Lunex にない書式は `unsupported_format`。書式を変数で渡したときは実行時の誤り `invalid_format`・`format_not_supported` |
+| `dynamic` の書式 | 中身が数なら書式を使い、`null`・文字列・`bool` なら読み飛ばす（C# と同じ） |
+| `string.Format` | 番号・幅・書式の読み方は .NET 10 と同じ。値の数は書いた数だけ。書式を読めなければ `composite_format`、番号に当たる値がなければ `format_index`（どちらも実行時）。`dynamic` と `null` 1 つは `format_argument`（C# では値の配列そのものとして渡ることがある） |
+| `int.Parse`・`double.Parse` | 受ける形は .NET の InvariantCulture と同じ。`int` は前後の空白と符号だけ（`1,000`・`5.0`・`0x1F` は読めない）。`double` は小数点・指数・`,`・`NaN`・`Infinity` も読み、大きすぎる値は無限大。読めなければ実行時の誤り `invalid_number`。`string?` は渡せない |
+| `TryParse` | `int.TryParse(s, out var n)`・`out int n`・`out n`（いまある変数）・`out _`。読めなければ `n` は 0。`s` は `string?` でもよい |
+| `out` | `TryParse` の 2 つ目の引数だけ（ほかは `out_argument`、付け忘れは `out_required`）。渡せるのは変数だけで、型は同じでなければならない（`out_target`・`type_mismatch`） |
+| `out var` の範囲 | パターンの変数と同じ（[B4.10](#pc6b-rules)）。`if` の条件・式の文・`switch` 文の値で宣言した変数は囲むブロック、`while`・`for`・`foreach` では本体まで。`a && int.TryParse(s, out var n)` のように通らない経路があれば、`n` は確かめるまで `unassigned` |
+| 定数 | `int.MaxValue`・`int.MinValue`、`double.MaxValue`・`MinValue`・`NaN`・`PositiveInfinity`・`NegativeInfinity`。`const`・既定の引数・`case` に使える（`x is double.NaN` は `pattern_nan`）。`Math.PI`・`Math.E` も定数になった |
+| 調べる関数 | `double.IsNaN`・`IsInfinity`・`IsFinite` |
+| 値として渡す | `xs.Select(int.Parse)` は書ける。`TryParse` と `string.Format` は `not_a_method_group`（ラムダで包む）。`var f = int.Parse;` は `annotation_required` |
+| 条件 | 書式・`Parse`・`TryParse` は `observe` の条件の中で使える。外の変数への `out` は、代入と同じ誤り |
+| 予算と保存 | 途中で予算が切れても、保存・復元しても続きから動く。文字列の長さの上限は幅と桁数にもかかる。保存形式は 7 のまま |
+| エディタ | 補完（書式の中では出さない）、説明、整形、`out var` の変数の名前の変更、切り出し、ブロック、パレット（`if int.TryParse`・`$"{0:F1}"`・`int.Parse`・`double.Parse`） |
+
+**弱点**
+
+- 自分で作る書式（`0.00`・`#,##0`）、`C`・`B`・`R`・`G3`、100 以上の桁数、カルチャーの指定はない。
+- C# は、文字列や `bool` に付けた書式を読み飛ばし、`double` の `D3` を実行時の例外にする。Lunex はどちらも検査で誤りにする。enum の書式（`{side:D}`）も使えない（`(int)side` と書く）。
+- フィールドの初期値では `int.Parse`・`TryParse` を呼べない（初期値で関数を呼べない今までの制限）。`Main` で入れる。
+- `out` を自分の関数で宣言することと `ref` はない。配列の要素には `out` で渡せない。値のない `int n;` を渡すこともできない（ローカル変数に初期値が要る今までの規則）。
+- `out var` の変数はローカル関数の中から使えない（パターンの変数と同じ。C# は通す）。
+- `bool.Parse`・`Convert`・`NumberStyles`・`double.Epsilon`・`Int32` のような別名はない。
+- `Parse` の失敗はまだ捕まえられない（`catch` は PC-6g）。それまでは `TryParse` を使う。
 - Web エディタとゲームの中での見た目・動きは、ブラウザと実機で確かめていない。
 
 <a id="runtime"></a>
@@ -2695,7 +2737,45 @@ LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#
 
 - ブラウザと実機での確認は PC-4 で行う（PC-6 の後。分解とタプルのブロックの見た目を含む）。
 - タプルを使うプログラムの GameTest は足していない（ホストに触れない機能なので、単体試験と .NET との比較で確かめた）。
-- 次は PC-6f（書式と数の読み取り）。
+- 次は PC-6f（書式と数の読み取り）。実装した（[B10.21](#pc6f-results)）。
+
+<a id="pc6f-results"></a>
+
+#### B10.21 PC-6f の実装結果（2026-12-22）
+
+補間の書式と幅、標準の書式、`Parse`・`TryParse`、数の定数、`string.Format` を足した。規則は [B4.14](#pc6f-rules)、決定は [B2.7](#pc6-plan)、破壊的変更とアドオンの移行の手順は [付録](#pc6f-history)。
+
+| 部分 | 変えたこと |
+| --- | --- |
+| 構文 | 字句 `INTERP_FORMAT`、`InterpolatedString.formats`（幅と書式）、`OutArg`。整形と `AstDump` |
+| 型と検査 | `Type.Param` の `out`、`int`・`double` の静的なメンバー、標準の定数（`StandardLibrary.constant`）、書式と幅の検査、`out var` の宣言と確実な代入 |
+| 実行 | 命令 `FORMAT`（88 個）。`types/NumberFormat.java`（検査器と実行器が共有）、`run/Formats.java`、`run/NumberParser.java`。`TryParse` は「値か null」を返し、変数へは今までの命令で入れる。言語・コンパイラ・命令形式の版 9 |
+| 保存 | 保存形式は 7 のまま（新しい種類の値はない） |
+| エディタ | 補完・説明・整形・名前の変更・切り出し・ブロック・パレット |
+| 診断 | 9 種類を足した（`interpolation_conditional`・`invalid_format`・`unsupported_format`・`invalid_width`・`out_argument`・`out_required`・`out_target`・`not_a_method_group`・`format_argument`）。164 種類。実行時の誤りは 4 種類（`invalid_format`・`composite_format`・`format_index`・`invalid_number`） |
+
+| 試験（件数） | 確認したこと |
+| --- | --- |
+| `CSharpAgreementTest`（行を足した） | 956 の短いプログラム（どちらも通す 360・どちらも誤り 409・部分集合の外 187）で Lunex と C# の判断が表と同じ |
+| `NumbersMatchDotNetTest`（1 件、新規） | 書式・`Parse`・`TryParse` の 100,072 件（境界の値と乱数で作った値）の結果が .NET 10 と同じ |
+| `CSharpRunTest`（7 例を足した） | 補間・幅・`ToString`・`string.Format`・`out var` の範囲・`foreach` と `switch` の中・ラムダの中の `TryParse` の出力が .NET と同じ |
+| `ScriptFormatTest`（12 件、新規） | 誤りの種類と 1 つの間違いに診断 1 つ、印の位置、条件の中の `TryParse`、実行時の誤り、予算での中断、毎 tick の保存・復元、プログラムの ID、整形・補完・説明・名前の変更・切り出し・ブロック |
+| `ScriptStandardLibraryTest`・`ScriptSyntaxTest`・`ScriptTypeTest`・`ScriptTupleTest`（書き換え） | 版の数、使えるようになった書き方、定数の規則 |
+
+**照合で見つけて直した違い**（どれも PC-6f より前からのもの）
+
+- `const string S = "a" + 1;` を通した（C# は誤り）。
+- `var f = Math.Abs;` を通した（多重定義のメソッドの型は決まらない。C# は誤り）。
+- `??`・`??=`・`?.` の右側と `&&` の右側にある、常に合うパターンの変数を、通らなかった経路でも値があるとみなした。
+- `foreach` の並びと `switch` 文の値で宣言した変数の範囲が狭かった。`foreach` は本体まで、`switch` は囲むブロックまでが C# の範囲。
+
+**件数**　`./gradlew test` は 487 件（計測用の 2 件は既定で飛ばす。照合の試験は .NET 10 SDK のある環境で動いた）。`./gradlew runGameTestServer` は 124 件すべて合格した（3 回続けて実行した。GameTest は足していない）。`./gradlew build`・`./gradlew runData`（生成物に差分なし）・`node --test src/test/js/lunex_script_check.mjs` も通った。
+
+**残件**
+
+- ブラウザと実機での確認は PC-4 で行う（PC-6 の後。書式と `out var` のブロックの見た目を含む）。
+- 書式を使うプログラムの GameTest は足していない（ホストに触れない機能なので、単体試験と .NET との比較で確かめた）。
+- 次は PC-6g（`try`/`catch`）。
 
 <a id="open"></a>
 
@@ -2723,13 +2803,14 @@ LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#
 | PC-4 前 | ブラウザと実機での確認の範囲（4 つのホスト）、見本を足すか | 未決。Web エディタは PI-4 で消すので、Web エディタの追従は壊れない程度にとどめる（2026-12-20） |
 | PI 前 | ブロックの置き方、座標の置き場所、文字の編集の水準、Enderframe を変えるか、M6f を待つか、Web エディタを消す時期 | 決定済み（2026-12-20、[B2.9](#pi-plan)）。自由配置で親子関係で管理し、つながっていないブロックは捨てる。座標はクライアントの手元だけ（保存では送らず、取り直したら自動で並べる）。C2 から C1。Enderframe は変えず、M6f を待つ。PI-4 で消す |
 | PI-4 前 | [PG-3](#pg-plan) で Monaco を GitHub Pages の側にだけ残すか。イベントを独立したハットにするためにメソッドグループ（`+= OnX;`）を PC-6 に足すか | 未決 |
+| PC-6f 中 | 使える書式の範囲、数でない値の書式、`out` を書ける所、`string.Format` に渡せる値、`Parse` を値として渡せるか、標準の定数 | 実装で決めた（2026-12-22、[B4.14](#pc6f-rules)。利用者には確かめていない）。桁数は 99 まで、`G` は桁数なしだけ。数でない値の書式は誤り（C# は読み飛ばす）。`out` は `TryParse` に変数を渡すときだけ。`string.Format` は `dynamic` と `null` 1 つを受けない。`Parse` は型の決まった所にだけ渡せる。`Math.PI`・`Math.E` も C# と同じく定数にした |
 | PC-6e 中 | 要素の名前の扱い、分解を書ける所、`(int, int)?` の絞り込み、辞書の鍵と並べ替えに使えるタプル、JSON、型の大きさの上限、`Task<int>` → `Task<double>` などの変換 | 実装で決めた（2026-12-22、[B4.13](#pc6e-rules)。利用者には確かめていない）。名前は型の区別に使わない。分解は文と `foreach` だけ（C# は式の中でも書ける）。`(int, int)?` は C# と同じく絞り込まない。鍵と並べ替えは、要素がすべて鍵にできる・比べられるタプルだけ。JSON にはできない。上限は 256。値の型の変換は C# に合わせて誤りにした |
 | PC-6d 中 | `record` の本体に書けるもの、使えない名前、既定値と JSON、`dynamic` に入れた `record`、メソッドのままの受け渡し、辞書の鍵、文字にできない項目、`const` の順、名前の変更 | 実装で決めた（2026-12-22、[B4.12](#pc6d-rules)。利用者には確かめていない）。本体はメソッドだけ。台帳の名前と C# の `record` が持つ名前は使えない。JSON からの変換では既定値を使わない（ない項目は誤り）。`dynamic` の中の `record` は読めるだけ。メソッドのままの受け渡し・辞書の鍵・配列などを項目に持つ `record` の文字は誤り（C# より狭い）。`const` は C# と同じく順によらない。型の名前の変更は断る |
 | PC-6c 中 | LINQ の範囲（どの形を足すか）、.NET が List の中身を直に読む所の変更、値の型の `…OrDefault()`、比べられない型、呼び方を名前で分けるメソッドをメソッドのまま渡すこと、読む前の並びの JSON | 実装で決めた（2026-12-20、[B4.11](#pc6c-rules)。利用者には確かめていない）。B2.7 の表のメソッドに、`ThenByDescending`・`LastOrDefault`・`SingleOrDefault`・既定値を渡す形・選ぶ関数を渡す集計を足した。直に読む所の変更は誤り（C# より狭い）。値の型の `…OrDefault()` は誤りで、既定値を渡す形は使える。比べられない型は誤り（C# は実行時の例外）。メソッドのまま渡すのは誤り（ラムダで包む）。読む前の並びは JSON にできない（`ToList()`） |
 | PC-6b 中 | 範囲の外のパターン、C# が警告で通す所、`dynamic` のパターン、破棄の場所、パターンの変数の範囲とローカル関数、`switch` 式の型、網羅に null が要るか | 実装で決めた（2026-12-20、[B4.10](#pc6b-rules)。利用者には確かめていない）。プロパティ・位置・リスト・`var` は範囲の外。C# の警告（網羅しない・必ず偽の型の判定）は誤り。`dynamic` は型のパターンだけ。破棄は `switch` 式の腕全体だけ。範囲は C# と同じで、ローカル関数からは使えない。型は C# の最適な共通の型か渡し先の型。null は流れの解析で決める（C# と同じ） |
 | PC-6a 中 | `enum` を書ける場所、値に書けるもの、同じ値の項目、名前の衝突、`0` からの変換、型変換の読み方、見える範囲、名前の変更 | 実装で決めた（2026-12-20、[B4.9](#pc6a-rules)。利用者には確かめていない）。クラスの中だけ、値は数と演算子の定数だけ、同じ値と台帳の名前との衝突は誤り、`0` からの暗黙の変換はない（C# より狭い）。型変換の読み方と見える範囲は C# と同じ。名前の変更は断る |
 | PG-0 終了時 | TeaVM と WebAssembly を採用するか、検査と実行をどこまで公開するか | [試作結果の判断基準](#pg-plan)は JVM 版との一致、対応ブラウザ、配布サイズと起動時間。実行に差が残る場合は、一致を確認できた検査機能から公開する案を検討する |
-| PC-6 前 | PC-4 との順番。LINQ を遅延評価にするか（PC-6c）。網羅しない `switch` 式（PC-6b）。タプルの要素への代入（PC-6e）。`catch` できる誤りと `Message` の文言（PC-6g）。`static` のフィールドを共有 AI でどう扱うか（PC-6i）。`Direction` を `enum` にするか（PC-6a） | 決定済み（2026-12-20、[B2.7](#pc6-plan)）。利用者は推奨案を採り、順番だけは PC-6a から始めることを選んだ（PC-4 は PC-6 の後）。PC-6a〜PC-6e は実装した（[B10.16](#pc6a-results)・[B10.17](#pc6b-results)・[B10.18](#pc6c-results)・[B10.19](#pc6d-results)・[B10.20](#pc6e-results)）。当時の推奨案: 順番は PC-4 を先に（PC-1〜3 と是正の変更をブラウザと実機で確かめてから足す）。LINQ は C# と同じ遅延評価（結果を C# と同じにするため。代償は保存の仕組みの複雑さ）。網羅しない `switch` 式は誤り（C# は警告と実行時の例外。Lunex は警告を持たないので狭い方に寄せる）。タプルの要素への代入は誤り（値の共有が見えないように）。`catch` できるのは .NET の例外に当たる実行時の誤りだけで、`Message` は Lunex の文言。共有 AI の `static` のフィールドは誤り（個体を隔てる約束を守る）。`Direction` は `enum` にする（`switch` で使えるため。アドオンは書き直す） |
+| PC-6 前 | PC-4 との順番。LINQ を遅延評価にするか（PC-6c）。網羅しない `switch` 式（PC-6b）。タプルの要素への代入（PC-6e）。`catch` できる誤りと `Message` の文言（PC-6g）。`static` のフィールドを共有 AI でどう扱うか（PC-6i）。`Direction` を `enum` にするか（PC-6a） | 決定済み（2026-12-20、[B2.7](#pc6-plan)）。利用者は推奨案を採り、順番だけは PC-6a から始めることを選んだ（PC-4 は PC-6 の後）。PC-6a〜PC-6f は実装した（[B10.16](#pc6a-results)・[B10.17](#pc6b-results)・[B10.18](#pc6c-results)・[B10.19](#pc6d-results)・[B10.20](#pc6e-results)・[B10.21](#pc6f-results)）。当時の推奨案: 順番は PC-4 を先に（PC-1〜3 と是正の変更をブラウザと実機で確かめてから足す）。LINQ は C# と同じ遅延評価（結果を C# と同じにするため。代償は保存の仕組みの複雑さ）。網羅しない `switch` 式は誤り（C# は警告と実行時の例外。Lunex は警告を持たないので狭い方に寄せる）。タプルの要素への代入は誤り（値の共有が見えないように）。`catch` できるのは .NET の例外に当たる実行時の誤りだけで、`Message` は Lunex の文言。共有 AI の `static` のフィールドは誤り（個体を隔てる約束を守る）。`Direction` は `enum` にする（`switch` で使えるため。アドオンは書き直す） |
 
 ---
 
@@ -3343,3 +3424,27 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 1. `Type` を `switch` で分けるアドオンは、`Type.Tuple` と `Type.PairOf` の枝を足す。`Types.elementOf` が null でないことを「配列か List」の意味で使っていた所は、辞書を除く。
 2. 構文木を読むアドオンは、`ForEach.name` が null のとき `target` を見る。`Assign.target` が `TupleExpr` のことがある。
 3. 台帳に `KeyValuePair` という型を宣言しない。再ビルドし、`Task<double>` や `Func<double>` を受け取る関数に `int` のものを渡すプログラムがないか確かめる。
+
+<a id="pc6f-history"></a>
+
+### PC-6f　書式と数の読み取り
+
+結果は [B10.21](#pc6f-results)、規則は [B4.14](#pc6f-rules)、決定は [B2.7](#pc6-plan)。補間の中に `?:` を括弧なしで書いたプログラムは直す必要がある。保存した実行状態は復元しない。
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| `$"{a ? b : c}"` を書けた | `interpolation_conditional`（C# と同じ）。`$"{(a ? b : c)}"` と書く |
+| `const string S = "a" + 1;` を通した | `not_constant`（C# と同じ）。`"a1"` と書くか、`const` をやめる |
+| `var f = Math.Abs;` のように多重定義のメソッドを `var` に入れられた | `annotation_required`（C# と同じ）。`Func<int, int> f = Math.Abs;` と書く |
+| `x.ToString("Q")` のような使えない書式は実行時の誤りだけ | 書式を文字列で直に書けば検査で誤り（`invalid_format`・`unsupported_format`） |
+| `foreach` の並び・`switch` 文の値で宣言したパターンの変数は、その式の中だけの変数 | `foreach` の本体・`switch` を囲むブロックでも使える。同じ名前の変数をそこに書くと `duplicate_declaration` か `shadowed` |
+| `Ast.InterpolatedString` は文字と式だけ | `formats`（置換ごとの幅と書式。1 つもなければ null）。引数に `Ast.OutArg` が現れる |
+| `Type.Param` は 4 項目 | 5 項目目 `out`（4 項目の構築子は残した）。`Type.Function.hasOut()` |
+| 診断 155 種類、命令 87 個、言語・コンパイラ・命令形式の版 8 | 164 種類、88 個（`FORMAT`）、版 9。保存形式は 7 のまま。PC-6e の版の実行状態は `PROGRAM_CHANGED` で復元しない。マシンとモブの個別プログラムは止まったまま（起動し直すと `Main` から動く）、共有 AI は `Main` からやり直す |
+
+**アドオンの移行の手順**
+
+1. 同梱する AI とひな形で、補間の中の `?:` を括弧で囲む。検査器にかければ `interpolation_conditional` で見つかる。
+2. 構文木を読むアドオンは、`InterpolatedString.formats` と、引数の `OutArg` を扱う。
+3. 台帳の関数に `out` の引数は宣言できない。値を 2 つ返したいときは `record` を返す。
+4. 再ビルドし、`const` の文字列の連結と、多重定義のメソッドを `var` に入れる所がないか確かめる。

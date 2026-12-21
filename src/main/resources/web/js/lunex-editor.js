@@ -17,7 +17,7 @@ const MARKER_OWNER = "lunex";
 const KEYWORDS = ["var", "const", "if", "else", "for", "foreach", "in", "while", "do", "switch", "case", "default", "break",
     "continue", "return", "new", "async", "await", "true", "false", "null",
     "using", "class", "public", "private", "protected", "internal", "static", "readonly", "override",
-    "enum", "record", "is", "with"];
+    "enum", "record", "is", "with", "out"];
 const TYPE_KEYWORDS = ["void", "int", "double", "bool", "string", "dynamic"];
 
 /** 色分けの規則（構文の検査には使わない）。 */

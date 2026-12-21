@@ -17,6 +17,23 @@ public final class StandardLibrary {
     private static final Type.TypeVar K = TypeResolver.freshVar("K");
     private static final Type.TypeVar V = TypeResolver.freshVar("V");
 
+    /** C# で定数（const）の静的な項目。int は Long、double は Double（検査器の定数の計算と同じ形。PC-6f）。 */
+    private static final Map<String, Object> CONSTANTS = constants();
+
+    private static Map<String, Object> constants() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("Math.PI", Math.PI);
+        m.put("Math.E", Math.E);
+        m.put("int.MaxValue", (long) Integer.MAX_VALUE);
+        m.put("int.MinValue", (long) Integer.MIN_VALUE);
+        m.put("double.MaxValue", Double.MAX_VALUE);
+        m.put("double.MinValue", -Double.MAX_VALUE);
+        m.put("double.NaN", Double.NaN);
+        m.put("double.PositiveInfinity", Double.POSITIVE_INFINITY);
+        m.put("double.NegativeInfinity", Double.NEGATIVE_INFINITY);
+        return m;
+    }
+
     private static final Map<String, Type> STRING_MEMBERS = new LinkedHashMap<>();
     private static final Map<String, Type> INT_MEMBERS = new LinkedHashMap<>();
     private static final Map<String, Type> DOUBLE_MEMBERS = new LinkedHashMap<>();
@@ -293,7 +310,31 @@ public final class StandardLibrary {
                 new Type.Param("values", new Type.Seq(Types.PRINTABLE), false, false)), Types.STRING, true));
         b.member("string", "IsNullOrEmpty", "observe bool (string? value)");
 
+        // string.Format（C# の params object?[]。書式の番号と実引数の数は実行時に確かめる。PC-6f）
+        b.member("string", "Format", new Type.Function(List.of(), List.of(new Type.Param("format", Types.STRING, false, false),
+                new Type.Param("args", new Type.Array(Types.PRINTABLE), false, true)), Types.STRING, true));
+
+        // int・double の静的なメンバー（C# の int は System.Int32、double は System.Double の別名。PC-6f）
+        for (String n : new String[]{"int", "double"}) {
+            Type value = n.equals("int") ? Types.INT : Types.DOUBLE;
+            b.namespace(n);
+            // C# の Parse は多重定義なので、var f = int.Parse; は書けない（Func<string, int> の変数や Select には渡せる）
+            b.member(n, "Parse", new Type.Overloads(List.of((Type.Function) b.parse("observe " + n + " (string s)", Map.of()))));
+            b.member(n, "TryParse", new Type.Function(List.of(), List.of(new Type.Param("s", Types.nullable(Types.STRING), false, false),
+                    new Type.Param("result", value, false, false, true)), Types.BOOL, true));
+        }
+        for (Map.Entry<String, Object> e : CONSTANTS.entrySet()) {
+            int dot = e.getKey().indexOf('.');
+            if (!e.getKey().startsWith("Math.")) b.member(e.getKey().substring(0, dot), e.getKey().substring(dot + 1), e.getValue() instanceof Long ? "int" : "double");
+        }
+        for (String f : new String[]{"IsNaN", "IsInfinity", "IsFinite"}) b.member("double", f, "observe bool (double d)");
+
         b.global("Wait", "Task (int ticks)");
+    }
+
+    /** {@code int.MaxValue} などの定数の値（int は Long、double は Double）。定数でなければ null。 */
+    public static Object constant(String owner, String member) {
+        return CONSTANTS.get(owner + "." + member);
     }
 
     /** {@code Console.WriteLine(object? value)}。文字にできる値（数・bool・文字列・dynamic・null）を受ける。 */

@@ -127,12 +127,67 @@ final class StandardNatives {
         });
         b.function("string", "IsNullOrEmpty", c -> c.arg(0) == null || ((String) c.arg(0)).isEmpty());
 
+        b.function("string", "Format", c -> {
+            Object[] args = new Object[c.argCount() - 1];
+            for (int i = 0; i < args.length; i++) args[i] = c.arg(i + 1);
+            c.charge(c.stringArg(0).length() / 32);
+            return Formats.composite(c.stringArg(0), args, c.instance().limits().maxStringLength());
+        });
+
+        // 数の読み取りと定数（PC-6f）。TryParse は読めた値か null を返し、out の変数へはコンパイラーの出す命令が入れる
+        b.function("int", "Parse", c -> {
+            String s = c.stringArg(0);
+            c.charge(s.length() / 32);
+            int[] v = new int[1];
+            return switch (NumberParser.parseInt(s, v)) {
+                case OK -> v[0];
+                case FORMAT -> throw new ScriptError(RuntimeCode.INVALID_NUMBER, shorten(s), "int");
+                case OVERFLOW -> throw new ScriptError(RuntimeCode.OVERFLOW, "int.Parse");
+            };
+        });
+        b.function("int", "TryParse", c -> {
+            if (c.arg(0) == null) return null;
+            String s = (String) c.arg(0);
+            c.charge(s.length() / 32);
+            int[] v = new int[1];
+            return NumberParser.parseInt(s, v) == NumberParser.Status.OK ? (Object) v[0] : null;
+        });
+        b.function("double", "Parse", c -> {
+            String s = c.stringArg(0);
+            c.charge(s.length() / 32);
+            double[] v = new double[1];
+            if (NumberParser.parseDouble(s, v) != NumberParser.Status.OK) throw new ScriptError(RuntimeCode.INVALID_NUMBER, shorten(s), "double");
+            return v[0];
+        });
+        b.function("double", "TryParse", c -> {
+            if (c.arg(0) == null) return null;
+            String s = (String) c.arg(0);
+            c.charge(s.length() / 32);
+            double[] v = new double[1];
+            return NumberParser.parseDouble(s, v) == NumberParser.Status.OK ? (Object) v[0] : null;
+        });
+        b.function("double", "IsNaN", c -> Double.isNaN(c.doubleArg(0)));
+        b.function("double", "IsInfinity", c -> Double.isInfinite(c.doubleArg(0)));
+        b.function("double", "IsFinite", c -> Double.isFinite(c.doubleArg(0)));
+        b.property("int", "MaxValue", c -> Integer.MAX_VALUE);
+        b.property("int", "MinValue", c -> Integer.MIN_VALUE);
+        b.property("double", "MaxValue", c -> Double.MAX_VALUE);
+        b.property("double", "MinValue", c -> -Double.MAX_VALUE);
+        b.property("double", "NaN", c -> Double.NaN);
+        b.property("double", "PositiveInfinity", c -> Double.POSITIVE_INFINITY);
+        b.property("double", "NegativeInfinity", c -> Double.NEGATIVE_INFINITY);
+
         // 宣言から外したホスト（AI は await を使わない）では結び付けない
         if (b.declaresGlobal("Wait")) b.global("Wait", c -> {
             int ticks = c.intArg(0);
             if (ticks < 1) throw new ScriptError(RuntimeCode.WAIT_NOT_POSITIVE, ticks);
             return c.timer(ticks);
         });
+    }
+
+    /** 誤りの文言に入れる文字（長ければ先頭だけ）。 */
+    private static String shorten(String s) {
+        return s.length() <= 40 ? s : s.substring(0, 40) + "…";
     }
 
     /** C# の Math.Pow（.NET Core 3.0 以降。IEEE 754-2008 と同じく 1 の何乗も 1、-1 の無限大乗も 1）。 */

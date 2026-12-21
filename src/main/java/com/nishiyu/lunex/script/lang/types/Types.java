@@ -174,7 +174,7 @@ public final class Types {
 
     /** 引数に名前の要らない関数は {@code Func<…>}・{@code Action<…>}、省ける引数などがあれば {@code 結果 (型 名前, …)}。 */
     private static String displayFunction(Type.Function f) {
-        boolean simple = f.typeParams().isEmpty() && f.params().stream().noneMatch(p -> p.optional() || p.rest());
+        boolean simple = f.typeParams().isEmpty() && f.params().stream().noneMatch(p -> p.optional() || p.rest() || p.out());
         StringBuilder sb = new StringBuilder();
         if (f.observer()) sb.append("observe ");
         if (simple) {
@@ -199,6 +199,7 @@ public final class Types {
             Type.Param p = f.params().get(i);
             if (i > 0) sb.append(", ");
             if (p.rest()) sb.append("params ");
+            if (p.out()) sb.append("out ");
             sb.append(display(p.type())).append(' ').append(p.name());
             if (p.optional()) sb.append(" = …");
         }
@@ -329,7 +330,7 @@ public final class Types {
                 List<Type.Param> params = new ArrayList<>();
                 for (int i = 0; i < f.params().size(); i++) {
                     Type.Param p = f.params().get(i);
-                    params.add(new Type.Param(p.name(), mapNames(p.type(), o == null ? null : o.params().get(i).type()), p.optional(), p.rest()));
+                    params.add(new Type.Param(p.name(), mapNames(p.type(), o == null ? null : o.params().get(i).type()), p.optional(), p.rest(), p.out()));
                 }
                 yield new Type.Function(f.typeParams(), params, mapNames(f.result(), o == null ? null : o.result()), f.observer(), f.delegate());
             }
@@ -605,7 +606,7 @@ public final class Types {
             }
             case Type.Function f -> {
                 List<Type.Param> params = new ArrayList<>();
-                for (Type.Param p : f.params()) params.add(new Type.Param(p.name(), substitute(p.type(), bindings), p.optional(), p.rest()));
+                for (Type.Param p : f.params()) params.add(new Type.Param(p.name(), substitute(p.type(), bindings), p.optional(), p.rest(), p.out()));
                 List<Type.TypeVar> remaining = new ArrayList<>(f.typeParams());
                 remaining.removeIf(bindings::containsKey);
                 yield new Type.Function(remaining, params, substitute(f.result(), bindings), f.observer(), f.delegate());

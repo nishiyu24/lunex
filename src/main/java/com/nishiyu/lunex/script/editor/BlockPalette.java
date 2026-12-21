@@ -59,6 +59,8 @@ public final class BlockPalette {
         List<Item> out = new ArrayList<>();
         out.add(stmt("control", "control", "if", "if (true) {\n}", "条件が成り立てば中を実行する", "Runs the body when the condition holds"));
         out.add(stmt("control", "control", "if … else", "if (true) {\n} else {\n}", "条件で 2 つに分ける", "Chooses one of two bodies"));
+        out.add(stmt("control", "control", "if int.TryParse", "if (int.TryParse(\"0\", out var number)) {\n}", "文字を整数として読めたら中を実行する（number が読めた値）",
+                "Runs the body when the text is an integer (number holds it)"));
         out.add(stmt("control", "control", "while", "while (false) {\n}", "条件が成り立つ間くり返す", "Repeats while the condition holds"));
         out.add(stmt("control", "control", "for", "for (int i = 0; i < 10; i++) {\n}", "回数を数えてくり返す（i は中だけで使える）",
                 "Counts and repeats (i is usable only inside)"));
@@ -94,7 +96,10 @@ public final class BlockPalette {
                     new Doc("tick 数だけ待つ（async の関数の中で await する）", "Waits for ticks (await it inside an async function)"), "Task (int ticks)"));
         }
         for (String[] v : new String[][]{{"0", "整数", "Integer"}, {"0.0", "小数", "Decimal"}, {"\"\"", "文字列", "String"},
-                {"(0, 0)", "値の組（タプル）", "Tuple"}, {"true", "真", "True"}, {"false", "偽", "False"}, {"null", "値なし", "No value"}}) {
+                {"(0, 0)", "値の組（タプル）", "Tuple"}, {"true", "真", "True"}, {"false", "偽", "False"}, {"null", "値なし", "No value"},
+                {"$\"{0:F1}\"", "数を書式で文字にする（F1 は小数点以下 1 桁、N0 は 3 桁区切り、P0 は %）", "Number as text with a format (F1: one decimal, N0: thousands separators, P0: percent)"},
+                {"int.Parse(\"0\")", "文字を整数として読む（読めなければ誤り）", "Reads text as an integer (an error if it is not one)"},
+                {"double.Parse(\"0\")", "文字を小数として読む（読めなければ誤り）", "Reads text as a decimal number (an error if it is not one)"}}) {
             out.add(new Item("value", "value", v[0], null, v[0], new Doc(v[1], v[2]), ""));
         }
         for (String[] v : new String[][]{{"a + b", "0 + 0", "足す・つなげる", "Add or concatenate"}, {"a == b", "0 == 0", "等しい", "Equals"},

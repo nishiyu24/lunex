@@ -239,7 +239,15 @@ public final class AstDump {
                 open("interp");
                 for (int i = 0; i < t.raws.size(); i++) {
                     atom(Formatter.quote(t.raws.get(i)));
-                    if (i < t.exprs.size()) child(t.exprs.get(i));
+                    if (i >= t.exprs.size()) continue;
+                    child(t.exprs.get(i));
+                    InterpolatedString.HoleFormat h = t.formats.get(i);
+                    if (h != null && h.width() != null) {
+                        open("width");
+                        child(h.width());
+                        close();
+                    }
+                    if (h != null && h.format() != null) atom(":" + Formatter.quote(h.format()));
                 }
                 close();
             }
@@ -252,6 +260,11 @@ public final class AstDump {
                 open("named");
                 child(na.name);
                 child(na.value);
+                close();
+            }
+            case OutArg o -> {
+                open("out");
+                child(o.target);
                 close();
             }
             case TupleExpr t -> {

@@ -481,6 +481,13 @@ public final class BlockView {
                 cat = "variable";
                 declared(r, d);
             }
+            case OutArg o -> {
+                // out var n・out n（PC-6f）。宣言する変数は札
+                cat = "variable";
+                r.kw("out");
+                if (o.target instanceof DeclExpr d) declared(r, d);
+                else r.add(slot("target", o.target));
+            }
             case NamedArg n -> {
                 // speed: 1.2（呼び出しの引数の中だけ。名前と値の 2 つの欄）
                 cat = "value";
@@ -606,7 +613,7 @@ public final class BlockView {
             r.add(new Text("_", "kw"));
             return;
         }
-        int[] scope = scopeOfDeconstructed(d);
+        int[] scope = tree.parent(d) instanceof OutArg ? scopeOfExpressionVariable(d, d.name) : scopeOfDeconstructed(d);
         r.add(new Var(d.name.name, tree.id(d.name), "local", typeOf(d.name), scope[0], scope[1]));
     }
 
@@ -641,7 +648,7 @@ public final class BlockView {
                     if (t.designation.name.equals("_")) {
                         r.add(new Text("_", "kw"));
                     } else {
-                        int[] scope = scopeOfPatternVariable(t);
+                        int[] scope = scopeOfExpressionVariable(t, t.designation);
                         r.add(new Var(t.designation.name, tree.id(t.designation), "local", typeOf(t.designation), scope[0], scope[1]));
                     }
                 }
@@ -655,13 +662,12 @@ public final class BlockView {
     }
 
     /**
-     * パターンの変数を参照できる範囲（C# と同じ: 式の文・return・if の条件なら囲むブロックの終わりまで、while・for・
+     * 式の中で宣言する変数（パターンの変数・{@code out var n}）を参照できる範囲（C# と同じ: 式の文・return・if の条件なら囲むブロックの終わりまで、while・for・foreach・
      * switch の腕・case の節・ラムダの式の本体ならその中）。
      */
-    private int[] scopeOfPatternVariable(TypePattern t) {
-        int from = t.designation.span().end();
-        Node child = t;
-        for (Node p = tree.parent(t); p != null; child = p, p = tree.parent(p)) {
+    private int[] scopeOfExpressionVariable(Node declaration, Ident name) {
+        int from = name.span().end();
+        for (Node p = tree.parent(declaration); p != null; p = tree.parent(p)) {
             switch (p) {
                 case SwitchArm arm -> {
                     return new int[]{from, arm.span().end()};
@@ -679,10 +685,7 @@ public final class BlockView {
                     return new int[]{from, f.span().end()};
                 }
                 case ForEach f -> {
-                    return new int[]{from, child.span().end()};
-                }
-                case Switch sw -> {
-                    return new int[]{from, child.span().end()};
+                    return new int[]{from, f.span().end()};
                 }
                 case Lambda l -> {
                     return new int[]{from, l.span().end()};

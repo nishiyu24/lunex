@@ -209,6 +209,7 @@ public final class Refactor {
             p = tree.parent(p);
         }
         if (at != id) return p instanceof Assign a && a.target == at;
+        if (p instanceof OutArg) return true; // out n（PC-6f）
         return (p instanceof Assign a && a.target == id) || (p instanceof Update u && u.target == id);
     }
 

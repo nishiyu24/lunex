@@ -643,6 +643,12 @@ public final class Formatter {
                         write("{");
                         // ?: は書式指定の : と紛れるので括弧で囲む（C# と同じ）
                         expr(t.exprs.get(i), P_NULLISH);
+                        InterpolatedString.HoleFormat h = t.formats.get(i);
+                        if (h != null && h.width() != null) {
+                            write(",");
+                            expr(h.width(), P_NULLISH);
+                        }
+                        if (h != null && h.format() != null) write(":" + h.format());
                         write("}");
                     }
                 }
@@ -653,6 +659,10 @@ public final class Formatter {
                 expr(n.name, P_PRIMARY);
                 write(": ");
                 expr(n.value, P_ASSIGN);
+            }
+            case OutArg o -> {
+                write("out ");
+                expr(o.target, P_PRIMARY);
             }
             case TupleExpr t -> {
                 if (t.form == TupleExpr.Form.VAR) write("var ");

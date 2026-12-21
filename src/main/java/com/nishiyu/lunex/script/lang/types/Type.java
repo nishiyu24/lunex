@@ -197,8 +197,14 @@ public sealed interface Type {
     record Field(Type type, boolean optional) {
     }
 
-    /** 関数型の引数。{@code rest} は {@code params T[] xs}（宣言だけ）。 */
-    record Param(String name, Type type, boolean optional, boolean rest) {
+    /**
+     * 関数型の引数。{@code rest} は {@code params T[] xs}（宣言だけ）、{@code out} は {@code out int result}（標準の {@code TryParse} だけ。
+     * PC-6f。C# と同じく、渡す側も {@code out} を付け、変数の型は引数の型と同じでなければならない）。
+     */
+    record Param(String name, Type type, boolean optional, boolean rest, boolean out) {
+        public Param(String name, Type type, boolean optional, boolean rest) {
+            this(name, type, optional, rest, false);
+        }
     }
 
     /**
@@ -231,6 +237,12 @@ public sealed interface Type {
 
         public boolean hasRest() {
             return !params.isEmpty() && params.get(params.size() - 1).rest;
+        }
+
+        /** {@code out} の引数を持つか（PC-6f）。 */
+        public boolean hasOut() {
+            for (Param p : params) if (p.out) return true;
+            return false;
         }
 
         /** {@code i} 番目の実引数に対応する引数の型（残りの引数なら要素の型）。範囲外なら null。 */

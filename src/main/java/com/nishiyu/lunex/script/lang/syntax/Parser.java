@@ -211,9 +211,9 @@ public final class Parser {
         return t.kind() == Token.Kind.IDENT;
     }
 
-    /** {@code string.Join(…)} の {@code string}（型ではなく静的なメンバーの入れ物）。 */
-    private boolean isStringStatic(Token t) {
-        return t.is("string") && peek(1).is(".");
+    /** {@code string.Join(…)}・{@code int.Parse(…)}・{@code double.NaN} の型の名前（型ではなく静的なメンバーの入れ物。PC-2・PC-6f）。 */
+    private boolean isTypeStatic(Token t) {
+        return (t.is("string") || t.is("int") || t.is("double")) && peek(1).is(".");
     }
 
     /** {@code (Name)} の次の字句が型変換の値の始まりか（C# 12.9.7 の規則）。 */
@@ -510,7 +510,7 @@ public final class Parser {
                 default -> {
                     if (UNSUPPORTED_NUMERIC.contains(t.text())) throw fail(DiagCode.UNSUPPORTED_NUMERIC_TYPE, t.text());
                     if (t.is("object")) throw fail(DiagCode.UNSUPPORTED_KEYWORD, t.text());
-                    if (isTypeKeyword(t) && !isStringStatic(t)) {
+                    if (isTypeKeyword(t) && !isTypeStatic(t)) {
                         TypeNode type = parseType();
                         return parseDeclarationRest(t.start(), List.of(), type, false);
                     }
@@ -825,7 +825,7 @@ public final class Parser {
             int start = cur().start();
             Expr e = parseDeconstruction();
             init = fin(new ExprStmt(from(start), e));
-        } else if (at("var") || isTypeKeyword(cur()) || ((isIdent(cur()) || at("(")) && isDeclarationStart())) {
+        } else if (at("var") || (isTypeKeyword(cur()) && !isTypeStatic(cur())) || ((isIdent(cur()) || at("(")) && isDeclarationStart())) {
             int start = cur().start();
             TypeNode type = eat("var") ? null : parseType();
             init = parseDeclarators(start, List.of(), type == null ? VarKind.VAR : VarKind.TYPED, type);
@@ -1033,6 +1033,12 @@ public final class Parser {
         if (!at("?")) return test;
         next();
         Expr then = parseAssignment();
+        // $"{a ? b : c}" の : は書式の始まり（C# と同じく、?: は括弧で囲む）
+        if (cur().kind() == Token.Kind.INTERP_FORMAT) {
+            Token format = next();
+            report(DiagCode.INTERPOLATION_CONDITIONAL, from(start));
+            return fin(new Conditional(from(start), test, then, fin(new ErrorExpr(format.span()))));
+        }
         expect(":");
         Expr otherwise = parseAssignment();
         return fin(new Conditional(from(start), test, then, otherwise));
@@ -1235,7 +1241,7 @@ public final class Parser {
             return fin(new DiscardPattern(t.span()));
         }
         // 型（int・Mob m・List<int> xs）。名前 1 つで変数がなければ定数のパターンにする（型かは検査器が決める）
-        boolean typeStart = isTypeKeyword(t) && !isStringStatic(t);
+        boolean typeStart = isTypeKeyword(t) && !isTypeStatic(t);
         int after = -1;
         if (typeStart || isIdent(t)) after = scanPatternType(pos);
         if (after > 0) {
@@ -1414,15 +1420,34 @@ public final class Parser {
                 Token nameTok = next();
                 next();
                 Ident name = fin(new Ident(nameTok.span(), nameTok.text()));
-                Expr value = parseAssignment();
+                Expr value = parseArgument();
                 args.add(fin(new NamedArg(from(nameTok.start()), name, value)));
             } else {
-                args.add(parseAssignment());
+                args.add(parseArgument());
             }
             if (!eat(",")) break;
         }
         expect(")");
         return args;
+    }
+
+    /** 引数 1 つの値: 式か、{@code out var n}・{@code out int n}・{@code out n}・{@code out _}（PC-6f）。 */
+    private Expr parseArgument() {
+        if (!at("out")) return parseAssignment();
+        int start = next().start();
+        int declStart = cur().start();
+        Expr target;
+        if (eat("var")) {
+            Ident name = parseBindingName();
+            target = fin(new DeclExpr(from(declStart), null, name, false));
+        } else if (isTypeKeyword(cur()) && !isTypeStatic(cur()) || (isIdent(cur()) || at("(")) && isDeclarationStart()) {
+            TypeNode type = parseType();
+            Ident name = parseBindingName();
+            target = fin(new DeclExpr(from(declStart), type, name, false));
+        } else {
+            target = parseAssignment();
+        }
+        return fin(new OutArg(from(start), target));
     }
 
     private Expr parseNew() {
@@ -1479,11 +1504,11 @@ public final class Parser {
                         next();
                         return fin(new NullLit(t.span()));
                     }
-                    case "string" -> {
-                        // string.Join(…) など（C# の string は System.String。PC-2）
+                    case "string", "int", "double" -> {
+                        // string.Join(…)・int.Parse(…) など（C# の string は System.String、int は System.Int32。PC-2・PC-6f）
                         if (!peek(1).is(".")) throw fail(DiagCode.EXPECTED, "expression", t.display());
                         next();
-                        return fin(new Ident(t.span(), "string"));
+                        return fin(new Ident(t.span(), t.text()));
                     }
                     case "this", "base" -> throw fail(DiagCode.UNSUPPORTED_THIS, t.text());
                     case "var" -> {
@@ -1569,15 +1594,18 @@ public final class Parser {
         List<String> raws = new ArrayList<>();
         List<String> cooked = new ArrayList<>();
         List<Expr> exprs = new ArrayList<>();
+        List<InterpolatedString.HoleFormat> formats = new ArrayList<>();
         raws.add(interpolationRaw(first));
         cooked.add((String) first.value());
         if (first.kind() == Token.Kind.INTERP_HEAD) {
             while (true) {
-                if (at(":") || at(",")) fail(DiagCode.UNSUPPORTED_KEYWORD, "format specifier {x" + cur().text() + "…}");
                 exprs.add(parseExpression());
+                Expr width = eat(",") ? parseExpression() : null;
+                Token format = cur().kind() == Token.Kind.INTERP_FORMAT ? next() : null;
+                formats.add(width == null && format == null ? null : new InterpolatedString.HoleFormat(width,
+                        format == null ? null : (String) format.value(), format == null ? null : format.span()));
                 Token part = cur();
                 if (part.kind() != Token.Kind.INTERP_MIDDLE && part.kind() != Token.Kind.INTERP_TAIL) {
-                    if (part.is(":") || part.is(",")) fail(DiagCode.UNSUPPORTED_KEYWORD, "format specifier {x" + part.text() + "…}");
                     fail(DiagCode.EXPECTED, "'}'", part.display());
                 }
                 next();
@@ -1586,7 +1614,7 @@ public final class Parser {
                 if (part.kind() == Token.Kind.INTERP_TAIL) break;
             }
         }
-        return fin(new InterpolatedString(from(start), raws, cooked, exprs));
+        return fin(new InterpolatedString(from(start), raws, cooked, exprs, formats));
     }
 
     /** 補間文字列の字句から区切り（{@code $"}・{@code {}・{@code }}・{@code "}）を除いた原文。 */

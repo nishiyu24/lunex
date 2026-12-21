@@ -174,7 +174,11 @@ public final class Op {
     /** タプルの int の要素を、型表の型が double の所だけ double にする（{@code (int, int)} の値を {@code (double, double)} に入れる）。引数: 型表の番号。 */
     public static final int CONVERT_TUPLE = 86;
 
-    public static final int COUNT = 87;
+    // ---- PC-6f: 書式 ----
+    /** 補間の置換 1 つを書式と幅で文字にする。[値, 幅（なければ 0）] → [文字]。引数: 書式の名前の番号（なければ -1）。 */
+    public static final int FORMAT = 87;
+
+    public static final int COUNT = 88;
 
     private static final String[] NAMES = {
             "CONST", "NULL", "TRUE", "FALSE", "INT", "POP", "DUP",
@@ -192,6 +196,7 @@ public final class Op {
             "IS_TYPE", "NO_MATCH",
             "CALL_MODULE", "WITH",
             "NEW_TUPLE", "TUPLE_ITEM", "CONVERT_TUPLE",
+            "FORMAT",
     };
 
     /** 決まった引数の数（{@link #MAKE_CLOSURE}・{@link #NEW_OBJECT}・{@link #ARRANGE}・{@link #WITH} は先頭の固定部分だけ）。 */
@@ -202,7 +207,7 @@ public final class Op {
         for (int op : new int[]{CONST, INT, LOAD_LOCAL, STORE_LOCAL, NEW_CELL, BOX_LOCAL, LOAD_CELL, STORE_CELL, LOAD_CAPTURE,
                 STORE_CAPTURE, LOAD_MODULE, STORE_MODULE, LOAD_GLOBAL, JUMP, JUMP_IF_FALSE, JUMP_IF_TRUE, JUMP_IF_NULL,
                 JUMP_IF_NOT_NULL, INTERP, GET_MEMBER, SET_MEMBER, CALL, NEW_ARRAY, GET_FIELD, TO_ENUM, IS_TYPE, WITH, NEW_TUPLE,
-                TUPLE_ITEM, CONVERT_TUPLE}) {
+                TUPLE_ITEM, CONVERT_TUPLE, FORMAT}) {
             OPERANDS[op] = 1;
         }
         for (int op : new int[]{MAKE_CLOSURE, JUMP_IF_PRESENT, CHECK_TYPE, CALL_METHOD, CALL_MODULE}) OPERANDS[op] = 2;

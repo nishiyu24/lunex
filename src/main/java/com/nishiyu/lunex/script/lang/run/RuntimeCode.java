@@ -37,7 +37,14 @@ public enum RuntimeCode {
     MORE_THAN_ONE("並びに要素が 2 つ以上あります", "Sequence contains more than one element"),
     MORE_THAN_ONE_MATCH("条件に合う要素が 2 つ以上あります", "Sequence contains more than one matching element"),
     SWITCH_NO_MATCH("switch 式のどの腕にも合いませんでした（{0}）", "No arm of the switch expression matched ({0})"),
-    FORMAT_NOT_SUPPORTED("書式 {0} は使えません（使えるのは F・F0〜F99）", "Format {0} is not supported (use F or F0 to F99)"),
+    FORMAT_NOT_SUPPORTED("書式 \"{0}\" は使えません（使えるのは F・N・P・E・D・X（桁数 0〜99）と G）",
+            "Format \"{0}\" is not supported (use F, N, P, E, D or X, optionally with 0 to 99 digits, or G)"),
+    // ---- PC-6f: 書式と数の読み取り（.NET の FormatException） ----
+    INVALID_FORMAT("書式 \"{0}\" は {1} の値に使えません", "The format \"{0}\" is not valid for {1}"),
+    COMPOSITE_FORMAT("string.Format の書式を読めません（{0} 文字目）", "The format string of string.Format is not valid (at offset {0})"),
+    FORMAT_INDEX("string.Format の書式の番号 {0} に当たる値がありません（渡した値は {1} 個）",
+            "string.Format has no value for the index {0} ({1} given)"),
+    INVALID_NUMBER("\"{0}\" は {1} として読めません", "\"{0}\" cannot be read as {1}"),
     // ---- PC-6d: dynamic に入れた record（C# の RuntimeBinderException） ----
     RECORD_NO_PROPERTY("record {0} に {1} という項目はありません", "The record {0} has no property {1}"),
     RECORD_INIT_ONLY("record {0} の項目 {1} は変更できません", "The property {1} of the record {0} cannot be changed"),

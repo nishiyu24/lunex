@@ -25,6 +25,8 @@ public record Token(Kind kind, String text, Object value, Span span, boolean new
         INTERP_MIDDLE,
         /** 補間文字列の末尾（{@code }} と {@code "} の間）。 */
         INTERP_TAIL,
+        /** 置換の書式（{@code {x:F1}} の {@code :F1}。{@code value} は {@code :} の後の文字。PC-6f）。 */
+        INTERP_FORMAT,
         PUNCT
     }
 
@@ -42,7 +44,8 @@ public record Token(Kind kind, String text, Object value, Span span, boolean new
     }
 
     public boolean isInterpolation() {
-        return kind == Kind.INTERP_FULL || kind == Kind.INTERP_HEAD || kind == Kind.INTERP_MIDDLE || kind == Kind.INTERP_TAIL;
+        return kind == Kind.INTERP_FULL || kind == Kind.INTERP_HEAD || kind == Kind.INTERP_MIDDLE || kind == Kind.INTERP_TAIL
+                || kind == Kind.INTERP_FORMAT;
     }
 
     public int start() {
@@ -60,6 +63,7 @@ public record Token(Kind kind, String text, Object value, Span span, boolean new
             case STRING -> "string";
             case NUMBER -> "number " + text;
             case INTERP_FULL, INTERP_HEAD, INTERP_MIDDLE, INTERP_TAIL -> "interpolated string";
+            case INTERP_FORMAT -> "':'";
             default -> "'" + text + "'";
         };
     }
