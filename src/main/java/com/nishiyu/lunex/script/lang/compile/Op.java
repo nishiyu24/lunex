@@ -2,7 +2,7 @@ package com.nishiyu.lunex.script.lang.compile;
 
 /**
  * 命令列の命令（PL-2）。スタック型で、1 命令は「命令番号 + 決まった数の整数の引数」。
- * {@link #MAKE_CLOSURE} だけは引数の数が可変（捕捉する場所の数 × 2 が続く）。
+ * {@link #MAKE_CLOSURE}・{@link #NEW_OBJECT}・{@link #ARRANGE}・{@link #WITH} だけは引数の数が可変（最初の引数で決まる）。
  *
  * <p>命令の番号と引数の形を変えたら {@link CompiledProgram#BYTECODE_VERSION} を上げる（保存した実行状態の命令位置が変わるため）。
  */
@@ -157,7 +157,16 @@ public final class Op {
     /** どの腕にも合わない {@code switch} 式（調べた値を取り出して実行時の誤り。網羅の検査を通ったプログラムでは起きない）。 */
     public static final int NO_MATCH = 81;
 
-    public static final int COUNT = 82;
+    // ---- PC-6d: 自分で書く record ----
+    /**
+     * record のメソッドを呼ぶ。[受け手, 引数…] → [結果]。メソッドは受け手を 0 番の引数に取る関数で、一番外側の格納場所にある。受け手が null なら
+     * 実行時の誤り。引数: 一番外側の番号、引数の数（受け手を除く）。
+     */
+    public static final int CALL_MODULE = 82;
+    /** {@code r with { X = 1 }}。[record, 値…] → [新しい record]。引数: 項目の数 n、続いて n 個の項目の名前の名前表の番号。 */
+    public static final int WITH = 83;
+
+    public static final int COUNT = 84;
 
     private static final String[] NAMES = {
             "CONST", "NULL", "TRUE", "FALSE", "INT", "POP", "DUP",
@@ -173,19 +182,20 @@ public final class Op {
             "ARRANGE",
             "E2I", "TO_ENUM",
             "IS_TYPE", "NO_MATCH",
+            "CALL_MODULE", "WITH",
     };
 
-    /** 決まった引数の数（{@link #MAKE_CLOSURE}・{@link #NEW_OBJECT}・{@link #ARRANGE} は先頭の固定部分だけ）。 */
+    /** 決まった引数の数（{@link #MAKE_CLOSURE}・{@link #NEW_OBJECT}・{@link #ARRANGE}・{@link #WITH} は先頭の固定部分だけ）。 */
     private static final int[] OPERANDS = new int[COUNT];
 
     static {
         if (NAMES.length != COUNT) throw new AssertionError("Op names");
         for (int op : new int[]{CONST, INT, LOAD_LOCAL, STORE_LOCAL, NEW_CELL, BOX_LOCAL, LOAD_CELL, STORE_CELL, LOAD_CAPTURE,
                 STORE_CAPTURE, LOAD_MODULE, STORE_MODULE, LOAD_GLOBAL, JUMP, JUMP_IF_FALSE, JUMP_IF_TRUE, JUMP_IF_NULL,
-                JUMP_IF_NOT_NULL, INTERP, GET_MEMBER, SET_MEMBER, CALL, NEW_ARRAY, GET_FIELD, TO_ENUM, IS_TYPE}) {
+                JUMP_IF_NOT_NULL, INTERP, GET_MEMBER, SET_MEMBER, CALL, NEW_ARRAY, GET_FIELD, TO_ENUM, IS_TYPE, WITH}) {
             OPERANDS[op] = 1;
         }
-        for (int op : new int[]{MAKE_CLOSURE, JUMP_IF_PRESENT, CHECK_TYPE, CALL_METHOD}) OPERANDS[op] = 2;
+        for (int op : new int[]{MAKE_CLOSURE, JUMP_IF_PRESENT, CHECK_TYPE, CALL_METHOD, CALL_MODULE}) OPERANDS[op] = 2;
         OPERANDS[NEW_OBJECT] = 2;
         OPERANDS[ARRANGE] = 2;
         OPERANDS[ITER_NEXT] = 5;
@@ -202,6 +212,7 @@ public final class Op {
             case MAKE_CLOSURE -> 3 + 2 * code[pc + 2];
             case NEW_OBJECT -> 3 + code[pc + 1];
             case ARRANGE -> 3 + code[pc + 1];
+            case WITH -> 2 + code[pc + 1];
             default -> 1 + OPERANDS[op];
         };
     }

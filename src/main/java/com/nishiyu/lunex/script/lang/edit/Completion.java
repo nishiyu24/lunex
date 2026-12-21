@@ -64,7 +64,9 @@ public final class Completion {
             "if", "else", "for", "foreach", "in", "while", "do", "switch", "case", "default", "break", "continue",
             "return", "var", "const", "new", "async", "await", "true", "false", "null",
             // PC-1: 外枠とメンバー
-            "using", "class", "public", "private", "protected", "internal", "static", "readonly", "override");
+            "using", "class", "public", "private", "protected", "internal", "static", "readonly", "override",
+            // PC-6: 型の宣言・パターン・with
+            "enum", "record", "is", "with");
     static final List<String> BUILTIN_TYPES = List.of("int", "double", "bool", "string", "void", "dynamic", "Task", "Func", "Action", "Predicate", "Converter",
             "List", "Dictionary", "IEnumerable", "IOrderedEnumerable");
 
@@ -93,7 +95,9 @@ public final class Completion {
         Ast.Ident target = findProbe(parsed.program(), start);
         Probe probe = target == null ? Probe.NONE : Checker.probe(parsed, decls, target);
 
-        List<Item> items = member ? members(probe) : names(probe, decls);
+        // w with { | } は、その record の項目だけ（PC-6d）
+        List<Item> items = member ? members(probe) : probe.receiver() instanceof Type.Obj o ? properties(o)
+                : names(probe, decls, parsed.program());
         return new Result(replace, items, member);
     }
 
@@ -113,13 +117,17 @@ public final class Completion {
                     out.add(new Item(name, memberKind(t), Types.display(t), declaring == null ? o.name() : declaring.name(), false));
                 }
             }
-            case Type.Obj obj -> obj.fields().forEach((name, f) -> out.add(new Item(name, ItemKind.PROPERTY,
-                    Types.display(f.optional() ? Types.nullable(f.type()) : f.type()), null, false)));
+            case Type.Obj obj -> {
+                out.addAll(properties(obj));
+                for (Probe.Visible m : probe.visible()) out.add(new Item(m.name(), ItemKind.METHOD, Types.display(m.type()), null, false));
+                for (String name : StandardLibrary.memberNames(obj)) {
+                    out.add(new Item(name, ItemKind.METHOD, Types.display(StandardLibrary.member(obj, name)), null, false));
+                }
+            }
             case Type.TypeName n -> {
                 // enum の項目は宣言の順（State.Idle・State.Walking …）
-                for (String name : n.type().members().keySet()) {
-                    out.add(new Item(name, ItemKind.CONSTANT, n.type().name(), n.type().name(), false));
-                }
+                String owner = Types.display(n);
+                for (String name : StandardLibrary.memberNames(n)) out.add(new Item(name, ItemKind.CONSTANT, owner, owner, false));
                 return out;
             }
             default -> {
@@ -133,7 +141,15 @@ public final class Completion {
         return out;
     }
 
-    private static List<Item> names(Probe probe, Declarations decls) {
+    /** record の項目（宣言の順）。 */
+    private static List<Item> properties(Type.Obj record) {
+        List<Item> out = new ArrayList<>();
+        record.fields().forEach((name, f) -> out.add(new Item(name, ItemKind.PROPERTY,
+                Types.display(f.optional() ? Types.nullable(f.type()) : f.type()), null, false)));
+        return out;
+    }
+
+    private static List<Item> names(Probe probe, Declarations decls, Ast.Program program) {
         Map<String, Item> out = new LinkedHashMap<>();
         Type expected = usableExpected(probe.expected());
         if (probe.reached()) {
@@ -150,6 +166,11 @@ public final class Completion {
         }
         Set<String> typeNames = new java.util.LinkedHashSet<>(BUILTIN_TYPES);
         typeNames.addAll(decls.namedTypes().keySet());
+        // 検査が届かない位置（型を書く所など）でも、プログラムの enum・record の名前を出す
+        for (Ast.Stmt s : program.members()) {
+            String name = s instanceof Ast.EnumDecl e ? e.name.name : s instanceof Ast.RecordDecl r ? r.name.name : PROBE;
+            if (!name.equals(PROBE)) typeNames.add(name);
+        }
         for (String t : typeNames) out.putIfAbsent(t, new Item(t, ItemKind.TYPE, "", null, false));
         for (String k : KEYWORDS) {
             boolean exp = expected != null && (k.equals("true") || k.equals("false")) && matches(Types.BOOL, expected)
@@ -169,6 +190,7 @@ public final class Completion {
             case FUNCTION -> ItemKind.FUNCTION;
             case GLOBAL -> globalKind(v.type());
             case TYPE -> ItemKind.TYPE;
+            case PROPERTY -> ItemKind.PROPERTY;
         };
     }
 

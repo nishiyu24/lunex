@@ -411,6 +411,119 @@ class CSharpRunTest {
             int?[] values = [1, 2, null, 3];
             while (j < values.Length && values[j++] is int got) fs.Add(() => got);
             foreach (var g in fs) Console.WriteLine(g());
+            """,
+            // 自分で書く record（PC-6d）: 比較・文字・with・既定値と評価の順
+            """
+            enum Kind { Ore, Gem }
+            record Item(string Name, int Count = 1, Kind Kind = Kind.Ore, double? Weight = null) {
+                public bool IsGem() => Kind == Kind.Gem;
+                public Item More(int n) {
+                    Func<int> total = () => Count + n;
+                    return new Item(Name, total(), Kind, Weight);
+                }
+                public string Describe(string prefix = "[", string suffix = "]") {
+                    string Inner() => $"{Name}x{Count}";
+                    return prefix + Inner() + suffix;
+                }
+            }
+            int calls;
+            int Next(string label) {
+                Console.WriteLine(label);
+                calls++;
+                return calls;
+            }
+            @@
+            Item a = new("iron");
+            Console.WriteLine(a);
+            Item b = new Item(Count: 2, Name: "ruby", Kind: Kind.Gem, Weight: 1);
+            Console.WriteLine(b);
+            Console.WriteLine(b.IsGem());
+            Console.WriteLine(a.IsGem());
+            Console.WriteLine(a.More(4).More(5));
+            Console.WriteLine(a.Describe(suffix: ">"));
+            Console.WriteLine(a with { Count = Next("count"), Weight = Next("weight") });
+            Console.WriteLine(new Item(Weight: Next("w"), Name: $"n{Next("n")}"));
+            Console.WriteLine(a == new Item("iron", 1));
+            Console.WriteLine(a != b);
+            Console.WriteLine(a with { } == a);
+            Console.WriteLine(a.ToString().Length);
+            Console.WriteLine("<" + a + ">");
+            Item? none = null;
+            Console.WriteLine($"{none}|{none?.Name}|{none?.Describe()}|{none == a}|{none == null}");
+            """,
+            // record の項目ごとの比較（NaN・-0.0・dynamic の数・配列・List・入れ子・null）
+            """
+            record D(double V);
+            record Dy(dynamic? V);
+            record A(int[] V);
+            record P(D Left, D? Right);
+            record E();
+            record F(Func<int, int> G);
+            static int Twice(int x) => x * 2;
+            @@
+            double nan = 0.0;
+            nan = nan / nan;
+            double zero = 0.0;
+            Console.WriteLine(new D(nan) == new D(nan));
+            Console.WriteLine(nan == nan);
+            Console.WriteLine(new D(zero) == new D(-zero));
+            Console.WriteLine(new D(1) == new D(1.0));
+            Console.WriteLine(new Dy(1) == new Dy(1.0));
+            Console.WriteLine(new Dy(1) == new Dy(1));
+            Console.WriteLine(new Dy("a") == new Dy("a"));
+            Console.WriteLine(new Dy(null) == new Dy(null));
+            int[] xs = [1];
+            Console.WriteLine(new A(xs) == new A(xs));
+            Console.WriteLine(new A(xs) == new A([1]));
+            Console.WriteLine(new P(new D(1), null) == new P(new D(1), null));
+            Console.WriteLine(new P(new D(1), null) == new P(new D(1), new D(1)));
+            Console.WriteLine(new P(new D(nan), new D(2)));
+            Console.WriteLine(new E());
+            Console.WriteLine(new E() == new E());
+            Console.WriteLine(new F(Twice) == new F(Twice));
+            Console.WriteLine(new F(Twice).G(4));
+            """,
+            // 自分を項目に持つ record・並びと LINQ・switch 式・補間
+            """
+            record Node(int V, Node? Next) {
+                public int Sum() => V + (Next != null ? Next.Sum() : 0);
+                public Node Push(int v) => new Node(v, new Node(V, Next));
+            }
+            record Point(int X, int Z) {
+                public int Dist(Point o) => Math.Abs(X - o.X) + Math.Abs(Z - o.Z);
+            }
+            const int Far = Near * 10;
+            const int Near = 3;
+            int limit = Far;
+            @@
+            Node n = new Node(1, null).Push(2).Push(3);
+            Console.WriteLine(n);
+            Console.WriteLine(n.Sum());
+            Console.WriteLine(n == new Node(3, new Node(2, new Node(1, null))));
+            Console.WriteLine(limit);
+            List<Point> ps = [new(1, 2), new(3, 4), new(1, 2), new(0, 9)];
+            Point home = new(0, 0);
+            Console.WriteLine(string.Join("; ", ps));
+            Console.WriteLine(ps.Distinct().Count());
+            Console.WriteLine(ps.IndexOf(new Point(3, 4)));
+            Console.WriteLine(ps.Contains(new Point(4, 3)));
+            Console.WriteLine(string.Join("; ", ps.OrderBy(p => p.Dist(home)).ThenByDescending(p => p.Z).Select(p => p with { X = p.X * 10 })));
+            Console.WriteLine(ps.FirstOrDefault(p => p.X > 100) == null);
+            Console.WriteLine(ps[1] with { Z = 0 } switch { Point p when p.Z == 0 => "flat", _ => "other" });
+            Console.WriteLine($"{ps[0] with { X = 7 }}!");
+            Dictionary<string, Point> byName = new();
+            byName["a"] = ps[0];
+            byName["a"] = byName["a"] with { Z = 5 };
+            Console.WriteLine(byName["a"]);
+            Console.WriteLine(byName.ContainsValue(new Point(1, 5)));
+            int total = 0;
+            foreach (var p in ps) {
+                if (p is Point q && q.X > 0) total += q.Dist(home);
+            }
+            Console.WriteLine(total);
+            Action show = () => Console.WriteLine(home);
+            home = home with { X = -1 };
+            show();
             """);
 
     /** LINQ の例（PC-6c）。関数の中で書き出し、呼ぶ順と回数も比べる。 */

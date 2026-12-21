@@ -79,22 +79,83 @@ public sealed interface Type {
     }
 
     /**
-     * 値の型（C# の位置指定の record。宣言の {@code type Pos : { int X; int Y; int Z; }}。PC-3）。名前で区別し（C# と同じく、
-     * 項目が同じでも別の名前の record には入れられない）、項目は作るときにだけ決まる（init だけ）。{@code ==} は項目の値で比べる。
-     * {@code name} が null のものは宣言の文字列の中の無名の形（台帳の検証が使わせない）。
+     * 値の型（C# の位置指定の record。宣言の {@code type Pos : { int X; int Y; int Z; }} と、プログラムの
+     * {@code record Waypoint(int X, int Z);}。PC-3・PC-6d）。名前で区別し（C# と同じく、項目が同じでも別の名前の record には
+     * 入れられない）、項目は作るときにだけ決まる（init だけ）。{@code ==} は項目の値で比べる。
+     * {@code name} が null のものは宣言の文字列の中の無名の形（台帳の検証が使わせない。項目の形で比べる）。
+     *
+     * <p>プログラムの record は自分や互いを項目に持てる（{@code record Node(int V, Node? Next)}）ので、名前だけで作り
+     * （{@link #declared}）、項目の型が決まってから {@link #define} で 1 回だけ入れる。項目をたどる処理は循環に気を付ける。
      */
-    record Obj(String name, Map<String, Field> fields) implements Type {
-        public Obj {
-            fields = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(fields));
+    final class Obj implements Type {
+        private final String name;
+        private Map<String, Field> fields;
+        /** 既定値のある項目（{@code record P(int X, int Y = 0)} の Y。作るときに省ける）。 */
+        private Set<String> optional = Set.of();
+
+        public Obj(String name, Map<String, Field> fields) {
+            this.name = name;
+            this.fields = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(fields));
         }
 
         public Obj(Map<String, Field> fields) {
             this(null, fields);
         }
 
+        private Obj(String name) {
+            this.name = Objects.requireNonNull(name);
+        }
+
+        /** 名前だけの record（項目は {@link #define} で入れる）。 */
+        public static Obj declared(String name) {
+            return new Obj(name);
+        }
+
+        public void define(Map<String, Field> fields, Set<String> optional) {
+            if (this.fields != null) throw new IllegalStateException("already defined: " + name);
+            this.fields = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(fields));
+            this.optional = Set.copyOf(optional);
+        }
+
+        public String name() {
+            return name;
+        }
+
+        /** 項目（宣言の順）。 */
+        public Map<String, Field> fields() {
+            return fields == null ? Map.of() : fields;
+        }
+
+        /** 作るときに省ける項目か（既定値がある）。 */
+        public boolean hasDefault(String field) {
+            return optional.contains(field);
+        }
+
         /** 同じ項目で名前を付けたもの。 */
         public Obj named(String n) {
-            return new Obj(n, fields);
+            return new Obj(n, fields());
+        }
+
+        /** 項目の型まで含めた書き方（{@code record Waypoint { int X; int Z; }}。命令列の ID に使う）。 */
+        public String describe() {
+            return "record " + name + " " + Types.displayFields(this);
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Obj other) || !Objects.equals(name, other.name)) return false;
+            return name != null || fields().equals(other.fields());
+        }
+
+        @Override
+        public int hashCode() {
+            return name != null ? name.hashCode() : fields().hashCode();
+        }
+
+        @Override
+        public String toString() {
+            return name != null ? name : fields().toString();
         }
     }
 
@@ -220,9 +281,13 @@ public sealed interface Type {
 
     /**
      * 型の名前を式に書いたもの（{@code State.Idle} の {@code State}。PC-6a）。項目を読むことだけに使え、値としては渡せない
-     * （C# の CS0119）。今は列挙の型だけ。
+     * （C# の CS0119）。列挙の型（{@code type} が {@link EnumType}）と、プログラムの record（{@link Obj}。読める項目はない。PC-6d）。
      */
-    record TypeName(EnumType type) implements Type {
+    record TypeName(Type type) implements Type {
+        /** 列挙の型なら、その型（record なら null）。 */
+        public EnumType enumType() {
+            return type instanceof EnumType e ? e : null;
+        }
     }
 
     /** 和の型。ソースでは {@code T?}（{@code T | null}）としてだけ書ける。 */

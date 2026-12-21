@@ -283,6 +283,7 @@ public final class Parser {
     private boolean isDeclarationStart() {
         int after = scanType(pos);
         if (after < 0 || !isIdent(tokenAt(after))) return false;
+        if (tokenAt(after).isIdent("with") && tokenAt(after + 1).is("{")) return false; // a with { … }
         // a ? b : c の a? を型と読まない
         boolean nullable = false;
         for (int i = pos; i < after; i++) if (tokenAt(i).is("?")) nullable = true;
@@ -460,7 +461,11 @@ public final class Parser {
                     if (!ctx.classBody) throw fail(DiagCode.ENUM_PLACE);
                     return parseEnum(t.start(), List.of());
                 }
-                case "struct", "interface", "record" -> throw fail(DiagCode.UNSUPPORTED_CLASS, t.text());
+                case "record" -> {
+                    if (!ctx.classBody) throw fail(DiagCode.RECORD_PLACE);
+                    return parseRecord(t.start(), List.of());
+                }
+                case "struct", "interface" -> throw fail(DiagCode.UNSUPPORTED_CLASS, t.text());
                 case "try", "catch", "finally" -> throw fail(DiagCode.UNSUPPORTED_TRY);
                 case "throw" -> throw fail(DiagCode.UNSUPPORTED_THROW);
                 case "namespace" -> throw fail(DiagCode.UNSUPPORTED_MODULE, t.text());
@@ -549,6 +554,10 @@ public final class Parser {
         if (at("enum")) {
             if (!ctx.classBody) throw fail(DiagCode.ENUM_PLACE);
             return parseEnum(start, mods);
+        }
+        if (at("record")) {
+            if (!ctx.classBody) throw fail(DiagCode.RECORD_PLACE);
+            return parseRecord(start, mods);
         }
         boolean async = false;
         if (at("async") && scanType(pos + 1) > 0 && isIdent(tokenAt(scanType(pos + 1)))) {
@@ -646,6 +655,44 @@ public final class Parser {
         boolean single = source.newlinesBetween(open.start(), close.end()) == 0;
         eat(";");
         return fin(new EnumDecl(from(start), mods, name, members, single));
+    }
+
+    /**
+     * {@code record 名前(型 項目, …);} か {@code record 名前(型 項目, …) { メソッド }}（クラスの中だけ。PC-6d）。C# の
+     * {@code record struct}・{@code record class}・項目の並びのない形・継承は書けない。本体の後の {@code ;} は C# と同じく書いてよい
+     * （書式化で消す）。本体の中身は文として読み、メソッド以外は検査で誤りにする。
+     */
+    private Stmt parseRecord(int start, List<Mod> mods) {
+        expect("record");
+        if (at("struct") || at("class")) throw fail(DiagCode.RECORD_FORM, "record " + cur().text());
+        Ident name = parseBindingName();
+        if (at("<")) throw fail(DiagCode.RECORD_FORM, "generic record");
+        if (!at("(")) throw fail(DiagCode.EXPECTED, "'('", cur().display());
+        List<Param> params = parseParams();
+        if (at(":")) throw fail(DiagCode.RECORD_FORM, ":");
+        List<Stmt> members = new ArrayList<>();
+        if (!at("{")) {
+            expectSemicolon();
+            return fin(new RecordDecl(from(start), mods, name, params, members, -1));
+        }
+        int open = next().start();
+        Context saved = ctx;
+        ctx = new Context(false, false, 0, 0, false);
+        try {
+            while (!at("}")) {
+                if (cur().kind() == Token.Kind.EOF) {
+                    report(DiagCode.EXPECTED, cur(), "'}'", cur().display());
+                    return fin(new RecordDecl(from(start), mods, name, params, members, open));
+                }
+                members.add(parseStatement());
+            }
+        } finally {
+            ctx = saved;
+        }
+        next();
+        RecordDecl r = fin(new RecordDecl(from(start), mods, name, params, members, open));
+        eat(";");
+        return r;
     }
 
     /** 型の後: {@code 名前(…)} なら関数、そうでなければ変数の宣言。 */
@@ -955,11 +1002,16 @@ public final class Parser {
         }
     }
 
-    /** 単項の式と、それに続く {@code switch { … }}（C# と同じく {@code *} より強く、単項演算より弱い。PC-6b）。 */
+    /** 単項の式と、それに続く {@code switch { … }}・{@code with { … }}（C# と同じく {@code *} より強く、単項演算より弱い。PC-6b・PC-6d）。 */
     private Expr parseSwitchOperand() {
         int start = cur().start();
         Expr e = parseUnary();
-        while (at("switch") && peek(1).is("{")) {
+        while (true) {
+            if (cur().isIdent("with") && peek(1).is("{")) {
+                e = parseWith(start, e);
+                continue;
+            }
+            if (!at("switch") || !peek(1).is("{")) return e;
             enter();
             try {
                 next();
@@ -985,7 +1037,35 @@ public final class Parser {
                 exit();
             }
         }
-        return e;
+    }
+
+    /** {@code e with { 項目 = 値, … }}（PC-6d）。最後の項目の後のカンマは C# と同じく書いてよい（書式化で消す）。 */
+    private Expr parseWith(int start, Expr operand) {
+        enter();
+        try {
+            next();
+            int openIdx = pos;
+            expect("{");
+            List<WithInit> inits = new ArrayList<>();
+            while (!at("}")) {
+                int is = cur().start();
+                Ident name = parseBindingName();
+                Expr value;
+                if (eat("=")) {
+                    value = parseAssignment();
+                } else {
+                    // 入力の途中（w with { X| }）でも項目の名前を木に残す（補完で項目を出す）
+                    report(DiagCode.EXPECTED, cur(), "'='", cur().display());
+                    value = fin(new ErrorExpr(new Span(prevEnd, prevEnd)));
+                }
+                inits.add(fin(new WithInit(from(is), name, value)));
+                if (!eat(",")) break;
+            }
+            expect("}");
+            return fin(new WithExpr(from(start), operand, inits, multilineAfter(openIdx)));
+        } finally {
+            exit();
+        }
     }
 
     /** {@code when} の条件（{@code when x => …} をラムダと読まない）。 */

@@ -199,10 +199,11 @@ public final class Refactor {
         return (p instanceof Assign a && a.target == id) || (p instanceof Update u && u.target == id);
     }
 
-    /** {@code n} を含むクラスのメンバー（クラスがなければ一番外側の文）。新しいメソッドはその後ろに置く。 */
+    /** {@code n} を含むクラス・record のメンバー（クラスがなければ一番外側の文）。新しいメソッドはその後ろに置く。 */
     private static Node topLevelOf(BlockTree tree, Node n) {
         Node cur = n;
-        while (tree.parent(cur) != null && !(tree.parent(cur) instanceof Program) && !(tree.parent(cur) instanceof ClassDecl)) {
+        while (tree.parent(cur) != null && !(tree.parent(cur) instanceof Program) && !(tree.parent(cur) instanceof ClassDecl)
+                && !(tree.parent(cur) instanceof RecordDecl)) {
             cur = tree.parent(cur);
         }
         return cur;
@@ -251,7 +252,7 @@ public final class Refactor {
         if (!(tree.node(nodeId) instanceof Ident target)) return Result.fail(BlockEdit.UNKNOWN_NODE, String.valueOf(nodeId));
         Symbol sym = check.resolutions().get(target);
         if (sym == null || sym.declaration() == null) return Result.fail("not_renamable", target.name);
-        // 型の名前（enum。PC-6a）は型を書いた所（State s）も変える必要があり、まだ扱わない
+        // 型の名前（enum・record。PC-6a・PC-6d）は型を書いた所（State s）も変える必要があり、まだ扱わない
         if (sym.kind() == Symbol.Kind.TYPE) return Result.fail("not_renamable", target.name);
         if (name == null || !IDENT.matcher(name).matches() || Lexer.KEYWORDS.contains(name) || Parser.TYPE_KEYWORDS.contains(name)) {
             return Result.fail("bad_name", String.valueOf(name));

@@ -78,6 +78,8 @@ public final class BlockPalette {
         out.add(stmt("function", "function", "function", "void helper() {\n}", "関数を作る（引数と戻り値の型を書く）",
                 "Defines a function (write the parameter and return types)"));
         out.add(stmt("function", "function", "function → int", "int compute(int x) {\n    return x;\n}", "値を返す関数", "Function returning a value"));
+        out.add(stmt("function", "class", "record", "record Point(int X, int Y);", "項目をまとめた値の型を作る（クラスの中に置く。new Point(1, 2) で作る）",
+                "Declares a type grouping values (place it inside the class; create one with new Point(1, 2))"));
         if (decls.globals().containsKey("Console")) {
             out.add(new Item("console", "call", "Console.WriteLine", "Console.WriteLine(\"\");", null,
                     new Doc("文字を記録に出す（1 行）", "Writes a line to the log"), "void (object? value)"));
@@ -96,7 +98,8 @@ public final class BlockPalette {
                 {"a || b", "true || true", "または", "Or"}, {"!a", "!true", "でない", "Not"},
                 {"a is …", "0 is > 0", "パターンに合うか（is null・is > 0 and < 10・is Mob m）", "Whether the value matches a pattern (is null, is > 0 and < 10, is Mob m)"},
                 {"a switch { … }", "0 switch { 0 => \"zero\", _ => \"other\" }", "パターンで値を選ぶ（すべての値を扱う。_ は残りすべて）",
-                        "Chooses a value by pattern (must handle every value; _ matches the rest)"}}) {
+                        "Chooses a value by pattern (must handle every value; _ matches the rest)"},
+                {"a with { … }", "value with { X = 0 }", "record の写しを作り、書いた項目だけを変える", "Copies a record, changing only the listed properties"}}) {
             out.add(new Item("operator", "operator", v[0], null, v[1], new Doc(v[2], v[3]), ""));
         }
         return out;
@@ -116,7 +119,7 @@ public final class BlockPalette {
     private static String receiver(Declarations decls, String owner) {
         if (owner == null || owner.isEmpty()) return "";
         if (decls.globals().get(owner) instanceof com.nishiyu.lunex.script.lang.types.Type.Opaque o && o.isNamespace()) return owner + ".";
-        if (decls.globals().get(owner) instanceof com.nishiyu.lunex.script.lang.types.Type.TypeName) return owner + "."; // enum
+        if (decls.globals().get(owner) instanceof com.nishiyu.lunex.script.lang.types.Type.TypeName) return owner + "."; // 台帳の enum
         return Character.toLowerCase(owner.charAt(0)) + owner.substring(1) + ".";
     }
 

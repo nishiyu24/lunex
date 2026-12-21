@@ -310,7 +310,9 @@ public final class StandardLibrary {
             case Type.Prim p when p == Types.BOOL -> BOOL_MEMBERS.get(name);
             case Type.EnumType e -> ENUM_MEMBERS.get(name);
             // 型の名前の項目は列挙の項目（State.Idle の型は State）
-            case Type.TypeName n -> n.type().members().containsKey(name) ? n.type() : null;
+            case Type.TypeName n -> n.enumType() != null && n.enumType().members().containsKey(name) ? n.type() : null;
+            // record の ToString()（文字にできる項目だけの record。PC-6d）
+            case Type.Obj o -> Types.isPrintable(o) ? ENUM_MEMBERS.get(name) : null;
             case Type.Array a -> ARRAY_MEMBERS.containsKey(name) ? element(ARRAY_MEMBERS.get(name), a.element()) : linq(name, a.element(), false);
             // List の項目が先（List.Reverse() は並びを返さず List を逆にする。C# と同じ）
             case Type.ListOf l -> LIST_MEMBERS.containsKey(name) ? element(LIST_MEMBERS.get(name), l.element()) : linq(name, l.element(), false);
@@ -336,7 +338,8 @@ public final class StandardLibrary {
             case Type.Prim p when p == Types.DOUBLE -> DOUBLE_MEMBERS.keySet();
             case Type.Prim p when p == Types.BOOL -> BOOL_MEMBERS.keySet();
             case Type.EnumType e -> ENUM_MEMBERS.keySet();
-            case Type.TypeName n -> n.type().members().keySet();
+            case Type.TypeName n -> n.enumType() != null ? n.enumType().members().keySet() : Set.of();
+            case Type.Obj o -> Types.isPrintable(o) ? ENUM_MEMBERS.keySet() : Set.of();
             case Type.Array a -> union(ARRAY_MEMBERS.keySet(), LINQ_MEMBERS.keySet(), AGGREGATES);
             case Type.ListOf l -> union(LIST_MEMBERS.keySet(), LINQ_MEMBERS.keySet(), AGGREGATES);
             case Type.Seq q -> q.ordered() ? union(LINQ_MEMBERS.keySet(), AGGREGATES, ORDERED_MEMBERS.keySet()) : union(LINQ_MEMBERS.keySet(), AGGREGATES);

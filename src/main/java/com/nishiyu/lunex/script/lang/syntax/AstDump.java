@@ -112,6 +112,14 @@ public final class AstDump {
                 children(e.members);
                 close();
             }
+            case RecordDecl r -> {
+                open("record");
+                mods(r.modifiers);
+                child(r.name);
+                children(r.params);
+                if (r.hasBody()) children(r.members);
+                close();
+            }
             case EnumMember m -> {
                 open("member");
                 child(m.name);
@@ -327,6 +335,18 @@ public final class AstDump {
                 open("switch-expr");
                 child(x.subject);
                 children(x.arms);
+                close();
+            }
+            case WithExpr w -> {
+                open("with");
+                child(w.operand);
+                children(w.inits);
+                close();
+            }
+            case WithInit i -> {
+                open("set");
+                child(i.name);
+                child(i.value);
                 close();
             }
             case SwitchArm a -> {

@@ -146,6 +146,10 @@ public final class Compiler {
     private final Set<Symbol> captured = new HashSet<>();
     private final Set<String> requiredNatives = new TreeSet<>();
     private final Map<String, String> contract = new TreeMap<>();
+    /** プログラムの record の宣言（名前 → 宣言。作るときの既定値に使う。PC-6d）。 */
+    private final Map<String, RecordDecl> records = new HashMap<>();
+    /** 捕捉の解析で歩いている record のメソッドの受け手（{@code this}）。record の外なら null。 */
+    private Symbol walkSelf;
     private Fn cur;
 
     private Compiler(LunexScript.Analysis analysis) {
@@ -188,7 +192,25 @@ public final class Compiler {
                     declareIn(p.name, f);
                     if (p.defaultValue != null) walk(p.defaultValue, f, refs);
                 }
+                Symbol self = check.receivers().get(f);
+                if (self == null) {
+                    walk(f.body, f, refs);
+                    return;
+                }
+                // record のメソッド: 本体の X・Dist() は this.X・this.Dist() なので、ラムダの中から使えば this を捕捉する
+                declaredIn.put(self, f);
+                walkSelf = self;
                 walk(f.body, f, refs);
+                walkSelf = null;
+                return;
+            }
+            case RecordDecl r -> {
+                for (Stmt m : r.members) if (m instanceof FunctionDecl) walk(m, fn, refs); // 項目の既定値は定数
+                return;
+            }
+            case WithExpr w -> {
+                walk(w.operand, fn, refs);
+                for (WithInit i : w.inits) walk(i.value, fn, refs); // 項目名は名前の参照ではない
                 return;
             }
             case Lambda l -> {
@@ -221,7 +243,7 @@ public final class Compiler {
             }
             case Ident id -> {
                 Symbol s = check.resolutions().get(id);
-                if (s != null) refs.add(new Object[]{s, fn});
+                if (s != null) refs.add(new Object[]{s.record() != null ? walkSelf : s, fn});
                 return;
             }
             default -> {
@@ -288,6 +310,9 @@ public final class Compiler {
                 if (f.name.name.equals(Declarations.ENTRY_NAME)) entry = slot;
             } else if (s instanceof VarDecl v) {
                 for (Declarator d : v.declarators) moduleSlot(symbol(d.name));
+            } else if (s instanceof RecordDecl r) {
+                records.put(r.name.name, r);
+                for (Stmt m : r.members) if (m instanceof FunctionDecl f) moduleSlot(symbol(f.name));
             }
         }
         for (Stmt s : members) {
@@ -296,18 +321,24 @@ public final class Compiler {
                 int idx = compileFunction(f, (Type.Function) symbol(f.name).type());
                 emitClosure(idx);
                 store(symbol(f.name));
+            } else if (s instanceof RecordDecl r) {
+                for (Stmt m : r.members) {
+                    if (!(m instanceof FunctionDecl f)) continue;
+                    out().span = f.name.span();
+                    emitClosure(compileFunction(f, (Type.Function) symbol(f.name).type()));
+                    store(symbol(f.name));
+                }
             }
         }
+        // const はコンパイル時の値なので、書いた順によらずフィールドの初期値より先に（ほかの const を使うならその後に）計算する
+        Map<Symbol, Declarator> consts = new LinkedHashMap<>();
         for (Stmt s : members) {
-            if (!(s instanceof VarDecl v)) continue;
-            for (Declarator d : v.declarators) {
-                Symbol sym = symbol(d.name);
-                out().span = d.span();
-                newPatternCells(d.init);
-                if (d.init != null) exprTo(d.init, sym.type());
-                else emitDefault(sym.type());
-                store(sym);
-            }
+            if (s instanceof VarDecl v && v.kind == VarKind.CONST) for (Declarator d : v.declarators) consts.put(symbol(d.name), d);
+        }
+        Set<Symbol> done = new HashSet<>();
+        for (Symbol s : consts.keySet()) initConst(s, consts, done);
+        for (Stmt s : members) {
+            if (s instanceof VarDecl v && v.kind != VarKind.CONST) for (Declarator d : v.declarators) initField(d);
         }
         out().emit(Op.NULL);
         out().emit(Op.RETURN);
@@ -315,10 +346,33 @@ public final class Compiler {
         int slots = moduleSlots.size();
         List<Type.EnumType> enums = new ArrayList<>();
         for (Stmt s : members) if (s instanceof EnumDecl e && typeOf(e) instanceof Type.EnumType et) enums.add(et);
+        List<Type.Obj> recordTypes = new ArrayList<>();
+        for (Stmt s : members) if (s instanceof RecordDecl r && typeOf(r) instanceof Type.Obj t) recordTypes.add(t);
         List<String> contractList = new ArrayList<>();
         contract.forEach((k, v) -> contractList.add(k + ": " + v));
-        return new CompiledProgram(functions, constants, names, checkTypes, slots, entry, requiredNatives, contractList, enums,
+        return new CompiledProgram(functions, constants, names, checkTypes, slots, entry, requiredNatives, contractList, enums, recordTypes,
                 analysis.syntax().source());
+    }
+
+    private void initField(Declarator d) {
+        Symbol sym = symbol(d.name);
+        out().span = d.span();
+        newPatternCells(d.init);
+        if (d.init != null) exprTo(d.init, sym.type());
+        else emitDefault(sym.type());
+        store(sym);
+    }
+
+    private void initConst(Symbol s, Map<Symbol, Declarator> consts, Set<Symbol> done) {
+        if (!done.add(s)) return;
+        Declarator d = consts.get(s);
+        constsIn(d.init, consts, done);
+        initField(d);
+    }
+
+    private void constsIn(Node n, Map<Symbol, Declarator> consts, Set<Symbol> done) {
+        if (n instanceof Ident id && symbol(id) instanceof Symbol s && consts.containsKey(s)) initConst(s, consts, done);
+        for (Node c : n.children()) constsIn(c, consts, done);
     }
 
     /** enum の値を積む（PC-6a）。使った enum の項目と値は API の契約に入れる（台帳の値が変われば別のプログラムになる）。 */
@@ -366,6 +420,13 @@ public final class Compiler {
         try {
             out().span = f.span();
             List<Param> params = f.params();
+            // record のメソッドは受け手（this）を 0 番の引数に取る（PC-6d）
+            Symbol self = f instanceof FunctionDecl fd ? check.receivers().get(fd) : null;
+            int base = self == null ? 0 : 1;
+            if (self != null) {
+                fn.allocate(self);
+                if (captured.contains(self)) out().emit(Op.BOX_LOCAL, 0);
+            }
             for (Param p : params) fn.allocate(symbol(p.name));
             Type result = type.result();
             if (f.isAsync() && result instanceof Type.Task t) result = t.result();
@@ -373,21 +434,22 @@ public final class Compiler {
             for (int i = 0; i < params.size(); i++) {
                 Param p = params.get(i);
                 Type pt = i < type.params().size() ? type.params().get(i).type() : null;
+                int slot = base + i;
                 out().span = p.span();
                 if (p.defaultValue != null) {
                     Label present = new Label();
-                    out().emit(Op.JUMP_IF_PRESENT, i, 0);
+                    out().emit(Op.JUMP_IF_PRESENT, slot, 0);
                     out().ref(present, out().size - 1);
                     exprTo(p.defaultValue, pt);
-                    out().emit(Op.STORE_LOCAL, i);
+                    out().emit(Op.STORE_LOCAL, slot);
                     out().place(present);
                 }
                 if (pt != null && isDoubleTarget(pt)) {
-                    out().emit(Op.LOAD_LOCAL, i);
+                    out().emit(Op.LOAD_LOCAL, slot);
                     out().emit(Op.I2D);
-                    out().emit(Op.STORE_LOCAL, i);
+                    out().emit(Op.STORE_LOCAL, slot);
                 }
-                if (captured.contains(symbol(p.name))) out().emit(Op.BOX_LOCAL, i);
+                if (captured.contains(symbol(p.name))) out().emit(Op.BOX_LOCAL, slot);
             }
             Node body = f.body();
             if (body instanceof Block b) {
@@ -408,7 +470,8 @@ public final class Compiler {
                 out().emit(Op.RETURN);
             }
             String name = f.name() != null ? f.name().name : "<lambda>";
-            finish(fn, name, params.size(), f.isAsync());
+            if (self != null) name = self.type() instanceof Type.Obj o ? o.name() + "." + name : name; // 誤りの位置に Waypoint.Dist と出す
+            finish(fn, name, base + params.size(), f.isAsync());
             finishedChildren.put(fn.index, fn);
             return fn.index;
         } finally {
@@ -595,6 +658,7 @@ public final class Compiler {
             case UsingDirective u -> throw new IllegalStateException("using in a body"); // 検査で誤りにする
             case ClassDecl c -> throw new IllegalStateException("class in a body");
             case EnumDecl e -> throw new IllegalStateException("enum in a body");
+            case RecordDecl r -> throw new IllegalStateException("record in a body");
             case VarDecl v -> {
                 for (Declarator d : v.declarators) {
                     Symbol sym = symbol(d.name);
@@ -1022,7 +1086,15 @@ public final class Compiler {
 
     private void exprCore(Expr e) {
         switch (e) {
-            case Ident id -> load(symbol(id));
+            case Ident id -> {
+                Symbol s = symbol(id);
+                if (s.kind() == Symbol.Kind.PROPERTY) {
+                    load(self());
+                    out().emit(Op.GET_FIELD, name(s.name()));
+                } else {
+                    load(s);
+                }
+            }
             case NumberLit n -> {
                 if (n.integer) out().emit(Op.INT, (int) n.intValue);
                 else out().emit(Op.CONST, constant(n.value));
@@ -1078,7 +1150,7 @@ public final class Compiler {
                 if (t instanceof Type.Obj record) {
                     // new Pos(1, 2, 3)（項目を宣言の順に並べてから作る。PC-3）
                     Type.Function ctor = com.nishiyu.lunex.script.lang.check.Checker.recordConstructor(record);
-                    arguments(n.args, ctor);
+                    recordArguments(n.args, ctor, record);
                     int[] args = new int[2 + record.fields().size()];
                     args[0] = record.fields().size();
                     args[1] = name(record.name() == null ? "" : record.name());
@@ -1122,6 +1194,19 @@ public final class Compiler {
             }
             case IsPattern ip -> compileIs(ip);
             case SwitchExpr sx -> compileSwitchExpr(sx);
+            case WithExpr w -> {
+                Type.Obj record = (Type.Obj) typeOf(w);
+                expr(w.operand);
+                int[] args = new int[1 + w.inits.size()];
+                args[0] = w.inits.size();
+                for (int i = 0; i < w.inits.size(); i++) {
+                    WithInit init = w.inits.get(i);
+                    exprTo(init.value, record.fields().get(init.name.name).type());
+                    args[1 + i] = name(init.name.name);
+                }
+                out().span = w.span();
+                out().emit(Op.WITH, args);
+            }
             case ErrorExpr x -> throw new IllegalStateException("error expression");
         }
     }
@@ -1507,7 +1592,23 @@ public final class Compiler {
     /** オブジェクト・dynamic の項目か（それ以外は文字列・配列・List・Dictionary・ホストの値などが持つ項目）。 */
     private boolean isFieldAccess(Member m) {
         Type owner = Types.nonNull(typeOf(m.object));
-        return owner instanceof Type.Obj || owner == Types.JSON;
+        // record の ToString() は項目ではなく、値の型が持つ関数（PC-6d）
+        return owner instanceof Type.Obj o ? o.fields().containsKey(m.property.name) : owner == Types.JSON;
+    }
+
+    /** 今の関数を含む record のメソッドの受け手（{@code this}）。 */
+    private Symbol self() {
+        for (Fn f = cur; f != null; f = f.parent) {
+            if (f.node instanceof FunctionDecl d && check.receivers().get(d) instanceof Symbol s) return s;
+        }
+        throw new IllegalStateException("not in a record method");
+    }
+
+    /** 呼び先が record のメソッド（{@code w.Dist(…)}・record の中の {@code Dist(…)}）なら、その記号。 */
+    private Symbol recordMethod(Expr callee) {
+        Ident name = callee instanceof Ident id ? id : callee instanceof Member m ? m.property : null;
+        Symbol s = name == null ? null : symbol(name);
+        return s != null && s.record() != null && s.kind() == Symbol.Kind.FUNCTION ? s : null;
     }
 
     /** 項目を呼ぶとき、受け手の型が持つ関数として呼ぶか（オブジェクトの項目に入った関数なら値を取り出して呼ぶ）。 */
@@ -1517,6 +1618,19 @@ public final class Compiler {
 
     private void callLink(Call c, Label end) {
         Type.Function sig = signature(c);
+        Symbol method = recordMethod(c.callee);
+        if (method != null) {
+            if (c.callee instanceof Member m) {
+                chainObject(m.object, end);
+                if (m.optional) out().jump(Op.JUMP_IF_NULL, end);
+            } else {
+                load(self());
+            }
+            int argc = arguments(c.args, sig);
+            out().span = c.span();
+            out().emit(Op.CALL_MODULE, moduleSlot(method), argc);
+            return;
+        }
         if (c.callee instanceof Member m && !m.parenthesized && isMethodCall(m)) {
             chainObject(m.object, end);
             if (m.optional) out().jump(Op.JUMP_IF_NULL, end);
@@ -1524,8 +1638,8 @@ public final class Compiler {
             int argc = arguments(c.args, sig);
             out().span = c.span();
             // LINQ の多重定義は検査器の決めた名前で呼ぶ（Sum$int・FirstOrDefault$d・$Reverse など。PC-6c）
-            String method = check.methodNames().getOrDefault(c, m.property.name);
-            out().emit(Op.CALL_METHOD, name(method), argc);
+            String called = check.methodNames().getOrDefault(c, m.property.name);
+            out().emit(Op.CALL_METHOD, name(called), argc);
             return;
         }
         if (isChainLink(c.callee)) chainLink(c.callee, end);
@@ -1558,6 +1672,39 @@ public final class Compiler {
         for (int i = 0; i < args.size(); i++) operands[2 + i] = bound.slots()[i];
         out().emit(Op.ARRANGE, operands);
         return bound.length();
+    }
+
+    /**
+     * record を作る引数を、項目の宣言の順に積む（PC-6d）。省いた項目には、書いた引数の後で既定値（定数）を積んでから並べる。
+     */
+    private void recordArguments(List<Expr> args, Type.Function ctor, Type.Obj record) {
+        int fields = ctor.params().size();
+        if (args.size() == fields) {
+            arguments(args, ctor);
+            return;
+        }
+        Arguments.Result bound = Arguments.bind(ctor, args);
+        if (!bound.ok()) throw new IllegalStateException("arguments do not bind");
+        int[] operands = new int[2 + fields];
+        operands[0] = fields;
+        operands[1] = fields;
+        boolean[] given = new boolean[fields];
+        int n = 0;
+        for (Expr a : args) {
+            int slot = bound.slots()[n];
+            exprTo(Arguments.value(a), ctor.params().get(slot).type());
+            given[slot] = true;
+            operands[2 + n++] = slot;
+        }
+        RecordDecl decl = records.get(record.name());
+        boolean inOrder = bound.inOrder();
+        for (int slot = 0; slot < fields; slot++) {
+            if (given[slot]) continue;
+            exprTo(decl.params.get(slot).defaultValue, ctor.params().get(slot).type());
+            operands[2 + n++] = slot;
+        }
+        for (int i = 0; i < fields; i++) inOrder &= operands[2 + i] == i;
+        if (!inOrder) out().emit(Op.ARRANGE, operands);
     }
 
     /** 呼び出す関数の形（呼び方が複数あれば、検査器と同じ規則で選ぶ）。 */

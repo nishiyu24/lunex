@@ -531,6 +531,8 @@ class ScriptEditorServiceTest {
             String text = ScriptEditorService.template(host);
             JsonObject a = analyzeBlocks(s, docId, 1, text);
             String body = mainBody(a);
+            java.util.regex.Matcher members = java.util.regex.Pattern.compile("\"list\":\"(\\d+:members)\"").matcher(a.toString());
+            assertTrue(members.find(), host.toString());
             long version = 2;
             Set<String> labels = new java.util.HashSet<>();
             for (JsonElement e : palette) {
@@ -540,7 +542,15 @@ class ScriptEditorServiceTest {
                 assertTrue(item.has("stmt") || item.has("expr"), label);
                 if (!item.has("stmt")) continue;
                 if (host == HostKind.AI && label.equals("return")) continue; // Node を返す main では値が要る
-                JsonObject res = apply(s, docId, version++, a, text, op("kind", "insert", "list", body, "index", 0, "code", item.get("stmt").getAsString()));
+                String list = body;
+                if (item.get("c").getAsString().equals("class")) {
+                    // 型の宣言はクラスの中だけ。Main の中に置こうとすると理由を返して断る
+                    JsonObject inMain = apply(s, docId, version++, a, text, op("kind", "insert", "list", body, "index", 0, "code", item.get("stmt").getAsString()));
+                    assertEquals("bad_code", reason(inMain), label);
+                    assertTrue(inMain.toString().contains("record_place"), inMain.toString());
+                    list = members.group(1);
+                }
+                JsonObject res = apply(s, docId, version++, a, text, op("kind", "insert", "list", list, "index", 0, "code", item.get("stmt").getAsString()));
                 if (mayFailToParse.contains(label)) {
                     assertEquals("syntax", reason(res), label);
                     continue;

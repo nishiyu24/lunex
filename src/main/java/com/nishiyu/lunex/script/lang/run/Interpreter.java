@@ -172,7 +172,7 @@ final class Interpreter {
         int[] code = fr.proto.code;
         int pc = fr.pc;
         return switch (code[pc]) {
-            case Op.CALL, Op.CALL_METHOD -> true;
+            case Op.CALL, Op.CALL_METHOD, Op.CALL_MODULE -> true;
             case Op.JUMP, Op.JUMP_IF_FALSE, Op.JUMP_IF_TRUE, Op.JUMP_IF_NULL, Op.JUMP_IF_NOT_NULL -> code[pc + 1] <= pc;
             default -> false;
         };
@@ -375,7 +375,15 @@ final class Interpreter {
             case Op.EQ, Op.NE -> {
                 Object b = fr.pop();
                 Object a = fr.pop();
-                boolean eq = Values.equal(a, b);
+                boolean eq;
+                if (a instanceof ScriptMap x && b instanceof ScriptMap y && x.record != null) {
+                    // 入れ子の record は中まで比べるので、比べた数だけ予算を使う
+                    long[] compared = {0};
+                    eq = Records.equal(x, y, compared);
+                    charge(compared[0] / 4);
+                } else {
+                    eq = Values.equal(a, b);
+                }
                 fr.push(code[pc] == Op.EQ ? eq : !eq);
                 fr.pc = pc + 1;
             }
@@ -449,6 +457,7 @@ final class Interpreter {
                     if (obj == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, name);
                     throw new ScriptError(RuntimeCode.JSON_NOT_CONTAINER, name, Values.typeName(obj));
                 }
+                if (m.record != null) throw notAssignable(m, name);
                 if (!m.entries.containsKey(name)) {
                     checkSize(m.entries.size() + 1);
                     m.version++;
@@ -486,6 +495,26 @@ final class Interpreter {
                 fr.pc = pc + 3;
                 if (recv == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, name);
                 return afterCall(fr, callMethod(f, recv, name, args));
+            }
+            case Op.CALL_MODULE -> {
+                // record のメソッド（PC-6d）。受け手を 0 番の引数にして呼ぶ
+                Object[] args = popArgs(fr, code[pc + 2] + 1);
+                fr.pc = pc + 3;
+                Closure method = (Closure) inst.module[code[pc + 1]];
+                if (args[0] == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, method.proto.name);
+                return afterCall(fr, invoke(f, method, args));
+            }
+            case Op.WITH -> {
+                int n = code[pc + 1];
+                Object[] values = popArgs(fr, n);
+                Object recv = fr.pop();
+                if (!(recv instanceof ScriptMap m)) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "with");
+                ScriptMap copy = new ScriptMap();
+                copy.record = m.record;
+                copy.entries.putAll(m.entries);
+                for (int i = 0; i < n; i++) copy.entries.put(program.name(code[pc + 2 + i]), values[i]);
+                fr.push(copy);
+                fr.pc = pc + 2 + n;
             }
             case Op.RETURN -> {
                 return returnFrom(f, fr.pop());
@@ -786,9 +815,19 @@ final class Interpreter {
     }
 
     private Object getField(Object recv, String name) {
-        if (recv instanceof ScriptMap m) return m.entries.get(name);
+        if (recv instanceof ScriptMap m) {
+            // dynamic に入れた record の、ない項目（C# も実行時の誤り。JSON のオブジェクトのない項目は null）
+            if (m.record != null && !m.entries.containsKey(name)) throw new ScriptError(RuntimeCode.RECORD_NO_PROPERTY, m.record, name);
+            return m.entries.get(name);
+        }
         if (recv == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, name);
         throw new ScriptError(RuntimeCode.JSON_NOT_CONTAINER, name, describe(recv));
+    }
+
+    /** dynamic に入れた record の項目への代入（C# と同じく実行時の誤り）。 */
+    private static ScriptError notAssignable(ScriptMap m, String name) {
+        return m.entries.containsKey(name) ? new ScriptError(RuntimeCode.RECORD_INIT_ONLY, m.record, name)
+                : new ScriptError(RuntimeCode.RECORD_NO_PROPERTY, m.record, name);
     }
 
     private Object getIndex(Object obj, Object idx) {
@@ -801,6 +840,7 @@ final class Interpreter {
             }
             case ScriptMap m -> {
                 if (!(idx instanceof String)) throw new ScriptError(RuntimeCode.JSON_TYPE, "[" + Values.display(idx) + "]", "string", describe(idx));
+                if (m.record != null) throw new ScriptError(RuntimeCode.JSON_NOT_CONTAINER, "[" + Values.display(idx) + "]", m.record);
                 return m.entries.get(idx);
             }
             default -> throw new ScriptError(RuntimeCode.JSON_NOT_CONTAINER, "[" + Values.display(idx) + "]", describe(obj));
@@ -817,6 +857,7 @@ final class Interpreter {
             }
             case ScriptMap m -> {
                 if (!(idx instanceof String)) throw new ScriptError(RuntimeCode.JSON_TYPE, "[" + Values.display(idx) + "]", "string", describe(idx));
+                if (m.record != null) throw new ScriptError(RuntimeCode.JSON_NOT_CONTAINER, "[" + Values.display(idx) + "]", m.record);
                 if (!m.entries.containsKey(idx)) {
                     checkSize(m.entries.size() + 1);
                     m.version++;
@@ -850,6 +891,12 @@ final class Interpreter {
             case ScriptArray a -> arrayMethod(f, a, name, args);
             case ScriptView w -> linqMethod(f, w, name, args);
             case Linq.Seq q -> linqMethod(f, q, name, args);
+            case ScriptMap m when m.record != null -> {
+                if (!name.equals("ToString")) throw new ScriptError(RuntimeCode.MISSING_NATIVE, m.record + "." + name);
+                String s = Values.text(m);
+                inst.checkString(s);
+                yield s;
+            }
             case ScriptMap m -> mapMethod(m, name, args);
             default -> throw new ScriptError(RuntimeCode.MISSING_NATIVE, Values.typeName(recv) + "." + name);
         };
@@ -1485,6 +1532,11 @@ final class Interpreter {
             }
             case Type.Obj o -> {
                 if (!(v instanceof ScriptMap map)) throw mismatch(path, t, v);
+                // dynamic に入れた record を戻すときは同じ値（違う record なら誤り。C# の変換と同じ。PC-6d）
+                if (map.record != null) {
+                    if (!map.record.equals(o.name())) throw mismatch(path, t, v);
+                    return map;
+                }
                 // record は dynamic の値の写しにする（C# の JsonSerializer.Deserialize<T> と同じく、新しい値。元の dynamic を
                 // 書き換えても record は変わらない）。項目は宣言の順で、ない項目（null になりうるもの）は null
                 ScriptMap record = new ScriptMap();

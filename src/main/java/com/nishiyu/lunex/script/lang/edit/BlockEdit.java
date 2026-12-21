@@ -225,6 +225,7 @@ public final class BlockEdit {
         return switch (list.kind()) {
             case PROGRAM -> text.length();
             case CLASS -> {
+                if (list.owner() instanceof RecordDecl r) yield r.bodyStart + 1;
                 ClassDecl c = (ClassDecl) list.owner();
                 int from = c.base != null ? c.base.span().end() : c.name.span().end();
                 int open = text.indexOf('{', from);

@@ -38,6 +38,9 @@ public enum RuntimeCode {
     MORE_THAN_ONE_MATCH("条件に合う要素が 2 つ以上あります", "Sequence contains more than one matching element"),
     SWITCH_NO_MATCH("switch 式のどの腕にも合いませんでした（{0}）", "No arm of the switch expression matched ({0})"),
     FORMAT_NOT_SUPPORTED("書式 {0} は使えません（使えるのは F・F0〜F99）", "Format {0} is not supported (use F or F0 to F99)"),
+    // ---- PC-6d: dynamic に入れた record（C# の RuntimeBinderException） ----
+    RECORD_NO_PROPERTY("record {0} に {1} という項目はありません", "The record {0} has no property {1}"),
+    RECORD_INIT_ONLY("record {0} の項目 {1} は変更できません", "The property {1} of the record {0} cannot be changed"),
     STOPPED("プログラムを停止しました", "The program was stopped");
 
     private final String ja;

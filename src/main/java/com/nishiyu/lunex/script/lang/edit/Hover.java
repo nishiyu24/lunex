@@ -48,7 +48,7 @@ public final class Hover {
                 Type.Opaque declaring = o.declaringType(id.name);
                 qualified = (declaring == null ? o.name() : declaring.name()) + "." + id.name;
             } else if (owner instanceof Type.TypeName n) {
-                qualified = n.type().name() + "." + id.name; // enum の項目（Direction.Up。PC-6a）
+                qualified = Types.display(n) + "." + id.name; // enum の項目（Direction.Up。PC-6a）
             }
             return new Info(id.span(), id.name, "MEMBER", Types.display(t), qualified);
         }
@@ -57,6 +57,10 @@ public final class Hover {
         Type t = a.check().typeOf(id);
         if (t == null) t = sym.type();
         if (t == null) return null;
+        // プログラムの record の名前には項目も出す（Waypoint { int X; int Z; }。PC-6d）
+        if (sym.kind() == Symbol.Kind.TYPE && sym.type() instanceof Type.TypeName n && n.type() instanceof Type.Obj o) {
+            return new Info(id.span(), id.name, sym.kind().name(), o.name() + " " + Types.displayFields(o), null);
+        }
         String qualified = sym.kind() == Symbol.Kind.GLOBAL ? id.name : null;
         return new Info(id.span(), id.name, sym.kind().name(), Types.display(t), qualified);
     }

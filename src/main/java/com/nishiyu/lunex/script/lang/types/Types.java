@@ -88,10 +88,11 @@ public final class Types {
             case Type.Array a -> new Type.Array(widen(a.element()));
             case Type.ListOf l -> new Type.ListOf(widen(l.element()));
             case Type.Seq q -> new Type.Seq(widen(q.element()), q.ordered());
-            case Type.Obj o -> {
+            // 名前のある record の項目は宣言の型そのもの（広げる所がない。自分を項目に持つ record を辿らない）
+            case Type.Obj o when o.name() == null -> {
                 java.util.LinkedHashMap<String, Type.Field> fields = new java.util.LinkedHashMap<>();
                 o.fields().forEach((k, f) -> fields.put(k, new Type.Field(widen(f.type()), f.optional())));
-                yield new Type.Obj(o.name(), fields);
+                yield new Type.Obj(fields);
             }
             default -> t;
         };
@@ -106,7 +107,7 @@ public final class Types {
             case Type.Seq q -> containsNever(q.element());
             case Type.MapOf m -> containsNever(m.key()) || containsNever(m.value());
             case Type.Union u -> u.members().stream().anyMatch(Types::containsNever);
-            case Type.Obj o -> o.fields().values().stream().anyMatch(f -> containsNever(f.type()));
+            case Type.Obj o -> o.name() == null && o.fields().values().stream().anyMatch(f -> containsNever(f.type()));
             default -> false;
         };
     }
@@ -155,7 +156,7 @@ public final class Types {
             case Type.TypeVar v -> v.name();
             case Type.Opaque o -> o.name();
             case Type.EnumType e -> e.name();
-            case Type.TypeName n -> n.type().name();
+            case Type.TypeName n -> display(n.type());
         };
     }
 
@@ -242,8 +243,8 @@ public final class Types {
 
     /** 配列・Map の要素は書き換えられるので、両方向に代入できるときだけ同じとみなす。 */
     private static boolean invariant(Type a, Type b) {
-        // string.Join の enum の並び（IEnumerable<object?> の要素は enum だけ。数・文字列は専用の形がある。PC-6a）
-        if (b == PRINTABLE) return a instanceof Type.EnumType;
+        // string.Join の enum・record の並び（IEnumerable<object?> の要素はこの 2 つだけ。数・文字列は専用の形がある。PC-6a・PC-6d）
+        if (b == PRINTABLE) return a instanceof Type.EnumType || (a instanceof Type.Obj && isPrintable(a));
         return a == NEVER || b == NEVER || (isAssignable(a, b) && isAssignable(b, a));
     }
 
@@ -286,32 +287,56 @@ public final class Types {
     }
 
     public static boolean isPrintable(Type t) {
+        return isPrintable(t, Set.of());
+    }
+
+    /** {@code visiting} は調べている途中の record の名前（自分を項目に持つ record は、ほかの項目で決まる）。 */
+    private static boolean isPrintable(Type t, Set<String> visiting) {
         return switch (t) {
             case Type.Prim p -> true;
             case Type.StringLiteral s -> true;
             case Type.Special s -> s == NULL || s == JSON || s == ERROR || s == NEVER || s == PRINTABLE;
-            case Type.Union u -> u.members().stream().allMatch(Types::isPrintable);
+            case Type.Union u -> u.members().stream().allMatch(m -> isPrintable(m, visiting));
             // enum は C# と同じく項目の名前（定義にない値なら数）の文字になる
             case Type.EnumType e -> true;
             // record は C# と同じく Pos { X = 1, Y = 2, Z = 3 } の形の文字になる（項目がすべて文字にできるときだけ。
             // 配列の項目は C# では System.String[] のような型の名前になり、Lunex の実行時にはその名前がないため）
-            case Type.Obj o -> o.name() != null && o.fields().values().stream().allMatch(f -> isPrintable(f.type()));
+            case Type.Obj o -> {
+                if (o.name() == null) yield false;
+                if (visiting.contains(o.name())) yield true;
+                Set<String> inner = with(visiting, o.name());
+                yield o.fields().values().stream().allMatch(f -> isPrintable(f.type(), inner));
+            }
             default -> false;
         };
     }
 
     /** dynamic の値を検査して入れられる型（ゲームの値・関数・Task は外から来ない）。 */
     public static boolean isJsonTarget(Type to) {
+        return isJsonTarget(to, Set.of());
+    }
+
+    private static Set<String> with(Set<String> names, String name) {
+        Set<String> out = new java.util.HashSet<>(names);
+        out.add(name);
+        return out;
+    }
+
+    private static boolean isJsonTarget(Type to, Set<String> visiting) {
         return switch (to) {
             case Type.Prim p -> true;
             case Type.Special s -> s == NULL || s == JSON || s == ERROR || s == PRINTABLE;
             case Type.StringLiteral s -> true;
-            case Type.Array a -> isJsonTarget(a.element());
-            case Type.ListOf l -> isJsonTarget(l.element());
-            case Type.Seq q -> isJsonTarget(q.element());
-            case Type.MapOf m -> m.key() == STRING && isJsonTarget(m.value());
-            case Type.Obj o -> o.fields().values().stream().allMatch(f -> isJsonTarget(f.type()));
-            case Type.Union u -> u.members().stream().allMatch(Types::isJsonTarget);
+            case Type.Array a -> isJsonTarget(a.element(), visiting);
+            case Type.ListOf l -> isJsonTarget(l.element(), visiting);
+            case Type.Seq q -> isJsonTarget(q.element(), visiting);
+            case Type.MapOf m -> m.key() == STRING && isJsonTarget(m.value(), visiting);
+            case Type.Obj o -> {
+                if (o.name() != null && visiting.contains(o.name())) yield true; // 自分を項目に持つ record
+                Set<String> inner = o.name() == null ? visiting : with(visiting, o.name());
+                yield o.fields().values().stream().allMatch(f -> isJsonTarget(f.type(), inner));
+            }
+            case Type.Union u -> u.members().stream().allMatch(m -> isJsonTarget(m, visiting));
             default -> false;
         };
     }
@@ -358,7 +383,7 @@ public final class Types {
             case Type.MapOf m -> containsTypeVar(m.key()) || containsTypeVar(m.value());
             case Type.Task task -> containsTypeVar(task.result());
             case Type.Union u -> u.members().stream().anyMatch(Types::containsTypeVar);
-            case Type.Obj o -> o.fields().values().stream().anyMatch(f -> containsTypeVar(f.type()));
+            case Type.Obj o -> o.name() == null && o.fields().values().stream().anyMatch(f -> containsTypeVar(f.type()));
             case Type.Function f -> containsTypeVar(f.result()) || f.params().stream().anyMatch(p -> containsTypeVar(p.type()));
             default -> false;
         };
@@ -379,10 +404,10 @@ public final class Types {
                 for (Type m : u.members()) out.add(substitute(m, bindings));
                 yield union(out);
             }
-            case Type.Obj o -> {
+            case Type.Obj o when o.name() == null -> {
                 java.util.LinkedHashMap<String, Type.Field> fields = new java.util.LinkedHashMap<>();
                 o.fields().forEach((k, f) -> fields.put(k, new Type.Field(substitute(f.type(), bindings), f.optional())));
-                yield new Type.Obj(o.name(), fields);
+                yield new Type.Obj(fields);
             }
             case Type.Function f -> {
                 List<Type.Param> params = new ArrayList<>();

@@ -2447,7 +2447,7 @@ final class Linq {
             case Boolean b -> b ? 1231 : 1237;
             case EnumValue e -> e.type().name().hashCode() * 31 + e.value();
             case HostValue h -> h.hostId().hashCode();
-            case ScriptMap m when m.record != null -> m.record.hashCode();
+            case ScriptMap m when m.record != null -> Records.hash(m);
             case Closure c -> System.identityHashCode(c.proto);
             case MethodRef m -> m.name().hashCode();
             case Namespace n -> n.name().hashCode();

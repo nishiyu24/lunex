@@ -22,7 +22,7 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Node
-            permits Program, Stmt, Expr, TypeNode, Declarator, Param, SwitchCase, TypeMember, TypeParam, EnumMember, Pattern, SwitchArm {
+            permits Program, Stmt, Expr, TypeNode, Declarator, Param, SwitchCase, TypeMember, TypeParam, EnumMember, Pattern, SwitchArm, WithInit {
 
         private Span span;
         private List<Comment> leading = List.of();
@@ -130,7 +130,7 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Stmt extends Node
-            permits UsingDirective, ClassDecl, EnumDecl, VarDecl, FunctionDecl, Return, If, Switch, For, ForEach, While, DoWhile, Break,
+            permits UsingDirective, ClassDecl, EnumDecl, RecordDecl, VarDecl, FunctionDecl, Return, If, Switch, For, ForEach, While, DoWhile, Break,
             Continue, Block, ExprStmt, Empty, ErrorStmt {
         Stmt(Span span) {
             super(span);
@@ -265,6 +265,37 @@ public final class Ast {
         @Override
         public List<Node> children() {
             return list(name, value);
+        }
+    }
+
+    /**
+     * {@code record Waypoint(int X, int Z);}・{@code record Waypoint(int X, int Z) { メソッド }}（PC-6d）。プログラムのクラスの中にだけ書ける
+     * （C# の入れ子の型）。{@code params} は位置指定の項目、{@code members} は本体（メソッドだけ。それ以外は検査で誤りにする）。
+     * {@code bodyStart} は本体の {@code {} の位置（本体がなく {@code ;} で終わるなら -1）。
+     */
+    public static final class RecordDecl extends Stmt {
+        public final List<Mod> modifiers;
+        public final Ident name;
+        public final List<Param> params;
+        public final List<Stmt> members;
+        public final int bodyStart;
+
+        public RecordDecl(Span span, List<Mod> modifiers, Ident name, List<Param> params, List<Stmt> members, int bodyStart) {
+            super(span);
+            this.modifiers = modifiers;
+            this.name = name;
+            this.params = params;
+            this.members = members;
+            this.bodyStart = bodyStart;
+        }
+
+        public boolean hasBody() {
+            return bodyStart >= 0;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(name, params, members);
         }
     }
 
@@ -624,7 +655,7 @@ public final class Ast {
 
     public abstract static sealed class Expr extends Node
             permits Ident, NumberLit, StringLit, InterpolatedString, BoolLit, NullLit, ArrayLit, NamedArg, Lambda,
-            Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, IsPattern, SwitchExpr, ErrorExpr {
+            Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, IsPattern, SwitchExpr, WithExpr, ErrorExpr {
         /** ソースで括弧に囲まれていた。 */
         public boolean parenthesized;
 
@@ -1050,6 +1081,43 @@ public final class Ast {
         @Override
         public List<Node> children() {
             return list(pattern, guard, value);
+        }
+    }
+
+    /** {@code w with { X = 1, Z = 2 }}（PC-6d。record の写しを作り、書いた項目だけを変える）。 */
+    public static final class WithExpr extends Expr {
+        public final Expr operand;
+        public final List<WithInit> inits;
+        /** ソースで {@code {} の直後に改行があった（1 項目 1 行で書き戻す）。 */
+        public final boolean multiline;
+
+        public WithExpr(Span span, Expr operand, List<WithInit> inits, boolean multiline) {
+            super(span);
+            this.operand = operand;
+            this.inits = inits;
+            this.multiline = multiline;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(operand, inits);
+        }
+    }
+
+    /** {@code with { … }} の項目 1 つ（{@code X = 1}）。 */
+    public static final class WithInit extends Node {
+        public final Ident name;
+        public final Expr value;
+
+        public WithInit(Span span, Ident name, Expr value) {
+            super(span);
+            this.name = name;
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(name, value);
         }
     }
 

@@ -37,7 +37,8 @@ public final class Values {
 
     /** {@code ==}。数は値で比べ（int と double も）、ゲームの値は識別子で、配列・オブジェクト・関数は同じものかで比べる。 */
     public static boolean equal(Object a, Object b) {
-        if (a == b) return true;
+        // 同じ値の箱どうしでも NaN は等しくない（C# の double の ==）
+        if (a == b) return !(a instanceof Double d && d.isNaN());
         if (a == null || b == null) return false;
         if (a instanceof Number x && b instanceof Number y) {
             if (x instanceof Integer && y instanceof Integer) return x.intValue() == y.intValue();
@@ -57,11 +58,7 @@ public final class Values {
         }
         // record は同じ名前で、項目がすべて等しければ等しい（C# の record の Equals。配列の項目は参照で比べる）
         if (a instanceof ScriptMap x && b instanceof ScriptMap y && x.record != null && x.record.equals(y.record)) {
-            if (x.entries.size() != y.entries.size()) return false;
-            for (Map.Entry<Object, Object> e : x.entries.entrySet()) {
-                if (!y.entries.containsKey(e.getKey()) || !equal(e.getValue(), y.entries.get(e.getKey()))) return false;
-            }
-            return true;
+            return Records.equal(x, y, new long[1]);
         }
         return false;
     }
@@ -101,24 +98,9 @@ public final class Values {
         return switch (v) {
             case null -> "";
             case Boolean b -> b ? "True" : "False";
-            case ScriptMap m when m.record != null -> recordText(m);
+            case ScriptMap m when m.record != null -> Records.text(m);
             default -> display(v);
         };
-    }
-
-    /**
-     * record の文字（C# のコンパイラが作る {@code ToString}: {@code Pos { X = 1, Y = 2, Z = 3 }}。項目の値は {@link #text} で、
-     * null は空の文字。項目がなければ {@code Pos { }}）。
-     */
-    static String recordText(ScriptMap m) {
-        StringBuilder sb = new StringBuilder(m.record).append(" { ");
-        boolean first = true;
-        for (Map.Entry<Object, Object> e : m.entries.entrySet()) {
-            if (!first) sb.append(", ");
-            first = false;
-            sb.append(e.getKey()).append(" = ").append(text(e.getValue()));
-        }
-        return sb.append(first ? "}" : " }").toString();
     }
 
     /** 誤りの文言とホストの表示に使う値の文字（{@code null} は {@code null}、bool は小文字）。 */
@@ -131,7 +113,7 @@ public final class Values {
             case Boolean b -> b ? "true" : "false";
             case EnumValue e -> e.text();
             case ScriptArray a -> displayContainer(a);
-            case ScriptMap m when m.record != null -> recordText(m);
+            case ScriptMap m when m.record != null -> Records.text(m);
             case ScriptMap m -> displayContainer(m);
             case ScriptView w -> displayContainer(w);
             case HostValue h -> h.hostType() + "(" + h.hostId() + ")";

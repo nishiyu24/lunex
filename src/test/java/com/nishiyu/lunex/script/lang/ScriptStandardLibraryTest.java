@@ -518,8 +518,8 @@ class ScriptStandardLibraryTest {
     @Test
     void olderSnapshotFormatsAreRejected() {
         assertEquals(6, Snapshot.FORMAT_VERSION); // PC-6c: LINQ の状態
-        assertEquals(6, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6c: LINQ
-        assertEquals(6, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6c: LINQ の並びの foreach
+        assertEquals(7, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6d: record と with
+        assertEquals(7, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6d: CALL_MODULE・WITH
     }
 
     // ------------------------------------------------------------------

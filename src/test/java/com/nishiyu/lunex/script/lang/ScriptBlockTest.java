@@ -204,12 +204,17 @@ class ScriptBlockTest {
                             Console.WriteLine(p + after);
                         }
                         local(after);
+                        Console.WriteLine((new Span(1, 2) with { From = 0 }).Size() + new Span(1, 2).To);
                         switch (after) {
                             case 1:
                                 int inCase = 2;
                                 Console.WriteLine(inCase);
                                 break;
                         }
+                    }
+                    record Span(int From, int To) {
+                        public int Size() => To - From;
+                        public bool Empty() { return Size() == 0; }
                     }
                 }
                 """);
@@ -221,12 +226,15 @@ class ScriptBlockTest {
             BlockTree t = BlockTree.of(a.syntax());
             Map<Integer, BlockView.Var> badges = new HashMap<>();
             gatherVars(BlockView.build(t, a.check()), badges);
-            // 名前付き引数の名前（Area(height: 3)）は引数の名前を指すが、変数の参照ではない（呼び出し側に書く）
+            // 名前付き引数の名前（Area(height: 3)）は引数の名前を指すが、変数の参照ではない（呼び出し側に書く）。
+            // record の項目の w.X と with { X = … } も同じ（札の範囲は、名前だけで書ける本体の中。PC-6d）
             java.util.Set<Ast.Ident> argNames = new java.util.HashSet<>();
             java.util.ArrayDeque<Ast.Node> todo = new java.util.ArrayDeque<>(List.of(a.syntax().program()));
             while (!todo.isEmpty()) {
                 Ast.Node n = todo.pop();
                 if (n instanceof Ast.NamedArg na) argNames.add(na.name);
+                if (n instanceof Ast.Member m) argNames.add(m.property);
+                if (n instanceof Ast.WithInit w) argNames.add(w.name);
                 todo.addAll(n.children());
             }
             for (Map.Entry<Ast.Ident, Symbol> e : a.check().resolutions().entrySet()) {

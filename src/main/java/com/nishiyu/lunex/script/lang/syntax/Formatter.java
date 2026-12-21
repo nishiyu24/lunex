@@ -197,6 +197,7 @@ public final class Formatter {
             }
             case ClassDecl c -> classDecl(c);
             case EnumDecl e -> enumDecl(e);
+            case RecordDecl r -> recordDecl(r);
             case VarDecl v -> {
                 modifiers(v.modifiers);
                 varDecl(v);
@@ -432,6 +433,40 @@ public final class Formatter {
         write("}");
     }
 
+    /**
+     * {@code record Waypoint(int X, int Z);}（PC-6d）。本体があれば、クラスと同じくメソッドを 1 行に 1 つ（空の本体は {@code {}}）。
+     */
+    private void recordDecl(RecordDecl r) {
+        modifiers(r.modifiers);
+        write("record ");
+        expr(r.name, P_PRIMARY);
+        params(r, r.params);
+        if (!r.hasBody()) {
+            if (!r.dangling().isEmpty()) {
+                write(" ");
+                danglingInline(r);
+            }
+            write(";");
+            return;
+        }
+        write(" ");
+        if (r.members.isEmpty() && r.dangling().isEmpty()) {
+            write("{}");
+            return;
+        }
+        write("{");
+        indent++;
+        newline();
+        statementLines(r.members);
+        for (int i = 0; i < r.dangling().size(); i++) {
+            if (i > 0 || !r.members.isEmpty()) newline();
+            write(r.dangling().get(i).text());
+        }
+        indent--;
+        newline();
+        write("}");
+    }
+
     private void enumMember(EnumMember m) {
         expr(m.name, P_PRIMARY);
         if (m.value != null) {
@@ -543,6 +578,7 @@ public final class Formatter {
             case Await a -> P_UNARY;
             case IsPattern p -> 10;
             case SwitchExpr s -> P_SWITCH;
+            case WithExpr w -> P_SWITCH;
             case Update u -> u.prefix ? P_UNARY : P_POSTFIX;
             case Call c -> P_CALL;
             case Member m -> P_CALL;
@@ -583,7 +619,8 @@ public final class Formatter {
     }
 
     private static boolean handlesDangling(Expr e) {
-        return e instanceof ArrayLit || e instanceof Call || e instanceof New || e instanceof Lambda || e instanceof SwitchExpr;
+        return e instanceof ArrayLit || e instanceof Call || e instanceof New || e instanceof Lambda || e instanceof SwitchExpr
+                || e instanceof WithExpr;
     }
 
     private void exprCore(Expr e) {
@@ -698,6 +735,7 @@ public final class Formatter {
                 pattern(p.pattern, PP_OR);
             }
             case SwitchExpr sx -> switchExpr(sx);
+            case WithExpr w -> withExpr(w);
         }
     }
 
@@ -796,6 +834,56 @@ public final class Formatter {
         indent--;
         newline();
         write("}");
+    }
+
+    /** {@code w with { X = 1, Z = 2 }}（PC-6d）。改行の規則は switch 式と同じ。 */
+    private void withExpr(WithExpr w) {
+        expr(w.operand, P_SWITCH);
+        write(" with ");
+        if (w.inits.isEmpty()) {
+            if (hasBreakingComment(w) && !w.dangling().isEmpty()) {
+                danglingLines("{", "}", w);
+                return;
+            }
+            write("{");
+            write(" ");
+            danglingInline(w);
+            if (!w.dangling().isEmpty()) write(" ");
+            write("}");
+            return;
+        }
+        if (!w.multiline && !anyBreakingComment(w.inits)) {
+            write("{ ");
+            for (int i = 0; i < w.inits.size(); i++) {
+                if (i > 0) write(", ");
+                WithInit init = w.inits.get(i);
+                leadingInline(init);
+                withInit(init);
+                trailingInline(init);
+            }
+            write(" }");
+            return;
+        }
+        write("{");
+        indent++;
+        for (int i = 0; i < w.inits.size(); i++) {
+            WithInit init = w.inits.get(i);
+            newline();
+            if (i > 0 && init.blankLineBefore()) newline();
+            leadingLines(init);
+            withInit(init);
+            if (i < w.inits.size() - 1) write(",");
+            trailingLines(init);
+        }
+        indent--;
+        newline();
+        write("}");
+    }
+
+    private void withInit(WithInit i) {
+        expr(i.name, P_PRIMARY);
+        write(" = ");
+        expr(i.value, P_ASSIGN);
     }
 
     private void switchArm(SwitchArm arm) {

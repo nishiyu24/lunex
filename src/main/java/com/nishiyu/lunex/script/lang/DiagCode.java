@@ -87,8 +87,8 @@ public enum DiagCode {
     MULTIPLE_CLASSES(ERROR, "クラスは 1 つのファイルに 1 つだけ書けます", "Only one class can be declared in a file"),
     USING_AFTER_CLASS(ERROR, "using はクラスより前に書きます", "using directives must come before the class"),
     UNKNOWN_NAMESPACE(ERROR, "名前空間 {0} はありません（使えるのは {1}）", "Unknown namespace {0} (available: {1})"),
-    CLASS_MEMBER(ERROR, "クラスに書けるのはフィールドとメソッドだけです。処理はメソッドの中に書きます",
-            "A class can only contain fields and methods; put statements inside a method"),
+    CLASS_MEMBER(ERROR, "クラスに書けるのはフィールド・メソッド・enum・record だけです。処理はメソッドの中に書きます",
+            "A class can only contain fields, methods, enums and records; put statements inside a method"),
     MISSING_BASE(ERROR, "このプログラムのクラスは {0} を継承します（class 名前 : {0}）",
             "This program's class must derive from {0} (class Name : {0})"),
     WRONG_BASE(ERROR, "基底のクラスは {0} です（{1} は継承できません）", "The base class must be {0} ({1} cannot be inherited)"),
@@ -169,8 +169,8 @@ public enum DiagCode {
             "{0} is not a read-only function, so it cannot be used as a condition"),
 
     // ---- C# の標準ライブラリ（PC-2） ----
-    RECORD_INIT_ONLY(ERROR, "{0} は変更できません（record の項目は new {1}(…) で作るときだけ決まります。変えた値は新しく作ります）",
-            "{0} cannot be changed (record properties are set only when the {1} is created; create a new one instead)"),
+    RECORD_INIT_ONLY(ERROR, "{0} は変更できません（record の項目は new {1}(…) で作るときだけ決まります。変えた値は 値 with { 項目 = … } で新しく作ります）",
+            "{0} cannot be changed (record properties are set only when the {1} is created; make a changed copy with value with { Property = … })"),
     COLLECTION_TARGET(ERROR, "コレクション式 [ … ] には渡し先の型（T[]・List<T>・IEnumerable<T>）が要ります。型を書いた変数・引数に入れてください",
             "A collection expression [ … ] needs a target type (T[], List<T> or IEnumerable<T>); assign it to a typed variable or parameter"),
     DEFAULT_OF_VALUE_TYPE(ERROR, "{0} は {1} 型には使えません（見つからないとき C# は null ではなく 0・false を返すため）。{2} を使います",
@@ -198,8 +198,8 @@ public enum DiagCode {
             "An enum member value must be an int constant (numbers and operations on them)"),
     ENUM_DUPLICATE_VALUE(ERROR, "{0} の値 {1} は {2} と同じです（項目ごとに違う値にします）",
             "{0} has the value {1}, the same as {2} (give each member its own value)"),
-    TYPE_AS_VALUE(ERROR, "{0} は型なので値として使えません（{0}.項目 のように書きます）",
-            "{0} is a type and cannot be used as a value (write {0}.Member)"),
+    TYPE_AS_VALUE(ERROR, "{0} は型なので値として使えません（enum なら {0}.項目、record なら new {0}(…) と書きます）",
+            "{0} is a type and cannot be used as a value (write {0}.Member for an enum, new {0}(…) for a record)"),
     TYPE_NAME_TAKEN(ERROR, "{0} はすでにある型・API の名前なので、自分の型の名前に使えません",
             "{0} is already the name of a type or an API, so it cannot name your own type"),
     INCONSISTENT_ACCESSIBILITY(ERROR, "{1} の {0} は、それより見える範囲の狭い型 {2} を使っています（{2} を同じ修飾子にするか、{0} を private にします）",
@@ -236,7 +236,27 @@ public enum DiagCode {
     NOT_COMPARABLE(ERROR, "{1} は {0} 型の値の大小を比べられません（比べられるのは int・double・string・bool・enum と、その T?）",
             "{1} cannot compare values of type {0} (only int, double, string, bool, enums and their T? can be compared)"),
     LINQ_METHOD_GROUP(ERROR, "{0} はメソッドのまま渡せません（呼び方が要素の型・引数で変わるため）。ラムダで包みます（() => xs.{0}()）",
-            "{0} cannot be used as a method group (its overload depends on the element type and arguments); wrap it in a lambda (() => xs.{0}())");
+            "{0} cannot be used as a method group (its overload depends on the element type and arguments); wrap it in a lambda (() => xs.{0}())"),
+
+    // ---- 自分で書く record と with（PC-6d） ----
+    RECORD_PLACE(ERROR, "record はプログラムのクラスの中（フィールド・メソッドと同じ所）に書きます",
+            "A record must be declared inside the program class, alongside its fields and methods"),
+    RECORD_FORM(ERROR, "record に {0} は使えません（書けるのは record 名前(型 項目, …); と、メソッドの本体 { … } だけです）",
+            "{0} is not supported for records (write record Name(type Property, …); optionally with a body { … } of methods)"),
+    RECORD_MEMBER(ERROR, "record の本体に書けるのはメソッドだけです（項目は record 名前(型 項目, …) の括弧の中に書きます）",
+            "A record body can only contain methods (write the properties in the parentheses: record Name(type Property, …))"),
+    RECORD_MEMBER_NAME(ERROR, "{0} は record {1} の項目・メソッドの名前に使えません（C# の record がもともと持つ名前か、record 自身の名前です）",
+            "{0} cannot name a member of the record {1} (C# records already have it, or it is the record's own name)"),
+    INSTANCE_FROM_RECORD(ERROR, "record {1} のメソッドから {0} は使えません（クラスのインスタンスのメンバーです）。引数で受け取ります",
+            "{0} cannot be used in a method of the record {1} (it is an instance member of the class); take it as a parameter"),
+    INACCESSIBLE_MEMBER(ERROR, "{1}.{0} は private なので record の外から呼べません（public を付けます）",
+            "{1}.{0} is private and cannot be called from outside the record (make it public)"),
+    RECORD_METHOD_GROUP(ERROR, "record のメソッド {0} は、呼ばずに値として渡せません。ラムダで包みます（() => 値.{0}()）",
+            "The record method {0} cannot be used without calling it; wrap it in a lambda (() => value.{0}())"),
+    WITH_NOT_RECORD(ERROR, "with は record の値にだけ使えます（{0} は record ではありません）",
+            "with can only be used on a record value ({0} is not a record)"),
+    CONSTANT_CYCLE(ERROR, "const {0} の値が、自分自身を使って決まっています", "The value of the constant {0} depends on itself"),
+    DUPLICATE_INITIALIZER(ERROR, "項目 {0} を 2 回書いています", "The property {0} is set more than once");
 
     private final Diagnostic.Severity severity;
     private final String ja;

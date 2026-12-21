@@ -64,7 +64,7 @@
 
 <p>Use one class per file. Choose any class name, inherit the host’s base class and implement <code>Main</code> as an instance method. Only <code>Main</code> can use <code>override</code>. Each instance runs its field initializers in source order before it enters <code>Main</code>. A shared AI returns a tree once per initialization.</p>
 
-<p>The only declarations allowed before the class are simple <code>using</code> directives for <code>System</code>, <code>System.Collections.Generic</code>, <code>System.Linq</code>, <code>System.Threading.Tasks</code> and <code>Lunex</code>. They do not import external libraries or other files. Namespaces, nested classes, generic classes, interfaces and user-defined structs are unavailable. An <a href="#enums"><code>enum</code></a> goes inside the class.</p>
+<p>The only declarations allowed before the class are simple <code>using</code> directives for <code>System</code>, <code>System.Collections.Generic</code>, <code>System.Linq</code>, <code>System.Threading.Tasks</code> and <code>Lunex</code>. They do not import external libraries or other files. Namespaces, nested classes, generic classes, interfaces and user-defined structs are unavailable. An <a href="#enums"><code>enum</code></a> or a <a href="#records"><code>record</code></a> goes inside the class.</p>
 
 <h2 id="types">Values and scope</h2>
 
@@ -73,11 +73,11 @@
 <tbody>
 <tr><td>Declarations</td><td>Write <code>int count = 0;</code> or infer a local type with <code>var count = 0;</code>. End statements with a semicolon. A bare <code>null</code>, a collection expression such as <code>[1, 2]</code> or an untyped lambda needs a target type.</td></tr>
 <tr><td>Fields</td><td>Declare a type. <code>int</code>, <code>double</code>, <code>bool</code>, enums and <code>T?</code> default to zero, false or null. Initialize other fields explicitly. Initializers may use constants but cannot call functions or read instance members. Use <code>readonly</code> to prevent reassignment.</td></tr>
-<tr><td>Constants</td><td>Use <code>const</code> with <code>int</code>, <code>double</code>, <code>bool</code>, <code>string</code> or an enum and a constant expression. Default arguments and <code>case</code> labels also require constant expressions. As in C#, Lunex evaluates constant expressions while checking: <code>2147483647 + 1</code> reports <code>constant_overflow</code>, <code>1 / 0</code> reports <code>constant_division_by_zero</code>, <code>(int)1e20</code> reports <code>constant_conversion</code> and a repeated <code>case</code> label reports <code>duplicate_case</code>.</td></tr>
+<tr><td>Constants</td><td>Use <code>const</code> with <code>int</code>, <code>double</code>, <code>bool</code>, <code>string</code> or an enum and a constant expression. Default arguments and <code>case</code> labels also require constant expressions. Class constants can refer to constants declared later, but a constant that depends on itself reports <code>constant_cycle</code>. As in C#, Lunex evaluates constant expressions while checking: <code>2147483647 + 1</code> reports <code>constant_overflow</code>, <code>1 / 0</code> reports <code>constant_division_by_zero</code>, <code>(int)1e20</code> reports <code>constant_conversion</code> and a repeated <code>case</code> label reports <code>duplicate_case</code>.</td></tr>
 <tr><td>Numbers</td><td>An <code>int</code> is a signed 32-bit value. Integer arithmetic on variables wraps and integer division truncates. Divide by zero with integers and the task fails. Widen to <code>double</code> implicitly or use <code>(int)x</code> to truncate toward zero.</td></tr>
 <tr><td>Rounding</td><td><code>Math.Floor</code>, <code>Math.Ceiling</code>, <code>Math.Round</code> and <code>Math.Truncate</code> return <code>double</code>, as in C#. Write <code>(int)Math.Floor(x)</code> for an <code>int</code>. Ties in <code>Math.Round</code> go to the even number.</td></tr>
 <tr><td>Strings</td><td>Use double quotes and interpolate expressions with <code>$"Fuel {energy}"</code>. A <code>null</code> value becomes an empty string. Strings have no indexer, so use <code>s.Substring(i, 1)</code>. Conditions require <code>bool</code>. Use <code>==</code> for equality.</td></tr>
-<tr><td>Records</td><td>Host values such as <code>Pos</code> and <code>HttpResponse</code> are C# positional records with PascalCase fields. Create one with <code>new Pos(1, 64, 2)</code> or <code>new Pos(X: 1, Y: 64, Z: 2)</code>. Fields are read-only, so assigning <code>p.X = 5</code> reports <code>record_init_only</code>. Two records are equal when their fields are equal, and a record prints as <code>Pos { X = 1, Y = 64, Z = 2 }</code>. Records with the same fields but different names are different types. Object literals such as <code>{ radius: 10 }</code> are not C# and report a syntax error. Use named arguments for options and <code>new Dictionary&lt;string, T&gt;()</code> for keys chosen at runtime.</td></tr>
+<tr><td>Records</td><td>Host values such as <code>Pos</code> and <code>HttpResponse</code> are C# positional records with PascalCase fields. Create one with <code>new Pos(1, 64, 2)</code> or <code>new Pos(X: 1, Y: 64, Z: 2)</code>. Fields are read-only, so assigning <code>p.X = 5</code> reports <code>record_init_only</code>. Two records are equal when their fields are equal, and a record prints as <code>Pos { X = 1, Y = 64, Z = 2 }</code>. Records with the same fields but different names are different types. Use <code>p with { X = 5 }</code> for a changed copy, and <a href="#records">declare your own records</a>. Object literals such as <code>{ radius: 10 }</code> are not C# and report a syntax error. Use named arguments for options and <code>new Dictionary&lt;string, T&gt;()</code> for keys chosen at runtime.</td></tr>
 <tr><td>JSON</td><td><code>var data = Json.Parse(text);</code> produces a <code>dynamic</code> value. Read it with <code>.</code> and <code>[]</code>. Assigning <code>data.price</code> to <code>int price</code> checks the type at runtime. A mismatch reports the source location. A <code>dynamic</code> value has no methods and does not support arithmetic, so copy it into a typed local first.</td></tr>
 </tbody></table></div>
 
@@ -133,6 +133,47 @@
   <li>An enum cannot reuse a host or standard type name, such as <code>Direction</code> or <code>List</code>. That reports <code>type_name_taken</code>.</li>
   <li>Arithmetic, <code>++</code>, bitwise operators, <code>[Flags]</code>, <code>Enum.Parse</code>, <code>Enum.GetValues</code> and <code>HasFlag</code> are unavailable. The literal <code>0</code> does not convert to an enum implicitly. Casts between enums and from <code>double</code> report <code>invalid_cast</code>. An enum cannot be stored in <code>dynamic</code> or passed to <code>Json.Stringify</code>.</li>
   <li>The editor cannot rename an enum yet.</li>
+</ul>
+
+<h3 id="records">Records</h3>
+
+<p>Declare a <code>record</code> inside the program class to group values under one name. List its properties in parentheses. A property can have a constant default, and a body in braces can hold methods.</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    enum Status { Waiting, Done }
+
+    record Point(int X, int Z) {
+        public int DistanceTo(Point other) =&gt; Math.Abs(X - other.X) + Math.Abs(Z - other.Z);
+    }
+
+    record Job(string Name, Point Target, Status Status = Status.Waiting);
+
+    public override void Main() {
+        var home = new Point(0, 0);
+        List&lt;Job&gt; jobs = [new("mine", new Point(12, -4)), new("farm", new Point(3, 5))];
+        var next = jobs.OrderBy(j =&gt; j.Target.DistanceTo(home)).First();
+        Console.WriteLine(next.Name);
+        Console.WriteLine(next with { Status = Status.Done });
+        Console.WriteLine(new Point(3, 5) == next.Target);
+    }
+}
+</code></pre>
+
+<p>This prints <code>farm</code>, <code>Job { Name = farm, Target = Point { X = 3, Z = 5 }, Status = Done }</code> and <code>True</code>.</p>
+
+<p>Records behave as in C#. Properties never change after creation, so use <code>with</code> to copy a record and change some properties. <code>with</code> also works on host records such as <code>Pos</code>. Two records of the same type are equal when their properties are equal. Arrays, lists, dictionaries and functions inside a record are equal only when they are the same object. A record can contain itself through a nullable property, as in <code>record Node(int Value, Node? Next);</code>. <code>Json.Stringify</code> writes the properties in order, and assigning a <code>dynamic</code> value to a record variable checks and copies each property. A missing property fails with <code>json_type</code> even if it has a default.</p>
+
+<p>A record method can use its own properties and methods, class constants and <code>static</code> methods of the class. Fields, instance methods and host functions of the program belong to the program object, so using one reports <code>instance_from_record</code>. Pass the value as an argument instead. Mark a method <code>public</code> to call it from outside the record. Otherwise the call reports <code>inaccessible_member</code>.</p>
+
+<p>Lunex supports fewer record features than C#:</p>
+<ul>
+  <li>A record outside the class or inside a method reports <code>record_place</code>. <code>record struct</code>, inheritance and type parameters report <code>record_form</code>.</li>
+  <li>The body can contain only methods. Properties, fields, constants, <code>static</code> methods and overloads are unavailable.</li>
+  <li>A record cannot reuse a host or standard type name, which reports <code>type_name_taken</code>. A property or method cannot use the record’s own name or a name every C# record has, such as <code>ToString</code> or <code>Equals</code>. That reports <code>record_member_name</code>.</li>
+  <li>A record cannot be a dictionary key or be split with <code>var (x, z) = point</code>. Patterns can test its type but not its properties.</li>
+  <li>A record method passed as a function reports <code>record_method_group</code>. Write a lambda such as <code>() =&gt; point.Length()</code>.</li>
+  <li>A record with an array, list, dictionary or function property cannot be converted to text. A record with an enum property cannot be stored in <code>dynamic</code> or passed to <code>Json.Stringify</code>.</li>
+  <li>The editor can rename properties and methods, but not the record itself.</li>
 </ul>
 
 <h3 id="patterns">Patterns and switch expressions</h3>
@@ -324,7 +365,8 @@
 <tr><td><code>possibly_null</code></td><td>Check a local copy before reading it.</td></tr>
 <tr><td><code>annotation_required</code></td><td>Give the receiving variable an explicit type.</td></tr>
 <tr><td><code>undeclared</code> or <code>unknown_property</code></td><td>Check the C# name. Names from older versions, such as <code>console.log</code>, now report these. See <a href="#migration">the upgrade table</a>.</td></tr>
-<tr><td><code>record_init_only</code></td><td>Create a new record with <code>new Pos(…)</code> instead of changing a field.</td></tr>
+<tr><td><code>record_init_only</code></td><td>Copy the record with <code>pos with { X = 5 }</code> instead of changing a property.</td></tr>
+<tr><td><code>instance_from_record</code></td><td>A record method cannot use the program’s fields or host functions. Pass the value as an argument.</td></tr>
 <tr><td><code>constant_overflow</code></td><td>The constant result does not fit in an <code>int</code>. Use a <code>double</code> or a variable.</td></tr>
 <tr><td><code>collection_target</code></td><td>Assign the <code>[ … ]</code> expression to a typed variable or parameter.</td></tr>
 </tbody></table></div>
@@ -339,13 +381,13 @@
 
 <p>To read a program in a C# IDE, make a project for one host, add <code>LunexApi.cs</code> and a global <code>using Lunex.MachineApi;</code> (or the namespace for your host), and add your files. The classes have no implementation, so the project compiles but does not run.</p>
 
-<p>Lunex is a subset of C#. Enums have <a href="#enums">fewer features</a>. Patterns have <a href="#patterns">fewer forms</a>. LINQ has <a href="#linq">fewer methods</a>. <code>long</code>, <code>char</code>, <code>object</code>, <code>try</code>, <code>throw</code>, tuples, <code>with</code>, object initializers, <code>default</code>, <code>nameof</code>, verbatim and raw strings, ranges and the <code>!</code> operator are unavailable. Some of them report a plain syntax error rather than naming the missing feature.</p>
+<p>Lunex is a subset of C#. Enums have <a href="#enums">fewer features</a>. Patterns have <a href="#patterns">fewer forms</a>. LINQ has <a href="#linq">fewer methods</a>. Records have <a href="#records">fewer features</a>. <code>long</code>, <code>char</code>, <code>object</code>, <code>try</code>, <code>throw</code>, tuples, object initializers, <code>default</code>, <code>nameof</code>, verbatim and raw strings, ranges and the <code>!</code> operator are unavailable. Some of them report a plain syntax error rather than naming the missing feature.</p>
 
 <h2 id="migration">Upgrade older files</h2>
 
 <p>Rename <code>.lx</code> files to <code>.cs</code> manually. Wrap the program in a class with the appropriate base, move functions and constants into that class and replace lowercase <code>main</code> with the host signature above. Update the selected startup file. Restarting runs <code>Main</code> from the beginning, so check for side effects such as item transfers first.</p>
 
-<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. <code>Direction</code> is now an enum, so <code>Console.WriteLine(Direction.Up)</code> prints <code>Up</code> and a direction can be a dictionary key. A <code>case</code> label is now a pattern, so a <code>switch</code> statement on a <code>dynamic</code> value cannot use a constant label such as <code>case 1:</code>. Write <code>case int n when n == 1:</code> instead. Arrays and sequences now have <code>Reverse()</code> from LINQ, which returns a new sequence. <code>List&lt;T&gt;.Reverse()</code> still reverses the list in place. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
+<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. <code>Direction</code> is now an enum, so <code>Console.WriteLine(Direction.Up)</code> prints <code>Up</code> and a direction can be a dictionary key. A <code>case</code> label is now a pattern, so a <code>switch</code> statement on a <code>dynamic</code> value cannot use a constant label such as <code>case 1:</code>. Write <code>case int n when n == 1:</code> instead. Arrays and sequences now have <code>Reverse()</code> from LINQ, which returns a new sequence. <code>List&lt;T&gt;.Reverse()</code> still reverses the list in place. Reading a record property by name, as in <code>pos["X"]</code>, now reports <code>index_type</code>. Write <code>pos.X</code>. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>Before</th><th>Now</th></tr></thead>
@@ -366,7 +408,7 @@
 <tr><td><code>mob.sense("@monster", { radius: 12 }, { found: f, lost: l })</code></td><td><code>mob.Sense("@monster", radius: 12, found: f, lost: l)</code></td></tr>
 <tr><td><code>Direction.EAST</code>, <code>res.status</code>, <code>{ x: 1, y: 2, z: 3 }</code></td><td><code>Direction.East</code>, <code>res.Status</code>, <code>new Pos(1, 2, 3)</code></td></tr>
 <tr><td><code>let x = 1;</code>, <code>function f() { … }</code>, <code>a === b</code>, <code>`text ${x}`</code></td><td><code>var x = 1;</code>, <code>void F() { … }</code>, <code>a == b</code>, <code>$"text {x}"</code></td></tr>
-<tr><td><code>pos.X = 5;</code> on a record</td><td><code>pos = new Pos(5, pos.Y, pos.Z);</code></td></tr>
+<tr><td><code>pos.X = 5;</code> on a record</td><td><code>pos = pos with { X = 5 };</code></td></tr>
 </tbody></table></div>
 </article>
 </main>

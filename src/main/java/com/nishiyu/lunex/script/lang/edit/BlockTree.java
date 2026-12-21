@@ -31,7 +31,7 @@ import java.util.Map;
  */
 public final class BlockTree {
 
-    /** 並びの種類。{@code PROGRAM} は一番外側（using とクラス）、{@code CLASS} はクラスのメンバー（PC-1）。 */
+    /** 並びの種類。{@code PROGRAM} は一番外側（using とクラス）、{@code CLASS} はクラスと record（PC-6d）のメンバー（PC-1）。 */
     public enum ListKind { PROGRAM, CLASS, BLOCK, CASE, SINGLE }
 
     /** 文の並び 1 つ。{@code owner} は持ち主（{@code SINGLE} なら if・ループ）、{@code items} は文。 */
@@ -143,6 +143,9 @@ public final class BlockTree {
             switch (n) {
                 case Program p -> add(p, "body", ListKind.PROGRAM, p.body);
                 case ClassDecl c -> add(c, "members", ListKind.CLASS, c.members);
+                case RecordDecl r -> {
+                    if (r.hasBody()) add(r, "members", ListKind.CLASS, r.members);
+                }
                 case Block b -> add(b, "body", ListKind.BLOCK, b.body);
                 case SwitchCase c -> add(c, "body", ListKind.CASE, c.body);
                 case If i -> {
@@ -193,6 +196,8 @@ public final class BlockTree {
             case ClassDecl c -> c.name == id;
             case EnumDecl e -> e.name == id;
             case EnumMember m -> m.name == id;
+            case RecordDecl r -> r.name == id;
+            case WithInit i -> i.name == id;
             case UsingDirective u -> u.name == id;
             case ForEach f -> f.name == id;
             case Member m -> m.property == id;

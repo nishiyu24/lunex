@@ -286,7 +286,7 @@ class ScriptEditTest {
                     }
                 }
                 """, TestDeclarations.MACHINE);
-        assertEquals(List.of("Body", "Error", "Ok", "Status"), labels(obj));
+        assertEquals(List.of("Body", "Error", "Ok", "Status", "ToString"), labels(obj)); // record は ToString() を持つ（PC-6d）
         assertEquals("int", item(obj, "Status").detail());
 
         Completion.Result optional = complete("""

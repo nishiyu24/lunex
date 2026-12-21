@@ -10,7 +10,9 @@ public final class Symbol {
         /** {@code var x}・{@code int x} のローカル変数。 */
         LOCAL, CONST, PARAM, FUNCTION, GLOBAL,
         /** クラスの中で宣言した型（{@code enum State { … }}。PC-6a）。型は {@link Type.TypeName}。 */
-        TYPE;
+        TYPE,
+        /** プログラムの record の項目（{@code record Waypoint(int X, int Z)} の X。PC-6d）。宣言は {@link Ast.Param}。 */
+        PROPERTY;
 
         public boolean assignable() {
             return this == LOCAL || this == PARAM;
@@ -44,6 +46,8 @@ public final class Symbol {
     Object constant;
     /** パターンの変数（{@code e is Mob m} の {@code m}。PC-6b）。宣言は {@link Ast.TypePattern}。 */
     boolean patternVariable;
+    /** record の項目・メソッドなら、その record（PC-6d）。クラスのメンバーなどは null。 */
+    Ast.RecordDecl record;
 
     Symbol(String name, Kind kind, Ast.Node declaration, Checker.FnCtx owner) {
         this.name = name;
@@ -76,6 +80,11 @@ public final class Symbol {
     /** パターンの変数（{@code e is Mob m} の {@code m}。PC-6b）。 */
     public boolean patternVariable() {
         return patternVariable;
+    }
+
+    /** record の項目・メソッドなら、その record の宣言（PC-6d）。違えば null。 */
+    public Ast.RecordDecl record() {
+        return record;
     }
 
     /** クラスのメンバー（フィールド・const・メソッド）。 */

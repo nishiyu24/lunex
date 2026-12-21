@@ -20,11 +20,11 @@ import java.util.Set;
 public final class CompiledProgram {
 
     /** 言語の版（構文と意味を変えたら上げる）。 */
-    public static final int LANGUAGE_VERSION = 6; // PC-6c: LINQ
+    public static final int LANGUAGE_VERSION = 7; // PC-6d: 自分で書く record と with
     /** コンパイラの版（同じソースから違う命令列を作るようになったら上げる）。 */
-    public static final int COMPILER_VERSION = 6; // PC-6c: LINQ の多重定義を名前で分ける（Sum$int など）・new List<T>(xs) は $NewList
+    public static final int COMPILER_VERSION = 7; // PC-6d: record のメソッドを一番外側の関数にする・const を先に計算する
     /** 命令形式の版（{@link Op} の番号・引数を変えたら上げる）。 */
-    public static final int BYTECODE_VERSION = 6; // PC-6c: ITER_START・ITER_NEXT が LINQ の並びを列挙する（命令の数は同じ）
+    public static final int BYTECODE_VERSION = 7; // PC-6d: CALL_MODULE・WITH
 
     private final List<FunctionProto> functions;
     private final List<Object> constants;
@@ -35,12 +35,13 @@ public final class CompiledProgram {
     private final Set<String> requiredNatives;
     private final List<String> contract;
     private final List<Type.EnumType> enums;
+    private final List<Type.Obj> records;
     private final Source source;
     private final String id;
 
     CompiledProgram(List<FunctionProto> functions, List<Object> constants, List<String> names, List<Type> checkTypes,
                     int moduleSlots, int entrySlot, Set<String> requiredNatives, List<String> contract, List<Type.EnumType> enums,
-                    Source source) {
+                    List<Type.Obj> records, Source source) {
         this.functions = List.copyOf(functions);
         this.constants = List.copyOf(constants);
         this.names = List.copyOf(names);
@@ -50,6 +51,7 @@ public final class CompiledProgram {
         this.requiredNatives = Set.copyOf(requiredNatives);
         this.contract = List.copyOf(contract);
         this.enums = List.copyOf(enums);
+        this.records = List.copyOf(records);
         this.source = source;
         this.id = computeId();
     }
@@ -100,6 +102,11 @@ public final class CompiledProgram {
         return enums;
     }
 
+    /** プログラムのクラスで宣言した record（PC-6d。形は ID に入る）。 */
+    public List<Type.Obj> records() {
+        return records;
+    }
+
     /** 名前の enum（プログラムで宣言したもの。なければ null）。 */
     public Type.EnumType enumType(String name) {
         for (Type.EnumType e : enums) if (e.name().equals(name)) return e;
@@ -134,6 +141,7 @@ public final class CompiledProgram {
             for (Type t : checkTypes) sb.append("type ").append(com.nishiyu.lunex.script.lang.types.Types.display(t)).append('\n');
             for (String c : contract) sb.append("api ").append(c).append('\n');
             for (Type.EnumType e : enums) sb.append(e.describe()).append('\n');
+            for (Type.Obj r : records) sb.append(r.describe()).append('\n');
             return HexFormat.of().formatHex(md.digest(sb.toString().getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);

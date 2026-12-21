@@ -243,6 +243,14 @@ public final class BlockView {
                 if (!e.singleLine) r.newRow();
                 r.punct("}");
             }
+            case RecordDecl d -> {
+                // record（PC-6d）: 項目は引数と同じ形。本体があればクラスと同じ並び
+                cat = "class";
+                modifiers(r, d.modifiers);
+                r.kw("record").add(new Text(d.name.name, "lit"));
+                params(r, d.params, "field", d.hasBody() ? d.bodyStart : d.span().end(), d.span().end());
+                if (d.hasBody()) r.body(body("members", tree.list(tree.id(d) + ":members")));
+            }
             case VarDecl v -> {
                 cat = "variable";
                 modifiers(r, v.modifiers);
@@ -353,12 +361,17 @@ public final class BlockView {
     }
 
     private void params(Rows r, List<Ast.Param> params, Node body) {
+        params(r, params, "param", body.span().start(), body.span().end());
+    }
+
+    /** 引数の並び。{@code from}〜{@code to} は引数（record なら項目）を参照できる範囲。 */
+    private void params(Rows r, List<Ast.Param> params, String kind, int from, int to) {
         r.punct("(");
         for (int i = 0; i < params.size(); i++) {
             Ast.Param p = params.get(i);
             if (i > 0) r.punct(",");
             if (p.type != null) r.add(type(p.type));
-            r.add(new Var(p.name.name, tree.id(p.name), "param", typeOf(p.name), body.span().start(), body.span().end()));
+            r.add(new Var(p.name.name, tree.id(p.name), kind, typeOf(p.name), from, to));
             if (p.defaultValue != null) r.op("=").add(slot("default", p.defaultValue));
         }
         r.punct(")");
@@ -534,6 +547,18 @@ public final class BlockView {
                     if (i < sx.arms.size() - 1) r.punct(",");
                 }
                 if (sx.multiline) r.newRow();
+                r.punct("}");
+            }
+            case WithExpr w -> {
+                // w with { X = 1, … }（PC-6d）
+                r.add(slot("subject", w.operand)).kw("with").punct("{");
+                for (int i = 0; i < w.inits.size(); i++) {
+                    WithInit init = w.inits.get(i);
+                    if (w.multiline) r.newRow();
+                    r.add(new Name(init.name.name, tree.id(init.name), "key")).op("=").add(slot("value", init.value));
+                    if (i < w.inits.size() - 1) r.punct(",");
+                }
+                if (w.multiline && !w.inits.isEmpty()) r.newRow();
                 r.punct("}");
             }
             case ErrorExpr x -> {
