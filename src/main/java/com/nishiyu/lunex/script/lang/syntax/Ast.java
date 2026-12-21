@@ -22,7 +22,8 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Node
-            permits Program, Stmt, Expr, TypeNode, Declarator, Param, SwitchCase, TypeMember, TypeParam, EnumMember, Pattern, SwitchArm, WithInit {
+            permits Program, Stmt, Expr, TypeNode, Declarator, Param, SwitchCase, TypeMember, TypeParam, EnumMember, Pattern, SwitchArm, WithInit,
+            TupleElement {
 
         private Span span;
         private List<Comment> leading = List.of();
@@ -184,6 +185,26 @@ public final class Ast {
             for (int i = children.size() - 1; i >= 0; i--) stack.push(children.get(i));
         }
         return out;
+    }
+
+    /**
+     * 文に書いた分解（{@code var (a, b) = t;}・{@code (a, b) = (b, a);}。PC-6e）なら、その代入。違えば null。分解は文として
+     * （と {@code for} の初期化・更新、値を返さない関数の {@code =>} の後に）だけ書ける。
+     */
+    public static Assign deconstruction(Expr e) {
+        return e instanceof Assign a && !a.parenthesized && a.op.equals("=") && a.target instanceof TupleExpr ? a : null;
+    }
+
+    /** 分解の対象の中で宣言する変数（{@code var (a, (b, _))} の a と b。書いた順。破棄 {@code _} を除く。PC-6e）。 */
+    public static List<DeclExpr> declaredVariables(Expr target) {
+        List<DeclExpr> out = new ArrayList<>();
+        collectDeclared(target, out);
+        return out;
+    }
+
+    private static void collectDeclared(Expr target, List<DeclExpr> out) {
+        if (target instanceof DeclExpr d && !d.isDiscard()) out.add(d);
+        if (target instanceof TupleExpr t) for (Expr e : t.elements) collectDeclared(e, out);
     }
 
     /** {@code using System.Linq;}（PC-1）。名前は点でつないだ 1 つの名前として持つ。 */
@@ -516,25 +537,29 @@ public final class Ast {
         }
     }
 
-    /** {@code foreach (var x in xs)}・{@code foreach (Entity e in list)}。 */
+    /** {@code foreach (var x in xs)}・{@code foreach (Entity e in list)}・{@code foreach (var (k, v) in dict)}（PC-6e）。 */
     public static final class ForEach extends Stmt {
         /** 書いた型（{@code var} なら null）。 */
         public final TypeNode type;
+        /** 反復の変数（分解なら null）。 */
         public final Ident name;
+        /** 要素を分解して受ける変数（{@code var (k, v)}。変数 1 つなら null。PC-6e）。 */
+        public final TupleExpr target;
         public final Expr iterable;
         public final Stmt body;
 
-        public ForEach(Span span, TypeNode type, Ident name, Expr iterable, Stmt body) {
+        public ForEach(Span span, TypeNode type, Ident name, TupleExpr target, Expr iterable, Stmt body) {
             super(span);
             this.type = type;
             this.name = name;
+            this.target = target;
             this.iterable = iterable;
             this.body = body;
         }
 
         @Override
         public List<Node> children() {
-            return list(type, name, iterable, body);
+            return list(type, name, target, iterable, body);
         }
     }
 
@@ -655,7 +680,7 @@ public final class Ast {
 
     public abstract static sealed class Expr extends Node
             permits Ident, NumberLit, StringLit, InterpolatedString, BoolLit, NullLit, ArrayLit, NamedArg, Lambda,
-            Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, IsPattern, SwitchExpr, WithExpr, ErrorExpr {
+            Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, IsPattern, SwitchExpr, WithExpr, TupleExpr, DeclExpr, ErrorExpr {
         /** ソースで括弧に囲まれていた。 */
         public boolean parenthesized;
 
@@ -1121,6 +1146,56 @@ public final class Ast {
         }
     }
 
+    /**
+     * タプル {@code (1, "a")}・{@code (X: 1, Z: 2)}（PC-6e）。代入の左辺と {@code foreach} では分解の対象
+     * （{@code (a, b) = …}・{@code var (a, b) = …}）。要素は式・{@link NamedArg}（要素の名前）・{@link DeclExpr}（分解で宣言する変数）。
+     */
+    public static final class TupleExpr extends Expr {
+        /** 書き方: {@code (…)}、{@code var (…)}、{@code var (…)} の中の入れ子の {@code (…)}。 */
+        public enum Form { PLAIN, VAR, INNER }
+
+        public final Form form;
+        public final List<Expr> elements;
+
+        public TupleExpr(Span span, Form form, List<Expr> elements) {
+            super(span);
+            this.form = form;
+            this.elements = elements;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(elements);
+        }
+    }
+
+    /**
+     * 分解で宣言する変数 1 つ（PC-6e）: {@code (int a, var b) = …} の {@code int a}・{@code var b} と、{@code var (a, b)} の中の名前だけの
+     * {@code a}（{@code bare}）。名前が {@code _} なら値を捨てる。
+     */
+    public static final class DeclExpr extends Expr {
+        /** 書いた型（{@code var} なら null）。 */
+        public final TypeNode type;
+        public final Ident name;
+        public final boolean bare;
+
+        public DeclExpr(Span span, TypeNode type, Ident name, boolean bare) {
+            super(span);
+            this.type = type;
+            this.name = name;
+            this.bare = bare;
+        }
+
+        public boolean isDiscard() {
+            return name.name.equals("_");
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(type, name);
+        }
+    }
+
     /** 構文エラーの位置に置く式。 */
     public static final class ErrorExpr extends Expr {
         public ErrorExpr(Span span) {
@@ -1250,7 +1325,8 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class TypeNode extends Node
-            permits NamedType, ArrayType, NullableType, FunctionSig, ObjectType, LiteralType, ObservedType {
+            permits NamedType, ArrayType, NullableType, FunctionSig, ObjectType, LiteralType, ObservedType,
+            TupleType {
         TypeNode(Span span) {
             super(span);
         }
@@ -1270,6 +1346,38 @@ public final class Ast {
         @Override
         public List<Node> children() {
             return list(args);
+        }
+    }
+
+    /** タプルの型 {@code (int, string)}・{@code (int X, int Z)}（PC-6e）。 */
+    public static final class TupleType extends TypeNode {
+        public final List<TupleElement> elements;
+
+        public TupleType(Span span, List<TupleElement> elements) {
+            super(span);
+            this.elements = elements;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(elements);
+        }
+    }
+
+    /** タプルの型の要素 1 つ（{@code int X}。名前を書かなければ null）。 */
+    public static final class TupleElement extends Node {
+        public final TypeNode type;
+        public final Ident name;
+
+        public TupleElement(Span span, TypeNode type, Ident name) {
+            super(span);
+            this.type = type;
+            this.name = name;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(type, name);
         }
     }
 

@@ -293,10 +293,14 @@ public final class Formatter {
             }
             case ForEach f -> {
                 write("foreach (");
-                if (f.type == null) write("var");
-                else type(f.type);
-                write(" ");
-                expr(f.name, P_PRIMARY);
+                if (f.target != null) {
+                    expr(f.target, P_PRIMARY);
+                } else {
+                    if (f.type == null) write("var");
+                    else type(f.type);
+                    write(" ");
+                    expr(f.name, P_PRIMARY);
+                }
                 write(" in ");
                 expr(f.iterable, 0);
                 write(")");
@@ -650,6 +654,26 @@ public final class Formatter {
                 write(": ");
                 expr(n.value, P_ASSIGN);
             }
+            case TupleExpr t -> {
+                if (t.form == TupleExpr.Form.VAR) write("var ");
+                write("(");
+                for (int i = 0; i < t.elements.size(); i++) {
+                    if (i > 0) write(", ");
+                    Expr el = t.elements.get(i);
+                    // (a < b, c > d, e) は型 a<b, c> の変数 d の宣言と読まれるので、< の項を括弧で囲む
+                    boolean angle = el instanceof Binary b && b.op.equals("<") && closesAngle(t.elements, i);
+                    expr(el, angle ? P_PRIMARY : P_ASSIGN);
+                }
+                write(")");
+            }
+            case DeclExpr d -> {
+                if (!d.bare) {
+                    if (d.type == null) write("var");
+                    else type(d.type);
+                    write(" ");
+                }
+                expr(d.name, P_PRIMARY);
+            }
             case Lambda l -> lambda(l);
             case Unary u -> {
                 write(u.op);
@@ -999,6 +1023,15 @@ public final class Formatter {
         write(close);
     }
 
+    /** {@code i} 番目の {@code a < b} の後に、型の引数の終わりと読める {@code c > d} があるか（最初の要素では、その後に続きがあるときだけ）。 */
+    private static boolean closesAngle(List<Expr> elements, int i) {
+        for (int j = i + 1; j < elements.size(); j++) {
+            boolean closes = elements.get(j) instanceof Binary b && (b.op.equals(">") || b.op.equals(">>"));
+            if (closes && !(i == 0 && j == elements.size() - 1)) return true;
+        }
+        return false;
+    }
+
     private void lambda(Lambda l) {
         if (l.async) write("async ");
         boolean bare = l.params.size() == 1 && l.params.get(0).type == null && l.params.get(0).defaultValue == null
@@ -1053,6 +1086,21 @@ public final class Formatter {
                     }
                     write(">");
                 }
+            }
+            case TupleType t2 -> {
+                write("(");
+                for (int i = 0; i < t2.elements.size(); i++) {
+                    if (i > 0) write(", ");
+                    TupleElement el = t2.elements.get(i);
+                    leadingInline(el);
+                    type(el.type);
+                    if (el.name != null) {
+                        write(" ");
+                        expr(el.name, P_PRIMARY);
+                    }
+                    trailingInline(el);
+                }
+                write(")");
             }
             case ArrayType a -> {
                 type(a.element);

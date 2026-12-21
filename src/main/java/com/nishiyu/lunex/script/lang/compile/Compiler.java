@@ -223,8 +223,13 @@ public final class Compiler {
                 if (d.init != null) walk(d.init, fn, refs);
                 return;
             }
+            case DeclExpr d -> {
+                declareIn(d.name, fn); // 分解で宣言する変数（PC-6e）
+                return;
+            }
             case ForEach f -> {
-                declareIn(f.name, fn);
+                if (f.target != null) walk(f.target, fn, refs);
+                else declareIn(f.name, fn);
                 walk(f.iterable, fn, refs);
                 walk(f.body, fn, refs);
                 return;
@@ -396,6 +401,10 @@ public final class Compiler {
         else if (t == Types.INT) out().emit(Op.INT, 0);
         else if (t == Types.DOUBLE) out().emit(Op.CONST, constant(0.0));
         else if (t == Types.BOOL) out().emit(Op.FALSE);
+        else if (t instanceof Type.Tuple x) {
+            for (Type e : x.elements()) emitDefault(e);
+            out().emit(Op.NEW_TUPLE, x.elements().size());
+        }
         else out().emit(Op.NULL);
     }
 
@@ -461,8 +470,8 @@ public final class Compiler {
                 Expr e = (Expr) body;
                 newPatternCells(e);
                 if (result == Types.VOID) {
-                    expr(e);
-                    out().emit(Op.POP);
+                    if (Ast.deconstruction(e) instanceof Assign a) declareDeconstructed(a);
+                    statementExpr(e);
                     out().emit(Op.NULL);
                 } else {
                     exprTo(e, result);
@@ -612,6 +621,8 @@ public final class Compiler {
         for (Stmt s : body) {
             if (s instanceof VarDecl v) {
                 for (Declarator d : v.declarators) declared.add(check.resolutions().get(d.name));
+            } else if (s instanceof ExprStmt e && Ast.deconstruction(e.expr) instanceof Assign a) {
+                for (DeclExpr d : Ast.declaredVariables(a.target)) declared.add(check.resolutions().get(d.name));
             } else if (s instanceof FunctionDecl f) {
                 declared.add(check.resolutions().get(f.name));
                 fns.add(f);
@@ -727,10 +738,7 @@ public final class Compiler {
                 throw new IllegalStateException("continue outside loop");
             }
             case Block b -> compileBlock(b.body);
-            case ExprStmt e -> {
-                expr(e.expr);
-                out().emit(Op.POP);
-            }
+            case ExprStmt e -> statementExpr(e.expr);
             case Empty e -> {
             }
             case ErrorStmt e -> throw new IllegalStateException("error statement");
@@ -752,6 +760,7 @@ public final class Compiler {
             for (Declarator d : v.declarators) newPatternCells(d.init);
             compileStmt(v);
         } else if (f.init instanceof ExprStmt es) {
+            if (Ast.deconstruction(es.expr) instanceof Assign a) declareDeconstructed(a);
             newPatternCells(es.expr);
             compileStmt(f.init);
         }
@@ -766,24 +775,19 @@ public final class Compiler {
         }
         loop(new Loop(end, cont), f.body);
         out().place(cont);
-        if (f.update != null) {
-            expr(f.update);
-            out().emit(Op.POP);
-        }
+        if (f.update != null) statementExpr(f.update);
         out().jump(Op.JUMP, top);
         out().place(end);
     }
 
     private void compileForEach(ForEach f) {
         Type iterable = typeOf(f.iterable);
-        if (iterable instanceof Type.ListOf || iterable instanceof Type.Seq) {
+        if (iterable instanceof Type.ListOf || iterable instanceof Type.Seq || iterable instanceof Type.MapOf) {
             compileForEachEnumerable(f, Types.elementOf(iterable));
             return;
         }
-        Symbol var = symbol(f.name);
         int arr = cur.temp();
         int idx = cur.temp();
-        int slot = cur.allocate(var);
         Type element = iterable instanceof Type.Array a ? a.element() : Types.JSON;
         newPatternCells(f.iterable);
         expr(f.iterable);
@@ -800,13 +804,10 @@ public final class Compiler {
         out().emit(Op.ARRAY_LEN);
         out().emit(Op.LT_I);
         out().jump(Op.JUMP_IF_FALSE, end);
-        // foreach の変数は反復ごとに別の格納場所（C# 5 以降と同じ）
-        if (captured.contains(var)) out().emit(Op.NEW_CELL, slot);
         out().emit(Op.LOAD_LOCAL, arr);
         out().emit(Op.LOAD_LOCAL, idx);
         out().emit(Op.GET_INDEX);
-        convert(element, var.type());
-        store(var);
+        forEachVariable(f, element);
         out().span = f.span();
         loop(new Loop(end, cont), f.body);
         out().place(cont);
@@ -823,12 +824,10 @@ public final class Compiler {
      * 途中で List・Dictionary に足した・消した（辞書は足した・空にした）なら誤りにする。配列と dynamic は版を見ない（上の形）。
      */
     private void compileForEachEnumerable(ForEach f, Type element) {
-        Symbol var = symbol(f.name);
         int src = cur.temp();
         int items = cur.temp();
         int ver = cur.temp();
         int idx = cur.temp();
-        int slot = cur.allocate(var);
         newPatternCells(f.iterable);
         expr(f.iterable);
         out().emit(Op.DUP);
@@ -846,17 +845,182 @@ public final class Compiler {
         out().span = f.iterable.span();
         out().emit(Op.ITER_NEXT, src, items, ver, idx, 0);
         out().ref(end, out().size - 1);
-        if (captured.contains(var)) {
-            // foreach の変数は反復ごとに別の格納場所（C# 5 以降と同じ）。要素は積んだまま
-            out().emit(Op.NEW_CELL, slot);
-        }
-        convert(element, var.type());
-        store(var);
+        forEachVariable(f, element);
         out().span = f.span();
         loop(new Loop(end, cont), f.body);
         out().place(cont);
         out().jump(Op.JUMP, top);
         out().place(end);
+    }
+
+    /**
+     * 積んである要素を foreach の変数に入れる（分解なら要素ごとに。PC-6e）。変数は反復ごとに別の格納場所（C# 5 以降と同じ）。
+     */
+    private void forEachVariable(ForEach f, Type element) {
+        if (f.target == null) {
+            Symbol var = symbol(f.name);
+            int slot = cur.allocate(var);
+            if (captured.contains(var)) out().emit(Op.NEW_CELL, slot);
+            convert(element, var.type());
+            store(var);
+            return;
+        }
+        enterScope(declaredSymbols(f.target), List.of());
+        int value = cur.temp();
+        out().emit(Op.STORE_LOCAL, value);
+        List<Part> parts = new ArrayList<>();
+        split(f.target, value, element, path(f.iterable) + "[…]", Map.of(), parts);
+        assignParts(parts);
+    }
+
+    // ==================================================================
+    // 分解（PC-6e）
+    // ==================================================================
+
+    /** 分解の左 1 つ: 入れる場所と、値を置いた一時の枠。 */
+    private record Part(Expr target, int[] place, int value, Type from, Type runtimeCheck, String path) {
+    }
+
+    private List<Symbol> declaredSymbols(Expr target) {
+        List<Symbol> out = new ArrayList<>();
+        for (DeclExpr d : Ast.declaredVariables(target)) out.add(symbol(d.name));
+        return out;
+    }
+
+    private void declareDeconstructed(Assign a) {
+        enterScope(declaredSymbols(a.target), List.of());
+    }
+
+    /** 文として書いた式（値を捨てる）。 */
+    private void statementExpr(Expr e) {
+        Assign a = Ast.deconstruction(e);
+        if (a != null) {
+            compileDeconstruction(a);
+            return;
+        }
+        expr(e);
+        out().emit(Op.POP);
+    }
+
+    /**
+     * {@code (a, xs[i], var c) = 値;}。C# と同じ順に動かす: 左辺の受け手と添字（左から）→ 右辺の要素（左から）→ 変換と dynamic の検査（左から）→
+     * 代入（左から）。値はすべて一時の枠に置いてから入れるので、{@code (a, b) = (b, a);} で入れ替わる。
+     */
+    private void compileDeconstruction(Assign a) {
+        Map<Expr, int[]> places = new IdentityHashMap<>();
+        evaluatePlaces(a.target, places);
+        List<Part> parts = new ArrayList<>();
+        evaluateParts(a.target, a.value, places, parts);
+        assignParts(parts);
+    }
+
+    private void evaluatePlaces(Expr target, Map<Expr, int[]> places) {
+        switch (target) {
+            case TupleExpr t -> t.elements.forEach(e -> evaluatePlaces(e, places));
+            case Member m -> {
+                int obj = cur.temp();
+                expr(m.object);
+                out().emit(Op.STORE_LOCAL, obj);
+                places.put(m, new int[]{obj});
+            }
+            case Index i -> {
+                int obj = cur.temp();
+                int idx = cur.temp();
+                expr(i.object);
+                out().emit(Op.STORE_LOCAL, obj);
+                indexExpr(i);
+                out().emit(Op.STORE_LOCAL, idx);
+                places.put(i, new int[]{obj, idx});
+            }
+            default -> {
+            }
+        }
+    }
+
+    private void evaluateParts(Expr target, Expr value, Map<Expr, int[]> places, List<Part> parts) {
+        if (target instanceof TupleExpr t && value instanceof TupleExpr v) {
+            for (int i = 0; i < t.elements.size(); i++) evaluateParts(t.elements.get(i), Arguments.value(v.elements.get(i)), places, parts);
+            return;
+        }
+        int slot = cur.temp();
+        Type check = this.check.runtimeChecks().get(value);
+        if (check == null) {
+            expr(value);
+        } else {
+            // dynamic の検査は、ほかの要素を読み終えてから（C# の変換と同じ順）
+            Span saved = out().span;
+            out().span = value.span();
+            exprCore(value);
+            out().span = saved;
+        }
+        out().emit(Op.STORE_LOCAL, slot);
+        if (target instanceof TupleExpr) split(target, slot, typeOf(value), path(value), places, parts);
+        else parts.add(new Part(target, places.get(target), slot, typeOf(value), check, path(value)));
+    }
+
+    /** 枠 {@code slot} の値（タプル・KeyValuePair・record）を要素ごとに読み、一時の枠に置く。 */
+    private void split(Expr target, int slot, Type type, String path, Map<Expr, int[]> places, List<Part> parts) {
+        if (!(target instanceof TupleExpr t)) {
+            Type to = target instanceof Ident id && symbol(id) == null ? null : targetType(target instanceof DeclExpr d ? d.name : target);
+            boolean dynamic = type == Types.JSON && to != null && to != Types.JSON;
+            parts.add(new Part(target, places.get(target), slot, type, dynamic ? to : null, path));
+            return;
+        }
+        List<Type> elements = com.nishiyu.lunex.script.lang.check.Checker.components(type);
+        List<String> fields = type instanceof Type.Obj o ? List.copyOf(o.fields().keySet()) : null;
+        for (int i = 0; i < elements.size(); i++) {
+            String item = fields != null ? fields.get(i) : type instanceof Type.Tuple x ? x.nameAt(i) : i == 0 ? "Key" : "Value";
+            int part = cur.temp();
+            out().emit(Op.LOAD_LOCAL, slot);
+            if (fields != null) out().emit(Op.GET_FIELD, name(item));
+            else out().emit(Op.TUPLE_ITEM, i);
+            out().emit(Op.STORE_LOCAL, part);
+            split(t.elements.get(i), part, elements.get(i), path + "." + item, places, parts);
+        }
+    }
+
+    private void assignParts(List<Part> parts) {
+        for (Part p : parts) {
+            if (isDiscard(p.target)) continue;
+            Type to = targetType(p.target instanceof DeclExpr d ? d.name : p.target);
+            if (p.runtimeCheck == null && !converts(p.from, to)) continue;
+            out().emit(Op.LOAD_LOCAL, p.value);
+            if (p.runtimeCheck != null) out().emit(Op.CHECK_TYPE, checkType(p.runtimeCheck), name(p.path));
+            else convert(p.from, to);
+            out().emit(Op.STORE_LOCAL, p.value);
+        }
+        for (Part p : parts) {
+            if (isDiscard(p.target)) continue;
+            switch (p.target) {
+                case DeclExpr d -> {
+                    out().emit(Op.LOAD_LOCAL, p.value);
+                    store(symbol(d.name));
+                }
+                case Ident id -> {
+                    out().emit(Op.LOAD_LOCAL, p.value);
+                    store(symbol(id));
+                }
+                case Member m -> {
+                    out().emit(Op.LOAD_LOCAL, p.place[0]);
+                    out().emit(Op.LOAD_LOCAL, p.value);
+                    out().emit(Op.SET_MEMBER, name(m.property.name));
+                    out().emit(Op.POP);
+                }
+                case Index i -> {
+                    out().emit(Op.LOAD_LOCAL, p.place[0]);
+                    out().emit(Op.LOAD_LOCAL, p.place[1]);
+                    out().emit(Op.LOAD_LOCAL, p.value);
+                    out().emit(setOp(i));
+                    out().emit(Op.POP);
+                }
+                default -> throw new IllegalStateException("deconstruction target");
+            }
+        }
+    }
+
+    /** 破棄 {@code _}（宣言の {@code var _} と、変数でない {@code _}）。 */
+    private boolean isDiscard(Expr target) {
+        return target instanceof DeclExpr d ? d.isDiscard() : target instanceof Ident id && symbol(id) == null;
     }
 
     /**
@@ -1059,9 +1223,15 @@ public final class Compiler {
         return t != null && Types.nonNull(t) == Types.DOUBLE;
     }
 
-    /** int の値を double の場所へ入れるなら変換する。 */
+    private static boolean converts(Type from, Type to) {
+        return from != null && to != null && Types.needsConversion(from, to);
+    }
+
+    /** int の値を double の場所へ入れるなら変換する（タプルは要素ごとに。PC-6e）。 */
     private void convert(Type from, Type to) {
-        if (from != null && isDoubleTarget(to) && Types.nonNull(Types.widen(from)) == Types.INT) out().emit(Op.I2D);
+        if (!converts(from, to)) return;
+        if (isDoubleTarget(to)) out().emit(Op.I2D);
+        else out().emit(Op.CONVERT_TUPLE, checkType(Types.nonNull(to)));
     }
 
     private void exprTo(Expr e, Type target) {
@@ -1122,6 +1292,12 @@ public final class Compiler {
                 out().emit(Op.NEW_ARRAY, a.elements.size());
             }
             case NamedArg n -> throw new IllegalStateException("named argument outside a call");
+            case DeclExpr d -> throw new IllegalStateException("declaration outside a deconstruction");
+            case TupleExpr t -> {
+                Type.Tuple type = (Type.Tuple) Types.nonNull(typeOf(t));
+                for (int i = 0; i < t.elements.size(); i++) exprTo(Arguments.value(t.elements.get(i)), type.elements().get(i));
+                out().emit(Op.NEW_TUPLE, t.elements.size());
+            }
             case Lambda l -> {
                 int idx = compileFunction(l, (Type.Function) typeOf(l));
                 emitClosure(idx);
@@ -1551,7 +1727,10 @@ public final class Compiler {
                 chainObject(m.object, end);
                 if (m.optional) out().jump(Op.JUMP_IF_NULL, end);
                 out().span = m.property.span();
-                if (isFieldAccess(m)) {
+                int item = tupleItem(m);
+                if (item >= 0) {
+                    out().emit(Op.TUPLE_ITEM, item);
+                } else if (isFieldAccess(m)) {
                     out().emit(Op.GET_FIELD, name(m.property.name));
                 } else {
                     requireMember(typeOf(m.object), m.property.name);
@@ -1589,10 +1768,21 @@ public final class Compiler {
         return Op.SET_INDEX;
     }
 
+    /** タプルの要素・KeyValuePair の Key・Value を読むなら、その番号（PC-6e）。違えば -1。 */
+    private int tupleItem(Member m) {
+        String name = m.property.name;
+        return switch (Types.nonNull(typeOf(m.object))) {
+            case Type.Tuple t -> t.indexOf(name);
+            case Type.PairOf p -> name.equals("Key") ? 0 : name.equals("Value") ? 1 : -1;
+            default -> -1;
+        };
+    }
+
     /** オブジェクト・dynamic の項目か（それ以外は文字列・配列・List・Dictionary・ホストの値などが持つ項目）。 */
     private boolean isFieldAccess(Member m) {
         Type owner = Types.nonNull(typeOf(m.object));
         // record の ToString() は項目ではなく、値の型が持つ関数（PC-6d）
+        if (tupleItem(m) >= 0) return true;
         return owner instanceof Type.Obj o ? o.fields().containsKey(m.property.name) : owner == Types.JSON;
     }
 

@@ -376,10 +376,10 @@ final class Interpreter {
                 Object b = fr.pop();
                 Object a = fr.pop();
                 boolean eq;
-                if (a instanceof ScriptMap x && b instanceof ScriptMap y && x.record != null) {
-                    // 入れ子の record は中まで比べるので、比べた数だけ予算を使う
+                if (a instanceof ScriptMap || a instanceof ScriptTuple) {
+                    // 入れ子の record・タプルは中まで比べるので、比べた数だけ予算を使う
                     long[] compared = {0};
-                    eq = Records.equal(x, y, compared);
+                    eq = Values.equal(a, b, compared);
                     charge(compared[0] / 4);
                 } else {
                     eq = Values.equal(a, b);
@@ -516,6 +516,20 @@ final class Interpreter {
                 fr.push(copy);
                 fr.pc = pc + 2 + n;
             }
+            case Op.NEW_TUPLE -> {
+                fr.push(new ScriptTuple(popArgs(fr, code[pc + 1]), false));
+                fr.pc = pc + 2;
+            }
+            case Op.TUPLE_ITEM -> {
+                Object v = fr.pop();
+                if (!(v instanceof ScriptTuple t)) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "Item" + (code[pc + 1] + 1));
+                fr.push(t.items[code[pc + 1]]);
+                fr.pc = pc + 2;
+            }
+            case Op.CONVERT_TUPLE -> {
+                fr.push(convertTuple(fr.pop(), program.checkType(code[pc + 1])));
+                fr.pc = pc + 2;
+            }
             case Op.RETURN -> {
                 return returnFrom(f, fr.pop());
             }
@@ -610,11 +624,8 @@ final class Interpreter {
                         fr.push(a);
                         fr.push(a.version);
                     }
-                    case ScriptView w -> {
-                        charge(w.source.entries.size() / 16);
-                        fr.push(new ScriptArray(new ArrayList<>(w.source.entries.keySet())));
-                        fr.push(w.source.version);
-                    }
+                    case ScriptView w -> iterateMap(fr, w.source);
+                    case ScriptMap m when m.record == null -> iterateMap(fr, m); // Dictionary は KeyValuePair の並び（PC-6e）
                     case Linq.Seq q -> {
                         // LINQ の並び（PC-6c）: 列挙子を作る。要素は ITER_NEXT が MoveNext で読む
                         fr.push(q.enumerator());
@@ -647,7 +658,8 @@ final class Interpreter {
                 ScriptArray items = (ScriptArray) fr.locals[code[pc + 2]];
                 int ver = (Integer) fr.locals[code[pc + 3]];
                 int idxSlot = code[pc + 4];
-                int current = src instanceof ScriptView w ? w.source.version : ((ScriptArray) src).version;
+                ScriptView view = src instanceof ScriptView w ? w : src instanceof ScriptMap m ? ScriptView.pairs(m) : null;
+                int current = view != null ? view.source.version : ((ScriptArray) src).version;
                 if (current != ver) throw new ScriptError(RuntimeCode.COLLECTION_MODIFIED);
                 int i = (Integer) fr.locals[idxSlot];
                 while (true) {
@@ -657,10 +669,10 @@ final class Interpreter {
                         break;
                     }
                     Object item = items.items.get(i++);
-                    if (src instanceof ScriptView w) {
+                    if (view != null) {
                         // foreach の途中で消した鍵は読まない（C# の Dictionary は削除では版を進めない）
-                        if (!w.source.entries.containsKey(item)) continue;
-                        if (!w.keys) item = w.source.entries.get(item);
+                        if (!view.source.entries.containsKey(item)) continue;
+                        item = view.at(item);
                     }
                     fr.locals[idxSlot] = i;
                     fr.push(item);
@@ -671,6 +683,22 @@ final class Interpreter {
             default -> throw new IllegalStateException("bad opcode " + code[pc] + " at " + pc);
         }
         return null;
+    }
+
+    private void iterateMap(ScriptFrame fr, ScriptMap m) {
+        charge(m.entries.size() / 16);
+        fr.push(new ScriptArray(new ArrayList<>(m.entries.keySet())));
+        fr.push(m.version);
+    }
+
+    /** タプルの int の要素のうち、{@code t} の要素が double のものを double にする（{@code (int, int)} を {@code (double, double)} に入れるとき。PC-6e）。 */
+    private static Object convertTuple(Object v, Type t) {
+        Type to = Types.nonNull(t);
+        if (to == Types.DOUBLE) return v instanceof Integer i ? (Object) (double) i : v;
+        if (!(to instanceof Type.Tuple x) || !(v instanceof ScriptTuple s)) return v;
+        Object[] items = new Object[s.items.length];
+        for (int i = 0; i < items.length; i++) items[i] = convertTuple(s.items[i], x.elements().get(i));
+        return new ScriptTuple(items, false);
     }
 
     private static Object read(Cell c) {
@@ -796,8 +824,8 @@ final class Interpreter {
             case ScriptArray a -> name.equals("Length") || name.equals("Count") ? (Object) a.items.size() : new MethodRef(a, name);
             case ScriptMap m -> switch (name) {
                 case "Count" -> m.entries.size();
-                case "Keys" -> new ScriptView(m, true);
-                case "Values" -> new ScriptView(m, false);
+                case "Keys" -> new ScriptView(m, ScriptView.Kind.KEYS);
+                case "Values" -> new ScriptView(m, ScriptView.Kind.VALUES);
                 default -> new MethodRef(m, name);
             };
             case Namespace n -> {
@@ -821,6 +849,12 @@ final class Interpreter {
             return m.entries.get(name);
         }
         if (recv == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, name);
+        // dynamic に入れた record の項目にあるタプル（C# も実行時は Item1… だけ。書いた名前は型にしかない）
+        if (recv instanceof ScriptTuple t) {
+            int i = t.pair ? List.of("Key", "Value").indexOf(name) : Type.Tuple.itemNumber(name) - 1;
+            if (i >= 0 && i < t.items.length) return t.items[i];
+            throw new ScriptError(RuntimeCode.RECORD_NO_PROPERTY, Values.typeName(t), name);
+        }
         throw new ScriptError(RuntimeCode.JSON_NOT_CONTAINER, name, describe(recv));
     }
 
@@ -897,7 +931,13 @@ final class Interpreter {
                 inst.checkString(s);
                 yield s;
             }
-            case ScriptMap m -> mapMethod(m, name, args);
+            case ScriptMap m -> mapMethod(f, m, name, args);
+            case ScriptTuple t -> {
+                if (!name.equals("ToString")) throw new ScriptError(RuntimeCode.MISSING_NATIVE, Values.typeName(t) + "." + name);
+                String s = Values.text(t);
+                inst.checkString(s);
+                yield s;
+            }
             default -> throw new ScriptError(RuntimeCode.MISSING_NATIVE, Values.typeName(recv) + "." + name);
         };
     }
@@ -1400,7 +1440,7 @@ final class Interpreter {
         m.entries.put(k, v);
     }
 
-    private Object mapMethod(ScriptMap m, String name, Object[] args) {
+    private Object mapMethod(Fiber f, ScriptMap m, String name, Object[] args) {
         Map<Object, Object> e = m.entries;
         return switch (name) {
             case "Add" -> {
@@ -1429,7 +1469,8 @@ final class Interpreter {
                 yield null;
             }
             case "GetValueOrDefault" -> e.get(dictKey(args[0], "GetValueOrDefault"));
-            default -> throw new ScriptError(RuntimeCode.MISSING_NATIVE, "Dictionary." + name);
+            // LINQ は KeyValuePair<K, V> の並びとして（PC-6e）
+            default -> linqMethod(f, ScriptView.pairs(m), name, args);
         };
     }
 
@@ -1554,6 +1595,9 @@ final class Interpreter {
                 }
                 return record;
             }
+            // JSON からタプル・KeyValuePair は作れない（検査器も許さない）
+            case Type.Tuple x -> throw mismatch(path, t, v);
+            case Type.PairOf p -> throw mismatch(path, t, v);
             default -> {
                 return v;
             }

@@ -106,6 +106,8 @@ public final class Types {
             case Type.ListOf l -> containsNever(l.element());
             case Type.Seq q -> containsNever(q.element());
             case Type.MapOf m -> containsNever(m.key()) || containsNever(m.value());
+            case Type.PairOf p -> containsNever(p.key()) || containsNever(p.value());
+            case Type.Tuple x -> x.elements().stream().anyMatch(Types::containsNever);
             case Type.Union u -> u.members().stream().anyMatch(Types::containsNever);
             case Type.Obj o -> o.name() == null && o.fields().values().stream().anyMatch(f -> containsNever(f.type()));
             default -> false;
@@ -136,6 +138,16 @@ public final class Types {
             case Type.ListOf l -> "List<" + display(l.element()) + ">";
             case Type.Seq q -> (q.ordered() ? "IOrderedEnumerable<" : "IEnumerable<") + display(q.element()) + ">";
             case Type.MapOf m -> "Dictionary<" + display(m.key()) + ", " + display(m.value()) + ">";
+            case Type.PairOf p -> "KeyValuePair<" + display(p.key()) + ", " + display(p.value()) + ">";
+            case Type.Tuple x -> {
+                StringBuilder sb = new StringBuilder("(");
+                for (int i = 0; i < x.elements().size(); i++) {
+                    if (i > 0) sb.append(", ");
+                    sb.append(display(x.elements().get(i)));
+                    if (x.names().get(i) != null) sb.append(' ').append(x.names().get(i));
+                }
+                yield sb.append(')').toString();
+            }
             case Type.Task task -> task.result() == VOID ? "Task" : "Task<" + display(task.result()) + ">";
             case Type.Obj o when o.name() != null -> o.name();
             case Type.Obj o -> displayFields(o);
@@ -224,10 +236,15 @@ public final class Types {
                 case Type.Array fa -> !q.ordered() && invariant(fa.element(), q.element());
                 case Type.ListOf fl -> !q.ordered() && invariant(fl.element(), q.element());
                 case Type.Seq fq -> (fq.ordered() || !q.ordered()) && invariant(fq.element(), q.element());
+                // Dictionary<K, V> は IEnumerable<KeyValuePair<K, V>>（PC-6e）
+                case Type.MapOf fm -> !q.ordered() && invariant(new Type.PairOf(fm.key(), fm.value()), q.element());
                 default -> false;
             };
             case Type.MapOf m -> from instanceof Type.MapOf fm && invariant(fm.key(), m.key()) && invariant(fm.value(), m.value());
-            case Type.Task t -> from instanceof Type.Task ft && isAssignable(ft.result(), t.result());
+            case Type.PairOf p -> from instanceof Type.PairOf fp && sameType(fp, p);
+            case Type.Tuple x -> from instanceof Type.Tuple fx && tupleAssignable(fx, x);
+            case Type.Task t -> from instanceof Type.Task ft && (t.result() == VOID || ft.result() == VOID
+                    ? isAssignable(ft.result(), t.result()) : invariant(ft.result(), t.result()));
             // record は名前で区別する（C# と同じ）。無名の形だけ構造で比べる
             case Type.Obj o when o.name() != null -> from instanceof Type.Obj fo && o.name().equals(fo.name());
             case Type.Obj o -> from instanceof Type.Obj fo && objectAssignable(fo, o);
@@ -241,10 +258,154 @@ public final class Types {
         };
     }
 
+    /**
+     * タプルは要素ごとに入れられるとき（名前は問わない。int → double の変換を含む。C# と同じ）。要素の中に dynamic があるときは、
+     * 要素ごとの検査を実行時にしないので、同じ型だけ（C# は dynamic の要素を変えられる。Lunex の方が狭い）。
+     */
+    private static boolean tupleAssignable(Type.Tuple from, Type.Tuple to) {
+        if (from.elements().size() != to.elements().size()) return false;
+        if (sameType(from, to)) return true;
+        for (int i = 0; i < from.elements().size(); i++) {
+            Type a = from.elements().get(i);
+            Type b = to.elements().get(i);
+            if (sameType(a, b)) continue;
+            if (containsDynamic(a) || containsDynamic(b) || !isAssignable(a, b)) return false;
+        }
+        return true;
+    }
+
+    /** タプルの要素の名前を除いて同じ型か（C# の恒等変換）。 */
+    public static boolean sameType(Type a, Type b) {
+        return a.equals(b) || withoutNames(a).equals(withoutNames(b));
+    }
+
+    /** 型の中のタプルの要素の名前をすべて除いた型。 */
+    public static Type withoutNames(Type t) {
+        return mapNames(t, null);
+    }
+
+    /**
+     * 名前を除いて同じ 2 つの型の共通の型（C# の最適な共通の型と同じく、両方で同じ名前だけを残す。
+     * {@code c ? (X: 1, Z: 2) : (0, 0)} は {@code (int, int)}）。
+     */
+    public static Type mergeNames(Type a, Type b) {
+        return a.equals(b) || !sameType(a, b) ? a : mapNames(a, b);
+    }
+
+    /** {@code other} が null なら名前をすべて除き、そうでなければ（同じ形の型）名前の違う所だけを除く。 */
+    private static Type mapNames(Type t, Type other) {
+        return switch (t) {
+            case Type.Array a -> new Type.Array(mapNames(a.element(), other instanceof Type.Array o ? o.element() : null));
+            case Type.ListOf l -> new Type.ListOf(mapNames(l.element(), other instanceof Type.ListOf o ? o.element() : null));
+            case Type.Seq q -> new Type.Seq(mapNames(q.element(), other instanceof Type.Seq o ? o.element() : null), q.ordered());
+            case Type.MapOf m -> {
+                Type.MapOf o = other instanceof Type.MapOf x ? x : null;
+                yield new Type.MapOf(mapNames(m.key(), o == null ? null : o.key()), mapNames(m.value(), o == null ? null : o.value()));
+            }
+            case Type.PairOf p -> {
+                Type.PairOf o = other instanceof Type.PairOf x ? x : null;
+                yield new Type.PairOf(mapNames(p.key(), o == null ? null : o.key()), mapNames(p.value(), o == null ? null : o.value()));
+            }
+            case Type.Task task -> new Type.Task(mapNames(task.result(), other instanceof Type.Task o ? o.result() : null));
+            case Type.Tuple x -> {
+                Type.Tuple o = other instanceof Type.Tuple y && y.elements().size() == x.elements().size() ? y : null;
+                List<Type> elements = new ArrayList<>();
+                List<String> names = new ArrayList<>();
+                for (int i = 0; i < x.elements().size(); i++) {
+                    elements.add(mapNames(x.elements().get(i), o == null ? null : o.elements().get(i)));
+                    String n = x.names().get(i);
+                    names.add(o != null && n != null && n.equals(o.names().get(i)) ? n : null);
+                }
+                yield new Type.Tuple(elements, names);
+            }
+            case Type.Union u -> {
+                Type o = other instanceof Type.Union ? nonNull(other) : null;
+                List<Type> out = new ArrayList<>();
+                for (Type m : u.members()) out.add(m == NULL ? m : mapNames(m, u.members().size() == 2 ? o : null));
+                yield union(out);
+            }
+            case Type.Function f -> {
+                Type.Function o = other instanceof Type.Function g && g.params().size() == f.params().size() ? g : null;
+                List<Type.Param> params = new ArrayList<>();
+                for (int i = 0; i < f.params().size(); i++) {
+                    Type.Param p = f.params().get(i);
+                    params.add(new Type.Param(p.name(), mapNames(p.type(), o == null ? null : o.params().get(i).type()), p.optional(), p.rest()));
+                }
+                yield new Type.Function(f.typeParams(), params, mapNames(f.result(), o == null ? null : o.result()), f.observer(), f.delegate());
+            }
+            default -> t;
+        };
+    }
+
+    /** 型の中に dynamic があるか（名前のある record の項目は見ない）。 */
+    public static boolean containsDynamic(Type t) {
+        return switch (t) {
+            case Type.Special s -> s == JSON;
+            case Type.Array a -> containsDynamic(a.element());
+            case Type.ListOf l -> containsDynamic(l.element());
+            case Type.Seq q -> containsDynamic(q.element());
+            case Type.MapOf m -> containsDynamic(m.key()) || containsDynamic(m.value());
+            case Type.PairOf p -> containsDynamic(p.key()) || containsDynamic(p.value());
+            case Type.Tuple x -> x.elements().stream().anyMatch(Types::containsDynamic);
+            case Type.Task task -> containsDynamic(task.result());
+            case Type.Union u -> u.members().stream().anyMatch(Types::containsDynamic);
+            case Type.Function f -> containsDynamic(f.result()) || f.params().stream().anyMatch(p -> containsDynamic(p.type()));
+            default -> false;
+        };
+    }
+
+    /**
+     * タプルを含む型の大きさの上限（{@link #size}）。{@code var b = (a, a); var c = (b, b); …} のように書いた量に対して指数で膨らむ型を、
+     * 検査器が扱いきれなくなる前に止める。
+     */
+    public static final int MAX_TUPLE_SIZE = 256;
+
+    /** 型の中の葉の数（{@link #MAX_TUPLE_SIZE} を超えたらそこで数えるのをやめる）。 */
+    public static int size(Type t) {
+        return switch (t) {
+            case Type.Array a -> size(a.element());
+            case Type.ListOf l -> size(l.element());
+            case Type.Seq q -> size(q.element());
+            case Type.Task task -> size(task.result());
+            case Type.MapOf m -> size(m.key()) + size(m.value());
+            case Type.PairOf p -> size(p.key()) + size(p.value());
+            case Type.Union u -> u.members().stream().mapToInt(m -> m == NULL ? 0 : size(m)).sum();
+            case Type.Function f -> size(f.result()) + f.params().stream().mapToInt(p -> size(p.type())).sum();
+            case Type.Tuple x -> {
+                int n = 0;
+                for (Type e : x.elements()) {
+                    n += size(e);
+                    if (n > MAX_TUPLE_SIZE) break;
+                }
+                yield n;
+            }
+            default -> 1;
+        };
+    }
+
+    /** null になりうるタプル・KeyValuePair（C# の {@code Nullable<T>}。null でないと確かめても T にはならない）か。 */
+    public static boolean isNullableStruct(Type t) {
+        return t != null && isNullable(t) && isStruct(nonNull(t));
+    }
+
+    public static boolean isStruct(Type t) {
+        return t instanceof Type.Tuple || t instanceof Type.PairOf;
+    }
+
+    /** int の値を double にする所があるか（タプルの要素を含む。{@code (int, int)} を {@code (double, double)} に入れるとき）。 */
+    public static boolean needsConversion(Type from, Type to) {
+        Type f = nonNull(widen(from));
+        Type t = nonNull(to);
+        if (f == INT && t == DOUBLE) return true;
+        if (!(f instanceof Type.Tuple a) || !(t instanceof Type.Tuple b) || a.elements().size() != b.elements().size()) return false;
+        for (int i = 0; i < a.elements().size(); i++) if (needsConversion(a.elements().get(i), b.elements().get(i))) return true;
+        return false;
+    }
+
     /** 配列・Map の要素は書き換えられるので、両方向に代入できるときだけ同じとみなす。 */
     private static boolean invariant(Type a, Type b) {
         // string.Join の enum・record の並び（IEnumerable<object?> の要素はこの 2 つだけ。数・文字列は専用の形がある。PC-6a・PC-6d）
-        if (b == PRINTABLE) return a instanceof Type.EnumType || (a instanceof Type.Obj && isPrintable(a));
+        if (b == PRINTABLE) return a instanceof Type.EnumType || ((a instanceof Type.Obj || isStruct(a)) && isPrintable(a));
         return a == NEVER || b == NEVER || (isAssignable(a, b) && isAssignable(b, a));
     }
 
@@ -274,15 +435,27 @@ public final class Types {
             Type mine = from.paramTypeAt(i);
             Type theirs = to.paramTypeAt(i);
             if (mine == null || theirs == null) continue;
-            if (!isAssignable(theirs, mine)) return false;
+            if (!variant(theirs, mine)) return false;
         }
         // 値を返す関数を Action に渡すのは、値を捨てられる式のラムダだけ（検査器が文脈で決める）
-        return isAssignable(from.result(), to.result());
+        return variant(from.result(), to.result());
+    }
+
+    /**
+     * デリゲートの引数・戻り値の変換。C# と同じく値の型は同じ型だけ（{@code int} を返すメソッドを {@code Func<double>} に入れると、呼んだ側が
+     * 変換しないまま double として読む）。
+     */
+    private static boolean variant(Type from, Type to) {
+        if (from == ERROR || to == ERROR || from == JSON || to == JSON || containsTypeVar(from) || containsTypeVar(to)) return isAssignable(from, to);
+        if (isValueType(nonNull(widen(from))) || isValueType(nonNull(to))) return sameType(widen(from), to);
+        return isAssignable(from, to);
     }
 
     /** 文字にできる値の型（数・bool・文字列・{@code dynamic}・null と、それらの {@code T?}）。{@code Console.WriteLine} と文字列の連結・埋め込み。 */
-    /** {@code Dictionary} の鍵にできる型（値で比べられる int・double・bool・string。総称の型の変数も）。 */
+    /** {@code Dictionary} の鍵にできる型（値で比べられる int・double・bool・string・enum と、それらのタプル。総称の型の変数も）。 */
     public static boolean isDictionaryKey(Type t) {
+        // タプルは要素がすべて鍵にできる型（null になりうる型も可）なら値で比べられる（PC-6e）
+        if (t instanceof Type.Tuple x) return x.elements().stream().allMatch(e -> isDictionaryKey(nonNull(e)));
         return t == INT || t == DOUBLE || t == BOOL || t == STRING || t == ERROR || t instanceof Type.TypeVar || t instanceof Type.EnumType;
     }
 
@@ -299,6 +472,9 @@ public final class Types {
             case Type.Union u -> u.members().stream().allMatch(m -> isPrintable(m, visiting));
             // enum は C# と同じく項目の名前（定義にない値なら数）の文字になる
             case Type.EnumType e -> true;
+            // タプルは (1, a)、KeyValuePair は [k, v] の形（PC-6e）
+            case Type.Tuple x -> x.elements().stream().allMatch(e -> isPrintable(e, visiting));
+            case Type.PairOf p -> isPrintable(p.key(), visiting) && isPrintable(p.value(), visiting);
             // record は C# と同じく Pos { X = 1, Y = 2, Z = 3 } の形の文字になる（項目がすべて文字にできるときだけ。
             // 配列の項目は C# では System.String[] のような型の名前になり、Lunex の実行時にはその名前がないため）
             case Type.Obj o -> {
@@ -351,27 +527,41 @@ public final class Types {
         if (a == ERROR || b == ERROR || a == JSON || b == JSON || a == NEVER || b == NEVER) return true;
         if (a instanceof Type.Union u) return u.members().stream().anyMatch(m -> overlaps(m, b));
         if (b instanceof Type.Union u) return u.members().stream().anyMatch(m -> overlaps(a, m));
+        // KeyValuePair に == はない。タプルは要素の数が同じで、要素ごとに比べられるとき（C# と同じ。名前は問わない。PC-6e）
+        if (a instanceof Type.PairOf || b instanceof Type.PairOf) return false;
+        if (a instanceof Type.Tuple x && b instanceof Type.Tuple y) {
+            if (x.elements().size() != y.elements().size()) return false;
+            for (int i = 0; i < x.elements().size(); i++) if (!comparable(x.elements().get(i), y.elements().get(i))) return false;
+            return true;
+        }
         if (a instanceof Type.Opaque oa && b instanceof Type.Opaque ob) return oa.isSubtypeOf(ob) || ob.isSubtypeOf(oa);
         return isAssignable(a, b) || isAssignable(b, a);
+    }
+
+    /** {@code ==} で比べられるか。null とは、タプル・KeyValuePair のほかはどの型でも比べられる（C# と同じ）。 */
+    public static boolean comparable(Type a, Type b) {
+        if (a == NULL || b == NULL) return !isStruct(a) && !isStruct(b);
+        return overlaps(a, b);
     }
 
     // ==================================================================
     // 型引数
     // ==================================================================
 
-    /** {@code foreach} で読める並び（配列・{@code List<T>}・{@code IEnumerable<T>}）の要素の型。並びでなければ null。 */
+    /** {@code foreach} で読める並び（配列・{@code List<T>}・{@code IEnumerable<T>}・{@code Dictionary<K, V>}）の要素の型。並びでなければ null。 */
     public static Type elementOf(Type t) {
         return switch (t) {
             case Type.Array a -> a.element();
             case Type.ListOf l -> l.element();
             case Type.Seq q -> q.element();
+            case Type.MapOf m -> new Type.PairOf(m.key(), m.value());
             default -> null;
         };
     }
 
     /** 値の型（{@code default} が 0・0.0・false・値 0 の enum で、null にならない）か。C# の {@code default(T)} を返す関数を値の型に使わないために見る。 */
     public static boolean isValueType(Type t) {
-        return t == INT || t == DOUBLE || t == BOOL || t instanceof Type.EnumType;
+        return t == INT || t == DOUBLE || t == BOOL || t instanceof Type.EnumType || isStruct(t);
     }
 
     public static boolean containsTypeVar(Type t) {
@@ -381,6 +571,8 @@ public final class Types {
             case Type.ListOf l -> containsTypeVar(l.element());
             case Type.Seq q -> containsTypeVar(q.element());
             case Type.MapOf m -> containsTypeVar(m.key()) || containsTypeVar(m.value());
+            case Type.PairOf p -> containsTypeVar(p.key()) || containsTypeVar(p.value());
+            case Type.Tuple x -> x.elements().stream().anyMatch(Types::containsTypeVar);
             case Type.Task task -> containsTypeVar(task.result());
             case Type.Union u -> u.members().stream().anyMatch(Types::containsTypeVar);
             case Type.Obj o -> o.name() == null && o.fields().values().stream().anyMatch(f -> containsTypeVar(f.type()));
@@ -398,6 +590,8 @@ public final class Types {
             case Type.ListOf l -> new Type.ListOf(substitute(l.element(), bindings));
             case Type.Seq q -> new Type.Seq(substitute(q.element(), bindings), q.ordered());
             case Type.MapOf m -> new Type.MapOf(substitute(m.key(), bindings), substitute(m.value(), bindings));
+            case Type.PairOf p -> new Type.PairOf(substitute(p.key(), bindings), substitute(p.value(), bindings));
+            case Type.Tuple x -> new Type.Tuple(x.elements().stream().map(e -> substitute(e, bindings)).toList(), x.names());
             case Type.Task task -> new Type.Task(substitute(task.result(), bindings));
             case Type.Union u -> {
                 List<Type> out = new ArrayList<>();
@@ -449,6 +643,17 @@ public final class Types {
                 if (actual instanceof Type.MapOf b) {
                     unify(m.key(), b.key(), bindings);
                     unify(m.value(), b.value(), bindings);
+                }
+            }
+            case Type.PairOf p -> {
+                if (actual instanceof Type.PairOf b) {
+                    unify(p.key(), b.key(), bindings);
+                    unify(p.value(), b.value(), bindings);
+                }
+            }
+            case Type.Tuple x -> {
+                if (actual instanceof Type.Tuple b && b.elements().size() == x.elements().size()) {
+                    for (int i = 0; i < x.elements().size(); i++) unify(x.elements().get(i), b.elements().get(i), bindings);
                 }
             }
             case Type.Task task -> {

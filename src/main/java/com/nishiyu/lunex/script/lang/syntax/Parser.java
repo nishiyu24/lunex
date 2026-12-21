@@ -238,7 +238,7 @@ public final class Parser {
             next();
             return fin(new Ident(t.span(), t.text()));
         }
-        if (at("(")) fail(DiagCode.UNSUPPORTED_DESTRUCTURING);
+        if (at("(")) fail(DiagCode.DECONSTRUCTION_PLACE);
         if (!isIdent(t)) fail(DiagCode.EXPECTED, "name", t.display());
         next();
         return fin(new Ident(t.span(), t.text()));
@@ -250,8 +250,16 @@ public final class Parser {
 
     /** {@code i} から型として読める字句の並びの次の位置。型でなければ -1。 */
     private int scanType(int i) {
+        return scanType(i, 0);
+    }
+
+    /** {@code level} は括弧の入れ子の深さ（{@code ((((…} で再帰がスタックを使い切らないように止める）。 */
+    private int scanType(int i, int level) {
         Token t = tokenAt(i);
-        if (isTypeKeyword(t)) {
+        if (t.is("(")) {
+            i = scanTupleType(i, level);
+            if (i < 0) return -1;
+        } else if (isTypeKeyword(t)) {
             i++;
         } else if (isIdent(t)) {
             i++;
@@ -262,7 +270,11 @@ public final class Parser {
                     if (a.is("<")) depth++;
                     else if (a.is(">")) depth--;
                     else if (a.is(">>")) depth -= 2;
-                    else if (!(isIdent(a) || isTypeKeyword(a) || a.is(",") || a.is("?") || a.is("[") || a.is("]"))) return -1;
+                    else if (a.is("(")) {
+                        i = scanTupleType(i, level);
+                        if (i < 0) return -1;
+                        continue;
+                    } else if (!(isIdent(a) || isTypeKeyword(a) || a.is(",") || a.is("?") || a.is("[") || a.is("]"))) return -1;
                     i++;
                     if (depth == 0) break;
                     if (depth < 0) return -1;
@@ -277,6 +289,19 @@ public final class Parser {
             else if (a.is("[") && tokenAt(i + 1).is("]")) i += 2;
             else return i;
         }
+    }
+
+    /** {@code (} の位置 {@code i} からタプルの型（{@code (int, string s)}）として読める字句の並びの次の位置。型でなければ -1。 */
+    private int scanTupleType(int i, int level) {
+        if (level >= MAX_NESTING) return -1;
+        int count = 0;
+        do {
+            i = scanType(i + 1, level + 1);
+            if (i < 0) return -1;
+            if (isIdent(tokenAt(i))) i++;
+            count++;
+        } while (tokenAt(i).is(","));
+        return count >= 2 && tokenAt(i).is(")") ? i + 1 : -1;
     }
 
     /** 現在位置から {@code 型 名前} の宣言が始まるか。 */
@@ -381,11 +406,20 @@ public final class Parser {
                 next();
                 return fin(new Empty(t.span()));
             }
+            // タプルの型の宣言（(int, int) p = …;・(int X, int Z) F() { … }。PC-6e）。(a, b) = …; は下の式の文
+            if (t.is("(") && isDeclarationStart()) {
+                TypeNode type = parseType();
+                return parseDeclarationRest(t.start(), List.of(), type, false);
+            }
         } else if (t.kind() == Token.Kind.KEYWORD) {
             switch (t.text()) {
                 case "var" -> {
+                    if (peek(1).is("(")) {
+                        Expr e = parseDeconstruction();
+                        expectSemicolon();
+                        return fin(new ExprStmt(from(t.start()), e));
+                    }
                     next();
-                    if (at("(")) fail(DiagCode.UNSUPPORTED_DESTRUCTURING);
                     VarDecl v = parseDeclarators(t.start(), List.of(), VarKind.VAR, null);
                     expectSemicolon();
                     v.setSpan(from(t.start()));
@@ -787,7 +821,11 @@ public final class Parser {
         Token kw = next();
         expect("(");
         Stmt init = null;
-        if (at("var") || isTypeKeyword(cur()) || (isIdent(cur()) && isDeclarationStart())) {
+        if (at("var") && peek(1).is("(")) {
+            int start = cur().start();
+            Expr e = parseDeconstruction();
+            init = fin(new ExprStmt(from(start), e));
+        } else if (at("var") || isTypeKeyword(cur()) || ((isIdent(cur()) || at("(")) && isDeclarationStart())) {
             int start = cur().start();
             TypeNode type = eat("var") ? null : parseType();
             init = parseDeclarators(start, List.of(), type == null ? VarKind.VAR : VarKind.TYPED, type);
@@ -811,13 +849,65 @@ public final class Parser {
     private Stmt parseForEach() {
         Token kw = next();
         expect("(");
-        TypeNode type = eat("var") ? null : parseType();
-        Ident name = parseBindingName();
+        TypeNode type = null;
+        Ident name = null;
+        TupleExpr target = null;
+        if (at("var") && peek(1).is("(")) {
+            target = parseVarTuple();
+        } else if (at("(") && !isDeclarationStart()) {
+            // foreach ((int k, var v) in …)
+            Expr e = parsePrimary();
+            if (!(e instanceof TupleExpr tuple) || e.parenthesized) {
+                report(DiagCode.DECONSTRUCTION_PLACE, e.span());
+                throw new ParseError();
+            }
+            target = tuple;
+        } else {
+            type = eat("var") ? null : parseType();
+            name = parseBindingName();
+        }
         expect("in");
         Expr iterable = parseExpression();
         expect(")");
         Stmt body = withContext(ctx.loop(), this::parseEmbedded);
-        return fin(new ForEach(from(kw.start()), type, name, iterable, body));
+        return fin(new ForEach(from(kw.start()), type, name, target, iterable, body));
+    }
+
+    /** {@code var (a, b) = 値}（{@code var} の位置から。PC-6e）。 */
+    private Expr parseDeconstruction() {
+        int start = cur().start();
+        TupleExpr target = parseVarTuple();
+        expect("=");
+        Expr value = parseAssignment();
+        return fin(new Assign(from(start), "=", target, value));
+    }
+
+    /** {@code var (a, (b, _))}。 */
+    private TupleExpr parseVarTuple() {
+        int start = next().start();
+        return parseNames(start, TupleExpr.Form.VAR);
+    }
+
+    /** {@code var} の後の名前の並び {@code (a, (b, _))}。 */
+    private TupleExpr parseNames(int start, TupleExpr.Form form) {
+        enter();
+        try {
+            expect("(");
+            List<Expr> elements = new ArrayList<>();
+            do {
+                if (at("(")) {
+                    elements.add(parseNames(cur().start(), TupleExpr.Form.INNER));
+                } else {
+                    Ident name = parseBindingName();
+                    elements.add(fin(new DeclExpr(name.span(), null, name, true)));
+                }
+            } while (eat(","));
+            if (elements.size() < 2) fail(DiagCode.EXPECTED, "','", cur().display());
+            expect(")");
+            return fin(new TupleExpr(from(start), form, elements));
+        } finally {
+            exit();
+        }
     }
 
     private Stmt parseSwitch() {
@@ -882,7 +972,8 @@ public final class Parser {
             if (op.kind() == Token.Kind.PUNCT) {
                 switch (op.text()) {
                     case "=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "|=", "^=", "??=" -> {
-                        if (!isSimpleTarget(left)) {
+                        boolean deconstruction = left instanceof TupleExpr && !left.parenthesized && op.is("=");
+                        if (!deconstruction && !isSimpleTarget(left)) {
                             report(DiagCode.INVALID_ASSIGNMENT_TARGET, left.span());
                         }
                         next();
@@ -1395,6 +1486,10 @@ public final class Parser {
                         return fin(new Ident(t.span(), "string"));
                     }
                     case "this", "base" -> throw fail(DiagCode.UNSUPPORTED_THIS, t.text());
+                    case "var" -> {
+                        if (peek(1).is("(")) throw fail(DiagCode.DECONSTRUCTION_PLACE);
+                        throw fail(DiagCode.EXPECTED, "expression", t.display());
+                    }
                     case "class", "struct", "interface", "enum", "record" -> throw fail(DiagCode.UNSUPPORTED_CLASS, t.text());
                     case "typeof", "sizeof", "checked", "unchecked" -> throw fail(DiagCode.UNSUPPORTED_OPERATOR, t.text());
                     default -> throw fail(DiagCode.EXPECTED, "expression", t.display());
@@ -1404,7 +1499,8 @@ public final class Parser {
                 switch (t.text()) {
                     case "(" -> {
                         next();
-                        Expr e = parseExpression();
+                        Expr e = parseTupleElement(true);
+                        if (at(",") || e instanceof NamedArg || e instanceof DeclExpr) return parseTupleRest(start, e);
                         expect(")");
                         e.parenthesized = true;
                         e.setSpan(from(start)); // 括弧を含めた範囲（括弧の外のコメントと区別する）
@@ -1429,6 +1525,42 @@ public final class Parser {
             }
             default -> throw fail(DiagCode.EXPECTED, "expression", t.display());
         }
+    }
+
+    /** タプルの 2 つ目からの要素と閉じ括弧（PC-6e）。要素は 2 つ以上。 */
+    private Expr parseTupleRest(int start, Expr first) {
+        List<Expr> elements = new ArrayList<>();
+        elements.add(first);
+        if (!at(",")) fail(DiagCode.EXPECTED, "','", cur().display());
+        while (eat(",")) elements.add(parseTupleElement(false));
+        expect(")");
+        return fin(new TupleExpr(from(start), TupleExpr.Form.PLAIN, elements));
+    }
+
+    /** 括弧の中の要素: 式・{@code 名前: 式}・分解で宣言する変数（{@code int a}・{@code var a}・{@code var (a, b)}）。 */
+    private Expr parseTupleElement(boolean first) {
+        int start = cur().start();
+        if (isIdent(cur()) && peek(1).is(":")) {
+            Token nameTok = next();
+            next();
+            Ident name = fin(new Ident(nameTok.span(), nameTok.text()));
+            Expr value = parseAssignment();
+            return fin(new NamedArg(from(start), name, value));
+        }
+        if (at("var")) {
+            if (peek(1).is("(")) return parseVarTuple();
+            next();
+            Ident name = parseBindingName();
+            return fin(new DeclExpr(from(start), null, name, false));
+        }
+        int after = scanType(pos);
+        // C# と同じ見分け方: 最初の要素は後に , が続くときだけ宣言（(a < b, c > d) は 2 つの比較）
+        if (after > 0 && isIdent(tokenAt(after)) && (tokenAt(after + 1).is(",") || !first && tokenAt(after + 1).is(")"))) {
+            TypeNode type = parseType();
+            Ident name = parseBindingName();
+            return fin(new DeclExpr(from(start), type, name, false));
+        }
+        return parseExpression();
     }
 
     private Expr parseInterpolated() {
@@ -1607,7 +1739,21 @@ public final class Parser {
                 return fin(new LiteralType(t.span(), (String) t.value()));
             }
         }
-        if (t.is("(")) throw fail(DiagCode.UNSUPPORTED_TYPE_SYNTAX, "tuple ( … )");
+        if (t.is("(")) {
+            // タプル（PC-6e）。ホストの宣言では使わない（台帳の API の型を増やさない）
+            if (declarationMode) throw fail(DiagCode.UNSUPPORTED_TYPE_SYNTAX, "tuple ( … )");
+            next();
+            List<TupleElement> elements = new ArrayList<>();
+            do {
+                int es = cur().start();
+                TypeNode type = parseType();
+                Ident name = isIdent(cur()) ? parseBindingName() : null;
+                elements.add(fin(new TupleElement(from(es), type, name)));
+            } while (eat(","));
+            if (elements.size() < 2) fail(DiagCode.EXPECTED, "','", cur().display());
+            expect(")");
+            return fin(new TupleType(from(start), elements));
+        }
         if (isIdent(t)) {
             next();
             List<TypeNode> args = new ArrayList<>();

@@ -44,9 +44,10 @@ public final class Snapshot {
      * 版 4（PC-3）で辞書の置き場所と空きの順（{@link SlotMap}。.NET の Dictionary と同じ並び）、record の名前、ホストの処理を始めた関数の名前を足した。
      * 版 5（PC-6a）で enum の値（型の名前と int の値）を足した。{@code Direction} はホストの値から enum の値になった。
      * 版 6（PC-6c）で LINQ の並び・列挙子・読む処理の状態（{@link Linq.State}）と、その枠（{@link LinqFrame}）を足した。
-     * この版だけを読む（版 5 以前は {@link Reason#FORMAT_VERSION} で拒む）。
+     * 版 7（PC-6e）でタプルと {@code KeyValuePair}（{@link ScriptTuple}）、辞書を並びとして読む形（{@link ScriptView.Kind}）を足した。
+     * この版だけを読む（版 6 以前は {@link Reason#FORMAT_VERSION} で拒む）。
      */
-    public static final int FORMAT_VERSION = 6;
+    public static final int FORMAT_VERSION = 7;
     private static final int MAGIC = 0x4C58534E; // "LXSN"
 
     public enum Reason {
@@ -88,7 +89,9 @@ public final class Snapshot {
 
     // 値の印
     private static final int V_NULL = 0, V_FALSE = 1, V_TRUE = 2, V_INT = 3, V_DOUBLE = 4, V_STRING = 5, V_REF = 6, V_UNSET = 7,
-            V_HOST = 8, V_NAMESPACE = 9, V_METHOD = 10, V_ENUM = 11;
+            V_HOST = 8, V_NAMESPACE = 9, V_METHOD = 10, V_ENUM = 11, V_TUPLE = 12, V_PAIR = 13;
+    /** 読むときのタプルの入れ子の深さの上限（型の大きさの上限 {@code Types.MAX_TUPLE_SIZE} より深くはならない）。 */
+    private static final int MAX_TUPLE_DEPTH = 512;
     // 参照する値の種類
     private static final int H_ARRAY = 0, H_MAP = 1, H_CELL = 2, H_CLOSURE = 3, H_TASK = 4, H_VIEW = 5, H_LINQ = 6;
 
@@ -200,6 +203,10 @@ public final class Snapshot {
                 discover(m.receiver());
                 return;
             }
+            if (v instanceof ScriptTuple t) {
+                for (Object x : t.items) discover(x);
+                return;
+            }
             if (!(v instanceof ScriptArray || v instanceof ScriptMap || v instanceof Cell || v instanceof Closure || v instanceof ScriptTask
                     || v instanceof ScriptView || v instanceof Linq.State)) {
                 return;
@@ -290,7 +297,7 @@ public final class Snapshot {
                 }
                 case ScriptView w -> {
                     value(w.source);
-                    out.writeBoolean(w.keys);
+                    out.writeByte(w.kind.ordinal());
                 }
                 case ScriptMap m -> {
                     out.writeInt(m.version);
@@ -455,6 +462,12 @@ public final class Snapshot {
                     out.writeUTF(e.type().name());
                     out.writeInt(e.value());
                 }
+                case ScriptTuple t -> {
+                    // 変わらない値なので、参照にせず中身を書く
+                    out.writeByte(t.pair ? V_PAIR : V_TUPLE);
+                    if (!t.pair) out.writeInt(t.items.length);
+                    for (Object x : t.items) value(x);
+                }
                 case MethodRef m -> {
                     out.writeByte(V_METHOD);
                     value(m.receiver());
@@ -617,7 +630,7 @@ public final class Snapshot {
                         int n = size();
                         for (int k = 0; k < n; k++) a.items.add(rawValue());
                     }
-                    case H_VIEW -> deferredViews.add(new Object[]{i, rawValue(), in.readBoolean()});
+                    case H_VIEW -> deferredViews.add(new Object[]{i, rawValue(), enumAt(ScriptView.Kind.values(), in.readByte())});
                     case H_LINQ -> {
                         Linq.State st = newLinqState(in.readInt());
                         List<java.lang.reflect.Field> fs = Linq.fields(st.getClass());
@@ -660,9 +673,8 @@ public final class Snapshot {
                         for (int k = 0; k < n; k++) {
                             if (in.readBoolean()) {
                                 Object key = rawValue();
-                                // 鍵は数・文字列・bool・enum だけ（参照の解決をしないので、参照や重なりは壊れた保存）
-                                if (!(key instanceof Integer || key instanceof Double || key instanceof Boolean || key instanceof String
-                                        || key instanceof EnumValue) || m.entries.containsKey(key)) {
+                                // 鍵は数・文字列・bool・enum と、それらのタプルだけ（参照の解決をしないので、参照や重なりは壊れた保存）
+                                if (!ScriptTuple.isKey(key) || m.entries.containsKey(key)) {
                                     throw corrupt("dictionary key");
                                 }
                                 m.entries.restoreSlot(key, rawValue());
@@ -719,13 +731,13 @@ public final class Snapshot {
                 if (!(d[1] instanceof Ref r) || r.id() < 0 || r.id() >= count || !(heap[r.id()] instanceof ScriptMap m)) {
                     throw corrupt("view source");
                 }
-                heap[(Integer) d[0]] = new ScriptView(m, (Boolean) d[2]);
+                heap[(Integer) d[0]] = new ScriptView(m, (ScriptView.Kind) d[2]);
             }
             // 参照を解決する
             for (int i = 0; i < count; i++) {
                 switch (heap[i]) {
                     case ScriptArray a -> a.items.replaceAll(this::resolve);
-                    // 置き場所と空きの順を保つため、値だけをその場で解決する（鍵は数・文字列・bool だけで参照を持たない）
+                    // 置き場所と空きの順を保つため、値だけをその場で解決する（鍵は数・文字列・bool・enum とそれらのタプルだけで、参照を持たない）
                     case ScriptMap m -> m.entries.replaceValues(this::resolve);
                     case Cell c -> c.value = resolve(c.value);
                     case ScriptTask t -> t.result = resolve(t.result);
@@ -941,6 +953,16 @@ public final class Snapshot {
         record Ref(int id) {
         }
 
+        int tupleDepth;
+
+        ScriptTuple rawTuple(int n, boolean pair) throws IOException, RejectException {
+            if (++tupleDepth > MAX_TUPLE_DEPTH) throw corrupt("tuple nesting");
+            Object[] items = new Object[n];
+            for (int i = 0; i < n; i++) items[i] = rawValue();
+            tupleDepth--;
+            return new ScriptTuple(items, pair);
+        }
+
         Object rawValue() throws IOException, RejectException {
             int tag = in.readByte();
             return switch (tag) {
@@ -981,6 +1003,12 @@ public final class Snapshot {
                     if (et == null) throw new RejectException(Reason.UNRESOLVED_REFERENCE, "enum " + type);
                     yield new EnumValue(et, value);
                 }
+                case V_TUPLE -> {
+                    int n = size();
+                    if (n < 2) throw corrupt("tuple size " + n);
+                    yield rawTuple(n, false);
+                }
+                case V_PAIR -> rawTuple(2, true);
                 case V_METHOD -> {
                     Object recv = rawValue();
                     yield new MethodRefPending(recv, in.readUTF());
@@ -997,6 +1025,11 @@ public final class Snapshot {
             if (v instanceof Ref r) {
                 if (r.id() < 0 || r.id() >= heap.length || heap[r.id()] == null) throw new IllegalStateException("bad reference " + r.id());
                 return heap[r.id()];
+            }
+            if (v instanceof ScriptTuple t) {
+                Object[] items = new Object[t.items.length];
+                for (int i = 0; i < items.length; i++) items[i] = resolve(t.items[i]);
+                return new ScriptTuple(items, t.pair);
             }
             if (v instanceof MethodRefPending m) return new MethodRef(resolve(m.receiver()), m.name());
             return v;

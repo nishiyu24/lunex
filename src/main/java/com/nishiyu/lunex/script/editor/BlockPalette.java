@@ -64,6 +64,8 @@ public final class BlockPalette {
                 "Counts and repeats (i is usable only inside)"));
         out.add(stmt("control", "control", "foreach", "foreach (var item in new List<int>()) {\n}", "並びの要素ごとにくり返す（item は中だけで使える）",
                 "Repeats for each element (item is usable only inside)"));
+        out.add(stmt("control", "control", "foreach (key, value)", "foreach (var (key, value) in new Dictionary<string, int>()) {\n}",
+                "Dictionary の鍵と値の組ごとにくり返す", "Repeats for each key and value of a Dictionary"));
         out.add(stmt("control", "control", "switch", "switch (0) {\n    case 0:\n        break;\n    default:\n        break;\n}",
                 "値で分ける", "Chooses by value"));
         out.add(stmt("control", "control", "break", "break;", "くり返し・switch を抜ける", "Leaves the loop or switch"));
@@ -74,6 +76,8 @@ public final class BlockPalette {
         out.add(stmt("variable", "variable", "string", "string text = \"\";", "文字列の変数", "String variable"));
         out.add(stmt("variable", "variable", "bool", "bool flag = false;", "真偽の変数", "Boolean variable"));
         out.add(stmt("variable", "variable", "var", "var data = 0;", "型を初期値から決める変数", "Variable typed by its initial value"));
+        out.add(stmt("variable", "variable", "var (a, b)", "var (a, b) = (0, 0);", "タプル・record を分けて変数に入れる",
+                "Splits a tuple or record into variables"));
         out.add(stmt("variable", "variable", "const", "const int LIMIT = 10;", "変えない値", "Constant value"));
         out.add(stmt("function", "function", "function", "void helper() {\n}", "関数を作る（引数と戻り値の型を書く）",
                 "Defines a function (write the parameter and return types)"));
@@ -90,7 +94,7 @@ public final class BlockPalette {
                     new Doc("tick 数だけ待つ（async の関数の中で await する）", "Waits for ticks (await it inside an async function)"), "Task (int ticks)"));
         }
         for (String[] v : new String[][]{{"0", "整数", "Integer"}, {"0.0", "小数", "Decimal"}, {"\"\"", "文字列", "String"},
-                {"true", "真", "True"}, {"false", "偽", "False"}, {"null", "値なし", "No value"}}) {
+                {"(0, 0)", "値の組（タプル）", "Tuple"}, {"true", "真", "True"}, {"false", "偽", "False"}, {"null", "値なし", "No value"}}) {
             out.add(new Item("value", "value", v[0], null, v[0], new Doc(v[1], v[2]), ""));
         }
         for (String[] v : new String[][]{{"a + b", "0 + 0", "足す・つなげる", "Add or concatenate"}, {"a == b", "0 == 0", "等しい", "Equals"},

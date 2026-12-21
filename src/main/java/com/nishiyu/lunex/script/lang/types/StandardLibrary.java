@@ -206,11 +206,12 @@ public final class StandardLibrary {
     }
 
     /**
-     * {@code List<T>} の {@code Count} を呼んだとき（{@code xs.Count()}・{@code xs.Count(x => …)}）の型。C# と同じく List の
+     * {@code List<T>}・{@code Dictionary<K, V>} の {@code Count} を呼んだとき（{@code xs.Count()}・{@code xs.Count(x => …)}）の型。C# と同じく List の
      * 項目 Count（数）ではなく LINQ の Count になる。
      */
     public static Type invokedMember(Type receiver, String name) {
         if (receiver instanceof Type.ListOf l && name.equals("Count")) return linq(name, l.element(), false);
+        if (receiver instanceof Type.MapOf m && name.equals("Count")) return linq(name, Types.elementOf(m), false); // PC-6e
         return member(receiver, name);
     }
 
@@ -319,8 +320,18 @@ public final class StandardLibrary {
             case Type.Seq q -> linq(name, q.element(), q.ordered());
             case Type.MapOf m -> {
                 Type t = MAP_MEMBERS.get(name);
-                yield t == null ? null : Types.substitute(t, Map.of(K, m.key(), V, m.value()));
+                // 辞書は IEnumerable<KeyValuePair<K, V>> でもある（LINQ。PC-6e）
+                yield t == null ? linq(name, Types.elementOf(m), false) : Types.substitute(t, Map.of(K, m.key(), V, m.value()));
             }
+            case Type.Tuple x -> {
+                int i = x.indexOf(name);
+                yield i >= 0 ? x.elements().get(i) : Types.isPrintable(x) ? ENUM_MEMBERS.get(name) : null;
+            }
+            case Type.PairOf p -> switch (name) {
+                case "Key" -> p.key();
+                case "Value" -> p.value();
+                default -> Types.isPrintable(p) ? ENUM_MEMBERS.get(name) : null;
+            };
             default -> null;
         };
     }
@@ -343,7 +354,14 @@ public final class StandardLibrary {
             case Type.Array a -> union(ARRAY_MEMBERS.keySet(), LINQ_MEMBERS.keySet(), AGGREGATES);
             case Type.ListOf l -> union(LIST_MEMBERS.keySet(), LINQ_MEMBERS.keySet(), AGGREGATES);
             case Type.Seq q -> q.ordered() ? union(LINQ_MEMBERS.keySet(), AGGREGATES, ORDERED_MEMBERS.keySet()) : union(LINQ_MEMBERS.keySet(), AGGREGATES);
-            case Type.MapOf m -> MAP_MEMBERS.keySet();
+            case Type.MapOf m -> union(MAP_MEMBERS.keySet(), LINQ_MEMBERS.keySet(), AGGREGATES);
+            case Type.Tuple x -> {
+                Set<String> out = new java.util.LinkedHashSet<>();
+                for (int i = 0; i < x.elements().size(); i++) out.add(x.nameAt(i));
+                if (Types.isPrintable(x)) out.addAll(ENUM_MEMBERS.keySet());
+                yield out;
+            }
+            case Type.PairOf p -> Types.isPrintable(p) ? union(Set.of("Key", "Value"), ENUM_MEMBERS.keySet()) : Set.of("Key", "Value");
             default -> Set.of();
         };
     }

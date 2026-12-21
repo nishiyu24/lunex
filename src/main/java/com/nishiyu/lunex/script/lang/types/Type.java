@@ -74,6 +74,41 @@ public sealed interface Type {
     record MapOf(Type key, Type value) implements Type {
     }
 
+    /**
+     * タプル {@code (int, string)}・{@code (int X, int Z)}（PC-6e）。{@code names} は要素の名前（書かなければ null）で、C# と同じく型の区別には
+     * 使わない（{@link Types#sameType}・{@link Types#isAssignable}）。C# と違って値を書き換えられない（要素への代入は検査で誤り）。
+     */
+    record Tuple(List<Type> elements, List<String> names) implements Type {
+        public Tuple {
+            elements = List.copyOf(elements);
+            names = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(names));
+            if (elements.size() < 2 || names.size() != elements.size()) throw new IllegalArgumentException("tuple");
+        }
+
+        /** 項目の名前（{@code Item2}・{@code X}）の要素の番号。なければ -1。 */
+        public int indexOf(String key) {
+            int i = names.indexOf(key);
+            if (i >= 0) return i;
+            int n = itemNumber(key);
+            return n >= 1 && n <= elements.size() ? n - 1 : -1;
+        }
+
+        /** {@code i} 番目の要素の読み方（名前がなければ {@code Item1}…）。 */
+        public String nameAt(int i) {
+            return names.get(i) != null ? names.get(i) : "Item" + (i + 1);
+        }
+
+        /** {@code Item3} なら 3。この形でなければ 0。 */
+        public static int itemNumber(String key) {
+            if (!key.matches("Item[1-9][0-9]{0,6}")) return 0;
+            return Integer.parseInt(key.substring(4));
+        }
+    }
+
+    /** {@code KeyValuePair<K, V>}（{@code Dictionary<K, V>} を {@code foreach} や LINQ で読んだ要素。PC-6e）。 */
+    record PairOf(Type key, Type value) implements Type {
+    }
+
     /** 完了すると {@code result} を返す処理（{@code async} 関数の戻り値、{@code await} の対象）。値がなければ {@code Task}（結果は void）。 */
     record Task(Type result) implements Type {
     }

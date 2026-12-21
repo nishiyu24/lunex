@@ -127,7 +127,7 @@ public final class Op {
     public static final int SET_ITEM = 73;
     /** {@code List} の添字に入れる（版を進める）。[list, index, value] → [value]。 */
     public static final int SET_LIST_ITEM = 74;
-    /** {@code List}・{@code IEnumerable} の foreach を始める。[src] → [読む並び, 版]。辞書の Keys・Values は今の鍵の写しを読む。 */
+    /** {@code List}・{@code IEnumerable} の foreach を始める。[src] → [読む並び, 版]。辞書と、辞書の Keys・Values は今の鍵の写しを読む。 */
     public static final int ITER_START = 75;
     /**
      * foreach の次の要素。引数: 元・読む並び・版・位置の局所変数の番号と、終わりの飛び先。版が変わっていれば実行時の誤り
@@ -166,7 +166,15 @@ public final class Op {
     /** {@code r with { X = 1 }}。[record, 値…] → [新しい record]。引数: 項目の数 n、続いて n 個の項目の名前の名前表の番号。 */
     public static final int WITH = 83;
 
-    public static final int COUNT = 84;
+    // ---- PC-6e: タプル ----
+    /** タプルを作る。[v0 … vn-1] → [タプル]。引数: 要素の数。 */
+    public static final int NEW_TUPLE = 84;
+    /** タプル・{@code KeyValuePair} の要素を読む。引数: 要素の番号（0 から。{@code Key} は 0、{@code Value} は 1）。 */
+    public static final int TUPLE_ITEM = 85;
+    /** タプルの int の要素を、型表の型が double の所だけ double にする（{@code (int, int)} の値を {@code (double, double)} に入れる）。引数: 型表の番号。 */
+    public static final int CONVERT_TUPLE = 86;
+
+    public static final int COUNT = 87;
 
     private static final String[] NAMES = {
             "CONST", "NULL", "TRUE", "FALSE", "INT", "POP", "DUP",
@@ -183,6 +191,7 @@ public final class Op {
             "E2I", "TO_ENUM",
             "IS_TYPE", "NO_MATCH",
             "CALL_MODULE", "WITH",
+            "NEW_TUPLE", "TUPLE_ITEM", "CONVERT_TUPLE",
     };
 
     /** 決まった引数の数（{@link #MAKE_CLOSURE}・{@link #NEW_OBJECT}・{@link #ARRANGE}・{@link #WITH} は先頭の固定部分だけ）。 */
@@ -192,7 +201,8 @@ public final class Op {
         if (NAMES.length != COUNT) throw new AssertionError("Op names");
         for (int op : new int[]{CONST, INT, LOAD_LOCAL, STORE_LOCAL, NEW_CELL, BOX_LOCAL, LOAD_CELL, STORE_CELL, LOAD_CAPTURE,
                 STORE_CAPTURE, LOAD_MODULE, STORE_MODULE, LOAD_GLOBAL, JUMP, JUMP_IF_FALSE, JUMP_IF_TRUE, JUMP_IF_NULL,
-                JUMP_IF_NOT_NULL, INTERP, GET_MEMBER, SET_MEMBER, CALL, NEW_ARRAY, GET_FIELD, TO_ENUM, IS_TYPE, WITH}) {
+                JUMP_IF_NOT_NULL, INTERP, GET_MEMBER, SET_MEMBER, CALL, NEW_ARRAY, GET_FIELD, TO_ENUM, IS_TYPE, WITH, NEW_TUPLE,
+                TUPLE_ITEM, CONVERT_TUPLE}) {
             OPERANDS[op] = 1;
         }
         for (int op : new int[]{MAKE_CLOSURE, JUMP_IF_PRESENT, CHECK_TYPE, CALL_METHOD, CALL_MODULE}) OPERANDS[op] = 2;

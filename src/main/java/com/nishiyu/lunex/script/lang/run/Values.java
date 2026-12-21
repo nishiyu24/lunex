@@ -13,6 +13,7 @@ import java.util.Map;
  *       {@code null} は Java の null</li>
  *   <li>配列と {@code List<T>} は {@link ScriptArray}、オブジェクト・{@code Dictionary}・dynamic のオブジェクトは {@link ScriptMap}、
  *       辞書の {@code Keys}・{@code Values} は {@link ScriptView}、関数は {@link Closure} か {@link MethodRef}、
+ *       タプルと {@code KeyValuePair} は {@link ScriptTuple}（PC-6e）、
  *       完了を待てる処理は {@link ScriptTask}、ゲームの値は {@link HostValue}、enum の値は {@link EnumValue}（PC-6a）</li>
  * </ul>
  */
@@ -37,6 +38,18 @@ public final class Values {
 
     /** {@code ==}。数は値で比べ（int と double も）、ゲームの値は識別子で、配列・オブジェクト・関数は同じものかで比べる。 */
     public static boolean equal(Object a, Object b) {
+        return equal(a, b, a instanceof ScriptMap || a instanceof ScriptTuple ? new long[1] : null); // 数えるのは record とタプルだけ
+    }
+
+    /** {@link #equal(Object, Object)}。{@code compared[0]} に、中まで比べた record・タプルの数を足す（予算に使う）。 */
+    static boolean equal(Object a, Object b, long[] compared) {
+        // タプルの == は要素ごとの ==（C# と同じ。NaN を含めば同じ値でも等しくない）。入れ子の深さは型で決まる（上限あり）
+        if (a instanceof ScriptTuple x && b instanceof ScriptTuple y) {
+            compared[0]++;
+            if (x.items.length != y.items.length) return false;
+            for (int i = 0; i < x.items.length; i++) if (!equal(x.items[i], y.items[i], compared)) return false;
+            return true;
+        }
         // 同じ値の箱どうしでも NaN は等しくない（C# の double の ==）
         if (a == b) return !(a instanceof Double d && d.isNaN());
         if (a == null || b == null) return false;
@@ -58,7 +71,7 @@ public final class Values {
         }
         // record は同じ名前で、項目がすべて等しければ等しい（C# の record の Equals。配列の項目は参照で比べる）
         if (a instanceof ScriptMap x && b instanceof ScriptMap y && x.record != null && x.record.equals(y.record)) {
-            return Records.equal(x, y, new long[1]);
+            return Records.equal(x, y, compared);
         }
         return false;
     }
@@ -79,6 +92,7 @@ public final class Values {
             case ScriptMap m -> m.record != null ? m.record : "object";
             case ScriptView w -> "IEnumerable";
             case Linq.Seq q -> "IEnumerable";
+            case ScriptTuple t -> t.pair ? "KeyValuePair" : "tuple";
             case Closure c -> "function";
             case MethodRef m -> "function";
             case ScriptTask t -> "Task";
@@ -99,6 +113,7 @@ public final class Values {
             case null -> "";
             case Boolean b -> b ? "True" : "False";
             case ScriptMap m when m.record != null -> Records.text(m);
+            case ScriptTuple t -> Records.text(t);
             default -> display(v);
         };
     }
@@ -114,6 +129,7 @@ public final class Values {
             case EnumValue e -> e.text();
             case ScriptArray a -> displayContainer(a);
             case ScriptMap m when m.record != null -> Records.text(m);
+            case ScriptTuple t -> Records.text(t);
             case ScriptMap m -> displayContainer(m);
             case ScriptView w -> displayContainer(w);
             case HostValue h -> h.hostType() + "(" + h.hostId() + ")";
@@ -199,6 +215,14 @@ public final class Values {
                 }
                 sb.append('}');
             }
+            // KeyValuePair は {"Key":…,"Value":…}（C# の JsonSerializer と同じ）。タプルは C# では {} になって中身が消えるので、誤りにする
+            case ScriptTuple t when t.pair -> {
+                sb.append("{\"Key\":");
+                writeJson(sb, t.items[0], depth + 1);
+                sb.append(",\"Value\":");
+                writeJson(sb, t.items[1], depth + 1);
+                sb.append('}');
+            }
             default -> throw new ScriptError(RuntimeCode.JSON_UNSUPPORTED, typeName(v));
         }
     }
@@ -257,6 +281,7 @@ public final class Values {
             case ScriptArray a -> a;
             case ScriptMap m -> m;
             case ScriptView w -> w;
+            case ScriptTuple t -> t;
             case Closure c -> c;
             case MethodRef m -> m;
             case ScriptTask t -> t;

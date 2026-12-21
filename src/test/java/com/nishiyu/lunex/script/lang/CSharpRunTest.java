@@ -771,9 +771,236 @@ class CSharpRunTest {
             Console.WriteLine(string.Join(",", xs));
             """);
 
+    /** タプル・分解・KeyValuePair・辞書の foreach（PC-6e）。 */
+    static final List<String> TUPLE_CASES = List.of(
+            // 文字・比較（== は NaN を等しくしない、Equals を使うところは等しくする）・要素数の多いタプル
+            """
+            record W(int X, double? D);
+            @@
+            Console.WriteLine((1, "a", true, 1.5));
+            (int, string?, W?) n = (1, null, null);
+            Console.WriteLine(n);
+            Console.WriteLine($"[{n}] " + (1, (2, 3)) + new W(1, null));
+            Console.WriteLine((1, 2, 3, 4, 5, 6, 7, 8, 9, 10));
+            Console.WriteLine((new W(1, 2), new W(3, null)));
+            double z = 0.0;
+            double nan = z / z;
+            var a = (nan, 1);
+            var b = (nan, 1);
+            Console.WriteLine(a == b);
+            Console.WriteLine(a != b);
+            Console.WriteLine(a == a);
+            List<(double, int)> l = [a, (0.0, 2), (-0.0, 2)];
+            Console.WriteLine(l.Contains(b));
+            Console.WriteLine(l.IndexOf((-0.0, 2)));
+            Console.WriteLine(l.Distinct().Count());
+            Console.WriteLine((0.0, 1) == (-0.0, 1));
+            Console.WriteLine((1, 2.0) == (1.0, 2));
+            Console.WriteLine((1, (2, "a")) == (1.0, (2, "a")));
+            Console.WriteLine((new W(1, nan), 1) == (new W(1, nan), 1));
+            Console.WriteLine((1, "a") == (1, null));
+            int[] xs = [1];
+            Console.WriteLine((xs, 1) == (xs, 1));
+            Console.WriteLine(new W(1, 2) == new W(1, 2) && (1, 2).ToString() == "(1, 2)");
+            (int, int)? q = null;
+            Console.WriteLine($"{q}|{q == null}|{q?.Item1}|{q ?? (7, 8)}");
+            q = (5, 6);
+            Console.WriteLine($"{q}|{q == (5, 6)}|{q?.Item2}");
+            """,
+            // 分解: 評価の順（左の受け手と添字 → 右の要素 → 代入）、入れ替え、入れ子、破棄、record
+            """
+            static int L(string s, int v) { Console.WriteLine(s); return v; }
+            static int[] A(string s, int[] v) { Console.WriteLine(s); return v; }
+            record W(int X, (int A, string B) P);
+            int f; int g = 9;
+            void Swap() => (f, g) = (g, f);
+            @@
+            int[] xs = [0, 0, 0];
+            Dictionary<string, int> d = new();
+            (A("a0", xs)[L("i0", 0)], A("a1", xs)[L("i1", 1)], d["k" + L("k", 1)]) = (L("v0", 5), L("v1", 6), L("v2", 7));
+            Console.WriteLine(string.Join(",", xs) + d["k1"]);
+            (xs[0], xs[1]) = (xs[1], xs[0]);
+            Console.WriteLine(string.Join(",", xs));
+            int i = 0;
+            (i, xs[i]) = (2, 100);
+            Console.WriteLine(i + " " + string.Join(",", xs));
+            int a = 1; int b = 2; int c = 3;
+            (a, b, c) = (c, a, b);
+            Console.WriteLine($"{a}{b}{c}");
+            Swap();
+            Console.WriteLine($"{f}{g}");
+            var (x, (p, q)) = new W(1, (2, "b"));
+            Console.WriteLine($"{x}{p}{q}");
+            ((a, b), var e) = ((b, a), $"{a}{b}");
+            Console.WriteLine($"{a}{b}{e}");
+            (_, var last) = (L("discard", 1), L("last", 2));
+            Console.WriteLine(last);
+            (double m, double n) = (1, 2);
+            Console.WriteLine(m / n);
+            (int, int) ii = (3, 4);
+            (double, double) dd = ii;
+            Console.WriteLine(dd.Item1 / dd.Item2);
+            var (r, s, t) = new Pos(7, 8, 9);
+            Console.WriteLine(r + s + t);
+            var same = (g: 1, h: 2);
+            var copy = same;
+            same = (same.h, same.g);
+            Console.WriteLine($"{same} {copy}");
+            int k = 3;
+            var w = (k, k: 4);
+            Console.WriteLine(w.k);
+            """,
+            // 辞書の foreach と KeyValuePair。途中の書き換え・削除、並びとしての辞書
+            """
+            static bool Log(string s, bool r) { Console.WriteLine(s); return r; }
+            @@
+            Dictionary<string, int> d = new();
+            d["a"] = 1; d["b"] = 2; d["c"] = 3; d["d"] = 4;
+            d.Remove("b");
+            d["e"] = 5;
+            foreach (var kv in d) Console.WriteLine($"{kv} {kv.Key} {kv.Value}");
+            foreach (var (k, v) in d) {
+                if (k == "a") { d["c"] = 30; d.Remove("d"); }
+                Console.WriteLine(k + v);
+            }
+            IEnumerable<KeyValuePair<string, int>> q = d;
+            d["z"] = 0;
+            Console.WriteLine(q.Count());
+            Console.WriteLine(string.Join(", ", d));
+            Console.WriteLine(string.Join(", ", d.OrderBy(kv => kv.Value).Select(kv => kv.Key + kv.Value)));
+            Console.WriteLine(string.Join(", ", d.Where(kv => Log("w" + kv.Key, kv.Value > 1)).Skip(1).Take(2)));
+            Console.WriteLine(d.First());
+            Console.WriteLine(d.Last(kv => Log("l" + kv.Key, kv.Value == 5)));
+            Console.WriteLine(d.Contains(d.First()));
+            var list = d.ToList();
+            d["a"] = 100;
+            Console.WriteLine(list[0]);
+            Console.WriteLine(d.Contains(list[0]));
+            Console.WriteLine(list.Contains(d.Skip(1).First()));
+            list.AddRange(d);
+            Console.WriteLine(list.Count + " " + list.Distinct().Count());
+            Console.WriteLine(new List<KeyValuePair<string, int>>(d).Count);
+            Console.WriteLine(d.Reverse().First());
+            var inv = d.ToDictionary(kv => kv.Value, kv => kv.Key);
+            Console.WriteLine(inv[100]);
+            Console.WriteLine(d.Sum(kv => kv.Value) + " " + d.Max(kv => kv.Value) + " " + d.All(kv => kv.Value >= 0) + " " + d.Any(kv => kv.Key == "q"));
+            Dictionary<string, string?> ns = new();
+            ns["x"] = null;
+            foreach (var kv in ns) Console.WriteLine(kv);
+            foreach (var kv in d) { d.Clear(); Console.WriteLine(kv.Key); }
+            Console.WriteLine(d.Count());
+            """,
+            // 辞書の鍵・Distinct・並べ替え
+            """
+            enum E { B, A }
+            record R(string N, (int, int) P);
+            @@
+            Dictionary<(int X, int Z), string> grid = new();
+            grid[(1, 2)] = "a";
+            grid[(1, 2)] = "b";
+            grid.Add((3, 4), "c");
+            Console.WriteLine(grid.Count + grid[(1, 2)] + grid.ContainsKey((3, 5)) + grid.ContainsKey((3, 4)));
+            foreach (var ((x, z), v) in grid) Console.WriteLine($"{x},{z}={v}");
+            foreach (var k in grid.Keys) Console.WriteLine(k.X + k.Z);
+            Dictionary<(string?, E, bool), int> mixed = new();
+            mixed[(null, E.A, true)] = 1;
+            mixed[(null, E.A, false)] = 2;
+            mixed[("", E.A, true)] = 3;
+            Console.WriteLine(mixed.Count + " " + mixed[(null, E.A, true)]);
+            Dictionary<(double, int), int> dbl = new();
+            dbl[(0.0, 1)] = 1;
+            dbl[(-0.0, 1)] = 2;
+            Console.WriteLine(dbl.Count + " " + dbl[(0.0, 1)]);
+            foreach (var kv in dbl) Console.WriteLine(kv);
+            double zero = 0.0;
+            dbl[(zero / zero, 1)] = 5;
+            Console.WriteLine(dbl[(zero / zero, 1)]);
+            List<(int, string?)> l = [(2, "a"), (1, "b"), (1, null), (2, "B"), (1, "a")];
+            Console.WriteLine(string.Join(" ", l.OrderBy(t => t)));
+            Console.WriteLine(string.Join(" ", l.OrderByDescending(t => t)));
+            Console.WriteLine(string.Join(" ", l.OrderBy(t => (t.Item2, -t.Item1))));
+            Console.WriteLine(l.Max());
+            Console.WriteLine(l.Min());
+            Console.WriteLine(l.Min(t => (t.Item1, E.A, t.Item1 > 1)));
+            List<R> rs = [new R("a", (1, 2)), new R("a", (1, 2)), new R("a", (1, 3))];
+            Console.WriteLine(rs.Distinct().Count() + " " + (rs[0] == rs[1]) + " " + (rs[0] == rs[2]) + " " + rs[2]);
+            Console.WriteLine(string.Join(" ", l.Select(t => (Len: t.Item2?.Length, t.Item1)).Distinct()));
+            """,
+            // foreach の変数は反復ごと、for の変数は全体で 1 つ、既定値、条件式、関数の戻り値
+            """
+            (int, bool) field; (int A, double B) named; static (int Q, int R) DivMod(int a, int b) => (a / b, a % b);
+            @@
+            Console.WriteLine(field);
+            Console.WriteLine(named);
+            List<Func<int>> fs = [];
+            foreach (var (a, b) in new List<(int, int)>([(1, 2), (3, 4)])) fs.Add(() => a * 10 + b);
+            foreach (var f in fs) Console.WriteLine(f());
+            fs.Clear();
+            for (var (i, j) = (0, 3); i < j; (i, j) = (i + 1, j - 1)) fs.Add(() => i * 10 + j);
+            foreach (var f in fs) Console.WriteLine(f());
+            int k = 0;
+            while (k < 2) { var (c, _) = (k, 0); fs.Add(() => c); k++; }
+            Console.WriteLine(fs[2]() + fs[3]());
+            var (q, r) = DivMod(17, 5);
+            Console.WriteLine($"{q} {r} {DivMod(9, 4).R}");
+            var mix = q > 3 ? (1, 2.5) : (2, 3.5);
+            (double, string?) t = q > 5 ? (1, "a") : (2, null);
+            Console.WriteLine($"{mix} {t} {t.Item1 / 4}");
+            var sw = q switch { 3 => ("three", 3), _ => ("other", 0) };
+            Console.WriteLine(sw);
+            (int n, int m) p = (1, 2);
+            Func<int> late = () => p.n + p.m;
+            p = (10, 20);
+            Console.WriteLine(late());
+            List<(string Name, int Pri)> jobs = [("x", 3), ("y", 1)];
+            jobs[0] = (jobs[0].Name, 0);
+            foreach (var job in jobs.OrderBy(j => j.Pri)) Console.WriteLine(job.Name);
+            if (k > 0) (k, q) = (q, k);
+            Console.WriteLine(k + " " + q);
+            """,
+            // 辞書を IEnumerable として渡す・null になりうるタプル・深い変換
+            """
+            static int Total(IEnumerable<KeyValuePair<string, int>> q) { int s = 0; foreach (var (k, v) in q) s += v; foreach (var kv in q) s += kv.Value; return s + q.Count(); }
+            @@
+            Dictionary<string, int> d = new();
+            d["a"] = 1; d["b"] = 2;
+            Console.WriteLine(Total(d) + " " + Total(d.ToList()) + " " + Total(d.Where(kv => kv.Value > 1)));
+            IEnumerable<KeyValuePair<string, int>> q = d;
+            Console.WriteLine(q.First() + " " + q.Last().Key + " " + q.Contains(q.First()) + " " + q.Any(kv => kv.Key == "b"));
+            Console.WriteLine(string.Join("|", q.Reverse()) + string.Join("|", q.Distinct()) + string.Join("|", q.Skip(1)) + string.Join("|", q.Take(1)));
+            Console.WriteLine(q.Single(kv => kv.Value == 2));
+            List<(int, int)?> l = [(1, 2), null, (0, 9)];
+            Console.WriteLine($"{l.Max()} {l.Min()} {l.Contains(null)} {l.IndexOf((0, 9))} {l.Distinct().Count()}");
+            Console.WriteLine(string.Join(" ", l.OrderBy(t => t).Select(t => t?.Item2 ?? -1)));
+            (int, int)? t = null;
+            var u = t ?? (7, 0.5);
+            Console.WriteLine(u);
+            t ??= (1, 2);
+            Console.WriteLine($"{t} {t == (1, 2)} {t != null}");
+            ((int, int), int?) deep = ((1, 2), 3);
+            ((double, double), double?) wide = deep;
+            Console.WriteLine(wide.Item1.Item1 / 2 + " " + ((wide.Item2 ?? 0) / 2) + " " + (wide == deep) + " " + wide);
+            ((double a, double b), double? c) = deep;
+            Console.WriteLine(a / 4 + b + (c ?? 0) / 2);
+            (double, int)? up = t;
+            Console.WriteLine((up?.Item1 ?? 0) / 4);
+            List<(double, string)> made = [];
+            foreach (var (n, s) in new List<(int, string)>([(1, "x"), (3, "y")])) made.Add((n, s));
+            Console.WriteLine(made.Sum(m => m.Item1 / 2) + " " + made.Max(m => m.Item1 / 2));
+            double z = 0.0;
+            List<(double, int)> odd = [(1, 1), (z / z, 1), (-1, 1), (z / z, 0)];
+            Console.WriteLine(string.Join(" ", odd.OrderBy(o => o)) + " " + odd.Max() + " " + odd.Min());
+            """);
+
     @Test
     void programsPrintTheSameAsDotNet() throws IOException {
         assertSameAsDotNet(CASES, "run");
+    }
+
+    /** タプルと辞書の foreach（PC-6e）: 評価の順・比較・文字・鍵・並べ替えが .NET と同じ。 */
+    @Test
+    void tuplesPrintTheSameAsDotNet() throws IOException {
+        assertSameAsDotNet(TUPLE_CASES, "tuple");
     }
 
     /** LINQ（PC-6c）: 結果だけでなく、渡した関数を呼ぶ順と回数（関数の中で書き出す）も .NET と同じ。 */

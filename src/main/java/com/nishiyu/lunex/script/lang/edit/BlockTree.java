@@ -200,6 +200,8 @@ public final class BlockTree {
             case WithInit i -> i.name == id;
             case UsingDirective u -> u.name == id;
             case ForEach f -> f.name == id;
+            case DeclExpr d -> d.name == id;
+            case TupleElement t -> t.name == id;
             case Member m -> m.property == id;
             case NamedArg na -> na.name == id;
             case TypePattern tp -> tp.designation == id;

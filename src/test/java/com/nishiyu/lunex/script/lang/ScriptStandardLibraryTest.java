@@ -389,8 +389,9 @@ class ScriptStandardLibraryTest {
                 failing("var d = new Dictionary<string, int>();\nd[\"a\"] = 1;\nforeach (var k in d.Keys) {\n    d[k + \"x\"] = 1;\n}").code());
         assertEquals(List.of("5,5"),
                 run("var d = new Dictionary<string, int>();\nd[\"a\"] = 1;\nd[\"b\"] = 2;\nforeach (var k in d.Keys) {\n    d[k] = 5;\n}\nConsole.WriteLine(string.Join(\",\", d.Values));"));
-        // 辞書そのものは回せない（KeyValuePair は PC-2 では入れない）
-        assertEquals(List.of("2:not_iterable"), codes("var d = new Dictionary<string, int>();\nforeach (var e in d) {}"));
+        // 辞書そのものも回せる（KeyValuePair。PC-6e）
+        assertEquals(List.of("[a, 1]"), run("var d = new Dictionary<string, int>();\nd[\"a\"] = 1;\nforeach (var e in d) {\n    Console.WriteLine(e);\n}"));
+        assertEquals(List.of("1:not_iterable"), codes("foreach (var e in 1) {}"));
     }
 
     // ------------------------------------------------------------------
@@ -517,9 +518,9 @@ class ScriptStandardLibraryTest {
 
     @Test
     void olderSnapshotFormatsAreRejected() {
-        assertEquals(6, Snapshot.FORMAT_VERSION); // PC-6c: LINQ の状態
-        assertEquals(7, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6d: record と with
-        assertEquals(7, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6d: CALL_MODULE・WITH
+        assertEquals(7, Snapshot.FORMAT_VERSION); // PC-6e: タプルと KeyValuePair
+        assertEquals(8, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6e: タプル・分解・辞書の foreach
+        assertEquals(8, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6e: NEW_TUPLE・TUPLE_ITEM・CONVERT_TUPLE
     }
 
     // ------------------------------------------------------------------

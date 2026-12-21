@@ -68,7 +68,7 @@ public final class Completion {
             // PC-6: 型の宣言・パターン・with
             "enum", "record", "is", "with");
     static final List<String> BUILTIN_TYPES = List.of("int", "double", "bool", "string", "void", "dynamic", "Task", "Func", "Action", "Predicate", "Converter",
-            "List", "Dictionary", "IEnumerable", "IOrderedEnumerable");
+            "List", "Dictionary", "IEnumerable", "IOrderedEnumerable", "KeyValuePair");
 
     private Completion() {
     }

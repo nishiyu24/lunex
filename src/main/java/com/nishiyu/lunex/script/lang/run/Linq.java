@@ -888,7 +888,7 @@ final class Linq {
             while (index < keys.length) {
                 Object k = keys[index++];
                 if (!view.source.entries.containsKey(k)) continue;
-                current = view.keys ? k : view.source.entries.get(k);
+                current = view.at(k);
                 return Boolean.TRUE;
             }
             current = null;
@@ -2208,7 +2208,15 @@ final class Linq {
         return switch (src) {
             case ScriptArray a -> new Const(a.indexOf(value) >= 0);
             case ScriptView w -> {
-                if (w.keys) {
+                if (w.kind == ScriptView.Kind.PAIRS) {
+                    // Dictionary の ICollection<KeyValuePair<K, V>>.Contains は、鍵で引いて値を比べる
+                    ScriptTuple p = (ScriptTuple) value;
+                    Object k = p.items[0];
+                    if (k == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "key");
+                    k = ScriptSeqs.key(k);
+                    yield new Const(w.source.entries.containsKey(k) && ScriptSeqs.itemEquals(w.source.entries.get(k), p.items[1]));
+                }
+                if (w.kind == ScriptView.Kind.KEYS) {
                     if (value == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "key");
                     yield new Const(w.source.entries.containsKey(ScriptSeqs.key(value)));
                 }
@@ -2434,6 +2442,14 @@ final class Linq {
         if (a instanceof String x && b instanceof String y) return Integer.signum(x.compareTo(y));
         if (a instanceof Boolean x && b instanceof Boolean y) return Boolean.compare(x, y);
         if (a instanceof EnumValue x && b instanceof EnumValue y) return Integer.compare(x.value(), y.value());
+        // タプルは要素を前から順に比べる（.NET の ValueTuple の CompareTo。PC-6e）
+        if (a instanceof ScriptTuple x && b instanceof ScriptTuple y && !x.pair && !y.pair && x.items.length == y.items.length) {
+            for (int i = 0; i < x.items.length; i++) {
+                int c = compareKeys(x.items[i], y.items[i]);
+                if (c != 0) return c;
+            }
+            return 0;
+        }
         throw new ScriptError(RuntimeCode.HOST_ERROR, "Comparer", Values.typeName(a) + " and " + Values.typeName(b) + " cannot be compared");
     }
 
@@ -2448,6 +2464,7 @@ final class Linq {
             case EnumValue e -> e.type().name().hashCode() * 31 + e.value();
             case HostValue h -> h.hostId().hashCode();
             case ScriptMap m when m.record != null -> Records.hash(m);
+            case ScriptTuple t -> t.hashCode();
             case Closure c -> System.identityHashCode(c.proto);
             case MethodRef m -> m.name().hashCode();
             case Namespace n -> n.name().hashCode();

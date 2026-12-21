@@ -302,9 +302,13 @@ public final class BlockView {
             }
             case ForEach f -> {
                 r.kw("foreach");
-                if (f.type == null) r.kw("var");
-                else r.add(type(f.type));
-                r.add(new Var(f.name.name, tree.id(f.name), "local", typeOf(f.name), f.body.span().start(), f.body.span().end()));
+                if (f.target != null) {
+                    r.add(slot("target", f.target)); // foreach (var (k, v) in …)（PC-6e）
+                } else {
+                    if (f.type == null) r.kw("var");
+                    else r.add(type(f.type));
+                    r.add(new Var(f.name.name, tree.id(f.name), "local", typeOf(f.name), f.body.span().start(), f.body.span().end()));
+                }
                 r.kw("in").add(slot("items", f.iterable));
                 r.body(body(f, "body", f.body));
             }
@@ -468,6 +472,15 @@ public final class BlockView {
                 list(r, a.elements, a.multiline, "item");
                 r.punct("]");
             }
+            case TupleExpr t -> {
+                // (1, "a")・分解の左 var (a, b)・(int a, xs[0])（PC-6e）。宣言する変数は札、ほかは式の欄
+                cat = t.form == TupleExpr.Form.PLAIN && t.elements.stream().noneMatch(DeclExpr.class::isInstance) ? "value" : "variable";
+                tuple(r, t);
+            }
+            case DeclExpr d -> {
+                cat = "variable";
+                declared(r, d);
+            }
             case NamedArg n -> {
                 // speed: 1.2（呼び出しの引数の中だけ。名前と値の 2 つの欄）
                 cat = "value";
@@ -567,6 +580,46 @@ public final class BlockView {
             }
         }
         return view(e, cat, false, r);
+    }
+
+    private void tuple(Rows r, TupleExpr t) {
+        if (t.form == TupleExpr.Form.VAR) r.kw("var");
+        r.punct("(");
+        for (int i = 0; i < t.elements.size(); i++) {
+            if (i > 0) r.punct(",");
+            switch (t.elements.get(i)) {
+                case DeclExpr d -> declared(r, d);
+                case TupleExpr inner when inner.form != TupleExpr.Form.PLAIN -> tuple(r, inner);
+                case Expr e -> r.add(slot("item", e));
+            }
+        }
+        r.punct(")");
+    }
+
+    /** 分解で宣言する変数（破棄 {@code _} は札にしない）。 */
+    private void declared(Rows r, DeclExpr d) {
+        if (!d.bare) {
+            if (d.type == null) r.kw("var");
+            else r.add(type(d.type));
+        }
+        if (d.isDiscard()) {
+            r.add(new Text("_", "kw"));
+            return;
+        }
+        int[] scope = scopeOfDeconstructed(d);
+        r.add(new Var(d.name.name, tree.id(d.name), "local", typeOf(d.name), scope[0], scope[1]));
+    }
+
+    /** 分解で宣言した変数を参照できる範囲（foreach なら本体、for の頭なら for の終わりまで、文ならその後から並びの終わりまで）。 */
+    private int[] scopeOfDeconstructed(DeclExpr d) {
+        Node child = d;
+        for (Node p = tree.parent(d); p != null; child = p, p = tree.parent(p)) {
+            if (p instanceof ForEach f) return new int[]{f.body.span().start(), f.body.span().end()};
+            if (p instanceof For f) return new int[]{child.span().end(), f.span().end()};
+            if (p instanceof Stmt s && tree.listOf(s) != null) return new int[]{s.span().end(), containerEnd(tree.listOf(s))};
+            if (p instanceof Lambda || p instanceof FunctionDecl) return new int[]{child.span().end(), p.span().end()};
+        }
+        return new int[]{d.span().end(), d.span().end()};
     }
 
     // ==========================================

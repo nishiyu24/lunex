@@ -79,6 +79,7 @@ public final class TypeResolver {
                     }
                     yield inner == Types.ERROR ? inner : Types.nullable(inner);
                 }
+                case Ast.TupleType t -> tuple(t, env);
                 case Ast.LiteralType l -> new Type.StringLiteral(l.value);
                 case Ast.ObjectType o -> {
                     Map<String, Type.Field> fields = new LinkedHashMap<>();
@@ -124,6 +125,42 @@ public final class TypeResolver {
             allowVoid = saved;
         }
     }
+
+    /** タプルの型（PC-6e）。要素の名前は {@link #tupleNameProblem} の規則で、重なりは誤り。 */
+    private Type tuple(Ast.TupleType t, Map<String, Type> env) {
+        List<Type> elements = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        boolean bad = false;
+        for (Ast.TupleElement e : t.elements) {
+            Type et = resolve(e.type, env);
+            bad |= et == Types.ERROR;
+            elements.add(et);
+            String name = e.name == null ? null : e.name.name;
+            if (name != null && (!validTupleName(name, names.size()) || names.contains(name))) {
+                report.accept(Diagnostic.of(DiagCode.TUPLE_ELEMENT_NAME, e.name.span(), name));
+                name = null;
+            }
+            names.add(name);
+        }
+        if (bad) return Types.ERROR;
+        Type.Tuple type = new Type.Tuple(elements, names);
+        if (Types.size(type) > Types.MAX_TUPLE_SIZE) {
+            report.accept(Diagnostic.of(DiagCode.TUPLE_TOO_LARGE, t.span(), Types.MAX_TUPLE_SIZE));
+            return Types.ERROR;
+        }
+        return type;
+    }
+
+    /**
+     * タプルの {@code index} 番目（0 から）の要素の名前に使えるか。C# と同じく {@code ItemN} は N 番目だけ（CS8125）、
+     * {@code Rest} とタプルが持つメソッドの名前は使えない（CS8126）。
+     */
+    public static boolean validTupleName(String name, int index) {
+        int item = Type.Tuple.itemNumber(name);
+        return item > 0 ? item == index + 1 : !TUPLE_RESERVED.contains(name);
+    }
+
+    private static final java.util.Set<String> TUPLE_RESERVED = java.util.Set.of("Rest", "ToString", "Equals", "GetHashCode", "CompareTo", "Deconstruct");
 
     private Type named(Ast.NamedType n, Map<String, Type> env, boolean voidAllowed) {
         switch (n.name) {
@@ -174,6 +211,12 @@ public final class TypeResolver {
                     return Types.ERROR;
                 }
                 return new Type.MapOf(key, args.get(1));
+            }
+            case "KeyValuePair" -> {
+                // 辞書の要素（foreach・LINQ。PC-6e）。鍵の型の制限は辞書の側だけ（C# と同じ）
+                List<Type> args = resolveArgs(n, env);
+                if (!arity(n, args, 2)) return Types.ERROR;
+                return args.contains(Types.ERROR) ? Types.ERROR : new Type.PairOf(args.get(0), args.get(1));
             }
             case "List" -> {
                 List<Type> args = resolveArgs(n, env);

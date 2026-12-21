@@ -67,8 +67,6 @@ public enum DiagCode {
     UNSUPPORTED_ARRAY_CREATION(ERROR, "new T[n]・new T[] { … } は使えません。コレクション式 [ … ] を型のある変数に入れます",
             "new T[n] and new T[] { … } are not supported; assign a collection expression [ … ] to a typed variable"),
     UNSUPPORTED_SPREAD(ERROR, "展開 .. は使えません", "The spread element .. is not supported"),
-    UNSUPPORTED_DESTRUCTURING(ERROR, "分解代入は使えません。1 つずつ取り出してください",
-            "Deconstruction is not supported; read each value separately"),
     UNSUPPORTED_GENERATOR(ERROR, "yield は使えません", "yield is not supported"),
     UNSUPPORTED_LABEL(ERROR, "ラベルと goto は使えません", "Labels and goto are not supported"),
     UNSUPPORTED_COMMA(ERROR, "for の初期化・更新にカンマで式を並べることはできません。1 つにするか、ループの中で書きます",
@@ -151,8 +149,8 @@ public enum DiagCode {
             "The return type of an async function must be Task or Task<T>"),
     UNKNOWN_TYPE(ERROR, "{0} という型はありません", "Unknown type {0}"),
     TYPE_ARGUMENT_COUNT(ERROR, "{0} 型の型引数は {1} 個です", "Type {0} takes {1} type arguments"),
-    NOT_ITERABLE(ERROR, "foreach で回せるのは配列・List・IEnumerable だけです（{0} 型です。Dictionary は .Keys を回します）",
-            "foreach needs an array, a List or an IEnumerable (got {0}; for a Dictionary, loop over .Keys)"),
+    NOT_ITERABLE(ERROR, "foreach で回せるのは配列・List・Dictionary・IEnumerable だけです（{0} 型です）",
+            "foreach needs an array, a List, a Dictionary or an IEnumerable (got {0})"),
     INDEX_TYPE(ERROR, "{0} 型は [] で読めません", "Type {0} cannot be indexed"),
     NOT_CONSTRUCTIBLE(ERROR, "{0} は new で作れません（new で作れるのは List・Dictionary と、Pos などの値の型だけです）",
             "{0} cannot be created with new (only List, Dictionary and record types such as Pos can)"),
@@ -177,8 +175,8 @@ public enum DiagCode {
             "{0} cannot be used with {1} (C# returns 0 or false instead of null when nothing is found); use {2}"),
     STRING_INDEX(ERROR, "文字列の添字 [] は使えません（C# では char 型になります）。1 文字の文字列は {0}.Substring(i, 1) で取り出します",
             "Strings cannot be indexed with [] (C# returns a char); use {0}.Substring(i, 1) for a one-character string"),
-    DICTIONARY_KEY(ERROR, "Dictionary の鍵にできるのは int・double・bool・string と enum だけです（{0} 型です）",
-            "Dictionary keys must be int, double, bool, string or an enum ({0} was given)"),
+    DICTIONARY_KEY(ERROR, "Dictionary の鍵にできるのは int・double・bool・string・enum と、それらのタプルだけです（{0} 型です）",
+            "Dictionary keys must be int, double, bool, string, an enum or a tuple of them ({0} was given)"),
 
     // ---- 台帳の API の C# の書き方（PC-3） ----
     NAMED_ARGUMENT_ORDER(ERROR, "名前付き引数の後に、名前のない引数は置けません", "A positional argument cannot follow a named argument"),
@@ -233,8 +231,8 @@ public enum DiagCode {
             "The pattern variable {0} cannot be used inside a local function (lambdas can use it)"),
 
     // ---- LINQ（PC-6c） ----
-    NOT_COMPARABLE(ERROR, "{1} は {0} 型の値の大小を比べられません（比べられるのは int・double・string・bool・enum と、その T?）",
-            "{1} cannot compare values of type {0} (only int, double, string, bool, enums and their T? can be compared)"),
+    NOT_COMPARABLE(ERROR, "{1} は {0} 型の値の大小を比べられません（比べられるのは int・double・string・bool・enum とそのタプル、その T?）",
+            "{1} cannot compare values of type {0} (only int, double, string, bool, enums, tuples of them and their T? can be compared)"),
     LINQ_METHOD_GROUP(ERROR, "{0} はメソッドのまま渡せません（呼び方が要素の型・引数で変わるため）。ラムダで包みます（() => xs.{0}()）",
             "{0} cannot be used as a method group (its overload depends on the element type and arguments); wrap it in a lambda (() => xs.{0}())"),
 
@@ -256,7 +254,24 @@ public enum DiagCode {
     WITH_NOT_RECORD(ERROR, "with は record の値にだけ使えます（{0} は record ではありません）",
             "with can only be used on a record value ({0} is not a record)"),
     CONSTANT_CYCLE(ERROR, "const {0} の値が、自分自身を使って決まっています", "The value of the constant {0} depends on itself"),
-    DUPLICATE_INITIALIZER(ERROR, "項目 {0} を 2 回書いています", "The property {0} is set more than once");
+    DUPLICATE_INITIALIZER(ERROR, "項目 {0} を 2 回書いています", "The property {0} is set more than once"),
+
+    // ---- タプルと分解（PC-6e） ----
+    TUPLE_ELEMENT_NAME(ERROR, "タプルの要素の名前に {0} は使えません（同じ名前が 2 つあるか、ItemN・ToString などタプルが持つ名前です）",
+            "{0} cannot name this tuple element (it is used twice, or tuples already have it, like ItemN or ToString)"),
+    TUPLE_READ_ONLY(ERROR, "{0} は変更できません（タプルと KeyValuePair の要素は作るときだけ決まります。t = (…) のように新しい値を入れます）",
+            "{0} cannot be changed (tuple and KeyValuePair elements are set only when the value is created; assign a new value such as t = (…))"),
+    TUPLE_TOO_LARGE(ERROR, "タプルの型が大きすぎます（入れ子を含めた要素の上限 {0}）",
+            "The tuple type is too large (limit {0} elements, including nested ones)"),
+    NULLABLE_TUPLE(ERROR, "{0} は {1} 型なので、そのままでは使えません（!= null で確かめても {1} のままです）。?? で代わりの値を渡すか、?. で要素を読みます",
+            "{0} is of type {1} and cannot be used directly (it stays {1} even after a != null test); give a fallback with ?? or read an element with ?."),
+    DECONSTRUCTION_PLACE(ERROR, "ここに分解や変数の宣言は書けません。分解は var (a, b) = 値;・(int a, string b) = 値;・(a, b) = 値; の形で、文として書きます",
+            "Deconstruction or a variable declaration is not allowed here; write it as a statement: var (a, b) = value;, (int a, string b) = value; or (a, b) = value;"),
+    DECONSTRUCTION_TARGET(ERROR, "{0} には分解した値を入れられません（変数・添字・宣言（int a・var b）・破棄 _ だけ。foreach では宣言と _ だけ）",
+            "{0} cannot receive a deconstructed value (only variables, indexes, declarations such as int a or var b, and _; in foreach, only declarations and _)"),
+    DECONSTRUCTION_COUNT(ERROR, "{0} 個の値を {1} 個には分解できません", "{0} values cannot be deconstructed into {1}"),
+    NOT_DECONSTRUCTIBLE(ERROR, "{0} 型は分解できません（分解できるのはタプル・KeyValuePair・record だけ）",
+            "Type {0} cannot be deconstructed (only tuples, KeyValuePair and records can)");
 
     private final Diagnostic.Severity severity;
     private final String ja;

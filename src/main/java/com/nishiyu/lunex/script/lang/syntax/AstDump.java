@@ -194,7 +194,7 @@ public final class AstDump {
             case ForEach f -> {
                 open("foreach");
                 child(f.type);
-                child(f.name);
+                child(f.target != null ? f.target : f.name);
                 child(f.iterable);
                 child(f.body);
                 close();
@@ -252,6 +252,17 @@ public final class AstDump {
                 open("named");
                 child(na.name);
                 child(na.value);
+                close();
+            }
+            case TupleExpr t -> {
+                open(t.form == TupleExpr.Form.VAR ? "var-tuple" : "tuple");
+                children(t.elements);
+                close();
+            }
+            case DeclExpr d -> {
+                open(d.bare ? "name" : "declare");
+                if (!d.bare) child(d.type);
+                child(d.name);
                 close();
             }
             case Lambda f -> {
@@ -395,6 +406,17 @@ public final class AstDump {
                     children(t.args);
                     close();
                 }
+            }
+            case TupleType t -> {
+                open(":tuple");
+                children(t.elements);
+                close();
+            }
+            case TupleElement t -> {
+                open("element");
+                child(t.type);
+                if (t.name != null) child(t.name);
+                close();
             }
             case ArrayType t -> {
                 open(":array");

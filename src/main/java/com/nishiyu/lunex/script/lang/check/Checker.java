@@ -117,7 +117,7 @@ public final class Checker {
             Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE);
     /** 型の名前として書ける組み込みの名前（自分の型の名前に使えない。PC-6a）。 */
     private static final Set<String> BUILTIN_TYPE_NAMES = Set.of("Task", "Func", "Action", "Predicate", "Converter", "List",
-            "Dictionary", "IEnumerable", "IOrderedEnumerable", "Program");
+            "Dictionary", "IEnumerable", "IOrderedEnumerable", "KeyValuePair", "Program");
     /**
      * record の項目・メソッドに使えない名前（PC-6d）: C# の object と、コンパイラが record に作るメンバー。C# では書き換えになるもの
      * （ToString など）もあるが、Lunex では作られるものだけを使う。
@@ -673,6 +673,11 @@ public final class Checker {
                 declaredTypesIn(m.key(), out);
                 declaredTypesIn(m.value(), out);
             }
+            case Type.PairOf p -> {
+                declaredTypesIn(p.key(), out);
+                declaredTypesIn(p.value(), out);
+            }
+            case Type.Tuple x -> x.elements().forEach(e -> declaredTypesIn(e, out));
             case Type.Task task -> declaredTypesIn(task.result(), out);
             case Type.Union u -> u.members().forEach(m -> declaredTypesIn(m, out));
             case Type.Function f -> {
@@ -849,6 +854,9 @@ public final class Checker {
     }
 
     private static boolean hasDefault(Type t) {
+        // タプルはすべての要素に既定値があるときだけ（(int, int) p; は (0, 0)。C# は null でない string も null のまま通すが、Lunex は誤り）
+        if (t instanceof Type.Tuple x) return x.elements().stream().allMatch(Checker::hasDefault);
+        if (t instanceof Type.PairOf p) return false;
         return t == Types.INT || t == Types.DOUBLE || t == Types.BOOL || t instanceof Type.EnumType || Types.isNullable(t);
     }
 
@@ -1006,10 +1014,16 @@ public final class Checker {
     private static void collectAssigned(Node n, boolean inClosure, Set<String> out) {
         if (n instanceof Lambda || n instanceof FunctionDecl) inClosure = true;
         if (inClosure) {
-            if (n instanceof Assign a && a.target instanceof Ident id) out.add(id.name);
+            if (n instanceof Assign a) collectTargets(a.target, out);
             if (n instanceof Update u && u.target instanceof Ident id) out.add(id.name);
         }
         for (Node c : n.children()) collectAssigned(c, inClosure, out);
+    }
+
+    /** 代入の左辺の変数の名前（分解の中の変数を含む。PC-6e）。 */
+    private static void collectTargets(Expr target, Set<String> out) {
+        if (target instanceof Ident id) out.add(id.name);
+        if (target instanceof TupleExpr t) for (Expr e : t.elements) collectTargets(e, out);
     }
 
     /** ノードの中で代入される名前（ループの前に絞り込みを外す）。 */
@@ -1024,7 +1038,8 @@ public final class Checker {
     // ==================================================================
 
     private static boolean narrowable(Symbol s) {
-        return s != null && (s.kind == Symbol.Kind.LOCAL || s.kind == Symbol.Kind.CONST || s.kind == Symbol.Kind.PARAM
+        // (int, int)? は C# の Nullable<T> で、null でないと確かめても (int, int) にはならない（PC-6e）
+        return s != null && !Types.isNullableStruct(s.type) && (s.kind == Symbol.Kind.LOCAL || s.kind == Symbol.Kind.CONST || s.kind == Symbol.Kind.PARAM
                 || s.kind == Symbol.Kind.PROPERTY);
     }
 
@@ -1102,9 +1117,18 @@ public final class Checker {
             }
             for (Declarator d : v.declarators) predeclarePatternVariables(d.init);
         } else {
+            // var (a, b) = …; の変数も、囲むブロックの変数（PC-6e）
+            if (s instanceof ExprStmt e) declareDeconstructed(e.expr);
             // 式の文・return・if の条件のパターンの変数は、囲むブロックの変数（C# と同じ）
             predeclarePatternVariables(blockLevelExpression(s));
         }
+    }
+
+    /** 分解の文で宣言する変数を、今の範囲に先に宣言する（型と値は {@link #checkDeconstruction} で決まる）。 */
+    private void declareDeconstructed(Expr e) {
+        Assign a = Ast.deconstruction(e);
+        if (a == null) return;
+        for (DeclExpr d : Ast.declaredVariables(a.target)) declare(d.name, Symbol.Kind.LOCAL, d);
     }
 
     /** 文のうち、パターンの変数を囲むブロックに置く式（{@code VarDecl} の初期値は別に扱う）。なければ null。 */
@@ -1239,7 +1263,7 @@ public final class Checker {
                 return checkBody(b);
             }
             case ExprStmt e -> {
-                check(e.expr, null);
+                checkStatementExpr(e.expr);
                 return true;
             }
             case Empty e -> {
@@ -1824,7 +1848,9 @@ public final class Checker {
                 sawNull = true;
                 continue;
             }
-            if (best == null || Types.isAssignable(best, t)) {
+            if (best != null && Types.sameType(best, t)) {
+                best = Types.mergeNames(best, t);
+            } else if (best == null || Types.isAssignable(best, t)) {
                 best = t;
             } else if (!Types.isAssignable(t, best)) {
                 return null;
@@ -1846,13 +1872,15 @@ public final class Checker {
                 for (Declarator d : v.declarators) declare(d.name, v.kind == VarKind.CONST ? Symbol.Kind.CONST : Symbol.Kind.LOCAL, d);
                 for (Declarator d : v.declarators) predeclarePatternVariables(d.init);
             } else if (f.init instanceof ExprStmt e) {
+                declareDeconstructed(e.expr);
                 predeclarePatternVariables(e.expr);
             }
+            if (f.update != null) declareDeconstructed(f.update);
             predeclarePatternVariables(f.test, f.update);
             if (f.init instanceof VarDecl v) {
                 for (Declarator d : v.declarators) checkDeclarator(v, d);
             } else if (f.init instanceof ExprStmt e) {
-                check(e.expr, null);
+                checkStatementExpr(e.expr);
             }
             invalidateNames(assignedNames(f));
             Map<Symbol, Type> before = new HashMap<>(narrow);
@@ -1861,7 +1889,7 @@ public final class Checker {
             fn.breakTargets.push(target);
             checkBody(f.body);
             fn.breakTargets.pop();
-            if (f.update != null) check(f.update, null);
+            if (f.update != null) checkInnerStatementExpr(f.update);
             narrow = before;
             return !isAlwaysTrue(f.test) || target[0];
         } finally {
@@ -1872,7 +1900,7 @@ public final class Checker {
     private boolean checkForEach(ForEach f) {
         Type iterable = valueInOwnScope(f.iterable);
         Type element;
-        if (iterable instanceof Type.Array || iterable instanceof Type.ListOf || iterable instanceof Type.Seq) {
+        if (Types.elementOf(iterable) != null) {
             element = Types.elementOf(iterable);
             if (element == Types.NEVER) element = Types.ERROR;
         } else if (iterable == Types.JSON) element = Types.JSON;
@@ -1885,6 +1913,12 @@ public final class Checker {
         Scope saved = scope;
         scope = new Scope(saved, false);
         try {
+            if (f.target != null) {
+                for (DeclExpr d : Ast.declaredVariables(f.target)) declare(d.name, Symbol.Kind.LOCAL, d).iterationVariable = true;
+                checkForEachTargets(f.target);
+                for (Runnable assign : receive(f.target, element, null, f.iterable, true)) assign.run();
+                return checkForEachBody(f);
+            }
             Symbol sym = declare(f.name, Symbol.Kind.LOCAL, f);
             sym.iterationVariable = true;
             if (f.type != null) {
@@ -1901,17 +1935,327 @@ public final class Checker {
                 sym.type = element;
             }
             sym.initialized = true;
-            invalidateNames(assignedNames(f));
-            Map<Symbol, Type> before = new HashMap<>(narrow);
-            boolean[] target = {false};
-            fn.breakTargets.push(target);
-            checkBody(f.body);
-            fn.breakTargets.pop();
-            narrow = before;
-            return true;
+            return checkForEachBody(f);
         } finally {
             scope = saved;
         }
+    }
+
+    private boolean checkForEachBody(ForEach f) {
+        invalidateNames(assignedNames(f));
+        Map<Symbol, Type> before = new HashMap<>(narrow);
+        boolean[] target = {false};
+        fn.breakTargets.push(target);
+        checkBody(f.body);
+        fn.breakTargets.pop();
+        narrow = before;
+        return true;
+    }
+
+    // ==================================================================
+    // 分解（PC-6e）
+    // ==================================================================
+
+    /** for の更新と {@code =>} の後の分解。C# と同じく変数の宣言は書けない（CS8185。式の文と for の初期化だけ）。 */
+    private void checkInnerStatementExpr(Expr e) {
+        Assign a = Ast.deconstruction(e);
+        if (a != null && declaration(a.target) instanceof DeclExpr d) report(DiagCode.DECONSTRUCTION_PLACE, d);
+        checkStatementExpr(e);
+    }
+
+    /** 分解の左にある最初の宣言（破棄の宣言 {@code var _} を含む）。 */
+    private static DeclExpr declaration(Expr target) {
+        if (target instanceof DeclExpr d) return d;
+        if (target instanceof TupleExpr t) for (Expr e : t.elements) if (declaration(e) instanceof DeclExpr d) return d;
+        return null;
+    }
+
+    /** 文として書いた式（式の文・for の初期化と更新・値を返さない関数の {@code =>} の後）。分解はここにだけ書ける。 */
+    private void checkStatementExpr(Expr e) {
+        Assign a = Ast.deconstruction(e);
+        if (a == null) check(e, null);
+        else checkDeconstruction(a);
+    }
+
+    /**
+     * {@code var (a, b) = 値;}・{@code (int a, xs[0]) = 値;}・{@code (a, b) = (b, a);}。C# と同じく、左辺の受け手と添字 → 右辺 →
+     * 代入（左から）の順に調べる。宣言する変数は代入の後から使える。
+     */
+    private void checkDeconstruction(Assign a) {
+        Map<Expr, Type> places = new IdentityHashMap<>();
+        checkTargets(a.target, a, places);
+        List<Runnable> assigns = receive(a.target, null, a.value, a.value, false, places);
+        assigns.forEach(Runnable::run);
+        types.put(a, Types.VOID);
+    }
+
+    /** 左辺の代入先（宣言でない変数・添字）を左から検査し、その場所の型を {@code places} に入れる。 */
+    private void checkTargets(Expr target, Assign at, Map<Expr, Type> places) {
+        switch (target) {
+            case TupleExpr t -> t.elements.forEach(e -> checkTargets(e, at, places));
+            case DeclExpr d -> {
+            }
+            case Ident id when isDiscard(id) -> {
+            }
+            case Ident id -> {
+                assignTarget(id, at);
+                Symbol sym = resolutions.get(id);
+                boolean ok = sym != null && sym.kind.assignable() && sym.type != null && sym.initialized && types.containsKey(id);
+                places.put(id, ok ? sym.type : Types.ERROR);
+            }
+            case Member m -> places.put(m, peekEvent(m) != null ? eventTarget(m) : assignTarget(m, at));
+            case Index i -> places.put(i, assignTarget(i, at));
+            default -> {
+                report(DiagCode.DECONSTRUCTION_TARGET, target, text(target));
+                places.put(target, Types.ERROR);
+            }
+        }
+    }
+
+    private Type eventTarget(Member m) {
+        report(DiagCode.EVENT_USAGE, m, m.property.name);
+        return Types.ERROR;
+    }
+
+    /** foreach の分解の左には、宣言と破棄だけを書ける（C# の CS8186）。 */
+    private void checkForEachTargets(TupleExpr target) {
+        for (Expr e : target.elements) {
+            if (e instanceof TupleExpr t) checkForEachTargets(t);
+            else if (!(e instanceof DeclExpr) && !(e instanceof Ident id && isDiscard(id))) report(DiagCode.DECONSTRUCTION_TARGET, e, text(e));
+        }
+    }
+
+    /** 値を捨てる {@code _}（同じ名前の変数がないとき。C# と同じ）。 */
+    private boolean isDiscard(Ident id) {
+        return id.name.equals("_") && !id.parenthesized && scope.lookup("_") == null;
+    }
+
+    private List<Runnable> receive(Expr target, Type from, Expr value, Node at, boolean foreach) {
+        return receive(target, from, value, at, foreach, Map.of());
+    }
+
+    /**
+     * 分解の左 1 つが値を受け取れるかを調べ、代入（変数の型・絞り込みを決める）を左から並べて返す。
+     *
+     * @param from  受け取る値の型（{@code value} があれば null）
+     * @param value 受け取る式。タプルの式なら要素ごとに対応させる（C# と同じく {@code (x, y) = (1, null)} の null も要素の型で決まる）
+     */
+    private List<Runnable> receive(Expr target, Type from, Expr value, Node at, boolean foreach, Map<Expr, Type> places) {
+        List<Runnable> out = new ArrayList<>();
+        if (target instanceof TupleExpr t) {
+            if (value instanceof TupleExpr v && v.form == TupleExpr.Form.PLAIN) {
+                if (v.elements.size() != t.elements.size()) {
+                    report(DiagCode.DECONSTRUCTION_COUNT, t, v.elements.size(), t.elements.size());
+                    v.elements.forEach(e -> check(Arguments.value(e), null));
+                    return failed(t);
+                }
+                checkTupleNames(v);
+                List<Type> elements = new ArrayList<>();
+                for (int i = 0; i < v.elements.size(); i++) {
+                    Expr e = Arguments.value(v.elements.get(i));
+                    out.addAll(receive(t.elements.get(i), null, e, e, foreach, places));
+                    Type et = types.getOrDefault(e, Types.ERROR);
+                    if (v.elements.get(i) instanceof NamedArg na) types.put(na, et);
+                    elements.add(et);
+                }
+                types.put(v, elements.contains(Types.ERROR) ? Types.ERROR : new Type.Tuple(elements, java.util.Collections.nCopies(elements.size(), null)));
+                return out;
+            }
+            Type whole = value == null ? from : value(value);
+            List<Type> parts = components(whole);
+            if (whole == Types.ERROR) return failed(t);
+            if (Types.isNullable(whole) && !(whole == Types.NULL)) {
+                reportNullable(at, whole);
+                return failed(t);
+            }
+            if (parts == null) {
+                report(DiagCode.NOT_DECONSTRUCTIBLE, at, show(whole));
+                return failed(t);
+            }
+            if (parts.size() != t.elements.size()) {
+                report(DiagCode.DECONSTRUCTION_COUNT, t, parts.size(), t.elements.size());
+                return failed(t);
+            }
+            for (int i = 0; i < parts.size(); i++) out.addAll(receive(t.elements.get(i), parts.get(i), null, at, foreach, places));
+            return out;
+        }
+        if (target instanceof DeclExpr d) {
+            Type declared = null;
+            if (d.type != null) {
+                declared = resolver.resolve(d.type);
+                types.put(d.type, declared);
+            }
+            Type got = declared == null ? inferred(value == null ? from : check(value, null), value, d.name) : received(from, value, declared, d);
+            Type t = declared != null ? declared : got;
+            types.put(d, t);
+            types.put(d.name, t);
+            Symbol sym = resolutions.get(d.name);
+            if (sym != null) {
+                sym.type = t;
+                out.add(() -> {
+                    sym.initialized = true;
+                    narrowOnAssign(sym, got);
+                });
+            }
+            return out;
+        }
+        if (target instanceof Ident id && !places.containsKey(id)) {
+            // 破棄 _
+            Type t = inferred(value == null ? from : check(value, null), value, id);
+            types.put(id, t);
+            return out;
+        }
+        Type place = places.getOrDefault(target, Types.ERROR);
+        if (place == Types.ERROR) {
+            if (value != null) check(value, null);
+            return out;
+        }
+        Type got = received(from, value, place, target);
+        if (target instanceof Ident id) {
+            Symbol sym = resolutions.get(id);
+            out.add(() -> narrowOnAssign(sym, got));
+        }
+        return out;
+    }
+
+    /** 型の決まった場所に値を入れられるか確かめて、入れた値の型を返す。 */
+    private Type received(Type from, Expr value, Type to, Node at) {
+        if (value != null) return checkAssignable(value, to);
+        if (!Types.isAssignable(from, to)) reportMismatch(at, from, to);
+        return from;
+    }
+
+    /** {@code var}・破棄で受けた値の型（{@code var} の変数と同じ規則）。 */
+    private Type inferred(Type t, Expr value, Ident name) {
+        if (t == Types.VOID) {
+            report(DiagCode.VOID_VALUE, value);
+            return Types.ERROR;
+        }
+        if (t == Types.NULL || Types.containsNever(t)) {
+            report(DiagCode.ANNOTATION_REQUIRED, name, name.name);
+            return Types.ERROR;
+        }
+        return naturalType(Types.widen(t));
+    }
+
+    /** 誤りのあった分解の変数を、続きの誤りを出さない型で宣言済みにする。 */
+    private List<Runnable> failed(TupleExpr target) {
+        for (DeclExpr d : Ast.declaredVariables(target)) {
+            Symbol sym = resolutions.get(d.name);
+            if (d.type != null) types.put(d.type, resolver.resolve(d.type));
+            if (sym == null) continue;
+            sym.type = d.type != null ? types.get(d.type) : Types.ERROR;
+            sym.initialized = true;
+        }
+        return List.of();
+    }
+
+    /** 分解できる値の、要素の型の並び（タプル・KeyValuePair・record の項目。C# の位置指定の record は Deconstruct を持つ）。できなければ null。 */
+    public static List<Type> components(Type t) {
+        return switch (t) {
+            case Type.Tuple x -> x.elements();
+            case Type.PairOf p -> List.of(p.key(), p.value());
+            case Type.Obj o when o.name() != null -> o.fields().values().stream().map(Type.Field::type).toList();
+            default -> null;
+        };
+    }
+
+    // ---- タプルの式（PC-6e） ----
+
+    /** 明示した要素の名前が使えるか（C# の CS8125〜CS8127）。 */
+    private void checkTupleNames(TupleExpr t) {
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < t.elements.size(); i++) {
+            if (!(t.elements.get(i) instanceof NamedArg na)) continue;
+            types.put(na.name, Types.VOID);
+            if (!TypeResolver.validTupleName(na.name.name, i) || !seen.add(na.name.name)) {
+                report(DiagCode.TUPLE_ELEMENT_NAME, na.name, na.name.name);
+            }
+        }
+    }
+
+    /** 要素の名前。書かなければ変数・項目の名前から決める（{@code (x, p.Y)} の x と Y。C# 7.1。使えない名前・重なる名前は付けない）。 */
+    private static List<String> tupleNames(TupleExpr t) {
+        List<String> names = new ArrayList<>();
+        Map<String, Integer> count = new HashMap<>();
+        for (int i = 0; i < t.elements.size(); i++) {
+            Expr e = t.elements.get(i);
+            String n = switch (e) {
+                case NamedArg na -> TypeResolver.validTupleName(na.name.name, i) ? na.name.name : null;
+                case Ident id when !id.parenthesized -> id.name;
+                case Member m when !m.parenthesized -> m.property.name;
+                default -> null;
+            };
+            // ItemN は、その番号の要素でも推論では付けない（C# と同じ）
+            if (n != null && !(e instanceof NamedArg) && (Type.Tuple.itemNumber(n) > 0 || !TypeResolver.validTupleName(n, i))) n = null;
+            names.add(n);
+            if (n != null) count.merge(n, 1, Integer::sum);
+        }
+        for (int i = 0; i < names.size(); i++) {
+            // 重なれば推論した名前だけを付けない（書いた名前は残る）
+            if (names.get(i) != null && count.get(names.get(i)) > 1 && !(t.elements.get(i) instanceof NamedArg)) names.set(i, null);
+        }
+        return names;
+    }
+
+    /**
+     * タプルの式。渡し先がタプルなら、要素をそれぞれの型に合わせて作る（{@code (string?, double) t = (null, 1);}。C# の
+     * タプルの式の変換）。渡し先がなければ要素の型で決まり、null だけの要素は型が決まらない。
+     *
+     * @param comparing {@code ==} の項（null の要素も比べられる）
+     */
+    private Type checkTuple(TupleExpr t, Type expected, boolean comparing) {
+        if (t.form != TupleExpr.Form.PLAIN || t.elements.stream().anyMatch(DeclExpr.class::isInstance)) {
+            report(DiagCode.DECONSTRUCTION_PLACE, t);
+            return Types.ERROR;
+        }
+        checkTupleNames(t);
+        Type.Tuple target = expected != null && Types.nonNull(expected) instanceof Type.Tuple x && x.elements().size() == t.elements.size() ? x : null;
+        List<Type> elements = new ArrayList<>();
+        boolean fits = target != null;
+        boolean bad = false;
+        for (int i = 0; i < t.elements.size(); i++) {
+            Expr e = Arguments.value(t.elements.get(i));
+            Type want = target == null ? null : target.elements().get(i);
+            if (want != null && Types.containsTypeVar(want)) want = null;
+            runtimeChecks.remove(e); // 呼び方の候補を試したときの記録
+            Type et = comparing && e instanceof TupleExpr inner ? checkElement(inner) : check(e, want);
+            if (et == Types.VOID) {
+                report(DiagCode.VOID_VALUE, e);
+                et = Types.ERROR;
+            }
+            if (want == null || !Types.isAssignable(et, want)) {
+                fits = false;
+                if (et == Types.NULL && !comparing && target == null || Types.containsNever(et)) {
+                    report(DiagCode.ANNOTATION_REQUIRED, e, text(e));
+                    et = Types.ERROR;
+                }
+            } else if (containsJson(et) && want != Types.JSON && want != Types.ERROR) {
+                runtimeChecks.put(e, want);
+            }
+            if (t.elements.get(i) instanceof NamedArg na) types.put(na, et);
+            bad |= et == Types.ERROR;
+            elements.add(naturalType(Types.widen(et)));
+        }
+        if (bad) return Types.ERROR;
+        if (fits) return target;
+        Type.Tuple type = new Type.Tuple(elements, tupleNames(t));
+        if (Types.size(type) > Types.MAX_TUPLE_SIZE) {
+            report(DiagCode.TUPLE_TOO_LARGE, t, Types.MAX_TUPLE_SIZE);
+            return Types.ERROR;
+        }
+        return type;
+    }
+
+    private Type checkElement(TupleExpr inner) {
+        Type t = checkTuple(inner, null, true);
+        types.put(inner, t);
+        return t;
+    }
+
+    /** {@code ==} の項（タプルの式なら null の要素を許す）。(int, int)? を絞り込まないので、変数の型はそのまま使える。 */
+    private Type equalityOperand(Expr e) {
+        return e instanceof TupleExpr t ? checkElement(t) : value(e);
     }
 
     // ==================================================================
@@ -2009,7 +2353,8 @@ public final class Checker {
                 predeclarePatternVariables(e);
                 if (expected == Types.VOID) {
                     // 値を返さない関数の => の後は、文にできる式だけ（値は捨てる）
-                    check(e, null);
+                    declareDeconstructed(e);
+                    checkInnerStatementExpr(e);
                     if (!isStatementExpression(e)) report(DiagCode.VOID_RETURNS_VALUE, e);
                 } else if (expected != null) {
                     ctx.returnTypes.add(checkAssignable(e, expected));
@@ -2079,6 +2424,8 @@ public final class Checker {
                 cur = Types.nullable(cur);
             } else if (cur == Types.NULL) {
                 cur = Types.nullable(t);
+            } else if (Types.sameType(t, cur)) {
+                cur = Types.mergeNames(cur, t); // タプルの要素の名前は、両方で同じものだけを残す（PC-6e）
             } else if (Types.isAssignable(t, cur)) {
                 // そのまま
             } else if (Types.isAssignable(cur, t)) {
@@ -2116,6 +2463,8 @@ public final class Checker {
     private void reportMismatch(Node at, Type t, Type target) {
         if (Types.nonNull(t) == Types.DOUBLE && Types.nonNull(target) == Types.INT) {
             report(DiagCode.NARROWING_CONVERSION, at);
+        } else if (Types.isNullableStruct(t) && Types.isAssignable(Types.nonNull(t), target)) {
+            reportNullable(at, t);
         } else if (target instanceof Type.Function tf && tf.observer() && isFunctionLike(t)
                 && Types.isAssignable(asObserver(t), target)) {
             report(DiagCode.NOT_OBSERVER, at, text(at));
@@ -2124,6 +2473,12 @@ public final class Checker {
         } else {
             report(DiagCode.TYPE_MISMATCH, at, show(Types.widen(t)), show(target));
         }
+    }
+
+    /** null になりうる値をそのまま使ったときの誤り（タプルは != null で確かめても使えない）。 */
+    private void reportNullable(Node at, Type t) {
+        if (Types.isNullableStruct(t)) report(DiagCode.NULLABLE_TUPLE, at, text(at), show(t));
+        else report(DiagCode.POSSIBLY_NULL, at, text(at));
     }
 
     private static boolean isFunctionLike(Type t) {
@@ -2143,7 +2498,11 @@ public final class Checker {
 
     /** 値として使う式（void は誤り）。 */
     private Type value(Expr e) {
-        Type t = check(e, null);
+        return value(e, null);
+    }
+
+    private Type value(Expr e, Type expected) {
+        Type t = check(e, expected);
         if (t == Types.VOID) {
             report(DiagCode.VOID_VALUE, e);
             return Types.ERROR;
@@ -2393,6 +2752,11 @@ public final class Checker {
                 check(n.value, null);
                 yield Types.ERROR; // 渡し先がないので型の誤りを重ねない
             }
+            case TupleExpr t -> checkTuple(t, expected, false);
+            case DeclExpr d -> {
+                report(DiagCode.DECONSTRUCTION_PLACE, d);
+                yield Types.ERROR;
+            }
             case Lambda f -> checkFunction(f, functionTarget(expected), scope, fn, narrow);
             case Unary u -> checkUnary(u);
             case Cast c -> checkCast(c);
@@ -2534,7 +2898,7 @@ public final class Checker {
 
     private Type nonNullOperand(Expr e, Type t) {
         if (Types.isNullable(t)) {
-            report(DiagCode.POSSIBLY_NULL, e, text(e));
+            reportNullable(e, t);
             Type nn = Types.nonNull(t);
             return nn == Types.NEVER ? Types.ERROR : nn;
         }
@@ -2588,11 +2952,10 @@ public final class Checker {
     }
 
     private Type checkEquality(Binary b) {
-        Type left = value(b.left);
-        Type right = value(b.right);
-        // null との比較は C# と同じくどの型でも書ける（null にならない型ならいつも false）
-        boolean withNull = left == Types.NULL || right == Types.NULL;
-        if (!withNull && !Types.overlaps(left, right)) report(DiagCode.NO_OVERLAP, b, show(left), show(right));
+        Type left = equalityOperand(b.left);
+        Type right = equalityOperand(b.right);
+        // null との比較は C# と同じくどの型でも書ける（null にならない型ならいつも false）。タプルと KeyValuePair だけは書けない（CS0019）
+        if (!Types.comparable(left, right)) report(DiagCode.NO_OVERLAP, b, show(left), show(right));
         return Types.BOOL;
     }
 
@@ -2657,6 +3020,12 @@ public final class Checker {
 
     private Type checkAssign(Assign a) {
         String op = a.op;
+        if (a.target instanceof TupleExpr) {
+            // 分解は値を持つ式としては書けない（C# は書ける。x = (a, b) = …）
+            report(DiagCode.DECONSTRUCTION_PLACE, a.target);
+            check(a.value, null);
+            return Types.ERROR;
+        }
         Type.Event event = peekEvent(a.target);
         if (event != null) return checkSubscription(a, event);
         Type target = assignTarget(a.target, a);
@@ -2808,6 +3177,10 @@ public final class Checker {
                         yield Types.ERROR;
                     }
                     case Type.Special s when s == Types.JSON || s == Types.ERROR -> s;
+                    case Type st when Types.isStruct(st) -> {
+                        if (memberType(owner, m.property) != Types.ERROR) report(DiagCode.TUPLE_READ_ONLY, m, text(m));
+                        yield Types.ERROR;
+                    }
                     default -> {
                         if (memberType(owner, m.property) != Types.ERROR) report(DiagCode.ASSIGN_TO_CONST, m, text(m));
                         yield Types.ERROR;
@@ -2819,7 +3192,7 @@ public final class Checker {
             case Index i -> {
                 Link obj = objectOf(i.object, false);
                 rootEffect(i);
-                Type idx = value(i.index);
+                Type idx = value(i.index, obj.own instanceof Type.MapOf m ? m.key() : null);
                 Type t = switch (obj.own) {
                     case Type.Array arr -> {
                         checkIndex(i.index, idx);
@@ -2916,7 +3289,7 @@ public final class Checker {
             if (optional) {
                 shorted = true;
             } else {
-                report(DiagCode.POSSIBLY_NULL, object, text(object));
+                reportNullable(object, t);
             }
             t = Types.nonNull(t);
             if (t == Types.NEVER) t = Types.ERROR;
@@ -2963,7 +3336,7 @@ public final class Checker {
         if (!invoked && t instanceof Type.Overloads || !invoked && t instanceof Type.Function) {
             // 呼び方を名前で分ける LINQ の項目は、呼ばずに関数として渡せない（PC-6c）
             boolean list = owner instanceof Type.ListOf;
-            boolean sequence = list || owner instanceof Type.Array || owner instanceof Type.Seq;
+            boolean sequence = Types.elementOf(owner) != null;
             if (sequence && (StandardLibrary.AGGREGATES.contains(key) || StandardLibrary.OR_DEFAULTS.contains(key) || key.equals("Reverse") && !list)) {
                 report(DiagCode.LINQ_METHOD_GROUP, name, key);
             }
@@ -3003,7 +3376,7 @@ public final class Checker {
 
     private Link indexLink(Index i) {
         Link obj = objectOf(i.object, i.optional);
-        Type idx = value(i.index);
+        Type idx = value(i.index, obj.own instanceof Type.MapOf m ? m.key() : null);
         Type t = switch (obj.own) {
             case Type.Array a -> {
                 checkIndex(i.index, idx);
@@ -3223,7 +3596,7 @@ public final class Checker {
      */
     private Type linqCall(Call c, Member m, Type owner, Type.Function chosen, Type result) {
         Type recv = Types.nonNull(owner);
-        if (!(recv instanceof Type.Array || recv instanceof Type.ListOf || recv instanceof Type.Seq) || chosen == null) return result;
+        if (Types.elementOf(recv) == null || chosen == null) return result;
         String name = m.property.name;
         Type element = Types.elementOf(recv);
         if (element == null) return result;
@@ -3290,8 +3663,13 @@ public final class Checker {
     private void requireComparable(Type t, Node at, String name) {
         if (t == null || t == Types.ERROR) return;
         Type n = Types.widen(Types.nonNull(t));
-        boolean ok = n == Types.INT || n == Types.DOUBLE || n == Types.STRING || n == Types.BOOL || n instanceof Type.EnumType;
-        if (!ok) report(DiagCode.NOT_COMPARABLE, at, show(t), name);
+        if (!isOrdered(n)) report(DiagCode.NOT_COMPARABLE, at, show(t), name);
+    }
+
+    /** 大小を比べられる型か（タプルは要素を前から順に比べる。要素の null は最も小さい。PC-6e）。 */
+    private static boolean isOrdered(Type t) {
+        if (t instanceof Type.Tuple x) return x.elements().stream().allMatch(e -> isOrdered(Types.nonNull(e)));
+        return t == Types.INT || t == Types.DOUBLE || t == Types.STRING || t == Types.BOOL || t instanceof Type.EnumType;
     }
 
     /** 診断を出さずに、引数がこの呼び方に合うか試す（宣言の順に試し、最初に合ったものを使う）。 */

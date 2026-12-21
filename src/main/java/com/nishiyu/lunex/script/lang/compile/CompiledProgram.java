@@ -20,11 +20,11 @@ import java.util.Set;
 public final class CompiledProgram {
 
     /** 言語の版（構文と意味を変えたら上げる）。 */
-    public static final int LANGUAGE_VERSION = 7; // PC-6d: 自分で書く record と with
+    public static final int LANGUAGE_VERSION = 8; // PC-6e: タプル・分解・KeyValuePair・辞書の foreach
     /** コンパイラの版（同じソースから違う命令列を作るようになったら上げる）。 */
-    public static final int COMPILER_VERSION = 7; // PC-6d: record のメソッドを一番外側の関数にする・const を先に計算する
+    public static final int COMPILER_VERSION = 8; // PC-6e: 分解と、辞書を KeyValuePair の並びとして読む形
     /** 命令形式の版（{@link Op} の番号・引数を変えたら上げる）。 */
-    public static final int BYTECODE_VERSION = 7; // PC-6d: CALL_MODULE・WITH
+    public static final int BYTECODE_VERSION = 8; // PC-6e: NEW_TUPLE・TUPLE_ITEM・CONVERT_TUPLE
 
     private final List<FunctionProto> functions;
     private final List<Object> constants;

@@ -179,8 +179,14 @@ public final class Refactor {
 
     /** 書いて読み直せる型の表示か（オブジェクトの形・和・名前付き引数の関数は書けない）。 */
     private static boolean writable(String shown) {
-        return !shown.contains("{") && !shown.contains("|") && !shown.contains("observe") && !shown.contains("…") && !shown.contains("(")
-                && !shown.contains("\"") && !shown.equals("null") && !shown.equals("never");
+        return !shown.contains("{") && !shown.contains("|") && !shown.contains("observe") && !shown.contains("…")
+                && !shown.contains("\"") && !shown.equals("null") && !shown.equals("never") && parses(shown);
+    }
+
+    /** 型として読めるか（タプル {@code (int, string)} は書ける。関数の形 {@code int (int x)} は書けない）。 */
+    private static boolean parses(String shown) {
+        List<Diagnostic> diags = new ArrayList<>();
+        return Parser.parseType(shown, false, diags) != null && diags.isEmpty();
     }
 
     private static Set<Node> descendants(List<? extends Node> roots) {
@@ -195,7 +201,14 @@ public final class Refactor {
     }
 
     private static boolean isAssignTarget(BlockTree tree, Ident id) {
+        Node at = id;
         Node p = tree.parent(id);
+        // 分解の左の (a, b)（PC-6e）
+        while (p instanceof TupleExpr) {
+            at = p;
+            p = tree.parent(p);
+        }
+        if (at != id) return p instanceof Assign a && a.target == at;
         return (p instanceof Assign a && a.target == id) || (p instanceof Update u && u.target == id);
     }
 
