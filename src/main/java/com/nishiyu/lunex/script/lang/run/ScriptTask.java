@@ -25,6 +25,8 @@ public final class ScriptTask {
     State state = State.PENDING;
     Object result;
     ScriptError error;
+    /** 失敗を await で受け取った側がいる（ホストへ通知しない。PC-6g）。 */
+    boolean observed;
     /** TIMER: 完了する個体の時刻。 */
     long deadline;
     /** HOST: 処理の種類・ID・ホストが復元に使う文字列。 */

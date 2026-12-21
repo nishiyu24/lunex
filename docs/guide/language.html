@@ -29,6 +29,7 @@
   <a href="#types">Values and scope</a>
   <a href="#library">Standard library</a>
   <a href="#tasks">Events and tasks</a>
+  <a href="#exceptions">Exceptions</a>
   <a href="#editor">Edit and diagnose</a>
   <a href="#csharp">Check with C#</a>
   <a href="#migration">Upgrade older files</a>
@@ -360,7 +361,7 @@
 
 <ul>
   <li>Put <code>?:</code> in parentheses inside an interpolated string, as in <code>$"{(on ? 1 : 0)}"</code>. Without them the colon starts a format, and Lunex reports <code>interpolation_conditional</code>.</li>
-  <li><code>int.Parse</code> and <code>double.Parse</code> fail the task with <code>invalid_number</code> if the text is not a number. Use <code>TryParse</code> for text you do not control. <code>double.Parse</code> accepts commas, exponents and <code>NaN</code>. <code>int.Parse</code> accepts only digits, a sign and surrounding spaces.</li>
+  <li><code>int.Parse</code> and <code>double.Parse</code> fail the task with <code>invalid_number</code> if the text is not a number. Use <code>TryParse</code> for text you do not control, or <a href="#exceptions">catch</a> the <code>FormatException</code>. <code>double.Parse</code> accepts commas, exponents and <code>NaN</code>. <code>int.Parse</code> accepts only digits, a sign and surrounding spaces.</li>
   <li><code>out var n</code> declares a variable, <code>out n</code> assigns an existing one of the same type and <code>out _</code> discards the result. After a failed <code>TryParse</code> the variable is <code>0</code>.</li>
   <li><code>int.MaxValue</code>, <code>double.NaN</code>, <code>Math.PI</code> and the other limits are constants, so <code>const</code> declarations can use them.</li>
 </ul>
@@ -426,7 +427,7 @@
 
 <p>Results follow .NET. <code>Sum</code> of <code>int</code> values fails with <code>overflow</code> when the total does not fit. <code>Min</code> of <code>double</code> values returns <code>NaN</code> if any value is <code>NaN</code>. The <code>int?</code> and <code>double?</code> forms skip <code>null</code>, and <code>Min</code> or <code>Max</code> of strings return <code>null</code> for an empty sequence. <code>OrderBy</code> is stable, sorts <code>null</code> first and <code>NaN</code> before every other number, and compares strings by character code, as .NET does with invariant globalization.</p>
 
-<p>These cases fail at run time, as the matching .NET exceptions do:</p>
+<p>These cases fail at run time. A <a href="#exceptions">catch clause</a> receives them as the matching .NET exceptions, mostly <code>InvalidOperationException</code>:</p>
 <ul>
   <li><code>First</code>, <code>Last</code>, <code>Single</code> and <code>Average</code> on an empty sequence fail with <code>no_elements</code>. So do <code>Min</code> and <code>Max</code> on an empty sequence of <code>int</code>, <code>double</code>, <code>bool</code> or an enum.</li>
   <li><code>First</code>, <code>Last</code> and <code>Single</code> with a predicate that matches nothing fail with <code>no_match</code>. <code>Single</code> fails with <code>more_than_one</code> or <code>more_than_one_match</code> when there are two or more elements.</li>
@@ -459,6 +460,67 @@
 
 <p>Machine and individual mob tasks yield at safe points such as loop boundaries and calls when their budgets run out. Saving a world can preserve a suspended task. See the host guides for interrupted operations and <a href="shared-ai.html#limits">shared AI limits</a>.</p>
 
+<h2 id="exceptions">Exceptions</h2>
+
+<p>Use <code>try</code>, <code>catch</code>, <code>when</code>, <code>finally</code> and <code>throw</code> as in C#. This machine program keeps reading after a bad line:</p>
+
+<pre><code class="language-csharp">public class Intake : MachineScript {
+    int Amount(string line) {
+        int n = int.Parse(line);
+        return n &gt;= 0 ? n : throw new ArgumentOutOfRangeException("line", "Amounts cannot be negative.");
+    }
+
+    public override void Main() {
+        int total = 0;
+        foreach (var line in new List&lt;string&gt;(["12", "iron", "-3", "30"])) {
+            try {
+                total += Amount(line);
+            } catch (FormatException) {
+                Console.WriteLine($"{line} is not a number");
+            } catch (ArgumentException e) when (total &gt; 0) {
+                Console.WriteLine(e.Message);
+            } finally {
+                Console.WriteLine($"Total {total}");
+            }
+        }
+    }
+}
+</code></pre>
+
+<p>The negative amount prints <code>Amounts cannot be negative. (Parameter 'line')</code>. The last line of output is <code>Total 42</code>.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Exception</th><th>Raised by</th></tr></thead>
+<tbody>
+<tr><td><code>DivideByZeroException</code>, <code>OverflowException</code></td><td>Integer division by zero, and integer results that .NET also refuses, such as <code>Sum</code> or <code>int.Parse</code> out of range</td></tr>
+<tr><td><code>KeyNotFoundException</code></td><td>Reading a missing dictionary key</td></tr>
+<tr><td><code>IndexOutOfRangeException</code></td><td>An array index outside the array</td></tr>
+<tr><td><code>ArgumentOutOfRangeException</code></td><td>A list index outside the list, <code>Substring</code> outside the string, <code>Wait(0)</code></td></tr>
+<tr><td><code>ArgumentException</code></td><td>Adding a dictionary key twice. Also the base type of <code>ArgumentOutOfRangeException</code> and <code>ArgumentNullException</code></td></tr>
+<tr><td><code>FormatException</code></td><td><code>int.Parse</code>, <code>double.Parse</code>, invalid formats, invalid JSON text</td></tr>
+<tr><td><code>InvalidOperationException</code></td><td>Changing a list inside its own <code>foreach</code>, <code>First</code> on an empty sequence</td></tr>
+<tr><td><code>NullReferenceException</code>, <code>NotSupportedException</code></td><td>Using <code>null</code> that the checker could not see, and values that JSON or a format cannot represent</td></tr>
+<tr><td><code>TaskCanceledException</code></td><td>A host operation that a world reload interrupted, such as an HTTP request</td></tr>
+</tbody></table></div>
+
+<p>You can also create <code>Exception</code>, <code>SystemException</code>, <code>ArithmeticException</code>, <code>InvalidCastException</code>, <code>NotImplementedException</code>, <code>TimeoutException</code> and <code>OperationCanceledException</code>. Each type derives from the same base as in .NET. A misuse of a <code>dynamic</code> value, such as reading a property of a number, is caught only by <code>catch (Exception)</code> or a plain <code>catch</code>.</p>
+
+<ul>
+  <li>Read the text with <code>e.Message</code> and the cause with <code>e.InnerException</code>. For exceptions that you create, <code>Message</code> matches .NET. For run-time errors it is Lunex’s own English text, so test the type rather than the text.</li>
+  <li>Some failures cannot be caught, and <code>finally</code> does not run for them: call depth, string and collection size and task limits, and failures inside a host function (<code>host_error</code>). Stopping a program does not run <code>finally</code> either.</li>
+  <li>Awaiting a failed task throws its exception in the method that awaits it. If nothing awaits the task by the end of the tick’s execution, Lunex reports the failure once. Catching it in a later tick does not withdraw the report.</li>
+  <li><code>await</code> works inside <code>try</code>, <code>catch</code> and <code>finally</code>, and a saved world resumes there. It is not allowed in a <code>when</code> condition.</li>
+  <li><code>throw;</code> keeps the original error location. <code>throw e;</code> moves it to the new statement.</li>
+</ul>
+
+<p>Lunex supports fewer exception features than C#:</p>
+<ul>
+  <li>You cannot declare exception classes. <code>using</code> statements, <code>StackTrace</code>, <code>ParamName</code>, <code>ToString()</code> and <code>GetType()</code> are unavailable. Write <code>e.Message</code> instead of <code>$"{e}"</code>.</li>
+  <li>Write <code>catch (Exception e)</code> without a namespace. <code>System.Exception</code> is unavailable.</li>
+  <li>An enum or record cannot use the name of a standard exception type.</li>
+  <li>An exception cannot be a dictionary key, a <code>dynamic</code> value or JSON.</li>
+</ul>
+
 <h2 id="editor">Edit and diagnose</h2>
 
 <p>Use the text and block views to edit the same program. Java supplies diagnostics, completion and formatting for both. Bind the editor to your host to see its available APIs. Save checks the file version and rejects errors or conflicting edits. Keep unsaved changes in your draft while resolving a conflict.</p>
@@ -480,6 +542,9 @@
 <tr><td><code>interpolation_conditional</code></td><td>Put <code>?:</code> in parentheses inside the interpolated string.</td></tr>
 <tr><td><code>invalid_format</code> or <code>unsupported_format</code></td><td>Use a format from <a href="#formats">the format table</a> that fits the type.</td></tr>
 <tr><td><code>unassigned</code></td><td>The variable has no value on a path where the pattern did not match or <code>TryParse</code> did not run.</td></tr>
+<tr><td><code>catch_unreachable</code> or <code>general_catch_order</code></td><td>Put specific exception types first and a plain <code>catch</code> last.</td></tr>
+<tr><td><code>jump_out_of_finally</code></td><td>Move the <code>return</code>, <code>break</code> or <code>continue</code> out of <code>finally</code>.</td></tr>
+<tr><td><code>throw_place</code></td><td>Use a throw expression only after <code>??</code>, in a branch of <code>?:</code> or after <code>=&gt;</code>. Elsewhere, write a <code>throw</code> statement.</td></tr>
 <tr><td><code>constant_overflow</code></td><td>The constant result does not fit in an <code>int</code>. Use a <code>double</code> or a variable.</td></tr>
 <tr><td><code>collection_target</code></td><td>Assign the <code>[ … ]</code> expression to a typed variable or parameter.</td></tr>
 </tbody></table></div>
@@ -490,17 +555,17 @@
 
 <p><a href="https://github.com/nishiyu24/lunex/blob/master/docs/csharp/LunexApi.cs"><code>docs/csharp/LunexApi.cs</code></a> declares every host API as C# classes, generated from the same declarations the Lunex checker uses. Each host has its own namespace, such as <code>Lunex.MachineApi</code> or <code>Lunex.AiApi</code>, because a <code>Mob</code> offers different members to an individual program and to a shared AI. Lunex value types become <code>record</code> types, events become C# <code>event</code> members, and functions that only read values carry an <code>[Lunex.Observe]</code> attribute.</p>
 
-<p>The Lunex test suite compiles every example in these guides, the bundled AIs and the editor templates with the C# compiler. It checks more than 900 short programs to confirm that Lunex and C# accept and reject the same code, apart from features Lunex leaves out. It also runs programs on both Lunex and .NET and compares their output. The reference setup is .NET 10 with nullable reference types enabled, nullable warnings treated as errors, invariant globalization, and global <code>using</code> directives for <code>System</code>, <code>System.Collections.Generic</code>, <code>System.Linq</code> and <code>System.Threading.Tasks</code>.</p>
+<p>The Lunex test suite compiles every example in these guides, the bundled AIs and the editor templates with the C# compiler. It checks more than 1,100 short programs to confirm that Lunex and C# accept and reject the same code, apart from features Lunex leaves out. It also runs programs on both Lunex and .NET and compares their output. The reference setup is .NET 10 with nullable reference types enabled, nullable warnings treated as errors, invariant globalization, and global <code>using</code> directives for <code>System</code>, <code>System.Collections.Generic</code>, <code>System.Linq</code> and <code>System.Threading.Tasks</code>.</p>
 
 <p>To read a program in a C# IDE, make a project for one host, add <code>LunexApi.cs</code> and a global <code>using Lunex.MachineApi;</code> (or the namespace for your host), and add your files. The classes have no implementation, so the project compiles but does not run.</p>
 
-<p>Lunex is a subset of C#. Enums have <a href="#enums">fewer features</a>. Patterns have <a href="#patterns">fewer forms</a>. LINQ has <a href="#linq">fewer methods</a>. Records have <a href="#records">fewer features</a>. Tuples have <a href="#tuples">fewer features</a>. Numbers have <a href="#formats">fewer formats</a>. <code>long</code>, <code>char</code>, <code>object</code>, <code>try</code>, <code>throw</code>, object initializers, <code>default</code>, <code>nameof</code>, verbatim and raw strings, ranges and the <code>!</code> operator are unavailable. Some of them report a plain syntax error rather than naming the missing feature.</p>
+<p>Lunex is a subset of C#. Enums have <a href="#enums">fewer features</a>. Patterns have <a href="#patterns">fewer forms</a>. LINQ has <a href="#linq">fewer methods</a>. Records have <a href="#records">fewer features</a>. Tuples have <a href="#tuples">fewer features</a>. Numbers have <a href="#formats">fewer formats</a>. Exceptions have <a href="#exceptions">fewer features</a>. <code>long</code>, <code>char</code>, <code>object</code>, object initializers, <code>default</code>, <code>nameof</code>, verbatim and raw strings, ranges and the <code>!</code> operator are unavailable. Some of them report a plain syntax error rather than naming the missing feature.</p>
 
 <h2 id="migration">Upgrade older files</h2>
 
 <p>Rename <code>.lx</code> files to <code>.cs</code> manually. Wrap the program in a class with the appropriate base, move functions and constants into that class and replace lowercase <code>main</code> with the host signature above. Update the selected startup file. Restarting runs <code>Main</code> from the beginning, so check for side effects such as item transfers first.</p>
 
-<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. <code>Direction</code> is now an enum, so <code>Console.WriteLine(Direction.Up)</code> prints <code>Up</code> and a direction can be a dictionary key. A <code>case</code> label is now a pattern, so a <code>switch</code> statement on a <code>dynamic</code> value cannot use a constant label such as <code>case 1:</code>. Write <code>case int n when n == 1:</code> instead. Arrays and sequences now have <code>Reverse()</code> from LINQ, which returns a new sequence. <code>List&lt;T&gt;.Reverse()</code> still reverses the list in place. Reading a record property by name, as in <code>pos["X"]</code>, now reports <code>index_type</code>. Write <code>pos.X</code>. As in C#, a <code>Task&lt;int&gt;</code> no longer converts to <code>Task&lt;double&gt;</code>, and a method that returns <code>int</code> no longer converts to <code>Func&lt;double&gt;</code>. Use a lambda such as <code>() =&gt; F()</code> for the second case. <code>KeyValuePair</code> is now a standard type name, so rename any enum or record that uses it. A <code>?:</code> inside an interpolated string now needs parentheses, as in <code>$"{(on ? 1 : 0)}"</code>. A <code>const string</code> can no longer join a string and a number, and <code>var f = Math.Abs;</code> now needs an explicit type such as <code>Func&lt;int, int&gt;</code>. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
+<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. <code>Direction</code> is now an enum, so <code>Console.WriteLine(Direction.Up)</code> prints <code>Up</code> and a direction can be a dictionary key. A <code>case</code> label is now a pattern, so a <code>switch</code> statement on a <code>dynamic</code> value cannot use a constant label such as <code>case 1:</code>. Write <code>case int n when n == 1:</code> instead. Arrays and sequences now have <code>Reverse()</code> from LINQ, which returns a new sequence. <code>List&lt;T&gt;.Reverse()</code> still reverses the list in place. Reading a record property by name, as in <code>pos["X"]</code>, now reports <code>index_type</code>. Write <code>pos.X</code>. As in C#, a <code>Task&lt;int&gt;</code> no longer converts to <code>Task&lt;double&gt;</code>, and a method that returns <code>int</code> no longer converts to <code>Func&lt;double&gt;</code>. Use a lambda such as <code>() =&gt; F()</code> for the second case. <code>KeyValuePair</code> is now a standard type name, so rename any enum or record that uses it. A <code>?:</code> inside an interpolated string now needs parentheses, as in <code>$"{(on ? 1 : 0)}"</code>. A <code>const string</code> can no longer join a string and a number, and <code>var f = Math.Abs;</code> now needs an explicit type such as <code>Func&lt;int, int&gt;</code>. Exception names such as <code>TimeoutException</code> are now standard types, so rename any enum or record that uses one. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>Before</th><th>Now</th></tr></thead>

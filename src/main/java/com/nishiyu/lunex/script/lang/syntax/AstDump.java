@@ -211,6 +211,38 @@ public final class AstDump {
                 child(d.test);
                 close();
             }
+            case Try t -> {
+                open("try");
+                child(t.body);
+                children(t.catches);
+                if (t.finallyBody != null) {
+                    open("finally");
+                    children(t.finallyBody.body);
+                    close();
+                }
+                close();
+            }
+            case CatchClause c -> {
+                open("catch");
+                if (c.type != null) child(c.type);
+                if (c.name != null) child(c.name);
+                if (c.guard != null) {
+                    atom("when");
+                    child(c.guard);
+                }
+                children(c.body.body);
+                close();
+            }
+            case Throw t -> {
+                open("throw");
+                child(t.value);
+                close();
+            }
+            case ThrowExpr t -> {
+                open("throw");
+                child(t.value);
+                close();
+            }
             case Break b -> sb.append("(break)");
             case Continue c -> sb.append("(continue)");
             case Block b -> {

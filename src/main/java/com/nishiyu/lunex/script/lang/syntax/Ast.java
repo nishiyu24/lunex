@@ -23,7 +23,7 @@ public final class Ast {
 
     public abstract static sealed class Node
             permits Program, Stmt, Expr, TypeNode, Declarator, Param, SwitchCase, TypeMember, TypeParam, EnumMember, Pattern, SwitchArm, WithInit,
-            TupleElement {
+            TupleElement, CatchClause {
 
         private Span span;
         private List<Comment> leading = List.of();
@@ -132,7 +132,7 @@ public final class Ast {
 
     public abstract static sealed class Stmt extends Node
             permits UsingDirective, ClassDecl, EnumDecl, RecordDecl, VarDecl, FunctionDecl, Return, If, Switch, For, ForEach, While, DoWhile, Break,
-            Continue, Block, ExprStmt, Empty, ErrorStmt {
+            Continue, Block, Try, Throw, ExprStmt, Empty, ErrorStmt {
         Stmt(Span span) {
             super(span);
         }
@@ -642,6 +642,65 @@ public final class Ast {
         }
     }
 
+    /** {@code try { … } catch (型 名前) when (条件) { … } finally { … }}（PC-6g）。{@code catch} か {@code finally} の少なくとも一方がある。 */
+    public static final class Try extends Stmt {
+        public final Block body;
+        public final List<CatchClause> catches;
+        /** なければ null。 */
+        public final Block finallyBody;
+
+        public Try(Span span, Block body, List<CatchClause> catches, Block finallyBody) {
+            super(span);
+            this.body = body;
+            this.catches = catches;
+            this.finallyBody = finallyBody;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(body, catches, finallyBody);
+        }
+    }
+
+    /** {@code catch}・{@code catch (型)}・{@code catch (型 名前)} と、続く {@code when (条件)}（PC-6g）。 */
+    public static final class CatchClause extends Node {
+        /** 型のない {@code catch} なら null。 */
+        public final TypeNode type;
+        /** 例外の変数（なければ null）。 */
+        public final Ident name;
+        /** {@code when} の条件（なければ null）。 */
+        public final Expr guard;
+        public final Block body;
+
+        public CatchClause(Span span, TypeNode type, Ident name, Expr guard, Block body) {
+            super(span);
+            this.type = type;
+            this.name = name;
+            this.guard = guard;
+            this.body = body;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(type, name, guard, body);
+        }
+    }
+
+    /** {@code throw 例外;} と、{@code catch} の中の {@code throw;}（{@code value} が null。PC-6g）。 */
+    public static final class Throw extends Stmt {
+        public final Expr value;
+
+        public Throw(Span span, Expr value) {
+            super(span);
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(value);
+        }
+    }
+
     public static final class ExprStmt extends Stmt {
         public final Expr expr;
 
@@ -688,7 +747,8 @@ public final class Ast {
 
     public abstract static sealed class Expr extends Node
             permits Ident, NumberLit, StringLit, InterpolatedString, BoolLit, NullLit, ArrayLit, NamedArg, OutArg, Lambda,
-            Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, IsPattern, SwitchExpr, WithExpr, TupleExpr, DeclExpr, ErrorExpr {
+            Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, IsPattern, SwitchExpr, WithExpr,
+            TupleExpr, DeclExpr, ThrowExpr, ErrorExpr {
         /** ソースで括弧に囲まれていた。 */
         public boolean parenthesized;
 
@@ -1062,6 +1122,24 @@ public final class Ast {
         @Override
         public List<Node> children() {
             return list(callee, typeArgs, args);
+        }
+    }
+
+    /**
+     * 式の中の {@code throw 例外}（PC-6g）。C# と同じく、{@code ??} の右・{@code ?:} の 2 つの枝・{@code =>} の後（関数の本体・
+     * {@code switch} 式の腕）だけに書ける。
+     */
+    public static final class ThrowExpr extends Expr {
+        public final Expr value;
+
+        public ThrowExpr(Span span, Expr value) {
+            super(span);
+            this.value = value;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(value);
         }
     }
 

@@ -90,14 +90,46 @@ public final class Parser {
         }
     }
 
-    /** 文の文脈（break / continue / return / await を使えるか、クラスのメンバーの並びか）。 */
-    private record Context(boolean function, boolean async, int loops, int breakables, boolean classBody) {
+    /** {@code throw;} を書けるか（PC-6g）: {@code catch} の中・{@code catch} の中の {@code finally} の中・どちらでもない。 */
+    private enum Rethrow { NONE, CATCH, FINALLY }
+
+    /**
+     * 文の文脈（break / continue / return / await を使えるか、クラスのメンバーの並びか）。
+     *
+     * @param rethrow       {@code throw;} を書けるか
+     * @param outer         {@code finally} の中なら、その外側（break・continue・return が外へ出られない。PC-6g）。なければ null
+     * @param filter        {@code catch} の {@code when} の条件の中（await を書けない）
+     */
+    private record Context(boolean function, boolean async, int loops, int breakables, boolean classBody, Rethrow rethrow, Context outer,
+                           boolean filter) {
+        Context(boolean function, boolean async, int loops, int breakables, boolean classBody) {
+            this(function, async, loops, breakables, classBody, Rethrow.NONE, null, false);
+        }
+
         Context loop() {
-            return new Context(function, async, loops + 1, breakables + 1, false);
+            return new Context(function, async, loops + 1, breakables + 1, false, rethrow, outer, false);
         }
 
         Context breakable() {
-            return new Context(function, async, loops, breakables + 1, false);
+            return new Context(function, async, loops, breakables + 1, false, rethrow, outer, false);
+        }
+
+        Context catchBody() {
+            return new Context(function, async, loops, breakables, false, Rethrow.CATCH, outer, false);
+        }
+
+        Context finallyBody() {
+            return new Context(function, async, 0, 0, false, rethrow == Rethrow.NONE ? Rethrow.NONE : Rethrow.FINALLY, this, false);
+        }
+
+        Context catchFilter() {
+            return new Context(function, async, loops, breakables, classBody, rethrow, outer, true);
+        }
+
+        /** {@code finally} の外側に、break（{@code continue} なら false）の飛び先があるか。 */
+        boolean leavesFinally(boolean isBreak) {
+            for (Context c = outer; c != null; c = c.outer) if ((isBreak ? c.breakables : c.loops) > 0) return true;
+            return false;
         }
 
         /** 一番外側（{@code using} とクラスを書ける）。 */
@@ -476,6 +508,7 @@ public final class Parser {
                 case "return" -> {
                     next();
                     if (!ctx.function) report(DiagCode.RETURN_OUTSIDE_FUNCTION, t);
+                    else if (ctx.outer != null) report(DiagCode.JUMP_OUT_OF_FINALLY, t, "return");
                     Expr value = at(";") || at("}") ? null : parseExpression();
                     expectSemicolon();
                     return fin(new Return(from(t.start()), value));
@@ -483,8 +516,10 @@ public final class Parser {
                 case "break", "continue" -> {
                     next();
                     boolean isBreak = t.is("break");
-                    if (isBreak && ctx.breakables == 0) report(DiagCode.BREAK_OUTSIDE_LOOP, t);
-                    if (!isBreak && ctx.loops == 0) report(DiagCode.CONTINUE_OUTSIDE_LOOP, t);
+                    if ((isBreak ? ctx.breakables : ctx.loops) == 0) {
+                        if (ctx.leavesFinally(isBreak)) report(DiagCode.JUMP_OUT_OF_FINALLY, t, t.text());
+                        else report(isBreak ? DiagCode.BREAK_OUTSIDE_LOOP : DiagCode.CONTINUE_OUTSIDE_LOOP, t);
+                    }
                     expectSemicolon();
                     return fin(isBreak ? new Break(from(t.start())) : new Continue(from(t.start())));
                 }
@@ -500,8 +535,19 @@ public final class Parser {
                     return parseRecord(t.start(), List.of());
                 }
                 case "struct", "interface" -> throw fail(DiagCode.UNSUPPORTED_CLASS, t.text());
-                case "try", "catch", "finally" -> throw fail(DiagCode.UNSUPPORTED_TRY);
-                case "throw" -> throw fail(DiagCode.UNSUPPORTED_THROW);
+                case "try" -> {
+                    return parseTry();
+                }
+                case "catch", "finally" -> throw fail(DiagCode.UNEXPECTED_TOKEN, t.display());
+                case "throw" -> {
+                    next();
+                    if (at(";") && ctx.rethrow != Rethrow.CATCH) {
+                        report(ctx.rethrow == Rethrow.FINALLY ? DiagCode.RETHROW_IN_FINALLY : DiagCode.RETHROW_OUTSIDE_CATCH, t);
+                    }
+                    Expr value = at(";") || at("}") ? null : parseExpression();
+                    expectSemicolon();
+                    return fin(new Throw(from(t.start()), value));
+                }
                 case "namespace" -> throw fail(DiagCode.UNSUPPORTED_MODULE, t.text());
                 case "goto" -> throw fail(DiagCode.UNSUPPORTED_LABEL);
                 case "yield" -> throw fail(DiagCode.UNSUPPORTED_GENERATOR);
@@ -770,7 +816,7 @@ public final class Parser {
         if (at("{")) {
             body = withContext(fnCtx, this::parseBlock);
         } else if (eat("=>")) {
-            body = withContext(fnCtx, this::parseAssignment);
+            body = withContext(fnCtx, () -> parseOrThrow(this::parseAssignment));
             expectSemicolon();
         } else {
             throw fail(DiagCode.EXPECTED, "'{'", cur().display());
@@ -910,6 +956,50 @@ public final class Parser {
         }
     }
 
+    /** {@code try { … } catch (型 名前) when (条件) { … } finally { … }}（PC-6g）。 */
+    private Stmt parseTry() {
+        Token kw = next();
+        Block body = parseBlock();
+        List<CatchClause> catches = new ArrayList<>();
+        while (at("catch")) {
+            Token c = next();
+            TypeNode type = null;
+            Ident name = null;
+            Expr guard = null;
+            if (eat("(")) {
+                type = parseType();
+                if (!at(")")) name = parseBindingName();
+                expect(")");
+            }
+            if (cur().isIdent("when")) {
+                next();
+                expect("(");
+                guard = withContext(ctx.catchFilter(), this::parseExpression);
+                expect(")");
+            }
+            Block handler = withContext(ctx.catchBody(), this::parseBlock);
+            catches.add(fin(new CatchClause(from(c.start()), type, name, guard, handler)));
+        }
+        Block last = eat("finally") ? withContext(ctx.finallyBody(), this::parseBlock) : null;
+        if (catches.isEmpty() && last == null) report(DiagCode.TRY_WITHOUT_CATCH, kw);
+        return fin(new Try(from(kw.start()), body, catches, last));
+    }
+
+    /**
+     * {@code throw} を書ける所（{@code ??} の右・{@code ?:} の枝・{@code =>} の後。PC-6g）の式。C# と同じく、投げる値は {@code ??} までの強さ。
+     */
+    private Expr parseOrThrow(java.util.function.Supplier<Expr> normal) {
+        if (!at("throw")) return normal.get();
+        enter();
+        try {
+            int start = next().start();
+            Expr value = parseNullish();
+            return fin(new ThrowExpr(from(start), value));
+        } finally {
+            exit();
+        }
+    }
+
     private Stmt parseSwitch() {
         Token kw = next();
         expect("(");
@@ -1032,7 +1122,7 @@ public final class Parser {
         Expr test = parseNullish();
         if (!at("?")) return test;
         next();
-        Expr then = parseAssignment();
+        Expr then = parseOrThrow(this::parseAssignment);
         // $"{a ? b : c}" の : は書式の始まり（C# と同じく、?: は括弧で囲む）
         if (cur().kind() == Token.Kind.INTERP_FORMAT) {
             Token format = next();
@@ -1040,7 +1130,7 @@ public final class Parser {
             return fin(new Conditional(from(start), test, then, fin(new ErrorExpr(format.span()))));
         }
         expect(":");
-        Expr otherwise = parseAssignment();
+        Expr otherwise = parseOrThrow(this::parseAssignment);
         return fin(new Conditional(from(start), test, then, otherwise));
     }
 
@@ -1050,7 +1140,7 @@ public final class Parser {
         Expr left = parseBinary(1);
         if (!at("??")) return left;
         Token op = next();
-        Expr right = parseNullish();
+        Expr right = parseOrThrow(this::parseNullish);
         return fin(new Binary(from(start), "??", left, right));
     }
 
@@ -1124,7 +1214,7 @@ public final class Parser {
                         guard = parseGuard();
                     }
                     expect("=>");
-                    Expr value = parseExpression();
+                    Expr value = parseOrThrow(this::parseExpression);
                     arms.add(fin(new SwitchArm(from(armStart), pattern, guard, value)));
                     if (!eat(",")) break;
                 }
@@ -1336,6 +1426,7 @@ public final class Parser {
                     case "await" -> {
                         next();
                         if (!ctx.async) report(DiagCode.AWAIT_OUTSIDE_ASYNC, t);
+                        else if (ctx.filter) report(DiagCode.AWAIT_IN_FILTER, t);
                         Expr operand = parseUnary();
                         return fin(new Await(from(start), operand));
                     }
@@ -1517,6 +1608,7 @@ public final class Parser {
                     }
                     case "class", "struct", "interface", "enum", "record" -> throw fail(DiagCode.UNSUPPORTED_CLASS, t.text());
                     case "typeof", "sizeof", "checked", "unchecked" -> throw fail(DiagCode.UNSUPPORTED_OPERATOR, t.text());
+                    case "throw" -> throw fail(DiagCode.THROW_PLACE);
                     default -> throw fail(DiagCode.EXPECTED, "expression", t.display());
                 }
             }
@@ -1701,7 +1793,8 @@ public final class Parser {
 
     private Expr finishLambda(int start, List<Param> params, boolean async) {
         Context fnCtx = new Context(true, async, 0, 0, false);
-        Node body = at("{") ? withContext(fnCtx, this::parseBlock) : withContext(fnCtx, this::parseAssignment);
+        Node body = at("{") ? withContext(fnCtx, this::parseBlock)
+                : withContext(fnCtx, () -> parseOrThrow(this::parseAssignment));
         return fin(new Lambda(from(start), params, body, async));
     }
 

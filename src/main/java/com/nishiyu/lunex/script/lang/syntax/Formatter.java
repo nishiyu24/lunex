@@ -321,6 +321,19 @@ public final class Formatter {
                 expr(d.test, 0);
                 write(");");
             }
+            case Try t -> tryStmt(t);
+            case Throw t -> {
+                write("throw");
+                if (t.value != null) {
+                    write(" ");
+                    expr(t.value, 0);
+                }
+                if (!t.dangling().isEmpty()) {
+                    write(" ");
+                    danglingInline(t);
+                }
+                write(";");
+            }
             case Break b -> {
                 write("break");
                 if (!b.dangling().isEmpty()) {
@@ -350,6 +363,63 @@ public final class Formatter {
                 write(";");
             }
             case ErrorStmt e -> write(e.text);
+        }
+    }
+
+    /** {@code try { … } catch (E e) when (…) { … } finally { … }}（PC-6g）。{@code catch}・{@code finally} は前の {@code }} と同じ行。 */
+    private void tryStmt(Try t) {
+        write("try ");
+        leadingInline(t.body);
+        block(t.body);
+        trailingLines(t.body);
+        Node before = t.body;
+        for (CatchClause c : t.catches) {
+            clauseStart(before, c);
+            write("catch");
+            if (c.type != null) {
+                write(" (");
+                type(c.type);
+                if (c.name != null) {
+                    write(" ");
+                    expr(c.name, P_PRIMARY);
+                }
+                write(")");
+            }
+            if (c.guard != null) {
+                write(" when (");
+                expr(c.guard, 0);
+                write(")");
+            }
+            write(" ");
+            leadingInline(c.body);
+            block(c.body);
+            trailingLines(c.body);
+            for (Comment k : c.dangling()) {
+                newline();
+                write(k.text());
+            }
+            trailingLines(c);
+            before = c;
+        }
+        if (t.finallyBody != null) {
+            clauseStart(before, t.finallyBody);
+            write("finally ");
+            block(t.finallyBody);
+            trailingLines(t.finallyBody);
+        }
+    }
+
+    /** {@code catch}・{@code finally} の前: 前の節の後ろか自分の前にコメントがあれば行を改める。 */
+    private void clauseStart(Node before, Node clause) {
+        boolean commented = !before.trailing().isEmpty() || before instanceof CatchClause c && (!c.body.trailing().isEmpty() || !c.dangling().isEmpty());
+        if (!commented && clause.leading().isEmpty()) {
+            write(" ");
+            return;
+        }
+        newline();
+        for (Comment c : clause.leading()) {
+            write(c.text());
+            newline();
         }
     }
 
@@ -536,7 +606,7 @@ public final class Formatter {
     }
 
     private static boolean isSimpleStatement(Stmt s) {
-        return s instanceof ExprStmt || s instanceof Return || s instanceof Break || s instanceof Continue
+        return s instanceof ExprStmt || s instanceof Return || s instanceof Break || s instanceof Continue || s instanceof Throw
                 || s instanceof VarDecl || s instanceof Empty;
     }
 
@@ -583,6 +653,7 @@ public final class Formatter {
             case IsPattern p -> 10;
             case SwitchExpr s -> P_SWITCH;
             case WithExpr w -> P_SWITCH;
+            case ThrowExpr t -> P_NULLISH; // 書ける所（?? の右・?: の枝・=> の後）では括弧で囲まない
             case Update u -> u.prefix ? P_UNARY : P_POSTFIX;
             case Call c -> P_CALL;
             case Member m -> P_CALL;
@@ -770,6 +841,10 @@ public final class Formatter {
             }
             case SwitchExpr sx -> switchExpr(sx);
             case WithExpr w -> withExpr(w);
+            case ThrowExpr t -> {
+                write("throw ");
+                expr(t.value, P_NULLISH);
+            }
         }
     }
 

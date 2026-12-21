@@ -10,6 +10,7 @@ import com.nishiyu.lunex.script.lang.syntax.Ast;
 import com.nishiyu.lunex.script.lang.syntax.Ast.*;
 import com.nishiyu.lunex.script.lang.syntax.Formatter;
 import com.nishiyu.lunex.script.lang.types.Declarations;
+import com.nishiyu.lunex.script.lang.types.Exceptions;
 import com.nishiyu.lunex.script.lang.types.Type;
 import com.nishiyu.lunex.script.lang.types.Types;
 
@@ -92,8 +93,26 @@ public final class Compiler {
         }
     }
 
-    /** ループ・switch の飛び先。{@code cont} が null なら continue の対象ではない（switch）。 */
-    private record Loop(Label brk, Label cont) {
+    /** ループ・switch の飛び先。{@code cont} が null なら continue の対象ではない（switch）。{@code depth} は外側の finally の数（PC-6g）。 */
+    private record Loop(Label brk, Label cont, int depth) {
+    }
+
+    /**
+     * 動かしている {@code try} の {@code finally}（PC-6g）。本体は 1 度だけ書き、どう終わったか（0 = 最後まで進んだ、k = k 番目の出口、
+     * 巻き戻しの途中ならその状態）を局所変数 {@code kind} に入れてから入る。
+     */
+    private static final class Finally {
+        final Label start = new Label();
+        final int kind;
+        final List<Exit> exits = new ArrayList<>();
+
+        Finally(int kind) {
+            this.kind = kind;
+        }
+    }
+
+    /** finally を通って外へ出る先（{@code break}・{@code continue} のラベルか、{@code return}）。{@code depth} は出た後の finally の数。 */
+    private record Exit(Object target, int depth, Runnable go) {
     }
 
     /** コンパイル中の関数。 */
@@ -109,6 +128,13 @@ public final class Compiler {
         /** return の値を入れる型（変換に使う）。 */
         Type returnType;
         final Deque<Loop> loops = new ArrayDeque<>();
+        /** 囲んでいる try の finally（内側が先。PC-6g）。 */
+        final Deque<Finally> finallies = new ArrayDeque<>();
+        /** 囲んでいる catch が受けた例外の置き場所（内側が先。{@code throw;} で投げ直す）。 */
+        final Deque<Integer> caught = new ArrayDeque<>();
+        final List<FunctionProto.Handler> handlers = new ArrayList<>();
+        /** finally を通る間、return の値を置く場所（使わなければ -1）。 */
+        int returnSlot = -1;
 
         Fn(Fn parent, Node node) {
             this.parent = parent;
@@ -232,6 +258,12 @@ public final class Compiler {
                 else declareIn(f.name, fn);
                 walk(f.iterable, fn, refs);
                 walk(f.body, fn, refs);
+                return;
+            }
+            case CatchClause c -> {
+                if (c.name != null) declareIn(c.name, fn);
+                if (c.guard != null) walk(c.guard, fn, refs);
+                walk(c.body, fn, refs);
                 return;
             }
             case Member m -> {
@@ -415,7 +447,7 @@ public final class Compiler {
     private void finish(Fn fn, String name, int params, boolean async) {
         Emitter e = fn.out;
         functions.set(fn.index, new FunctionProto(fn.index, name, params, async, fn.nextSlot, fn.captureSyms.size(),
-                Arrays.copyOf(e.code, e.size), Arrays.copyOf(e.spans, e.size)));
+                Arrays.copyOf(e.code, e.size), Arrays.copyOf(e.spans, e.size), fn.handlers));
     }
 
     // ==================================================================
@@ -572,7 +604,7 @@ public final class Compiler {
     private void requireMember(Type owner, String member) {
         if (!(Types.nonNull(owner) instanceof Type.Opaque o)) return;
         Type.Opaque decl = o.declaringType(member);
-        if (decl == null) return;
+        if (decl == null || Exceptions.isException(o)) return; // 例外の項目は実行器が読む（PC-6g）
         String key = decl.name() + "." + member;
         requiredNatives.add(key);
         contract.put(key, Types.display(decl.member(member)));
@@ -684,7 +716,27 @@ public final class Compiler {
             case Return r -> {
                 if (r.value != null) exprTo(r.value, cur.returnType);
                 else out().emit(Op.NULL);
-                out().emit(Op.RETURN);
+                if (cur.finallies.isEmpty()) {
+                    out().emit(Op.RETURN);
+                    return;
+                }
+                // 値を先に計算して置き、finally を動かしてから返す（C# と同じ）
+                if (cur.returnSlot < 0) cur.returnSlot = cur.temp();
+                out().emit(Op.STORE_LOCAL, cur.returnSlot);
+                leave("return", 0, () -> {
+                    out().emit(Op.LOAD_LOCAL, cur.returnSlot);
+                    out().emit(Op.RETURN);
+                });
+            }
+            case Try t -> compileTry(t);
+            case Throw t -> {
+                if (t.value == null) {
+                    out().emit(Op.LOAD_LOCAL, cur.caught.element());
+                    out().emit(Op.RETHROW);
+                } else {
+                    expr(t.value);
+                    out().emit(Op.THROW);
+                }
             }
             case If i -> {
                 Label otherwise = new Label();
@@ -708,7 +760,7 @@ public final class Compiler {
                 newPatternCells(w.test);
                 expr(w.test);
                 out().jump(Op.JUMP_IF_FALSE, end);
-                loop(new Loop(end, top), w.body);
+                loop(new Loop(end, top, cur.finallies.size()), w.body);
                 out().jump(Op.JUMP, top);
                 out().place(end);
             }
@@ -717,7 +769,7 @@ public final class Compiler {
                 Label cont = new Label();
                 Label end = new Label();
                 out().place(top);
-                loop(new Loop(end, cont), d.body);
+                loop(new Loop(end, cont, cur.finallies.size()), d.body);
                 out().place(cont);
                 newPatternCells(d.test);
                 expr(d.test);
@@ -727,11 +779,11 @@ public final class Compiler {
             case For f -> compileFor(f);
             case ForEach f -> compileForEach(f);
             case Switch sw -> compileSwitch(sw);
-            case Break b -> out().jump(Op.JUMP, cur.loops.peek().brk());
+            case Break b -> jumpTo(cur.loops.peek().brk(), cur.loops.peek().depth());
             case Continue c -> {
                 for (Loop l : cur.loops) {
                     if (l.cont() != null) {
-                        out().jump(Op.JUMP, l.cont());
+                        jumpTo(l.cont(), l.depth());
                         return;
                     }
                 }
@@ -743,6 +795,109 @@ public final class Compiler {
             }
             case ErrorStmt e -> throw new IllegalStateException("error statement");
         }
+    }
+
+    // ---- 例外（PC-6g） ----
+
+    private void jumpTo(Label target, int depth) {
+        leave(target, depth, () -> out().jump(Op.JUMP, target));
+    }
+
+    /** 囲む finally が {@code depth} 個になるまで内側から順に動かして、{@code go} で出る。 */
+    private void leave(Object target, int depth, Runnable go) {
+        if (cur.finallies.size() <= depth) {
+            go.run();
+            return;
+        }
+        Finally f = cur.finallies.element();
+        int id = 0;
+        while (id < f.exits.size() && f.exits.get(id).target() != target) id++;
+        if (id == f.exits.size()) f.exits.add(new Exit(target, depth, go));
+        out().emit(Op.INT, id + 1);
+        out().emit(Op.STORE_LOCAL, f.kind);
+        out().jump(Op.JUMP, f.start);
+    }
+
+    /**
+     * {@code try} 文。誤りを受ける所は {@link FunctionProto.Handler} の表に置く（内側の try が先）。例外は実行器が演算スタックに積んで
+     * フィルター（{@code when}）か catch の頭へ移る。finally は、最後まで進んだとき・外へ出るとき・巻き戻しの途中の 3 通りから入る。
+     */
+    private void compileTry(Try t) {
+        Finally fin = t.finallyBody == null ? null : new Finally(cur.temp());
+        if (fin != null) cur.finallies.push(fin);
+        Label end = new Label();
+        int from = out().size;
+        compileBlock(t.body.body);
+        int to = out().size;
+        out().jump(Op.JUMP, end);
+        for (CatchClause c : t.catches) {
+            out().span = c.span();
+            Symbol sym = c.name == null ? null : symbol(c.name);
+            int hidden = cur.temp();
+            int filter = -1;
+            if (c.guard != null) {
+                filter = out().size;
+                catchVariable(sym);
+                newPatternCells(c.guard);
+                expr(c.guard);
+                out().emit(Op.END_FILTER);
+            }
+            int target = out().size;
+            out().emit(Op.STORE_LOCAL, hidden);
+            if (c.guard == null) {
+                out().emit(Op.LOAD_LOCAL, hidden);
+                catchVariable(sym);
+            }
+            String type = c.type == null ? Exceptions.ROOT : ((Type.Opaque) typeOf(c.type)).name();
+            cur.handlers.add(new FunctionProto.Handler(from, to, type, filter, target, -1, false));
+            cur.caught.push(hidden);
+            compileBlock(c.body.body);
+            cur.caught.pop();
+            out().jump(Op.JUMP, end);
+        }
+        out().place(end);
+        if (fin == null) return;
+        int covered = out().size;
+        out().span = t.finallyBody.span();
+        out().emit(Op.INT, 0);
+        out().emit(Op.STORE_LOCAL, fin.kind);
+        out().place(fin.start);
+        cur.handlers.add(new FunctionProto.Handler(from, covered, null, -1, fin.start.target, fin.kind, awaits(t.finallyBody)));
+        cur.finallies.pop();
+        compileBlock(t.finallyBody.body);
+        out().emit(Op.END_FINALLY, fin.kind);
+        for (int i = 0; i < fin.exits.size(); i++) {
+            Label next = new Label();
+            out().emit(Op.LOAD_LOCAL, fin.kind);
+            out().emit(Op.INT, i + 1);
+            out().emit(Op.EQ);
+            out().jump(Op.JUMP_IF_FALSE, next);
+            Exit x = fin.exits.get(i);
+            leave(x.target(), x.depth(), x.go());
+            out().place(next);
+        }
+    }
+
+    /** 中で {@code await} するか（内側の関数・ラムダは別）。 */
+    private static boolean awaits(Node body) {
+        Deque<Node> stack = new ArrayDeque<>(List.of(body));
+        while (!stack.isEmpty()) {
+            Node n = stack.pop();
+            if (n instanceof Await) return true;
+            if (!(n instanceof Lambda) && !(n instanceof FunctionDecl)) n.children().forEach(stack::push);
+        }
+        return false;
+    }
+
+    /** 積んである例外を catch の変数に入れる（変数がなければ捨てる）。 */
+    private void catchVariable(Symbol sym) {
+        if (sym == null) {
+            out().emit(Op.POP);
+            return;
+        }
+        int slot = cur.allocate(sym);
+        if (captured.contains(sym)) out().emit(Op.NEW_CELL, slot);
+        store(sym);
     }
 
     private void loop(Loop l, Stmt b) {
@@ -773,7 +928,7 @@ public final class Compiler {
             expr(f.test);
             out().jump(Op.JUMP_IF_FALSE, end);
         }
-        loop(new Loop(end, cont), f.body);
+        loop(new Loop(end, cont, cur.finallies.size()), f.body);
         out().place(cont);
         if (f.update != null) statementExpr(f.update);
         out().jump(Op.JUMP, top);
@@ -809,7 +964,7 @@ public final class Compiler {
         out().emit(Op.GET_INDEX);
         forEachVariable(f, element);
         out().span = f.span();
-        loop(new Loop(end, cont), f.body);
+        loop(new Loop(end, cont, cur.finallies.size()), f.body);
         out().place(cont);
         out().emit(Op.LOAD_LOCAL, idx);
         out().emit(Op.INT, 1);
@@ -847,7 +1002,7 @@ public final class Compiler {
         out().ref(end, out().size - 1);
         forEachVariable(f, element);
         out().span = f.span();
-        loop(new Loop(end, cont), f.body);
+        loop(new Loop(end, cont, cur.finallies.size()), f.body);
         out().place(cont);
         out().jump(Op.JUMP, top);
         out().place(end);
@@ -1060,7 +1215,7 @@ public final class Compiler {
             out().place(next);
         }
         out().jump(Op.JUMP, dflt != null ? dflt : end);
-        cur.loops.push(new Loop(end, null));
+        cur.loops.push(new Loop(end, null, cur.finallies.size()));
         for (int k = 0; k < sw.cases.size(); k++) {
             out().place(labels.get(k));
             for (Stmt s : sw.cases.get(k).body) compileStmt(s);
@@ -1331,7 +1486,15 @@ public final class Compiler {
             case Index i -> chainTop(i);
             case New n -> {
                 Type t = Types.nonNull(typeOf(n));
-                if (t instanceof Type.Obj record) {
+                if (Exceptions.isException(t)) {
+                    Type.Function ctor = check.constructors().get(n);
+                    arguments(n.args, ctor);
+                    out().span = n.span();
+                    int roles = 0;
+                    List<Exceptions.Role> list = Exceptions.roles(ctor);
+                    for (int i = 0; i < list.size(); i++) roles |= (list.get(i).ordinal() + 1) << (2 * i);
+                    out().emit(Op.NEW_EXCEPTION, name(((Type.Opaque) t).name()), roles);
+                } else if (t instanceof Type.Obj record) {
                     // new Pos(1, 2, 3)（項目を宣言の順に並べてから作る。PC-3）
                     Type.Function ctor = com.nishiyu.lunex.script.lang.check.Checker.recordConstructor(record);
                     recordArguments(n.args, ctor, record);
@@ -1375,6 +1538,10 @@ public final class Compiler {
             case Await a -> {
                 expr(a.operand);
                 out().emit(Op.AWAIT);
+            }
+            case ThrowExpr t -> {
+                expr(t.value);
+                out().emit(Op.THROW);
             }
             case IsPattern ip -> compileIs(ip);
             case SwitchExpr sx -> compileSwitchExpr(sx);
@@ -1763,9 +1930,10 @@ public final class Compiler {
         else expr(i.index);
     }
 
-    /** 添字を読む命令（{@code Dictionary} は鍵がなければ誤りの {@link Op#GET_ITEM}、ほかは {@link Op#GET_INDEX}）。 */
+    /** 添字を読む命令（{@code Dictionary} は鍵がなければ誤りの {@link Op#GET_ITEM}、List は範囲外の例外が違う {@link Op#GET_LIST_ITEM}、ほかは {@link Op#GET_INDEX}）。 */
     private int getOp(Index i) {
-        return Types.nonNull(typeOf(i.object)) instanceof Type.MapOf ? Op.GET_ITEM : Op.GET_INDEX;
+        Type t = Types.nonNull(typeOf(i.object));
+        return t instanceof Type.MapOf ? Op.GET_ITEM : t instanceof Type.ListOf ? Op.GET_LIST_ITEM : Op.GET_INDEX;
     }
 
     /** 添字に入れる命令（{@code Dictionary} は {@link Op#SET_ITEM}、{@code List} は版を進める {@link Op#SET_LIST_ITEM}）。 */

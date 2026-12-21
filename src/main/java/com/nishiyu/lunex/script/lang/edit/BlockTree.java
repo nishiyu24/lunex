@@ -202,6 +202,7 @@ public final class BlockTree {
             case ForEach f -> f.name == id;
             case DeclExpr d -> d.name == id;
             case TupleElement t -> t.name == id;
+            case CatchClause c -> c.name == id;
             case Member m -> m.property == id;
             case NamedArg na -> na.name == id;
             case TypePattern tp -> tp.designation == id;

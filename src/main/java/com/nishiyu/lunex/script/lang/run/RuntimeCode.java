@@ -48,6 +48,10 @@ public enum RuntimeCode {
     // ---- PC-6d: dynamic に入れた record（C# の RuntimeBinderException） ----
     RECORD_NO_PROPERTY("record {0} に {1} という項目はありません", "The record {0} has no property {1}"),
     RECORD_INIT_ONLY("record {0} の項目 {1} は変更できません", "The property {1} of the record {0} cannot be changed"),
+    // ---- PC-6g: 例外 ----
+    INVALID_ARGUMENT("{0} の引数が正しくありません（{1}）", "Invalid argument in {0} ({1})"),
+    /** スクリプトが投げた例外（{0} は型の名前、{1} は {@code Message}）。 */
+    EXCEPTION("{0}: {1}", "{0}: {1}"),
     STOPPED("プログラムを停止しました", "The program was stopped");
 
     private final String ja;
@@ -60,6 +64,33 @@ public enum RuntimeCode {
 
     public String id() {
         return name().toLowerCase(Locale.ROOT);
+    }
+
+    /** dynamic の使い方の誤りの型（C# の RuntimeBinderException。名前では書けず、{@code Exception} としてだけ受けられる。PC-6g）。 */
+    static final String BINDER = "RuntimeBinderException";
+
+    /**
+     * catch で受けるときの例外の型の名前（PC-6g。{@code types/Exceptions}）。.NET の例外に当たらない誤り（上限の超過・ホストの内部の失敗・停止など）は
+     * null で、catch でも finally でも受けられない。{@link #EXCEPTION} の型は {@link ScriptError#args()} にある。
+     */
+    public String exception() {
+        return switch (this) {
+            case NULL_REFERENCE -> "NullReferenceException";
+            case DIVIDE_BY_ZERO -> "DivideByZeroException";
+            case OVERFLOW -> "OverflowException";
+            case INDEX_OUT_OF_RANGE -> "IndexOutOfRangeException";
+            case JSON_TYPE, JSON_NOT_CONTAINER, RECORD_NO_PROPERTY, RECORD_INIT_ONLY -> BINDER;
+            case JSON_SYNTAX, INVALID_FORMAT, COMPOSITE_FORMAT, FORMAT_INDEX, INVALID_NUMBER -> "FormatException";
+            case JSON_UNSUPPORTED, FORMAT_NOT_SUPPORTED -> "NotSupportedException";
+            case WAIT_NOT_POSITIVE, ARGUMENT_OUT_OF_RANGE -> "ArgumentOutOfRangeException";
+            case KEY_NOT_FOUND -> "KeyNotFoundException";
+            case DUPLICATE_KEY, INVALID_ARGUMENT -> "ArgumentException";
+            case COLLECTION_MODIFIED, NO_ELEMENTS, NO_MATCH, MORE_THAN_ONE, MORE_THAN_ONE_MATCH, SWITCH_NO_MATCH -> "InvalidOperationException";
+            case TASK_INTERRUPTED -> "TaskCanceledException";
+            case EXCEPTION -> "Exception";
+            case RECURSION_LIMIT, SYNC_BUDGET, AWAIT_IN_SYNC, STRING_TOO_LONG, COLLECTION_TOO_LARGE, TOO_MANY_TASKS, EVENT_QUEUE_FULL,
+                 UNINITIALIZED, HOST_ERROR, MISSING_NATIVE, NOT_READY, STOPPED -> null;
+        };
     }
 
     public String template(Locale locale) {

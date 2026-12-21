@@ -329,6 +329,8 @@ public final class StandardLibrary {
         }
         for (String f : new String[]{"IsNaN", "IsInfinity", "IsFinite"}) b.member("double", f, "observe bool (double d)");
 
+        Exceptions.install(b); // PC-6g
+
         b.global("Wait", "Task (int ticks)");
     }
 

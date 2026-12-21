@@ -321,6 +321,30 @@ public final class BlockView {
                 r.body(body(d, "body", d.body));
                 r.kw("while").add(slot("test", d.test));
             }
+            case Try t -> {
+                // try・catch・finally（PC-6g）。catch の変数は札
+                r.kw("try");
+                r.body(body(t, "body", t.body));
+                for (CatchClause c : t.catches) {
+                    r.newRow();
+                    r.kw("catch");
+                    if (c.type != null) r.add(type(c.type));
+                    if (c.name != null) {
+                        r.add(new Var(c.name.name, tree.id(c.name), "local", typeOf(c.name), c.name.span().end(), c.span().end()));
+                    }
+                    if (c.guard != null) r.kw("when").add(slot("guard", c.guard));
+                    r.body(body(c, "body", c.body));
+                }
+                if (t.finallyBody != null) {
+                    r.newRow();
+                    r.kw("finally");
+                    r.body(body(t, "finally", t.finallyBody));
+                }
+            }
+            case Throw t -> {
+                r.kw("throw");
+                if (t.value != null) r.add(slot("value", t.value));
+            }
             case Break b -> r.kw("break");
             case Continue c -> r.kw("continue");
             case Block b -> r.body(body("body", tree.list(tree.id(b) + ":body")));
@@ -554,6 +578,10 @@ public final class BlockView {
             }
             case Cast c -> r.punct("(").add(type(c.type)).punct(")").add(slot("operand", c.operand));
             case Await a -> r.kw("await").add(slot("operand", a.operand));
+            case ThrowExpr t -> {
+                cat = "control";
+                r.kw("throw").add(slot("value", t.value));
+            }
             case IsPattern ip -> r.add(slot("subject", ip.subject)).kw("is").add(patternSlot("pattern", ip.pattern));
             case SwitchExpr sx -> {
                 // x switch { パターン when 条件 => 値, … }（PC-6b）。腕は 1 行に 1 つ（1 行で書いたものは 1 行）
@@ -673,6 +701,9 @@ public final class BlockView {
                     return new int[]{from, arm.span().end()};
                 }
                 case SwitchCase c -> {
+                    return new int[]{from, c.span().end()};
+                }
+                case CatchClause c -> {
                     return new int[]{from, c.span().end()};
                 }
                 case While w -> {

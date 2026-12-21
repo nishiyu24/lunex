@@ -178,7 +178,24 @@ public final class Op {
     /** 補間の置換 1 つを書式と幅で文字にする。[値, 幅（なければ 0）] → [文字]。引数: 書式の名前の番号（なければ -1）。 */
     public static final int FORMAT = 87;
 
-    public static final int COUNT = 88;
+    // ---- PC-6g: 例外 ----
+    /** 例外を投げる。[例外] → 。誤りの位置はこの命令になる。 */
+    public static final int THROW = 88;
+    /** catch で受けた例外を投げ直す（{@code throw;}。誤りの位置は変えない）。[例外] → 。 */
+    public static final int RETHROW = 89;
+    /** catch の {@code when} の条件の終わり。[bool] → 。true ならその catch へ巻き戻し、false なら次を探す。 */
+    public static final int END_FILTER = 90;
+    /** finally の終わり。引数: どう終わったかの局所変数の番号。巻き戻しの途中なら続け、そうでなければ次の命令へ。 */
+    public static final int END_FINALLY = 91;
+    /**
+     * 例外を作る。[引数…] → [例外]。引数: 型の名前の番号、引数の役割（下位から 2 ビットずつ: 1 = message、2 = paramName、
+     * 3 = innerException）。
+     */
+    public static final int NEW_EXCEPTION = 92;
+    /** {@code List} の添字を読む（範囲外は、C# と同じく配列と違う ArgumentOutOfRangeException）。 */
+    public static final int GET_LIST_ITEM = 93;
+
+    public static final int COUNT = 94;
 
     private static final String[] NAMES = {
             "CONST", "NULL", "TRUE", "FALSE", "INT", "POP", "DUP",
@@ -197,6 +214,7 @@ public final class Op {
             "CALL_MODULE", "WITH",
             "NEW_TUPLE", "TUPLE_ITEM", "CONVERT_TUPLE",
             "FORMAT",
+            "THROW", "RETHROW", "END_FILTER", "END_FINALLY", "NEW_EXCEPTION", "GET_LIST_ITEM",
     };
 
     /** 決まった引数の数（{@link #MAKE_CLOSURE}・{@link #NEW_OBJECT}・{@link #ARRANGE}・{@link #WITH} は先頭の固定部分だけ）。 */
@@ -207,10 +225,10 @@ public final class Op {
         for (int op : new int[]{CONST, INT, LOAD_LOCAL, STORE_LOCAL, NEW_CELL, BOX_LOCAL, LOAD_CELL, STORE_CELL, LOAD_CAPTURE,
                 STORE_CAPTURE, LOAD_MODULE, STORE_MODULE, LOAD_GLOBAL, JUMP, JUMP_IF_FALSE, JUMP_IF_TRUE, JUMP_IF_NULL,
                 JUMP_IF_NOT_NULL, INTERP, GET_MEMBER, SET_MEMBER, CALL, NEW_ARRAY, GET_FIELD, TO_ENUM, IS_TYPE, WITH, NEW_TUPLE,
-                TUPLE_ITEM, CONVERT_TUPLE, FORMAT}) {
+                TUPLE_ITEM, CONVERT_TUPLE, FORMAT, END_FINALLY}) {
             OPERANDS[op] = 1;
         }
-        for (int op : new int[]{MAKE_CLOSURE, JUMP_IF_PRESENT, CHECK_TYPE, CALL_METHOD, CALL_MODULE}) OPERANDS[op] = 2;
+        for (int op : new int[]{MAKE_CLOSURE, JUMP_IF_PRESENT, CHECK_TYPE, CALL_METHOD, CALL_MODULE, NEW_EXCEPTION}) OPERANDS[op] = 2;
         OPERANDS[NEW_OBJECT] = 2;
         OPERANDS[ARRANGE] = 2;
         OPERANDS[ITER_NEXT] = 5;

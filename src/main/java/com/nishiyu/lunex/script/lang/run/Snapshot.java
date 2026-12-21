@@ -45,9 +45,11 @@ public final class Snapshot {
      * 版 5（PC-6a）で enum の値（型の名前と int の値）を足した。{@code Direction} はホストの値から enum の値になった。
      * 版 6（PC-6c）で LINQ の並び・列挙子・読む処理の状態（{@link Linq.State}）と、その枠（{@link LinqFrame}）を足した。
      * 版 7（PC-6e）でタプルと {@code KeyValuePair}（{@link ScriptTuple}）、辞書を並びとして読む形（{@link ScriptView.Kind}）を足した。
-     * この版だけを読む（版 6 以前は {@link Reason#FORMAT_VERSION} で拒む）。
+     * 版 8（PC-6g）で例外の値（{@link ScriptError}。参照として書き、同じ例外は同じ値のまま戻す）、巻き戻しの途中の状態（{@link Fiber.Unwinding}）、
+     * catch の {@code when} の枠（{@link Fiber.Filter}）を足し、誤りの文言の長さの上限（64 KB）をなくした。
+     * この版だけを読む（版 7 以前は {@link Reason#FORMAT_VERSION} で拒む）。
      */
-    public static final int FORMAT_VERSION = 7;
+    public static final int FORMAT_VERSION = 8;
     private static final int MAGIC = 0x4C58534E; // "LXSN"
 
     public enum Reason {
@@ -89,11 +91,12 @@ public final class Snapshot {
 
     // 値の印
     private static final int V_NULL = 0, V_FALSE = 1, V_TRUE = 2, V_INT = 3, V_DOUBLE = 4, V_STRING = 5, V_REF = 6, V_UNSET = 7,
-            V_HOST = 8, V_NAMESPACE = 9, V_METHOD = 10, V_ENUM = 11, V_TUPLE = 12, V_PAIR = 13;
+            V_HOST = 8, V_NAMESPACE = 9, V_METHOD = 10, V_ENUM = 11, V_TUPLE = 12, V_PAIR = 13,
+            V_UNWINDING = 14;
     /** 読むときのタプルの入れ子の深さの上限（型の大きさの上限 {@code Types.MAX_TUPLE_SIZE} より深くはならない）。 */
     private static final int MAX_TUPLE_DEPTH = 512;
     // 参照する値の種類
-    private static final int H_ARRAY = 0, H_MAP = 1, H_CELL = 2, H_CLOSURE = 3, H_TASK = 4, H_VIEW = 5, H_LINQ = 6;
+    private static final int H_ARRAY = 0, H_MAP = 1, H_CELL = 2, H_CLOSURE = 3, H_TASK = 4, H_VIEW = 5, H_LINQ = 6, H_ERROR = 7;
 
     // ==================================================================
     // 保存
@@ -207,8 +210,12 @@ public final class Snapshot {
                 for (Object x : t.items) discover(x);
                 return;
             }
+            if (v instanceof Fiber.Unwinding u) {
+                discover(u.error());
+                return;
+            }
             if (!(v instanceof ScriptArray || v instanceof ScriptMap || v instanceof Cell || v instanceof Closure || v instanceof ScriptTask
-                    || v instanceof ScriptView || v instanceof Linq.State)) {
+                    || v instanceof ScriptView || v instanceof Linq.State || v instanceof ScriptError)) {
                 return;
             }
             if (ids.containsKey(v)) return;
@@ -221,10 +228,12 @@ public final class Snapshot {
             discover(f.task);
             discover(f.waitingOn);
             discover(f.resumeValue);
+            discover(f.resumeError);
             for (Frame fr : f.frames) {
                 switch (fr) {
                     case ScriptFrame sf -> {
                         discover(sf.closure);
+                        if (sf.filter != null) discover(sf.filter.error());
                         for (Object v : sf.locals) discover(v);
                         for (int i = 0; i < sf.sp; i++) discover(sf.stack[i]);
                     }
@@ -251,7 +260,11 @@ public final class Snapshot {
                 case Closure c -> {
                     for (Cell cell : c.captures) discover(cell);
                 }
-                case ScriptTask t -> discover(t.result);
+                case ScriptTask t -> {
+                    discover(t.result);
+                    discover(t.error);
+                }
+                case ScriptError e -> discover(e.inner);
                 case ScriptView w -> discover(w.source);
                 case Linq.State st -> {
                     for (java.lang.reflect.Field fd : Linq.fields(st.getClass())) {
@@ -284,6 +297,7 @@ public final class Snapshot {
                 case Linq.State st -> H_LINQ;
                 case Cell c -> H_CELL;
                 case Closure c -> H_CLOSURE;
+                case ScriptError e -> H_ERROR;
                 default -> H_TASK;
             };
         }
@@ -354,7 +368,7 @@ public final class Snapshot {
                     out.writeByte(t.kind.ordinal());
                     out.writeByte(t.state.ordinal());
                     value(t.result);
-                    error(t.error);
+                    value(t.error);
                     out.writeLong(t.deadline);
                     nullableString(t.hostKind);
                     nullableString(t.nativeKey);
@@ -363,6 +377,7 @@ public final class Snapshot {
                     out.writeInt(t.waiters.size());
                     for (Fiber w : t.waiters) out.writeLong(w.id);
                 }
+                case ScriptError e -> error(e);
                 default -> throw new IllegalStateException(o.toString());
             }
         }
@@ -374,11 +389,21 @@ public final class Snapshot {
             value(f.waitingOn);
             out.writeBoolean(f.resumeValue != Values.UNSET);
             if (f.resumeValue != Values.UNSET) value(f.resumeValue);
-            error(f.resumeError);
+            value(f.resumeError);
             out.writeLong(f.lastRunTick);
             out.writeInt(f.frames.size());
             for (Frame fr : f.frames) {
                 switch (fr) {
+                    case ScriptFrame sf when sf.filter != null -> {
+                        // when の条件の枠: 関数と局所変数は catch のある枠と同じ
+                        out.writeByte(3);
+                        value(sf.filter.error());
+                        out.writeInt(sf.filter.frame());
+                        out.writeInt(sf.filter.handler());
+                        out.writeInt(sf.pc);
+                        out.writeInt(sf.sp);
+                        for (int i = 0; i < sf.sp; i++) value(sf.stack[i]);
+                    }
                     case ScriptFrame sf -> {
                         out.writeByte(0);
                         out.writeInt(sf.proto.index);
@@ -415,11 +440,15 @@ public final class Snapshot {
         }
 
         void error(ScriptError e) throws IOException {
-            out.writeBoolean(e != null);
-            if (e == null) return;
             out.writeUTF(e.code().name());
+            nullableString(e.type);
+            value(e.inner);
             out.writeInt(e.args().size());
-            for (String a : e.args()) out.writeUTF(a);
+            for (String a : e.args()) {
+                byte[] b = a.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                out.writeInt(b.length);
+                out.write(b);
+            }
             Span s = e.span();
             out.writeBoolean(s != null);
             if (s != null) {
@@ -467,6 +496,12 @@ public final class Snapshot {
                     out.writeByte(t.pair ? V_PAIR : V_TUPLE);
                     if (!t.pair) out.writeInt(t.items.length);
                     for (Object x : t.items) value(x);
+                }
+                case Fiber.Unwinding u -> {
+                    out.writeByte(V_UNWINDING);
+                    value(u.error());
+                    out.writeInt(u.frame());
+                    out.writeInt(u.handler());
                 }
                 case MethodRef m -> {
                     out.writeByte(V_METHOD);
@@ -615,6 +650,7 @@ public final class Snapshot {
                     case H_TASK -> null;
                     case H_VIEW -> null; // 辞書を解決してから作る
                     case H_LINQ -> null; // 型の番号を読んでから作る
+                    case H_ERROR -> null;
                     default -> throw corrupt("value kind " + kinds[i]);
                 };
             }
@@ -622,6 +658,7 @@ public final class Snapshot {
             List<Object[]> deferredClosures = new ArrayList<>();
             List<Object[]> deferredViews = new ArrayList<>();
             List<Object[]> deferredLinq = new ArrayList<>();
+            List<Object[]> deferredErrors = new ArrayList<>(); // [タスクか例外, その誤り（InnerException）の参照]
             for (int i = 0; i < count; i++) {
                 switch (kinds[i]) {
                     case H_ARRAY -> {
@@ -713,7 +750,7 @@ public final class Snapshot {
                         ScriptTask t = new ScriptTask(id, kind);
                         t.state = enumAt(ScriptTask.State.values(), in.readByte());
                         t.result = rawValue();
-                        t.error = error();
+                        deferredErrors.add(new Object[]{t, rawValue()});
                         t.deadline = in.readLong();
                         t.hostKind = nullableString();
                         t.nativeKey = nullableString();
@@ -723,8 +760,26 @@ public final class Snapshot {
                         for (int k = 0; k < n; k++) waiterLinks.add(new long[]{i, in.readLong()});
                         heap[i] = t;
                     }
+                    case H_ERROR -> {
+                        RuntimeCode code;
+                        try {
+                            code = RuntimeCode.valueOf(in.readUTF());
+                        } catch (IllegalArgumentException e) {
+                            throw corrupt("error code");
+                        }
+                        String type = nullableString();
+                        Object inner = rawValue();
+                        ScriptError e = error(code).as(type);
+                        if (code == RuntimeCode.EXCEPTION && e.args().size() != 2) throw corrupt("exception");
+                        heap[i] = e;
+                        deferredErrors.add(new Object[]{e, inner});
+                    }
                     default -> throw corrupt("value kind");
                 }
+            }
+            for (Object[] d : deferredErrors) {
+                if (d[0] instanceof ScriptTask t) t.error = errorRef(d[1]);
+                else ((ScriptError) d[0]).inner = errorRef(d[1]);
             }
             // 辞書の Keys・Values は辞書を指すだけなので、ほかの参照より先に作る
             for (Object[] d : deferredViews) {
@@ -839,7 +894,7 @@ public final class Snapshot {
             Object waiting = resolve(rawValue());
             f.waitingOn = waiting instanceof ScriptTask t ? t : null;
             if (in.readBoolean()) f.resumeValue = resolve(rawValue());
-            f.resumeError = error();
+            f.resumeError = errorRef(rawValue());
             f.lastRunTick = in.readLong();
             int frames = size();
             if (frames == 0 || frames > inst.limits().maxFrames()) throw corrupt("frame count");
@@ -879,11 +934,46 @@ public final class Snapshot {
                     if (!(resolve(rawValue()) instanceof Linq.Run run) || run.co == null) throw corrupt("LINQ frame");
                     if (i == 0) throw corrupt("LINQ frame without caller");
                     f.frames.add(new LinqFrame(run));
+                } else if (tag == 3) {
+                    ScriptError error = errorRef(rawValue());
+                    int target = in.readInt();
+                    int handler = in.readInt();
+                    if (error == null || !isHandler(f, target, handler, false)) throw corrupt("filter");
+                    ScriptFrame owner = (ScriptFrame) f.frames.get(target);
+                    ScriptFrame sf = new ScriptFrame(owner.proto, owner.closure, owner.locals);
+                    sf.filter = new Fiber.Filter(error, target, handler);
+                    sf.pc = in.readInt();
+                    if (!isBoundary(sf.proto, sf.pc)) throw corrupt("instruction position " + sf.pc + " in " + sf.proto.name);
+                    int sp = size();
+                    for (int k = 0; k < sp; k++) sf.push(resolve(rawValue()));
+                    f.frames.add(sf);
                 } else {
                     throw corrupt("frame tag " + tag);
                 }
             }
+            for (int i = 0; i < frames; i++) {
+                if (!(f.frames.get(i) instanceof ScriptFrame sf) || sf.filter != null) continue;
+                for (Object v : sf.locals) {
+                    if (!(v instanceof Fiber.Unwinding u)) continue;
+                    boolean toFilter = u.frame() >= 0 && u.frame() < i && u.handler() == -1
+                            && f.frames.get(u.frame()) instanceof ScriptFrame t && t.filter != null;
+                    boolean uncaught = u.frame() == -1 && u.handler() == -1;
+                    if (u.frame() > i || !toFilter && !uncaught && !isHandler(f, u.frame(), u.handler(), true)) throw corrupt("unwinding");
+                }
+            }
             return f;
+        }
+
+        /** {@code frame} の枠に {@code handler} 番目の catch（{@code finallyToo} なら、中で await する finally も）があるか。 */
+        static boolean isHandler(Fiber f, int frame, int handler, boolean finallyToo) {
+            return frame >= 0 && frame < f.frames.size() && f.frames.get(frame) instanceof ScriptFrame t && t.filter == null
+                    && handler >= 0 && handler < t.proto.handlers.size() && (!t.proto.handlers.get(handler).isFinally() || finallyToo && t.proto.handlers.get(handler).awaits());
+        }
+
+        ScriptError errorRef(Object raw) throws RejectException {
+            if (raw == null) return null;
+            if (raw instanceof Ref && resolve(raw) instanceof ScriptError e) return e;
+            throw corrupt("error reference");
         }
 
         /** 読んだ LINQ の配列の項目（{@code int[]} と分ける）。 */
@@ -925,17 +1015,10 @@ public final class Snapshot {
             return in.readBoolean() ? in.readUTF() : null;
         }
 
-        ScriptError error() throws IOException, RejectException {
-            if (!in.readBoolean()) return null;
-            RuntimeCode code;
-            try {
-                code = RuntimeCode.valueOf(in.readUTF());
-            } catch (IllegalArgumentException e) {
-                throw corrupt("error code");
-            }
+        ScriptError error(RuntimeCode code) throws IOException, RejectException {
             int n = size();
             Object[] args = new Object[n];
-            for (int i = 0; i < n; i++) args[i] = in.readUTF();
+            for (int i = 0; i < n; i++) args[i] = new String(in.readNBytes(size()), java.nio.charset.StandardCharsets.UTF_8);
             ScriptError e = new ScriptError(code, args);
             Span span = null;
             if (in.readBoolean()) {
@@ -1009,6 +1092,10 @@ public final class Snapshot {
                     yield rawTuple(n, false);
                 }
                 case V_PAIR -> rawTuple(2, true);
+                case V_UNWINDING -> {
+                    Object error = rawValue();
+                    yield new UnwindingPending(error, in.readInt(), in.readInt());
+                }
                 case V_METHOD -> {
                     Object recv = rawValue();
                     yield new MethodRefPending(recv, in.readUTF());
@@ -1021,7 +1108,14 @@ public final class Snapshot {
         record MethodRefPending(Object receiver, String name) {
         }
 
+        record UnwindingPending(Object error, int frame, int handler) {
+        }
+
         Object resolve(Object v) {
+            if (v instanceof UnwindingPending u) {
+                if (!(resolve(u.error()) instanceof ScriptError e)) throw new IllegalStateException("bad unwinding");
+                return new Fiber.Unwinding(e, u.frame(), u.handler());
+            }
             if (v instanceof Ref r) {
                 if (r.id() < 0 || r.id() >= heap.length || heap[r.id()] == null) throw new IllegalStateException("bad reference " + r.id());
                 return heap[r.id()];

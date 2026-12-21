@@ -73,6 +73,13 @@ public final class BlockPalette {
         out.add(stmt("control", "control", "break", "break;", "くり返し・switch を抜ける", "Leaves the loop or switch"));
         out.add(stmt("control", "control", "continue", "continue;", "くり返しの次の回へ進む", "Goes to the next iteration"));
         out.add(stmt("control", "control", "return", "return;", "関数を終える", "Leaves the function"));
+        out.add(stmt("control", "control", "try … catch", "try {\n} catch (Exception e) {\n"
+                        + (decls.globals().containsKey("Console") ? "    Console.WriteLine(e.Message);\n" : "") + "}",
+                "失敗したら catch の中を実行する（e.Message が誤りの文）", "Runs the catch body when something fails (e.Message is the text of the error)"));
+        out.add(stmt("control", "control", "try … finally", "try {\n} finally {\n}", "失敗しても、途中で抜けても、finally の中を最後に実行する",
+                "Runs the finally body at the end, even after a failure or an early exit"));
+        out.add(stmt("control", "control", "throw", "throw new InvalidOperationException(\"\");", "誤りを起こす（受ける catch へ移る。なければ止まる）",
+                "Raises an error (goes to the catch that takes it, or stops the task)"));
         out.add(stmt("variable", "variable", "int", "int count = 0;", "整数の変数", "Integer variable"));
         out.add(stmt("variable", "variable", "double", "double value = 0.0;", "小数の変数", "Decimal variable"));
         out.add(stmt("variable", "variable", "string", "string text = \"\";", "文字列の変数", "String variable"));

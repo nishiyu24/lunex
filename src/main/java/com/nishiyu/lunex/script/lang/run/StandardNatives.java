@@ -44,7 +44,7 @@ final class StandardNatives {
             if (c.arg(0) instanceof Integer i) return Integer.signum(i);
             double d = c.doubleArg(0);
             // C# の Math.Sign(double.NaN) は ArithmeticException
-            if (Double.isNaN(d)) throw new ScriptError(RuntimeCode.HOST_ERROR, "Math.Sign", "NaN has no sign");
+            if (Double.isNaN(d)) throw new ScriptError(RuntimeCode.INVALID_ARGUMENT, "Math.Sign", "NaN has no sign").as("ArithmeticException");
             return (int) Math.signum(d);
         });
         b.function("Math", "Min", c -> c.arg(0) instanceof Integer x && c.arg(1) instanceof Integer y
@@ -53,11 +53,11 @@ final class StandardNatives {
                 ? (Object) Math.max(x, y) : (Object) Math.max(c.doubleArg(0), c.doubleArg(1)));
         b.function("Math", "Clamp", c -> {
             if (c.arg(0) instanceof Integer v && c.arg(1) instanceof Integer min && c.arg(2) instanceof Integer max) {
-                if (min > max) throw new ScriptError(RuntimeCode.HOST_ERROR, "Math.Clamp", min + " > " + max);
+                if (min > max) throw new ScriptError(RuntimeCode.INVALID_ARGUMENT, "Math.Clamp", min + " > " + max);
                 return Math.max(min, Math.min(max, v));
             }
             double v = c.doubleArg(0), min = c.doubleArg(1), max = c.doubleArg(2);
-            if (min > max) throw new ScriptError(RuntimeCode.HOST_ERROR, "Math.Clamp", Values.formatDouble(min) + " > " + Values.formatDouble(max));
+            if (min > max) throw new ScriptError(RuntimeCode.INVALID_ARGUMENT, "Math.Clamp", Values.formatDouble(min) + " > " + Values.formatDouble(max));
             if (Double.isNaN(v)) return v;
             return v < min ? min : v > max ? max : v;
         });
@@ -86,13 +86,13 @@ final class StandardNatives {
             case 0 -> (int) Math.floor(c.random() * Integer.MAX_VALUE);
             case 1 -> {
                 int max = c.intArg(0);
-                if (max < 0) throw new ScriptError(RuntimeCode.HOST_ERROR, "Random.Next", "maxValue < 0");
+                if (max < 0) throw new ScriptError(RuntimeCode.ARGUMENT_OUT_OF_RANGE, "Random.Next", "maxValue < 0");
                 yield (int) Math.floor(c.random() * max);
             }
             default -> {
                 int min = c.intArg(0);
                 int max = c.intArg(1);
-                if (max < min) throw new ScriptError(RuntimeCode.HOST_ERROR, "Random.Next", "minValue > maxValue");
+                if (max < min) throw new ScriptError(RuntimeCode.ARGUMENT_OUT_OF_RANGE, "Random.Next", "minValue > maxValue");
                 if (max == min) yield min;
                 yield (int) (min + (long) Math.floor(c.random() * ((long) max - min)));
             }
@@ -113,7 +113,7 @@ final class StandardNatives {
         b.function("string", "Join", c -> {
             String sep = c.stringArg(0);
             Object values = c.arg(1);
-            if (values == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "string.Join");
+            if (values == null) throw ScriptError.argumentNull("string.Join");
             java.util.List<Object> items = ScriptSeqs.items(values);
             c.charge(items.size() / 16);
             StringBuilder sb = new StringBuilder();

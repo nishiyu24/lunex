@@ -96,6 +96,7 @@ public final class Values {
             case Closure c -> "function";
             case MethodRef m -> "function";
             case ScriptTask t -> "Task";
+            case ScriptError e -> e.exceptionType();
             case HostValue h -> h.hostType();
             case Namespace n -> n.name();
             case EnumValue e -> e.type().name();
@@ -136,6 +137,7 @@ public final class Values {
             case Closure c -> c.toString();
             case MethodRef m -> "<function " + m.name() + ">";
             case ScriptTask t -> "<Task>";
+            case ScriptError e -> e.exceptionType();
             case Namespace n -> n.name();
             default -> String.valueOf(v);
         };
@@ -285,6 +287,7 @@ public final class Values {
             case Closure c -> c;
             case MethodRef m -> m;
             case ScriptTask t -> t;
+            case ScriptError e -> e;
             case Map<?, ?> map -> {
                 ScriptMap out = new ScriptMap();
                 for (Map.Entry<?, ?> e : map.entrySet()) out.entries.put(String.valueOf(e.getKey()), fromJava(e.getValue()));

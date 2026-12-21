@@ -120,8 +120,8 @@ class ScriptStandardLibraryTest {
         assertEquals("-1", eval("Math.Sign(-0.5)"));
         assertEquals("2147483647", eval("Math.Abs(-2147483647)"));
         assertEquals(RuntimeCode.OVERFLOW, failing("int m = -2147483647 - 1;\nConsole.WriteLine(Math.Abs(m));").code());
-        assertEquals(RuntimeCode.HOST_ERROR, failing("Console.WriteLine(Math.Sign(0.0 / 0.0));").code());
-        assertEquals(RuntimeCode.HOST_ERROR, failing("Console.WriteLine(Math.Clamp(1, 3, 2));").code());
+        assertEquals(RuntimeCode.INVALID_ARGUMENT, failing("Console.WriteLine(Math.Sign(0.0 / 0.0));").code());
+        assertEquals(RuntimeCode.INVALID_ARGUMENT, failing("Console.WriteLine(Math.Clamp(1, 3, 2));").code());
     }
 
     @Test
@@ -183,7 +183,7 @@ class ScriptStandardLibraryTest {
                 """));
         assertEquals(RuntimeCode.ARGUMENT_OUT_OF_RANGE, failing("Console.WriteLine(\"abc\".Substring(2, 5));").code());
         assertEquals(RuntimeCode.ARGUMENT_OUT_OF_RANGE, failing("Console.WriteLine(\"abc\".Substring(4));").code());
-        assertEquals(RuntimeCode.ARGUMENT_OUT_OF_RANGE, failing("Console.WriteLine(\"abc\".Replace(\"\", \"x\"));").code());
+        assertEquals(RuntimeCode.INVALID_ARGUMENT, failing("Console.WriteLine(\"abc\".Replace(\"\", \"x\"));").code());
         // 文字列の添字は C# では char。Lunex には char がないので診断にする
         assertEquals(List.of("2:string_index"), codes("string s = \"abc\";\nvar c = s[0];"));
         assertEquals(List.of("1:string_index"), codes("var c = \"abc\"[0];"));
@@ -454,8 +454,8 @@ class ScriptStandardLibraryTest {
                 Console.WriteLine(Random.Shared.Next(0));
                 """);
         assertEquals(List.of("True", "5", "0"), out);
-        assertEquals(RuntimeCode.HOST_ERROR, failing("Console.WriteLine(Random.Shared.Next(2, 1));").code());
-        assertEquals(RuntimeCode.HOST_ERROR, failing("Console.WriteLine(Random.Shared.Next(-1));").code());
+        assertEquals(RuntimeCode.ARGUMENT_OUT_OF_RANGE, failing("Console.WriteLine(Random.Shared.Next(2, 1));").code());
+        assertEquals(RuntimeCode.ARGUMENT_OUT_OF_RANGE, failing("Console.WriteLine(Random.Shared.Next(-1));").code());
         assertEquals(List.of("2:unknown_property"), codes("double x = 0;\nx = Math.random();"));
     }
 
@@ -518,9 +518,9 @@ class ScriptStandardLibraryTest {
 
     @Test
     void olderSnapshotFormatsAreRejected() {
-        assertEquals(7, Snapshot.FORMAT_VERSION); // PC-6e: タプルと KeyValuePair
-        assertEquals(9, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6f: 書式・Parse・out var
-        assertEquals(9, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6f: FORMAT
+        assertEquals(8, Snapshot.FORMAT_VERSION); // PC-6g: 例外の値と巻き戻しの途中
+        assertEquals(10, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6g: 例外
+        assertEquals(10, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6g: THROW〜GET_LIST_ITEM
     }
 
     // ------------------------------------------------------------------

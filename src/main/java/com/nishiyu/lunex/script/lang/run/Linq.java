@@ -1428,7 +1428,7 @@ final class Linq {
                         if (r == PENDING) return PENDING;
                         e = r;
                     }
-                    if (key == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "ToDictionary key");
+                    if (key == null) throw ScriptError.argumentNull("ToDictionary key");
                     Object k = ScriptSeqs.key(key);
                     if (dict.entries.containsKey(k)) throw new ScriptError(RuntimeCode.DUPLICATE_KEY, Values.display(k));
                     c.checkSize(dict.entries.size() + 1);
@@ -2148,7 +2148,7 @@ final class Linq {
             case ScriptArray a -> new ListEn(a);
             case ScriptView w -> new ViewEn(w);
             case Seq q -> q.enumerator();
-            case null -> throw new ScriptError(RuntimeCode.NULL_REFERENCE, "source");
+            case null -> throw ScriptError.argumentNull("source");
             default -> throw new ScriptError(RuntimeCode.JSON_TYPE, "IEnumerable", "IEnumerable", Interpreter.describe(src));
         };
     }
@@ -2212,12 +2212,12 @@ final class Linq {
                     // Dictionary の ICollection<KeyValuePair<K, V>>.Contains は、鍵で引いて値を比べる
                     ScriptTuple p = (ScriptTuple) value;
                     Object k = p.items[0];
-                    if (k == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "key");
+                    if (k == null) throw ScriptError.argumentNull("key");
                     k = ScriptSeqs.key(k);
                     yield new Const(w.source.entries.containsKey(k) && ScriptSeqs.itemEquals(w.source.entries.get(k), p.items[1]));
                 }
                 if (w.kind == ScriptView.Kind.KEYS) {
-                    if (value == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "key");
+                    if (value == null) throw ScriptError.argumentNull("key");
                     yield new Const(w.source.entries.containsKey(ScriptSeqs.key(value)));
                 }
                 for (Object x : w.source.entries.values()) if (ScriptSeqs.itemEquals(x, value)) yield new Const(true);
@@ -2369,11 +2369,11 @@ final class Linq {
     }
 
     static void requireFunction(Object fn, String what) {
-        if (fn == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, what);
+        if (fn == null) throw ScriptError.argumentNull(what);
     }
 
     private static ScriptError notSequence(Object src) {
-        if (src == null) return new ScriptError(RuntimeCode.NULL_REFERENCE, "source");
+        if (src == null) return ScriptError.argumentNull("source");
         return new ScriptError(RuntimeCode.JSON_TYPE, "IEnumerable", "IEnumerable", Interpreter.describe(src));
     }
 
@@ -2382,7 +2382,7 @@ final class Linq {
     }
 
     static ScriptError outOfRange(int index, int length) {
-        return new ScriptError(RuntimeCode.INDEX_OUT_OF_RANGE, index, length);
+        return new ScriptError(RuntimeCode.INDEX_OUT_OF_RANGE, index, length).as("ArgumentOutOfRangeException"); // List の添字と同じ
     }
 
     static Object[] plus(Object[] a, Object x) {

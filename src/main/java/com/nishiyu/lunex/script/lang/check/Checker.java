@@ -10,6 +10,7 @@ import com.nishiyu.lunex.script.lang.syntax.Formatter;
 import com.nishiyu.lunex.script.lang.syntax.Parser;
 import com.nishiyu.lunex.script.lang.types.Declarations;
 import com.nishiyu.lunex.script.lang.types.NumberFormat;
+import com.nishiyu.lunex.script.lang.types.Exceptions;
 import com.nishiyu.lunex.script.lang.types.StandardLibrary;
 import com.nishiyu.lunex.script.lang.types.Type;
 import com.nishiyu.lunex.script.lang.types.TypeResolver;
@@ -154,6 +155,8 @@ public final class Checker {
     private final Map<Pattern, Type> patternTypes = new IdentityHashMap<>();
     /** 実行器へ渡す名前が書いた名前と違う呼び出し（LINQ。{@link CheckResult#methodNames}）。 */
     private final Map<Call, String> methodNames = new IdentityHashMap<>();
+    /** 例外の {@code new} で選んだ呼び方（{@link CheckResult#constructors}。PC-6g）。 */
+    private final Map<New, Type.Function> constructors = new IdentityHashMap<>();
     /** 呼び出しの呼び先の項目の名前（{@code xs.Count()} の Count。List の Count を LINQ の Count にする）。 */
     private Ident calleeProperty;
     /** 呼び出しの呼び先の名前（{@code Dist()} の Dist。record のメソッドを呼ばずに値にしていないかを見る。PC-6d）。 */
@@ -203,7 +206,7 @@ public final class Checker {
         c.linkNamedArguments();
         List<Diagnostic> sorted = new ArrayList<>(c.diags);
         sorted.sort(Comparator.comparingInt((Diagnostic d) -> d.span().start()).thenComparingInt(d -> d.span().end()));
-        return new CheckResult(sorted, c.types, c.resolutions, c.runtimeChecks, c.patternTypes, c.methodNames, c.receivers);
+        return new CheckResult(sorted, c.types, c.resolutions, c.runtimeChecks, c.patternTypes, c.methodNames, c.receivers, c.constructors);
     }
 
     /**
@@ -1140,6 +1143,7 @@ public final class Checker {
             case Return r -> r.value;
             case If i -> i.test;
             case Switch sw -> sw.discriminant;
+            case Throw t -> t.value;
             default -> null;
         };
     }
@@ -1256,6 +1260,13 @@ public final class Checker {
                     scope = saved;
                 }
             }
+            case Try t -> {
+                return checkTry(t);
+            }
+            case Throw t -> {
+                if (t.value != null) checkThrown(t.value);
+                return false;
+            }
             case Break b -> {
                 if (!fn.breakTargets.isEmpty()) fn.breakTargets.peek()[0] = true;
                 return false;
@@ -1277,6 +1288,114 @@ public final class Checker {
                 return true;
             }
         }
+    }
+
+    // ---- 例外（PC-6g） ----
+
+    /** 例外の型の親 {@code Exception}。 */
+    private Type.Opaque exceptionRoot() {
+        return (Type.Opaque) namedTypes.get(Exceptions.ROOT);
+    }
+
+    /**
+     * {@code try} 文。誤りは try の中のどこでも起きうるので、catch・finally の頭では、try（と catch）の中で代入される名前の絞り込みを外す。
+     * 文の後は try と各 catch の終わりの合流で、finally で代入した名前だけ finally の終わりの状態になる。
+     */
+    private boolean checkTry(Try t) {
+        Map<Symbol, Type> before = new HashMap<>(narrow);
+        boolean normal = checkBody(t.body);
+        Map<Symbol, Type> after = normal ? narrow : null;
+        narrow = new HashMap<>(before);
+        invalidateNames(assignedNames(t.body));
+        Map<Symbol, Type> thrown = narrow;
+        List<Type.Opaque> caught = new ArrayList<>();
+        for (int i = 0; i < t.catches.size(); i++) {
+            CatchClause c = t.catches.get(i);
+            narrow = new HashMap<>(thrown);
+            boolean n = checkCatch(c, i == t.catches.size() - 1, caught);
+            if (n) after = after == null ? narrow : merge(after, narrow);
+            normal |= n;
+        }
+        if (t.finallyBody == null) {
+            narrow = after == null ? thrown : after;
+            return normal;
+        }
+        narrow = new HashMap<>(before);
+        invalidateNames(assignedNames(t));
+        boolean last = checkBody(t.finallyBody);
+        if (after != null) {
+            Map<Symbol, Type> end = narrow;
+            Set<String> assigned = assignedNames(t.finallyBody);
+            narrow = new HashMap<>(after);
+            narrow.keySet().removeIf(s -> assigned.contains(s.name));
+            for (Map.Entry<Symbol, Type> e : end.entrySet()) {
+                if (e.getValue() != UNASSIGNED && assigned.contains(e.getKey().name)) narrow.put(e.getKey(), e.getValue());
+                else if (e.getValue() == UNASSIGNED && after.get(e.getKey()) == UNASSIGNED) narrow.put(e.getKey(), UNASSIGNED);
+            }
+        }
+        return normal && last;
+    }
+
+    /** @param caught 前の {@code when} のない catch が受ける型 */
+    private boolean checkCatch(CatchClause c, boolean last, List<Type.Opaque> caught) {
+        Scope saved = scope;
+        scope = new Scope(saved, false);
+        try {
+            Type t = exceptionRoot();
+            boolean bad = false;
+            if (c.type != null) {
+                t = resolver.resolve(c.type);
+                types.put(c.type, t);
+                if (t != Types.ERROR && !Exceptions.isException(t)) {
+                    report(DiagCode.NOT_AN_EXCEPTION, c.type, show(t));
+                    t = Types.ERROR;
+                }
+                bad = t == Types.ERROR;
+                if (t instanceof Type.Opaque o && caught.stream().anyMatch(o::isSubtypeOf)) report(DiagCode.CATCH_UNREACHABLE, c.type, show(o));
+            } else if (!last && c.guard == null) {
+                report(DiagCode.GENERAL_CATCH_ORDER, head(c, 5));
+            }
+            if (c.guard == null && !bad && c.type != null) caught.add((Type.Opaque) t);
+            if (c.name != null) {
+                Symbol sym = declare(c.name, Symbol.Kind.LOCAL, c);
+                sym.type = t;
+                sym.initialized = true;
+                types.put(c.name, t);
+            }
+            if (c.guard != null) {
+                predeclareVariables(c.guard); // 条件で宣言した変数は catch の本体でも使える（C# と同じ）
+                narrow = condition(c.guard).whenTrue;
+            }
+            return checkBody(c.body);
+        } finally {
+            scope = saved;
+        }
+    }
+
+    /** 投げる値（null でない例外）。 */
+    private void checkThrown(Expr value) {
+        Type t = value(value);
+        if (t == Types.ERROR) return;
+        if (t == Types.NULL || Types.isNullable(t) && Exceptions.isException(Types.nonNull(t))) report(DiagCode.POSSIBLY_NULL, value, text(value));
+        else if (!Exceptions.isException(t)) report(DiagCode.NOT_AN_EXCEPTION, value, show(t));
+    }
+
+    /**
+     * 例外を作る（{@code new InvalidOperationException("…")}）。呼び方は .NET の構築子と同じで、C# と同じく 1 つに決まらなければ誤り
+     * （{@code new ArgumentException("…", null)} は 2 つ目が引数の名前か元の例外か決まらない）。
+     */
+    private Type newException(Type.Opaque type, New n) {
+        types.put(n.callee, type);
+        List<Type.Function> fits = new ArrayList<>();
+        for (Type.Function s : Exceptions.signatures(type, exceptionRoot()).signatures()) if (Arguments.bind(s, n.args).ok()) fits.add(s);
+        if (fits.size() > 1) fits.removeIf(s -> !quietlyAccepts(s, n.args));
+        if (fits.size() != 1) {
+            report(DiagCode.NO_MATCHING_OVERLOAD, n, type.name());
+            for (Expr a : n.args) check(Arguments.value(a), null);
+            return type;
+        }
+        constructors.put(n, fits.get(0));
+        return callFunction(fits.get(0), n.args, n, type.name());
     }
 
     private static boolean isAlwaysTrue(Expr test) {
@@ -1822,7 +1941,7 @@ public final class Checker {
                     t = Types.ERROR;
                 }
                 values.add(t);
-                after = after == null ? narrow : merge(after, narrow);
+                if (!(arm.value instanceof ThrowExpr)) after = after == null ? narrow : merge(after, narrow);
                 if (arm.guard == null && !armBad) remaining = remaining.minus(pr.matched);
                 bad |= pr.bad;
             } finally {
@@ -2383,6 +2502,10 @@ public final class Checker {
                     ctx.returnTypes.add(checkAssignable(e, expected));
                 } else {
                     Type t = check(e, null);
+                    if (e instanceof ThrowExpr) {
+                        report(DiagCode.ANNOTATION_REQUIRED, e, text(e)); // x => throw … だけからは結果の型が決まらない（C# と同じ）
+                        t = Types.ERROR;
+                    }
                     if (t != Types.VOID) {
                         ctx.returnTypes.add(t);
                         ctx.returnNodes.add(e);
@@ -2422,7 +2545,7 @@ public final class Checker {
 
     private static boolean isStatementExpression(Expr e) {
         return !e.parenthesized && (e instanceof Assign || e instanceof Call || e instanceof Update || e instanceof Await
-                || e instanceof New || e instanceof ErrorExpr);
+                || e instanceof New || e instanceof ThrowExpr || e instanceof ErrorExpr);
     }
 
     /** 副作用を記録する。条件の中なら誤り。 */
@@ -2815,7 +2938,8 @@ public final class Checker {
                 Map<Symbol, Type> afterThen = narrow;
                 narrow = new HashMap<>(facts.whenFalse);
                 Type b = check(c.otherwise, expected);
-                narrow = merge(afterThen, narrow);
+                if (c.otherwise instanceof ThrowExpr) narrow = afterThen; // throw した側からは続かない
+                else if (!(c.then instanceof ThrowExpr)) narrow = merge(afterThen, narrow);
                 if (a == Types.VOID || b == Types.VOID) {
                     report(DiagCode.VOID_VALUE, a == Types.VOID ? c.then : c.otherwise);
                     yield Types.ERROR;
@@ -2834,6 +2958,10 @@ public final class Checker {
                 Facts f = condition(ip);
                 narrow = merge(f.whenTrue, f.whenFalse);
                 yield Types.BOOL;
+            }
+            case ThrowExpr t -> {
+                checkThrown(t.value);
+                yield Types.NEVER; // 値にならない（どの型の場所にも書ける。C# の throw 式の変換）
             }
             case SwitchExpr sx -> checkSwitchExpr(sx, expected);
             case WithExpr w -> checkWith(w);
@@ -2931,7 +3059,16 @@ public final class Checker {
                 Type nonNull = Types.nonNull(left);
                 Map<Symbol, Type> skipped = new HashMap<>(narrow);
                 Type right = check(b.right, expected != null ? expected : nonNull);
-                narrow = merge(skipped, narrow); // 右は評価しないことがある
+                if (b.right instanceof ThrowExpr) {
+                    // e ?? throw … の後では e は null でない（C# と同じ）
+                    narrow = skipped;
+                    Symbol sym = subjectSymbol(b.left);
+                    if (left == Types.NULL && sym != null && sym.type != null) nonNull = Types.nonNull(sym.type); // null を入れた変数も宣言の型の値
+                    if (sym != null && Types.isNullable(left) && nonNull != Types.NEVER) narrow.put(sym, nonNull);
+                    if (nonNull != Types.NEVER) return nonNull;
+                } else {
+                    narrow = merge(skipped, narrow); // 右は評価しないことがある
+                }
                 if (right == Types.VOID) {
                     report(DiagCode.VOID_VALUE, b.right);
                     return Types.ERROR;
@@ -3900,6 +4037,7 @@ public final class Checker {
         if (n.callee == null) {
             // new()（型は渡し先から決める）
             Type target = expected instanceof Type.MapOf || expected instanceof Type.ListOf ? expected : null;
+            if (expected != null && Exceptions.isException(Types.nonNull(expected))) return newException((Type.Opaque) Types.nonNull(expected), n);
             // Waypoint w = new(1, 2);（PC-6d）
             if (expected != null && Types.nonNull(expected) instanceof Type.Obj record && record.name() != null) return construct(record, n);
             if (expected instanceof Type.Union u) {
@@ -3940,6 +4078,9 @@ public final class Checker {
             types.put(n.callee, record);
             if (records.get(record.name()) instanceof RecordInfo info) resolutions.put(n.callee, resolutions.get(info.decl.name));
             return construct(record, n);
+        }
+        if (n.typeArgs.isEmpty() && Exceptions.isException(namedTypes.get(n.callee.name))) {
+            return newException((Type.Opaque) namedTypes.get(n.callee.name), n);
         }
         if (!n.callee.name.equals("Dictionary")) {
             for (Expr a : n.args) check(Arguments.value(a), null);

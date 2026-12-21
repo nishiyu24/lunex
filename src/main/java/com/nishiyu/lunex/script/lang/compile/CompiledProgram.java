@@ -20,11 +20,11 @@ import java.util.Set;
 public final class CompiledProgram {
 
     /** 言語の版（構文と意味を変えたら上げる）。 */
-    public static final int LANGUAGE_VERSION = 9; // PC-6f: 補間の書式と幅・標準の書式・Parse・TryParse（out var）・string.Format
+    public static final int LANGUAGE_VERSION = 10; // PC-6g: try・catch・when・finally・throw と例外の型
     /** コンパイラの版（同じソースから違う命令列を作るようになったら上げる）。 */
-    public static final int COMPILER_VERSION = 9; // PC-6f: 補間の書式と、out の引数への代入
+    public static final int COMPILER_VERSION = 10; // PC-6g: 誤りを受ける所の表（FunctionProto.Handler）と finally を通る出口
     /** 命令形式の版（{@link Op} の番号・引数を変えたら上げる）。 */
-    public static final int BYTECODE_VERSION = 9; // PC-6f: FORMAT
+    public static final int BYTECODE_VERSION = 10; // PC-6g: THROW〜GET_LIST_ITEM
 
     private final List<FunctionProto> functions;
     private final List<Object> constants;
@@ -135,6 +135,7 @@ public final class CompiledProgram {
                         .append(' ').append(f.localCount).append(' ').append(f.captureCount).append(':');
                 for (int c : f.code) sb.append(' ').append(c);
                 sb.append('\n');
+                for (FunctionProto.Handler h : f.handlers) sb.append(h).append('\n');
             }
             for (Object c : constants) sb.append("const ").append(c.getClass().getSimpleName()).append(' ').append(c).append('\n');
             for (String n : names) sb.append("name ").append(n).append('\n');
@@ -151,7 +152,10 @@ public final class CompiledProgram {
     /** 試験・診断用の逆アセンブル。 */
     public String disassemble() {
         StringBuilder sb = new StringBuilder();
-        for (FunctionProto f : functions) sb.append(f).append('\n').append(Op.disassemble(f.code));
+        for (FunctionProto f : functions) {
+            sb.append(f).append('\n').append(Op.disassemble(f.code));
+            for (FunctionProto.Handler h : f.handlers) sb.append(h).append('\n');
+        }
         return sb.toString();
     }
 }

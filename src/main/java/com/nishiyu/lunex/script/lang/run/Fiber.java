@@ -17,6 +17,25 @@ final class Fiber {
     abstract static sealed class Frame permits ScriptFrame, LoopFrame, LinqFrame {
     }
 
+    /**
+     * 調べている catch（PC-6g）。
+     *
+     * @param frame   catch のある枠の番号
+     * @param handler {@link FunctionProto#handlers} の番号
+     */
+    record Filter(ScriptError error, int frame, int handler) {
+    }
+
+    /**
+     * 巻き戻しの途中の状態（PC-6g）。finally を動かす間、その枠の局所変数に置く。
+     *
+     * @param frame   移る先の枠の番号（どこも受けないなら -1）
+     * @param handler 移る先の catch の番号（中で await する finally なら、そこまで巻き戻して動かし、その後で探し直す。-1 なら、{@code when} の条件の
+     *                枠を捨てて次の catch を探す）
+     */
+    record Unwinding(ScriptError error, int frame, int handler) {
+    }
+
     /** スクリプトの関数の枠。 */
     static final class ScriptFrame extends Frame {
         final FunctionProto proto;
@@ -25,6 +44,9 @@ final class Fiber {
         final Object[] locals;
         Object[] stack = new Object[8];
         int sp;
+
+        /** catch の {@code when} の条件を調べる枠なら、調べている誤り（PC-6g）。{@link #locals} は catch のある枠と同じ配列。 */
+        Filter filter;
 
         ScriptFrame(FunctionProto proto, Closure closure, Object[] locals) {
             this.proto = proto;
@@ -45,6 +67,10 @@ final class Fiber {
 
         Object peek() {
             return stack[sp - 1];
+        }
+
+        void clearStack() {
+            while (sp > 0) stack[--sp] = null;
         }
     }
 

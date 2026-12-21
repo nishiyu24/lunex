@@ -37,7 +37,7 @@ import java.util.regex.Pattern;
  *   <li>{@code top_level}: 一番外側の並び（関数と const しか置けない）</li>
  *   <li>{@code has_errors}: 元に誤りがある（意味を比べられない）</li>
  *   <li>{@code assigns_outer}: 外側の変数へ代入する（値を返すと意味が変わりうる）</li>
- *   <li>{@code return}・{@code jump}: 範囲の外へ抜ける {@code return}・{@code break}・{@code continue}</li>
+ *   <li>{@code return}・{@code jump}: 範囲の外へ抜ける {@code return}・{@code break}・{@code continue}・{@code throw;}</li>
  *   <li>{@code used_after}: 範囲で宣言した名前を後で使う</li>
  *   <li>{@code local_function}: 外側のローカル関数を使う（引数にできない）</li>
  *   <li>{@code reassigned_outer}: 後で代入される外側の変数を、範囲のラムダが捕まえる、または {@code await} の後で読む
@@ -236,23 +236,28 @@ public final class Refactor {
 
     /** 範囲から抜ける文があれば理由。{@code await} があれば {@code async[0]} を立てる。 */
     private static String jumps(List<Stmt> selected, boolean[] async) {
-        Deque<Object[]> stack = new ArrayDeque<>(); // {ノード, ループの深さ, switch の深さ}
-        for (int i = selected.size() - 1; i >= 0; i--) stack.push(new Object[]{selected.get(i), 0, 0});
+        Deque<Object[]> stack = new ArrayDeque<>(); // {ノード, ループの深さ, switch の深さ, catch の深さ}
+        for (int i = selected.size() - 1; i >= 0; i--) stack.push(new Object[]{selected.get(i), 0, 0, 0});
         while (!stack.isEmpty()) {
             Object[] top = stack.pop();
             Node n = (Node) top[0];
             int loops = (int) top[1];
             int switches = (int) top[2];
+            int catches = (int) top[3];
             if (n instanceof Lambda || n instanceof FunctionDecl) continue;
             if (n instanceof Return) return "return";
             if (n instanceof Break && loops == 0 && switches == 0) return "jump";
             if (n instanceof Continue && loops == 0) return "jump";
+            if (n instanceof Throw t && t.value == null && catches == 0) return "jump"; // 外の catch の例外を投げ直す（PC-6g）
             if (n instanceof Await) async[0] = true;
             boolean loop = n instanceof While || n instanceof DoWhile || n instanceof For || n instanceof ForEach;
             int childLoops = loops + (loop ? 1 : 0);
             int childSwitches = switches + (n instanceof Switch ? 1 : 0);
+            int childCatches = catches + (n instanceof CatchClause ? 1 : 0);
             List<Node> children = n.children();
-            for (int i = children.size() - 1; i >= 0; i--) stack.push(new Object[]{children.get(i), childLoops, childSwitches});
+            for (int i = children.size() - 1; i >= 0; i--) {
+                stack.push(new Object[]{children.get(i), childLoops, childSwitches, childCatches});
+            }
         }
         return null;
     }

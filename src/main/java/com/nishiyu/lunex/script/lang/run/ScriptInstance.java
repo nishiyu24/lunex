@@ -5,8 +5,11 @@ import com.nishiyu.lunex.script.lang.compile.CompiledProgram;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -106,6 +109,15 @@ public final class ScriptInstance {
 
     private final List<ScriptError> errors = new ArrayList<>();
     private long errorCount;
+    /** 失敗したとき、だれも待っていなかったタスク。この tick のうちに await されなければ通知する（PC-6g）。 */
+    private final List<Unobserved> unobserved = new ArrayList<>();
+
+    /** @param thrown そのときの {@link ScriptError#thrown}（同じ 1 回の throw を待っていた 2 つのタスクは、1 度だけ知らせる） */
+    private record Unobserved(ScriptTask task, int thrown) {
+    }
+
+    /** {@link #runReady}・{@link #invoke} の入れ子の深さ。 */
+    private int running;
     /** 実行した命令の累計（{@link #invoke} と {@link #runReady}。所有スレッドだけが書く）。 */
     private long instructions;
     private final AtomicInteger staleCompletions = new AtomicInteger();
@@ -218,6 +230,16 @@ public final class ScriptInstance {
      */
     public InvokeResult invoke(Object function, Object... args) {
         if (stopped) return new InvokeResult(false, null, new ScriptError(RuntimeCode.STOPPED));
+        running++;
+        try {
+            return invokeInner(function, args);
+        } finally {
+            running--;
+            reportUnobserved();
+        }
+    }
+
+    private InvokeResult invokeInner(Object function, Object[] args) {
         Object[] a = convert(args);
         Interpreter.Budget b = new Interpreter.Budget(limits.syncBudget());
         if (function instanceof MethodRef m) {
@@ -294,6 +316,7 @@ public final class ScriptInstance {
         hostOps.clear();
         subscriptions.clear();
         pins.clear();
+        unobserved.clear();
         intake.clear();
         intakeCount.set(0);
         queuedEvents.set(0);
@@ -474,6 +497,28 @@ public final class ScriptInstance {
      */
     long runReady(long allowance) {
         if (stopped) return 0;
+        running++;
+        try {
+            return runReadyInner(allowance);
+        } finally {
+            running--;
+            reportUnobserved();
+        }
+    }
+
+    /** だれも受け取らなかった失敗を知らせる（一番外側の実行が終わったとき）。 */
+    private void reportUnobserved() {
+        if (running > 0 || unobserved.isEmpty()) return;
+        List<Unobserved> failed = new ArrayList<>(unobserved);
+        unobserved.clear();
+        Map<ScriptError, Set<Integer>> done = new IdentityHashMap<>();
+        for (Unobserved u : failed) {
+            if (stopped) return;
+            if (!u.task().observed && done.computeIfAbsent(u.task().error, e -> new HashSet<>()).add(u.thrown())) report(u.task().error);
+        }
+    }
+
+    private long runReadyInner(long allowance) {
         long used = 0;
         List<Fiber> deferred = new ArrayList<>();
         while (used < allowance && !ready.isEmpty() && !stopped) {
@@ -530,7 +575,11 @@ public final class ScriptInstance {
         if (!f.sync) fibers.remove(f.id);
         f.task.state = ScriptTask.State.FAILED;
         f.task.error = e;
-        if (!e.reported) report(e);
+        if (!e.reported) {
+            // 待っている側があれば、その側が受けるか失敗する。なければ、すぐ後で await されるかもしれないので実行の終わりに知らせる
+            if (f.sync) report(e);
+            else if (f.task.waiters.isEmpty()) unobserved.add(new Unobserved(f.task, e.thrown));
+        }
         wakeTask(f.task);
     }
 

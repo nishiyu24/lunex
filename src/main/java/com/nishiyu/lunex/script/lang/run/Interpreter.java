@@ -7,6 +7,8 @@ import com.nishiyu.lunex.script.lang.run.Fiber.Frame;
 import com.nishiyu.lunex.script.lang.run.Fiber.LinqFrame;
 import com.nishiyu.lunex.script.lang.run.Fiber.LoopFrame;
 import com.nishiyu.lunex.script.lang.run.Fiber.ScriptFrame;
+import com.nishiyu.lunex.script.lang.run.Fiber.Unwinding;
+import com.nishiyu.lunex.script.lang.types.Exceptions;
 import com.nishiyu.lunex.script.lang.types.Type;
 import com.nishiyu.lunex.script.lang.types.Types;
 
@@ -22,7 +24,8 @@ import java.util.Map;
  *   <li>命令 1 個で予算を 1 使う。ホストの関数は宣言した費用を使い、量に応じた処理は {@link NativeCall#charge} で足す。
  *       予算が尽きたらその命令の手前で止め、次の tick に続きから動かす（状態はすべて {@link Fiber} のデータ）</li>
  *   <li>{@code async} 関数の呼び出しは、C# と同じく最初の未完了の {@code await} まで呼び出し元の中で動かし、{@code Task} を返す</li>
- *   <li>誤りはそのタスクを失敗にし、起きたときに 1 度だけホストへ通知する。{@code await} で待っていた側へは失敗として伝える</li>
+ *   <li>.NET の例外に当たる誤りは、枠を上から調べて受ける catch を探し（{@link #raise}）、その間の finally を動かしてから移る。受ける所がなければ
+ *       タスクを失敗にし、{@code await} で待っている側へ伝える。だれも待っていなければ 1 度だけホストへ通知する（PC-6g）</li>
  * </ul>
  */
 final class Interpreter {
@@ -105,8 +108,8 @@ final class Interpreter {
         if (f.resumeError != null) {
             ScriptError e = f.resumeError;
             f.resumeError = null;
-            fail(f, e);
-            return Outcome.DONE;
+            Outcome o = raise(f, at(e, f));
+            if (o != null) return o;
         }
         if (f.resumeValue != Values.UNSET) {
             Object v = f.resumeValue;
@@ -124,11 +127,11 @@ final class Interpreter {
                     Object r = advanceLinq(f, lq);
                     if (r == SPAWNED) return Outcome.SPAWN;
                 } catch (ScriptError e) {
-                    fail(f, lq.run.target != null ? atCurrent(e, f) : at(e, f));
-                    return Outcome.DONE;
+                    Outcome o = raise(f, lq.run.target != null ? atCurrent(e, f) : at(e, f));
+                    if (o != null) return o;
                 } catch (RuntimeException e) {
-                    fail(f, lq.run.target != null ? atCurrent(internal(e), f) : at(internal(e), f));
-                    return Outcome.DONE;
+                    Outcome o = raise(f, lq.run.target != null ? atCurrent(internal(e), f) : at(internal(e), f));
+                    if (o != null) return o;
                 }
                 continue;
             }
@@ -137,11 +140,11 @@ final class Interpreter {
                     Object r = advanceLoop(f, lf);
                     if (r == SPAWNED) return Outcome.SPAWN;
                 } catch (ScriptError e) {
-                    fail(f, at(e, f));
-                    return Outcome.DONE;
+                    Outcome o = raise(f, at(e, f));
+                    if (o != null) return o;
                 } catch (RuntimeException e) {
-                    fail(f, at(internal(e), f));
-                    return Outcome.DONE;
+                    Outcome o = raise(f, at(internal(e), f));
+                    if (o != null) return o;
                 }
                 continue;
             }
@@ -151,12 +154,95 @@ final class Interpreter {
                 Outcome o = exec(f, fr, pc);
                 if (o != null) return o;
             } catch (ScriptError e) {
-                fail(f, e.at(fr.proto.spanAt(pc), fr.proto.name));
-                return Outcome.DONE;
+                fr.pc = pc + Op.length(fr.proto.code, pc); // どの枠でも「次の命令」を指すようにする
+                Outcome o = raise(f, e.at(fr.proto.spanAt(pc), fr.proto.name));
+                if (o != null) return o;
             } catch (RuntimeException e) {
-                fail(f, internal(e).at(fr.proto.spanAt(pc), fr.proto.name));
-                return Outcome.DONE;
+                fr.pc = pc + Op.length(fr.proto.code, pc);
+                Outcome o = raise(f, internal(e).at(fr.proto.spanAt(pc), fr.proto.name));
+                if (o != null) return o;
             }
+        }
+    }
+
+    // ---- 例外（PC-6g） ----
+
+    /**
+     * 誤りを受ける所を探す。C# と同じ 2 段階で、まず枠を上から調べて型と {@code when} の合う catch を決め（この間は何も片付けない）、
+     * 決まってから間の finally を動かして移る。続けて動かすなら null、タスクが終われば {@link Outcome#DONE}。
+     *
+     * <p>枠の {@code pc} は「次の命令」を指すので、誤りの起きた命令は {@code pc - 1} を含む命令。foreach が LINQ の次の要素を読んでいる枠だけは
+     * その命令を指しているが、foreach の前の命令も同じ try の中にある。
+     */
+    private Outcome raise(Fiber f, ScriptError e) {
+        if (e.exceptionType() == null) return giveUp(f, e);
+        return search(f, e, f.frames.size() - 1, 0);
+    }
+
+    /** 上限の超過・ホストの内部の失敗など: catch も finally も動かさずにタスクを失敗にする。 */
+    private Outcome giveUp(Fiber f, ScriptError e) {
+        fail(f, e);
+        return Outcome.DONE;
+    }
+
+    /** 1 段目: 枠 {@code frame} の {@code from} 番目から、受ける catch を探す。 */
+    private Outcome search(Fiber f, ScriptError e, int frame, int from) {
+        for (int i = frame; i >= 0; i--, from = 0) {
+            charge(1);
+            if (!(f.frames.get(i) instanceof ScriptFrame fr)) continue;
+            // when の条件の中で受けられなかった誤りは、条件が false だったことにする（C# と同じ）
+            if (fr.filter != null) return unwind(f, new Unwinding(e, i, -1));
+            List<FunctionProto.Handler> handlers = fr.proto.handlers;
+            for (int h = from; h < handlers.size(); h++) {
+                FunctionProto.Handler c = handlers.get(h);
+                if (!c.covers(fr.pc - 1)) continue;
+                if (c.awaits()) return unwind(f, new Unwinding(e, i, h)); // ここまで巻き戻して finally を動かし、その後で探し直す
+                if (c.isFinally() || !Exceptions.isA(e.exceptionType(), c.type())) continue;
+                if (c.filter() < 0) return unwind(f, new Unwinding(e, i, h));
+                if (f.frames.size() >= limits.maxFrames()) return giveUp(f, at(new ScriptError(RuntimeCode.RECURSION_LIMIT, limits.maxFrames()), f));
+                ScriptFrame filter = new ScriptFrame(fr.proto, fr.closure, fr.locals);
+                filter.filter = new Fiber.Filter(e, i, h);
+                filter.pc = c.filter();
+                filter.push(e);
+                f.frames.add(filter);
+                return null;
+            }
+        }
+        return unwind(f, new Unwinding(e, -1, -1));
+    }
+
+    /** 2 段目: 決めた catch の枠まで枠を捨てる。間に finally があれば先に動かし、その終わり（{@link Op#END_FINALLY}）から続ける。 */
+    private Outcome unwind(Fiber f, Unwinding u) {
+        while (true) {
+            charge(1);
+            int i = f.frames.size() - 1;
+            if (f.frames.get(i) instanceof ScriptFrame fr) {
+                if (i == u.frame() && u.handler() < 0) {
+                    Fiber.Filter filter = fr.filter;
+                    f.frames.remove(i);
+                    return search(f, filter.error(), filter.frame(), filter.handler() + 1);
+                }
+                List<FunctionProto.Handler> handlers = fr.proto.handlers;
+                int end = i == u.frame() ? u.handler() : handlers.size();
+                for (int h = 0; h < end; h++) {
+                    FunctionProto.Handler c = handlers.get(h);
+                    if (!c.isFinally() || !c.covers(fr.pc - 1)) continue;
+                    fr.clearStack();
+                    fr.locals[c.slot()] = u;
+                    fr.pc = c.target();
+                    return null;
+                }
+                if (i == u.frame()) {
+                    FunctionProto.Handler c = handlers.get(u.handler());
+                    fr.clearStack();
+                    if (c.isFinally()) fr.locals[c.slot()] = u;
+                    else fr.push(u.error());
+                    fr.pc = c.target();
+                    return null;
+                }
+            }
+            f.frames.remove(i);
+            if (f.frames.isEmpty()) return giveUp(f, u.error());
         }
     }
 
@@ -460,7 +546,7 @@ final class Interpreter {
                 Object obj = fr.pop();
                 String name = program.name(code[pc + 1]);
                 if (!(obj instanceof ScriptMap m)) {
-                    if (obj == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, name);
+                    if (obj == null) throw ScriptError.nullDynamic(name);
                     throw new ScriptError(RuntimeCode.JSON_NOT_CONTAINER, name, Values.typeName(obj));
                 }
                 if (m.record != null) throw notAssignable(m, name);
@@ -471,6 +557,62 @@ final class Interpreter {
                 m.entries.put(name, v);
                 fr.push(v);
                 fr.pc = pc + 2;
+            }
+            case Op.THROW -> {
+                Object v = fr.pop();
+                if (!(v instanceof ScriptError e)) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "throw");
+                e.restoreLocation(fr.proto.spanAt(pc), fr.proto.name);
+                e.reported = false; // 使い回した例外も、投げるたびに知らせる
+                e.thrown++;
+                throw e;
+            }
+            case Op.RETHROW -> throw (ScriptError) fr.pop();
+            case Op.END_FILTER -> {
+                boolean matched = (Boolean) fr.pop();
+                Fiber.Filter filter = fr.filter;
+                f.frames.remove(f.frames.size() - 1);
+                return matched ? unwind(f, new Unwinding(filter.error(), filter.frame(), filter.handler()))
+                        : search(f, filter.error(), filter.frame(), filter.handler() + 1);
+            }
+            case Op.END_FINALLY -> {
+                int slot = code[pc + 1];
+                fr.pc = pc + 2;
+                if (fr.locals[slot] instanceof Unwinding u) {
+                    fr.locals[slot] = 0;
+                    int top = f.frames.size() - 1;
+                    boolean again = u.frame() == top && u.handler() >= 0 && fr.proto.handlers.get(u.handler()).slot() == slot;
+                    return again ? search(f, u.error(), top, 0) : unwind(f, u);
+                }
+            }
+            case Op.NEW_EXCEPTION -> {
+                String type = program.name(code[pc + 1]);
+                String message = null;
+                String paramName = null;
+                ScriptError inner = null;
+                boolean given = false;
+                int n = 0;
+                for (int roles = code[pc + 2]; roles != 0; roles >>= 2) n++;
+                Object[] args = popArgs(fr, n);
+                for (int i = 0; i < n; i++) {
+                    switch (Exceptions.Role.values()[(code[pc + 2] >> (2 * i) & 3) - 1]) {
+                        case MESSAGE -> {
+                            message = (String) args[i];
+                            given = true;
+                        }
+                        case PARAM_NAME -> paramName = (String) args[i];
+                        case INNER -> inner = (ScriptError) args[i];
+                    }
+                }
+                String text = Exceptions.message(type, given, message, paramName);
+                inst.checkString(text);
+                fr.push(ScriptError.created(type, text, inner));
+                fr.pc = pc + 3;
+            }
+            case Op.GET_LIST_ITEM -> {
+                Object idx = fr.pop();
+                Object obj = fr.pop();
+                fr.push(listIndex(obj, idx, () -> getIndex(obj, idx)));
+                fr.pc = pc + 1;
             }
             case Op.GET_INDEX -> {
                 Object idx = fr.pop();
@@ -581,8 +723,8 @@ final class Interpreter {
                 switch (t.state) {
                     case DONE -> fr.push(t.result);
                     case FAILED -> {
-                        fail(f, t.error.at(fr.proto.spanAt(pc), fr.proto.name));
-                        return Outcome.DONE;
+                        t.observed = true;
+                        throw t.error;
                     }
                     case PENDING -> {
                         if (f.sync) throw new ScriptError(RuntimeCode.AWAIT_IN_SYNC);
@@ -618,7 +760,10 @@ final class Interpreter {
                 Object v = fr.pop();
                 Object idx = fr.pop();
                 Object obj = fr.pop();
-                setIndex(obj, idx, v);
+                listIndex(obj, idx, () -> {
+                    setIndex(obj, idx, v);
+                    return null;
+                });
                 ((ScriptArray) obj).version++;
                 fr.push(v);
                 fr.pc = pc + 1;
@@ -839,6 +984,7 @@ final class Interpreter {
                 if (e != null && e.property()) yield callNative(e, n.name() + "." + name, n, new Object[0]);
                 yield new MethodRef(n, name);
             }
+            case ScriptError e -> name.equals("InnerException") ? e.inner : e.exceptionMessage(); // 例外の項目（PC-6g）
             case HostValue h -> {
                 Natives.Entry e = natives.hostMember(h.hostType(), name);
                 if (e != null && e.property()) yield callNative(e, h.hostType() + "." + name, h, new Object[0]);
@@ -854,7 +1000,7 @@ final class Interpreter {
             if (m.record != null && !m.entries.containsKey(name)) throw new ScriptError(RuntimeCode.RECORD_NO_PROPERTY, m.record, name);
             return m.entries.get(name);
         }
-        if (recv == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, name);
+        if (recv == null) throw ScriptError.nullDynamic(name);
         // dynamic に入れた record の項目にあるタプル（C# も実行時は Item1… だけ。書いた名前は型にしかない）
         if (recv instanceof ScriptTuple t) {
             int i = t.pair ? List.of("Key", "Value").indexOf(name) : Type.Tuple.itemNumber(name) - 1;
@@ -872,7 +1018,7 @@ final class Interpreter {
 
     private Object getIndex(Object obj, Object idx) {
         switch (obj) {
-            case null -> throw new ScriptError(RuntimeCode.NULL_REFERENCE, "[" + Values.display(idx) + "]");
+            case null -> throw ScriptError.nullDynamic("[" + Values.display(idx) + "]");
             case ScriptArray a -> {
                 if (!(idx instanceof Integer i)) throw new ScriptError(RuntimeCode.JSON_TYPE, "[" + Values.display(idx) + "]", "int", describe(idx));
                 if (i < 0 || i >= a.items.size()) throw new ScriptError(RuntimeCode.INDEX_OUT_OF_RANGE, i, a.items.size());
@@ -887,9 +1033,18 @@ final class Interpreter {
         }
     }
 
+    /** {@code List} の添字の範囲外は、C# と同じく ArgumentOutOfRangeException（配列は IndexOutOfRangeException。PC-6g）。 */
+    private static Object listIndex(Object obj, Object idx, java.util.function.Supplier<Object> access) {
+        try {
+            return access.get();
+        } catch (ScriptError e) {
+            throw e.code() == RuntimeCode.INDEX_OUT_OF_RANGE ? e.as("ArgumentOutOfRangeException") : e;
+        }
+    }
+
     private void setIndex(Object obj, Object idx, Object v) {
         switch (obj) {
-            case null -> throw new ScriptError(RuntimeCode.NULL_REFERENCE, "[" + Values.display(idx) + "]");
+            case null -> throw ScriptError.nullDynamic("[" + Values.display(idx) + "]");
             case ScriptArray a -> {
                 if (!(idx instanceof Integer i)) throw new ScriptError(RuntimeCode.JSON_TYPE, "[" + Values.display(idx) + "]", "int", describe(idx));
                 if (i < 0 || i >= a.items.size()) throw new ScriptError(RuntimeCode.INDEX_OUT_OF_RANGE, i, a.items.size());
@@ -981,7 +1136,7 @@ final class Interpreter {
             case "Split" -> split(s, (String) args[0]);
             case "Replace" -> {
                 String old = (String) args[0];
-                if (old.isEmpty()) throw new ScriptError(RuntimeCode.ARGUMENT_OUT_OF_RANGE, "Replace", "oldValue is empty");
+                if (old.isEmpty()) throw new ScriptError(RuntimeCode.INVALID_ARGUMENT, "Replace", "oldValue is empty");
                 yield s.replace(old, (String) args[1]);
             }
             case "PadLeft", "PadRight" -> {
@@ -1054,7 +1209,7 @@ final class Interpreter {
                 // C# の List<T>.AddRange: ICollection（配列・List・Keys・配列の Skip/Take）は数を読んで写し（0 個なら版は進めない）、
                 // ほかの並びは列挙して 1 つずつ Add（版も 1 つずつ進む）
                 Object src = args[0];
-                if (src == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "collection");
+                if (src == null) throw ScriptError.argumentNull("collection");
                 if (src instanceof Linq.Seq q && !(q instanceof Linq.ListSkipTakeSeq)) return startLinq(f, Linq.addAll(a, q, false), null);
                 List<Object> more = src instanceof Linq.ListSkipTakeSeq l ? l.slice() : new ArrayList<>(ScriptSeqs.items(src));
                 if (more.isEmpty()) return null;
@@ -1104,7 +1259,10 @@ final class Interpreter {
             case "GetRange" -> {
                 int i = (Integer) args[0];
                 int n = (Integer) args[1];
-                if (i < 0 || n < 0 || items.size() - i < n) throw outOfRange("GetRange", "index " + i, "count " + n, "Count " + items.size());
+                if (i < 0 || n < 0 || items.size() - i < n) {
+                    ScriptError e = outOfRange("GetRange", "index " + i, "count " + n, "Count " + items.size());
+                    throw i < 0 || n < 0 ? e : e.as("ArgumentException"); // C# と同じく、負の数でなければ ArgumentException
+                }
                 charge(n / 16);
                 return new ScriptArray(new ArrayList<>(items.subList(i, i + n)));
             }
@@ -1320,8 +1478,8 @@ final class Interpreter {
 
     /** {@code Array.Exists(xs, f)} などの静的なメソッド（配列は大きさが変わらないので版は見ない）。 */
     private Object arrayStatic(Fiber f, String name, Object[] args) {
-        if (!(args[0] instanceof ScriptArray a)) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "Array." + name);
-        if (args[1] == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "Array." + name);
+        if (!(args[0] instanceof ScriptArray a)) throw ScriptError.argumentNull("Array." + name);
+        if (args[1] == null) throw ScriptError.argumentNull("Array." + name);
         return pushLoop(f, loopKind(name), a, args[1], false);
     }
 
@@ -1330,7 +1488,7 @@ final class Interpreter {
      * {@code checkVersion} なら（{@code List<T>.ForEach}）、途中で List が変わったら誤りにする。
      */
     private Object pushLoop(Fiber f, LoopFrame.Kind kind, ScriptArray a, Object function, boolean checkVersion) {
-        if (function == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "match");
+        if (function == null) throw ScriptError.argumentNull("match");
         if (f.frames.size() >= limits.maxFrames()) throw new ScriptError(RuntimeCode.RECURSION_LIMIT, limits.maxFrames());
         ScriptArray out = kind == LoopFrame.Kind.CONVERT_ALL || kind == LoopFrame.Kind.FIND_ALL ? new ScriptArray() : null;
         f.frames.add(new LoopFrame(kind, a, function, checkVersion ? a.version : -1, 0, out));
@@ -1397,7 +1555,7 @@ final class Interpreter {
     // ---- Dictionary ----
 
     private static Object dictKey(Object key, String what) {
-        if (key == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, what + " key");
+        if (key == null) throw ScriptError.argumentNull(what + " key");
         return ScriptSeqs.key(key);
     }
 
@@ -1490,7 +1648,8 @@ final class Interpreter {
             case Type.Prim p when p == Types.BOOL -> v instanceof Boolean;
             case Type.Prim p when p == Types.STRING -> v instanceof String;
             case Type.EnumType et -> v instanceof EnumValue ev && ev.type().equals(et);
-            case Type.Opaque o -> v instanceof HostValue h && natives.isA(h.hostType(), o.name());
+            case Type.Opaque o -> v instanceof HostValue h && natives.isA(h.hostType(), o.name())
+                    || v instanceof ScriptError e && Exceptions.isA(e.exceptionType(), o.name());
             case Type.Obj o when o.name() != null -> v instanceof ScriptMap m && o.name().equals(m.record());
             default -> true;
         };

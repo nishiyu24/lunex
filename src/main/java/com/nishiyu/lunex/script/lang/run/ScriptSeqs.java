@@ -16,7 +16,7 @@ final class ScriptSeqs {
             case ScriptMap m when m.record == null -> ScriptView.pairs(m).items(); // Dictionary は KeyValuePair の並び（PC-6e）
             // 読む前の LINQ の並びは、関数を呼ばないと中身が決まらない（ここでは呼べない）。ToList() で List にしてから渡す
             case Linq.Seq q -> throw new ScriptError(RuntimeCode.JSON_TYPE, "IEnumerable", "List<T>", "IEnumerable (LINQ; call ToList() first)");
-            case null -> throw new ScriptError(RuntimeCode.NULL_REFERENCE, "IEnumerable");
+            case null -> throw ScriptError.argumentNull("IEnumerable");
             default -> throw new ScriptError(RuntimeCode.JSON_TYPE, "IEnumerable", "IEnumerable", Interpreter.describe(seq));
         };
     }

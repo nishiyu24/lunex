@@ -1082,6 +1082,224 @@ class CSharpRunTest {
             Console.WriteLine(Read("12", 1) + Read("", 100));
             """);
 
+    /**
+     * 例外（PC-6g）: 実行時の誤りの型・作った例外の {@code Message}・finally の順・{@code when} の 2 段階・LINQ とラムダを通る例外・
+     * {@code await} をまたぐ try。実行時の誤りの {@code Message} は Lunex の文言なので比べない。
+     */
+    static final List<String> EXCEPTION_CASES = List.of(
+            """
+            string Kind(Exception e) => e switch {
+                DivideByZeroException => "DivideByZero", OverflowException => "Overflow", ArithmeticException => "Arithmetic",
+                ArgumentNullException => "ArgumentNull", ArgumentOutOfRangeException => "ArgumentOutOfRange", ArgumentException => "Argument",
+                KeyNotFoundException => "KeyNotFound", IndexOutOfRangeException => "IndexOutOfRange", FormatException => "Format",
+                NullReferenceException => "NullReference", InvalidOperationException => "InvalidOperation", NotSupportedException => "NotSupported",
+                InvalidCastException => "InvalidCast", TimeoutException => "Timeout", TaskCanceledException => "TaskCanceled",
+                OperationCanceledException => "OperationCanceled", NotImplementedException => "NotImplemented", SystemException => "System", _ => "Exception" };
+            void Try(string name, Action a) {
+                try { a(); Console.WriteLine($"{name}: ok"); }
+                catch (Exception e) { Console.WriteLine($"{name}: {Kind(e)}"); }
+            }
+            @@
+            int zero = 0; int min = int.MinValue; int minus = -1;
+            List<int> l = [1, 2]; int[] a = [1, 2]; Dictionary<string, int> d = new(); d["a"] = 1;
+            List<int> empty = [];
+            Try("div", () => Console.WriteLine(1 / zero));
+            Try("mod", () => Console.WriteLine(1 % zero));
+            Try("minDiv", () => Console.WriteLine(min / minus));
+            Try("minMod", () => Console.WriteLine(min % minus));
+            Try("compound", () => { int x = 1; x /= zero; });
+            Try("doubleDiv", () => Console.WriteLine(1.0 / zero));
+            Try("array", () => Console.WriteLine(a[2]));
+            Try("arrayNeg", () => Console.WriteLine(a[minus]));
+            Try("arraySet", () => a[5] = 1);
+            Try("arrayAdd", () => a[5] += 1);
+            Try("list", () => Console.WriteLine(l[2]));
+            Try("listNeg", () => Console.WriteLine(l[minus]));
+            Try("listSet", () => l[5] = 1);
+            Try("listAdd", () => l[5] += 1);
+            Try("listInc", () => l[5]++);
+            Try("key", () => Console.WriteLine(d["x"]));
+            Try("keyAdd", () => d["x"] += 1);
+            Try("dup", () => d.Add("a", 1));
+            Try("removeAt", () => l.RemoveAt(9));
+            Try("insert", () => l.Insert(9, 1));
+            Try("getRange", () => l.GetRange(1, 5));
+            Try("getRangeNeg", () => l.GetRange(-1, 1));
+            Try("substring", () => Console.WriteLine("abc".Substring(4)));
+            Try("substring2", () => Console.WriteLine("abc".Substring(1, 9)));
+            Try("replace", () => Console.WriteLine("abc".Replace("", "x")));
+            Try("pad", () => Console.WriteLine("abc".PadLeft(minus)));
+            Try("parse", () => int.Parse("x"));
+            Try("parseBig", () => int.Parse("99999999999"));
+            Try("parseDouble", () => double.Parse("x"));
+            Try("format", () => Console.WriteLine(string.Format("{0} {1}", 1)));
+            Try("format2", () => Console.WriteLine(string.Format("{0", 1)));
+            Try("spec", () => { string q = "Q"; Console.WriteLine(1.5.ToString(q)); });
+            Try("abs", () => Console.WriteLine(Math.Abs(min)));
+            Try("sign", () => Console.WriteLine(Math.Sign(double.NaN)));
+            Try("clamp", () => Console.WriteLine(Math.Clamp(1, 3, 2)));
+            Try("clampD", () => Console.WriteLine(Math.Clamp(1.0, 3.0, 2.0)));
+            Try("next", () => Random.Shared.Next(minus));
+            Try("next2", () => Random.Shared.Next(2, 1));
+            Try("first", () => Console.WriteLine(empty.First()));
+            Try("firstMatch", () => Console.WriteLine(l.First(x => x > 5)));
+            Try("single", () => Console.WriteLine(l.Single()));
+            Try("singleMatch", () => Console.WriteLine(l.Single(x => x > 0)));
+            Try("max", () => Console.WriteLine(empty.Max()));
+            Try("average", () => Console.WriteLine(empty.Average()));
+            Try("sum", () => { List<int> big = [int.MaxValue, 1]; Console.WriteLine(big.Sum()); });
+            Try("toDictionary", () => { List<int> same = [1, 1]; same.ToDictionary(x => x); });
+            Try("modified", () => { foreach (var x in l) l.Add(x); });
+            Try("forEach", () => l.ForEach(x => l.Add(x)));
+            Try("modifiedLinq", () => { foreach (var x in l.Where(x => x > 0)) l.Add(x); });
+            Try("own", () => throw new InvalidCastException("a"));
+            Try("timeout", () => throw new TimeoutException());
+            Try("cancel", () => throw new OperationCanceledException());
+            Try("base", () => throw new SystemException());
+            """, """
+            void Show(Exception e) => Console.WriteLine($"[{e.Message}] inner=[{e.InnerException?.Message}]");
+            @@
+            Show(new Exception()); Show(new Exception("a")); Show(new Exception("")); Show(new Exception(null)); Show(new Exception("a", new FormatException("b")));
+            Show(new SystemException()); Show(new SystemException(null)); Show(new ArithmeticException()); Show(new DivideByZeroException());
+            Show(new OverflowException()); Show(new FormatException()); Show(new IndexOutOfRangeException()); Show(new InvalidCastException());
+            Show(new InvalidOperationException()); Show(new InvalidOperationException(null)); Show(new KeyNotFoundException()); Show(new NullReferenceException());
+            Show(new NotImplementedException()); Show(new NotSupportedException()); Show(new TimeoutException()); Show(new OperationCanceledException());
+            Show(new TaskCanceledException()); Show(new TaskCanceledException("t", new Exception("u")));
+            Show(new ArgumentException()); Show(new ArgumentException("a")); Show(new ArgumentException("a", "p")); Show(new ArgumentException("a", ""));
+            Show(new ArgumentException(null, "p")); Show(new ArgumentException("a", "p", new Exception("i"))); Show(new ArgumentException("a", new Exception("i")));
+            Show(new ArgumentNullException()); Show(new ArgumentNullException("p")); Show(new ArgumentNullException("p", "a")); Show(new ArgumentNullException("a", new Exception("i")));
+            Show(new ArgumentNullException(message: "m", paramName: "q")); Show(new ArgumentNullException(null, "a"));
+            Show(new ArgumentOutOfRangeException()); Show(new ArgumentOutOfRangeException("p")); Show(new ArgumentOutOfRangeException("p", "a"));
+            Exception e = new("x"); Show(e);
+            var f = new InvalidOperationException("same"); Exception g = f; Console.WriteLine(f == g); Console.WriteLine(new Exception("a") == new Exception("a"));
+            try { throw f; } catch (Exception c) { Console.WriteLine(c == f); }
+            try { try { throw f; } catch (Exception c) { throw new Exception("outer", c); } } catch (Exception c) { Show(c); Console.WriteLine(c.InnerException == f); }
+            """, """
+            int Log(string s, int v) { Console.WriteLine(s); return v; }
+            int Ret() { try { return Log("value", 1); } finally { Console.WriteLine("finally"); } }
+            int Var() { int x = 1; try { return x; } finally { x = 2; Console.WriteLine($"x={x}"); } }
+            int Nest() { try { try { return Log("a", 1); } finally { Console.WriteLine("inner"); } } finally { Console.WriteLine("outer"); } }
+            int Catch() { try { throw new Exception("a"); } catch (Exception e) { Console.WriteLine(e.Message); return Log("catch", 2); } finally { Console.WriteLine("f"); } }
+            int Replace() { try { try { throw new Exception("first"); } finally { throw new FormatException("second"); } } catch (Exception e) { Console.WriteLine(e.Message); return 3; } }
+            int Loop() {
+                int n = 0;
+                for (int i = 0; i < 5; i++) {
+                    try { if (i == 1) continue; if (i == 3) break; n += i; } finally { Console.WriteLine($"i={i} n={n}"); n += 10; }
+                }
+                return n;
+            }
+            int Deep() {
+                foreach (var a in new List<int>([1, 2, 3])) {
+                    try {
+                        foreach (var b in new List<int>([1, 2, 3])) {
+                            try { if (b == 2) break; if (a == 3) return a * 10 + b; Console.WriteLine($"{a}{b}"); } finally { Console.WriteLine($"f{a}{b}"); }
+                        }
+                        if (a == 2) continue;
+                        Console.WriteLine($"end {a}");
+                    } finally { Console.WriteLine($"o{a}"); }
+                }
+                return -1;
+            }
+            void NoReturn() { try { return; } finally { Console.WriteLine("void"); } }
+            int SwitchIn(int v) { switch (v) { case 1: try { break; } finally { Console.WriteLine("s1"); } case 2: try { return 2; } finally { Console.WriteLine("s2"); } default: try { } finally { Console.WriteLine("s0"); } break; } return 0; }
+            int Swallow() { while (true) { try { try { throw new Exception("x"); } finally { try { throw new Exception("y"); } catch (Exception e) { Console.WriteLine("in " + e.Message); } } } catch (Exception e) { Console.WriteLine("out " + e.Message); return 4; } } }
+            @@
+            Console.WriteLine(Ret()); Console.WriteLine(Var()); Console.WriteLine(Nest()); Console.WriteLine(Catch()); Console.WriteLine(Replace());
+            Console.WriteLine(Loop()); Console.WriteLine(Deep()); NoReturn(); Console.WriteLine(SwitchIn(1) + SwitchIn(2) + SwitchIn(3)); Console.WriteLine(Swallow());
+            List<Func<int>> fs = [];
+            for (int i = 0; i < 3; i++) { int k = i; try { fs.Add(() => k); } finally { k += 10; } }
+            Console.WriteLine(string.Join(",", fs.Select(f => f())));
+            """, """
+            bool Log(string s, bool r) { Console.WriteLine(s); return r; }
+            bool Bad() { Console.WriteLine("bad"); throw new Exception("in filter"); }
+            void Inner(string m) { try { throw new InvalidOperationException(m); } finally { Console.WriteLine("inner finally"); } }
+            void Run(string m) {
+                try { try { Inner(m); } catch (FormatException) { Console.WriteLine("no"); } finally { Console.WriteLine("mid finally"); } }
+                catch (InvalidOperationException e) when (Log("f1", e.Message == "one")) { Console.WriteLine("one"); }
+                catch (Exception e) when (e.Message == "bad" && Bad()) { Console.WriteLine("never"); }
+                catch (Exception e) when (e is InvalidOperationException i && i.Message.StartsWith("t")) { Console.WriteLine("i=" + i.Message); }
+                catch when (Log("f4", true)) { Console.WriteLine("general"); }
+                finally { Console.WriteLine("end"); }
+            }
+            void Rethrow(int kind) {
+                try {
+                    try { throw new Exception("orig"); }
+                    catch (Exception e) {
+                        Console.WriteLine("caught " + e.Message);
+                        if (kind == 0) throw;
+                        if (kind == 1) throw e;
+                        e = new Exception("changed");
+                        throw;
+                    }
+                    finally { Console.WriteLine("rf"); }
+                } catch (Exception e) { Console.WriteLine("again " + e.Message); }
+            }
+            @@
+            Run("one"); Run("two"); Run("three"); Run("bad"); Run("zzz");
+            Rethrow(0); Rethrow(1); Rethrow(2);
+            try { try { throw new Exception("a"); } catch (Exception e) { try { throw new Exception("b"); } catch { Console.WriteLine(e.Message); } throw; } } catch (Exception e) { Console.WriteLine(e.Message); }
+            int n = 0;
+            while (n < 3) { try { n++; if (n == 2) throw new Exception($"n{n}"); Console.WriteLine(n); } catch (Exception e) when (e.Message == $"n{n}") { Console.WriteLine("c" + e.Message); } }
+            int depth = 0;
+            void Rec(int k) { depth++; try { if (k == 0) throw new Exception("deep"); Rec(k - 1); } finally { depth--; } }
+            try { Rec(20); } catch (Exception e) when (Log($"depth {depth}", true)) { Console.WriteLine($"{e.Message} {depth}"); }
+            """, """
+            record W(string Name, int Age) { public string Check() => Age >= 0 ? Name : throw new ArgumentOutOfRangeException("Age", "negative"); }
+            int Pick(int v) => v switch { 1 => 10, 2 => throw new InvalidOperationException("two"), _ => throw new ArgumentException("bad", "v") };
+            string Need(string? s) => s ?? throw new ArgumentNullException("s");
+            int Half(int v) => v % 2 == 0 ? v / 2 : throw new FormatException($"odd {v}");
+            @@
+            List<int> xs = [4, 2, 3, 8];
+            try { Console.WriteLine(string.Join(",", xs.Select(Half))); } catch (FormatException e) { Console.WriteLine(e.Message); }
+            try { foreach (var x in xs.Where(x => Half(x) > 0)) Console.WriteLine(x); } catch (Exception e) { Console.WriteLine(e.Message); } finally { Console.WriteLine("done"); }
+            try { xs.ForEach(x => Console.WriteLine(Half(x))); } catch (Exception e) { Console.WriteLine(e.Message); }
+            Console.WriteLine(string.Join(",", xs.Select(x => { try { return Half(x); } catch (FormatException) { return -1; } finally { Console.WriteLine($"f{x}"); } })));
+            Console.WriteLine(xs.OrderBy(x => { try { return Half(x); } catch { return 99; } }).Last());
+            try { Console.WriteLine(xs.FindIndex(x => Half(x) == 9)); } catch (Exception e) { Console.WriteLine(e.Message); }
+            foreach (var v in new List<int>([1, 2, 3])) { try { Console.WriteLine(1 + Pick(v)); } catch (ArgumentException e) { Console.WriteLine(e.Message); } catch (Exception e) { Console.WriteLine(e.Message); } }
+            foreach (var s in new List<string?>(["a", null])) { try { Console.WriteLine(Need(s).Length); } catch (ArgumentNullException e) { Console.WriteLine(e.Message); } }
+            foreach (var w in new List<W>([new W("a", 1), new W("b", -1)])) { try { Console.WriteLine(w.Check()); } catch (ArgumentException e) { Console.WriteLine(e.Message); } }
+            Action act = () => throw new Exception("act"); try { act(); } catch (Exception e) { Console.WriteLine(e.Message); }
+            Func<int, int> g = x => x > 0 ? x : throw new Exception("neg"); try { Console.WriteLine(g(1) + g(-1)); } catch (Exception e) { Console.WriteLine(e.Message); }
+            List<Exception> errors = [];
+            foreach (var t in new List<string>(["1", "x", "99999999999"])) { try { Console.WriteLine(int.Parse(t)); } catch (FormatException e) { errors.Add(e); } catch (OverflowException e) { errors.Add(e); } }
+            Console.WriteLine(errors.Count); Console.WriteLine(errors[0] is FormatException); Console.WriteLine(errors.Count(e => e is ArithmeticException));
+            Console.WriteLine(errors.Contains(errors[1])); Console.WriteLine(errors.IndexOf(errors[1]));
+            int i = 0; int[] cells = [1, 2];
+            try { cells[i++] = Half(3); } catch { Console.WriteLine($"{i} {cells[0]}"); }
+            string text = "a"; try { text += Need(null); } catch { } Console.WriteLine(text);
+            """, """
+            bool Say(string s) { Console.WriteLine(s); return true; }
+            async Task Step(string s, int n) { try { Console.WriteLine($"start {s}"); await Wait(n); Console.WriteLine($"end {s}"); } finally { await Wait(1); Console.WriteLine($"finally {s}"); } }
+            async Task<int> Fail(int n) { await Wait(n); throw new InvalidOperationException($"fail {n}"); }
+            async Task<int> Early() { throw new FormatException("early"); }
+            async Task<int> Ret() { try { await Wait(1); return 5; } finally { await Wait(2); Console.WriteLine("ret finally"); } }
+            async Task Run() {
+                await Step("a", 2);
+                try { Console.WriteLine(await Fail(2)); } catch (InvalidOperationException e) { Console.WriteLine(e.Message); await Wait(1); Console.WriteLine("after"); } finally { await Wait(1); Console.WriteLine("f"); }
+                var t = Early();
+                Console.WriteLine("made");
+                try { await t; } catch (FormatException e) { Console.WriteLine(e.Message); }
+                try { await t; } catch (Exception e) when (e.Message == "early") { Console.WriteLine("twice"); }
+                Console.WriteLine(await Ret());
+                for (int i = 0; i < 3; i++) { try { await Wait(1); if (i == 1) continue; if (i == 2) break; Console.WriteLine($"i{i}"); } finally { await Wait(1); Console.WriteLine($"fin{i}"); } }
+                try { try { await Fail(1); } catch { await Wait(1); throw; } finally { await Wait(1); Console.WriteLine("x"); } } catch (Exception e) { Console.WriteLine("outer " + e.Message); }
+                try { try { await Wait(1); throw new Exception("one"); } finally { await Wait(1); throw new Exception("two"); } } catch (Exception e) { Console.WriteLine(e.Message); }
+                try { try { throw new Exception("order"); } finally { Console.WriteLine("before when"); await Wait(1); } } catch (Exception e) when (Say("when 1")) { Console.WriteLine(e.Message); }
+                try { try { throw new Exception("order"); } finally { Console.WriteLine("after when"); } } catch (Exception e) when (Say("when 2")) { Console.WriteLine(e.Message); }
+                Func<Task> f = async () => { await Wait(1); throw new Exception("lambda"); };
+                try { await f(); } catch (Exception e) { Console.WriteLine(e.Message); }
+                Console.WriteLine("last");
+            }
+            @@
+            Run();
+            """);
+
+    @Test
+    void exceptionsPrintTheSameAsDotNet() throws IOException {
+        assertSameAsDotNet(EXCEPTION_CASES, "exception");
+    }
+
     @Test
     void formatsPrintTheSameAsDotNet() throws IOException {
         assertSameAsDotNet(FORMAT_CASES, "format");
@@ -1111,14 +1329,28 @@ class CSharpRunTest {
         List<List<String>> lunex = new ArrayList<>();
         for (String body : cases) {
             ScriptRunner r = ScriptRunner.start(CSharpAgreementTest.program(body));
-            r.ticks(2);
+            r.ticks(2000);
             assertEquals(List.of(), r.reported.stream().map(e -> e.describe(r.program.source())).toList(), body);
             lunex.add(r.logs);
         }
         // .NET
         StringBuilder cs = new StringBuilder("#nullable enable\n");
         cs.append("""
-                public abstract class MachineScript { public abstract void Main(); }
+                public abstract class MachineScript {
+                    public abstract void Main();
+                    protected static Task Wait(int ticks) => Clock.Wait(ticks);
+                }
+                public static class Clock { // Lunex の tick。待ちは受付順に終わり、続きはその場で動く
+                    static int now;
+                    static readonly List<(int At, TaskCompletionSource Done)> waits = new();
+                    public static Task Wait(int ticks) { var s = new TaskCompletionSource(); waits.Add((now + ticks, s)); return s.Task; }
+                    public static void Drain() {
+                        while (waits.Count > 0) {
+                            now++;
+                            foreach (var w in waits.Where(w => w.At <= now).ToList()) { waits.Remove(w); w.Done.SetResult(); }
+                        }
+                    }
+                }
                 public sealed record Pos(int X, int Y, int Z);
                 public sealed record HttpResponse(bool Ok, int Status, string Body, string Error);
                 public enum Direction { Up, Down, North, South, East, West, Front, Back, Left, Right }
@@ -1126,13 +1358,13 @@ class CSharpRunTest {
                     public static void Main() {
                         Console.OutputEncoding = System.Text.Encoding.UTF8;
                 """);
-        for (int i = 0; i < cases.size(); i++) cs.append("        Console.WriteLine(\"=== ").append(i).append("\");\n        new Case").append(i).append(".Program().Main();\n");
+        for (int i = 0; i < cases.size(); i++) cs.append("        Console.WriteLine(\"=== ").append(i).append("\");\n        new Case").append(i).append(".Program().Main();\n        Clock.Drain();\n");
         cs.append("        Console.WriteLine(\"=== end\");\n    }\n}\n");
         for (int i = 0; i < cases.size(); i++) {
             cs.append("namespace Case").append(i).append(" {\n").append(CSharpAgreementTest.program(cases.get(i))).append("}\n");
         }
         Map<String, String> files = new LinkedHashMap<>();
-        files.put("GlobalUsings.cs", "global using System;\nglobal using System.Collections.Generic;\nglobal using System.Linq;\n");
+        files.put("GlobalUsings.cs", "global using System;\nglobal using System.Collections.Generic;\nglobal using System.Linq;\nglobal using System.Threading.Tasks;\n");
         files.put("Program.cs", cs.toString());
         var dir = DotNet.workDir(name);
         DotNet.Result built = DotNet.build(dir, "Exe", files);
