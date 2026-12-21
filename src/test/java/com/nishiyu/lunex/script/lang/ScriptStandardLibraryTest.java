@@ -185,8 +185,8 @@ class ScriptStandardLibraryTest {
         assertEquals(RuntimeCode.ARGUMENT_OUT_OF_RANGE, failing("Console.WriteLine(\"abc\".Substring(4));").code());
         assertEquals(RuntimeCode.INVALID_ARGUMENT, failing("Console.WriteLine(\"abc\".Replace(\"\", \"x\"));").code());
         // 文字列の添字は C# では char。Lunex には char がないので診断にする
-        assertEquals(List.of("2:string_index"), codes("string s = \"abc\";\nvar c = s[0];"));
-        assertEquals(List.of("1:string_index"), codes("var c = \"abc\"[0];"));
+        assertEquals(List.of("2:string_read_only"), codes("string s = \"abc\";\ns[0] = 'x';"));
+        assertEquals(List.of(), codes("var c = \"abc\"[0];"));
     }
 
     // ------------------------------------------------------------------
@@ -422,7 +422,7 @@ class ScriptStandardLibraryTest {
     @Test
     void newMakesListsAndDictionaries() {
         assertEquals(List.of(), codes("var a = new List<int>();\nList<string> b = new();\nvar c = new Dictionary<string, List<int>>();\nList<int> d = new(a);"));
-        assertEquals(List.of("1:not_constructible"), codes("var a = new HashSet<int>();"));
+        assertEquals(List.of("1:not_constructible"), codes("var a = new IEnumerable<int>();"));
         assertEquals(List.of("1:type_argument_count"), codes("var a = new List<int, int>();"));
         assertEquals(List.of("1:type_mismatch"), codes("var a = new List<int>(5);"));
         // 鍵は値で比べられる型だけ（C# より狭い。ゲームの値・配列・dynamic は鍵にできない。enum はできる）
@@ -518,9 +518,9 @@ class ScriptStandardLibraryTest {
 
     @Test
     void olderSnapshotFormatsAreRejected() {
-        assertEquals(8, Snapshot.FORMAT_VERSION); // PC-6g: 例外の値と巻き戻しの途中
-        assertEquals(10, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6g: 例外
-        assertEquals(10, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6g: THROW〜GET_LIST_ITEM
+        assertEquals(9, Snapshot.FORMAT_VERSION); // PC-6h: char・HashSet などの集まり・StringBuilder・書きかけの行
+        assertEquals(11, com.nishiyu.lunex.script.lang.compile.CompiledProgram.LANGUAGE_VERSION); // PC-6h: char・^1・範囲・default・nameof・!・集まり
+        assertEquals(11, com.nishiyu.lunex.script.lang.compile.CompiledProgram.BYTECODE_VERSION); // PC-6h: C2I〜SET_ELEMENT
     }
 
     // ------------------------------------------------------------------

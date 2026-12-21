@@ -371,7 +371,7 @@ class ScriptSyntaxTest {
                 {"sealed class A {}", "unsupported_keyword"},
                 {"x = $\"{a ? b : c}\";", "interpolation_conditional"},
                 {"var x = new Foo { A = 1 };", "unsupported_keyword"},
-                {"x = 'a';", "unsupported_keyword"},
+                {"x = 'ab';", "char_literal"},
                 {"x = `a${b}`;", "unexpected_char"},
                 {"for (var x of xs) {}", "expected"},
                 {"foreach (var x of xs) {}", "expected"},

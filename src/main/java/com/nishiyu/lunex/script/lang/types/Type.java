@@ -13,9 +13,9 @@ import java.util.Set;
  */
 public sealed interface Type {
 
-    /** {@code int}（32 ビット整数）・{@code double}・{@code bool}・{@code string}。 */
+    /** {@code int}（32 ビット整数）・{@code double}・{@code bool}・{@code string}・{@code char}（UTF-16 の 1 単位。int・double に暗黙に変わる。PC-6h）。 */
     enum Prim implements Type {
-        INT("int"), DOUBLE("double"), BOOL("bool"), STRING("string");
+        INT("int"), DOUBLE("double"), BOOL("bool"), STRING("string"), CHAR("char");
 
         private final String display;
 
@@ -32,10 +32,10 @@ public sealed interface Type {
      * 特別な型。{@code NULL} は値 null、{@code VOID} は値を持たない結果、{@code JSON} は C# の {@code dynamic}（外から来た値。境界で検査する。PC-2 で
      * {@code json} から改名）、{@code ERROR} は既に診断した誤りの型（続く誤りを出さない）、{@code NEVER} は空の配列などの要素（どの型にもなれる）。
      * {@code PRINTABLE} は標準の宣言だけに使う引数の型（{@code Console.WriteLine(object? value)}）で、文字にできる値（数・bool・文字列・
-     * {@code dynamic}・null）を受ける。ソースには書けない。
+     * {@code dynamic}・null）を受ける。ソースには書けない。{@code BUILDER} は {@code System.Text.StringBuilder}（PC-6h）。
      */
     enum Special implements Type {
-        NULL("null"), VOID("void"), JSON("dynamic"), ERROR("?"), NEVER("never"), PRINTABLE("object?");
+        NULL("null"), VOID("void"), JSON("dynamic"), ERROR("?"), NEVER("never"), PRINTABLE("object?"), BUILDER("StringBuilder");
 
         private final String display;
 
@@ -67,6 +67,33 @@ public sealed interface Type {
     record Seq(Type element, boolean ordered) implements Type {
         public Seq(Type element) {
             this(element, false);
+        }
+    }
+
+    /**
+     * {@code HashSet<T>}・{@code Queue<T>}・{@code Stack<T>}（PC-6h）。どれも {@code foreach} と LINQ で読める並び（{@code Stack} は上から）。
+     * HashSet の要素は {@code Dictionary} の鍵と同じ、値で比べられる型だけ。
+     */
+    record Coll(Kind kind, Type element) implements Type {
+        public enum Kind {
+            SET("HashSet"), QUEUE("Queue"), STACK("Stack");
+
+            private final String text;
+
+            Kind(String text) {
+                this.text = text;
+            }
+
+            /** C# の型の名前。 */
+            public String text() {
+                return text;
+            }
+
+            /** 型の名前の種類（違えば null）。 */
+            public static Kind of(String name) {
+                for (Kind k : values()) if (k.text.equals(name)) return k;
+                return null;
+            }
         }
     }
 

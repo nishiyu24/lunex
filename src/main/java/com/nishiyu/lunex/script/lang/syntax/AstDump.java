@@ -264,6 +264,35 @@ public final class AstDump {
             case Ident id -> sb.append(id.name);
             case NumberLit num -> sb.append(num.raw).append(num.integer ? "" : "#d");
             case StringLit s -> sb.append(Formatter.quote(s.value));
+            case CharLit c -> sb.append(Formatter.quote(c.value));
+            case NotNull nn -> {
+                open("x!");
+                child(nn.operand);
+                close();
+            }
+            case DefaultExpr d -> {
+                open("default");
+                child(d.type);
+                close();
+            }
+            case NameOf no -> {
+                open("nameof");
+                child(no.target);
+                close();
+            }
+            case FromEnd f -> {
+                open("^x");
+                child(f.operand);
+                close();
+            }
+            case RangeExpr r -> {
+                open("range");
+                if (r.start == null) atom("_");
+                else child(r.start);
+                if (r.end == null) atom("_");
+                else child(r.end);
+                close();
+            }
             case BoolLit b -> sb.append(b.value);
             case NullLit x -> sb.append("null");
             case ErrorExpr x -> sb.append("(error-expr)");

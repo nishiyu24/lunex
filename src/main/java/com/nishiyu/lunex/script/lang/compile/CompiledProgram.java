@@ -20,11 +20,11 @@ import java.util.Set;
 public final class CompiledProgram {
 
     /** 言語の版（構文と意味を変えたら上げる）。 */
-    public static final int LANGUAGE_VERSION = 10; // PC-6g: try・catch・when・finally・throw と例外の型
+    public static final int LANGUAGE_VERSION = 11; // PC-6h: char・default・nameof・!・逐語的文字列・^1・範囲・HashSet・Queue・Stack・StringBuilder
     /** コンパイラの版（同じソースから違う命令列を作るようになったら上げる）。 */
-    public static final int COMPILER_VERSION = 10; // PC-6g: 誤りを受ける所の表（FunctionProto.Handler）と finally を通る出口
+    public static final int COMPILER_VERSION = 11; // PC-6h: char の変換、dynamic と型の決まった添字・項目を別の命令に、LINQ の名前に $ を付ける
     /** 命令形式の版（{@link Op} の番号・引数を変えたら上げる）。 */
-    public static final int BYTECODE_VERSION = 10; // PC-6g: THROW〜GET_LIST_ITEM
+    public static final int BYTECODE_VERSION = 11; // PC-6h: C2I〜SET_ELEMENT
 
     private final List<FunctionProto> functions;
     private final List<Object> constants;

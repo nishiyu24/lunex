@@ -195,7 +195,32 @@ public final class Op {
     /** {@code List} の添字を読む（範囲外は、C# と同じく配列と違う ArgumentOutOfRangeException）。 */
     public static final int GET_LIST_ITEM = 93;
 
-    public static final int COUNT = 94;
+    // ---- PC-6h: char・位置の添字・新しい集まり ----
+    /** char を int に（ほかの値と null はそのまま）。 */
+    public static final int C2I = 94;
+    /** int を char に（{@code (char)n}。下位の 16 ビット。ほかの値と null はそのまま）。 */
+    public static final int I2C = 95;
+    /** {@code xs[^n]} の添字。[配列・List・文字列, n] → [長さ - n]。長さは n を計算した後で読む（C# と同じ）。 */
+    public static final int FROM_END = 96;
+    /**
+     * {@code xs[a..b]}（写し）。[元, 書いた端…] → [写し]。引数: 形（{@link #SLICE_START} などの和）。
+     */
+    public static final int SLICE = 97;
+    /** 空の集まりを作る。引数: 0 = HashSet、1 = Queue、2 = Stack。{@link #NEW_BUILDER} は [最初の文字列か null] → [StringBuilder]。 */
+    public static final int NEW_COLL = 98;
+    /** record の項目を読む（{@link #GET_FIELD} との違いは、受け手が null のとき C# と同じ NullReferenceException になること）。引数: 名前表の番号。 */
+    public static final int GET_PROPERTY = 99;
+    /** 配列・文字列の添字を読む（{@link #GET_INDEX} は dynamic だけ。null のときの例外が違う）。 */
+    public static final int GET_ELEMENT = 100;
+    /** 配列の添字に入れる（{@link #SET_INDEX} は dynamic だけ）。[array, index, value] → [value]。 */
+    public static final int SET_ELEMENT = 101;
+
+    /** {@link #SLICE} の形: 始まりがある・始まりが {@code ^}・終わりがある・終わりが {@code ^}・元が List・元が文字列。 */
+    public static final int SLICE_START = 1, SLICE_START_FROM_END = 2, SLICE_END = 4, SLICE_END_FROM_END = 8, SLICE_LIST = 16, SLICE_STRING = 32;
+    /** {@link #NEW_COLL} の引数: StringBuilder。 */
+    public static final int NEW_BUILDER = 3;
+
+    public static final int COUNT = 102;
 
     private static final String[] NAMES = {
             "CONST", "NULL", "TRUE", "FALSE", "INT", "POP", "DUP",
@@ -215,6 +240,7 @@ public final class Op {
             "NEW_TUPLE", "TUPLE_ITEM", "CONVERT_TUPLE",
             "FORMAT",
             "THROW", "RETHROW", "END_FILTER", "END_FINALLY", "NEW_EXCEPTION", "GET_LIST_ITEM",
+            "C2I", "I2C", "FROM_END", "SLICE", "NEW_COLL", "GET_PROPERTY", "GET_ELEMENT", "SET_ELEMENT",
     };
 
     /** 決まった引数の数（{@link #MAKE_CLOSURE}・{@link #NEW_OBJECT}・{@link #ARRANGE}・{@link #WITH} は先頭の固定部分だけ）。 */
@@ -225,7 +251,7 @@ public final class Op {
         for (int op : new int[]{CONST, INT, LOAD_LOCAL, STORE_LOCAL, NEW_CELL, BOX_LOCAL, LOAD_CELL, STORE_CELL, LOAD_CAPTURE,
                 STORE_CAPTURE, LOAD_MODULE, STORE_MODULE, LOAD_GLOBAL, JUMP, JUMP_IF_FALSE, JUMP_IF_TRUE, JUMP_IF_NULL,
                 JUMP_IF_NOT_NULL, INTERP, GET_MEMBER, SET_MEMBER, CALL, NEW_ARRAY, GET_FIELD, TO_ENUM, IS_TYPE, WITH, NEW_TUPLE,
-                TUPLE_ITEM, CONVERT_TUPLE, FORMAT, END_FINALLY}) {
+                TUPLE_ITEM, CONVERT_TUPLE, FORMAT, END_FINALLY, SLICE, NEW_COLL, GET_PROPERTY}) {
             OPERANDS[op] = 1;
         }
         for (int op : new int[]{MAKE_CLOSURE, JUMP_IF_PRESENT, CHECK_TYPE, CALL_METHOD, CALL_MODULE, NEW_EXCEPTION}) OPERANDS[op] = 2;

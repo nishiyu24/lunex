@@ -2,6 +2,7 @@ package com.nishiyu.lunex.script.lang.run;
 
 import com.nishiyu.lunex.script.lang.types.Declarations;
 import com.nishiyu.lunex.script.lang.types.Type;
+import com.nishiyu.lunex.script.lang.types.Types;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -81,9 +82,10 @@ public final class Natives {
         for (int i = 0; i < args.length && i < types.size(); i++) RecordTags.tag(args[i], types.get(i));
     }
 
-    private java.util.Optional<Type> declaredResult(String key) {
+    /** 関数 {@code key} の宣言の型（宣言がなければ null）。 */
+    private Type declared(String key) {
         int dot = key.indexOf('.');
-        if (dot < 0) return java.util.Optional.empty();
+        if (dot < 0) return null;
         String owner = key.substring(0, dot);
         String member = key.substring(dot + 1);
         Type t;
@@ -94,6 +96,38 @@ public final class Natives {
             if (o == null) o = declarations.globals().get(owner);
             t = o instanceof Type.Opaque op ? op.member(member) : null;
         }
+        return t;
+    }
+
+    /** 関数 {@code key} の {@code index} 番目の引数に null を渡せるか（{@code null!} の実行時の検査。PC-6h）。宣言から分からなければ渡せる。 */
+    boolean acceptsNull(String key, int index) {
+        boolean[] rejects = nullChecks.computeIfAbsent(key, this::nullChecks);
+        return index >= rejects.length || !rejects[index];
+    }
+
+    private final Map<String, boolean[]> nullChecks = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private boolean[] nullChecks(String key) {
+        List<Type.Function> signatures = switch (declared(key)) {
+            case Type.Function f -> List.of(f);
+            case Type.Overloads o -> o.signatures();
+            case null, default -> List.of();
+        };
+        int n = signatures.stream().mapToInt(f -> f.params().size()).max().orElse(0);
+        boolean[] out = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            int at = i;
+            out[i] = signatures.stream().filter(f -> f.paramTypeAt(at) != null).allMatch(f -> rejectsNull(f.paramTypeAt(at)));
+        }
+        return out;
+    }
+
+    private static boolean rejectsNull(Type t) {
+        return !(Types.isNullable(t) || t == Types.JSON || t == Types.PRINTABLE || Types.containsTypeVar(t) && t instanceof Type.TypeVar);
+    }
+
+    private java.util.Optional<Type> declaredResult(String key) {
+        Type t = declared(key);
         Type result = switch (t) {
             case null -> null;
             case Type.Function f -> f.result();

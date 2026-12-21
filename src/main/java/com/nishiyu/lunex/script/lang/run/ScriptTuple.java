@@ -53,7 +53,7 @@ public final class ScriptTuple {
     /** 辞書の鍵にできる値だけでできているか（保存したデータの検査）。 */
     static boolean isKey(Object v) {
         if (v instanceof ScriptTuple t && !t.pair) return Arrays.stream(t.items).allMatch(x -> x == null || isKey(x));
-        return v instanceof Integer || v instanceof Double || v instanceof Boolean || v instanceof String || v instanceof EnumValue;
+        return v instanceof Integer || v instanceof Double || v instanceof Boolean || v instanceof String || v instanceof Character || v instanceof EnumValue;
     }
 
     @Override

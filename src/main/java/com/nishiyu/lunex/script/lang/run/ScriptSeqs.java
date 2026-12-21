@@ -13,6 +13,7 @@ final class ScriptSeqs {
         return switch (seq) {
             case ScriptArray a -> a.items;
             case ScriptView v -> v.items();
+            case ScriptColl c -> c.toList();
             case ScriptMap m when m.record == null -> ScriptView.pairs(m).items(); // Dictionary は KeyValuePair の並び（PC-6e）
             // 読む前の LINQ の並びは、関数を呼ばないと中身が決まらない（ここでは呼べない）。ToList() で List にしてから渡す
             case Linq.Seq q -> throw new ScriptError(RuntimeCode.JSON_TYPE, "IEnumerable", "List<T>", "IEnumerable (LINQ; call ToList() first)");
@@ -28,6 +29,7 @@ final class ScriptSeqs {
     static boolean itemEquals(Object a, Object b) {
         if (a instanceof Double x && b instanceof Double y) return x.doubleValue() == y.doubleValue() || (x.isNaN() && y.isNaN());
         if (a instanceof Number && b instanceof Number) return a instanceof Integer && b instanceof Integer && a.equals(b);
+        if (a instanceof Character != b instanceof Character) return false; // char と int は、変換しない限り別の型の値
         if (a instanceof ScriptTuple x && b instanceof ScriptTuple y) return Records.equal(x, y, new long[1]);
         return Values.equal(a, b);
     }

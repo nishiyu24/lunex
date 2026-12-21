@@ -70,9 +70,11 @@ public final class Completion {
             // PC-6f: out の引数
             "out",
             // PC-6g: 例外
-            "try", "catch", "when", "finally", "throw");
-    static final List<String> BUILTIN_TYPES = List.of("int", "double", "bool", "string", "void", "dynamic", "Task", "Func", "Action", "Predicate", "Converter",
-            "List", "Dictionary", "IEnumerable", "IOrderedEnumerable", "KeyValuePair");
+            "try", "catch", "when", "finally", "throw",
+            // PC-6h
+            "nameof");
+    static final List<String> BUILTIN_TYPES = List.of("int", "double", "bool", "char", "string", "void", "dynamic", "Task", "Func", "Action", "Predicate", "Converter",
+            "List", "Dictionary", "HashSet", "Queue", "Stack", "StringBuilder", "IEnumerable", "IOrderedEnumerable", "KeyValuePair");
 
     private Completion() {
     }
@@ -271,7 +273,8 @@ public final class Completion {
         }
         for (var t : lexed.tokens()) {
             if (t.start() >= offset) break;
-            boolean literal = t.kind() == com.nishiyu.lunex.script.lang.syntax.Token.Kind.STRING || t.isInterpolation();
+            boolean literal = t.kind() == com.nishiyu.lunex.script.lang.syntax.Token.Kind.STRING
+                    || t.kind() == com.nishiyu.lunex.script.lang.syntax.Token.Kind.CHAR || t.isInterpolation();
             // 書式（{x:F1| } の中）は、終わりの } の直前まで文字そのもの（PC-6f）
             boolean format = t.kind() == com.nishiyu.lunex.script.lang.syntax.Token.Kind.INTERP_FORMAT;
             if (!literal || (format ? offset > t.end() : offset >= t.end())) continue;

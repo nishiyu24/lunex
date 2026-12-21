@@ -18,7 +18,7 @@ public enum RuntimeCode {
     AWAIT_IN_SYNC("同期の呼び出しの中では、完了していない処理を待てません", "Cannot await an unfinished task inside a synchronous call"),
     WAIT_NOT_POSITIVE("wait の tick 数は 1 以上にしてください（{0}）", "wait needs a positive number of ticks ({0})"),
     STRING_TOO_LONG("文字列が長すぎます（上限 {0} 文字）", "String is too long (limit {0} characters)"),
-    COLLECTION_TOO_LARGE("配列・List・Dictionary が大きすぎます（上限 {0} 個）", "Array, list or dictionary is too large (limit {0} elements)"),
+    COLLECTION_TOO_LARGE("配列・List・Dictionary などが大きすぎます（上限 {0} 個）", "The array or collection is too large (limit {0} elements)"),
     TOO_MANY_TASKS("同時に動く処理が多すぎます（上限 {0}）", "Too many running tasks (limit {0})"),
     EVENT_QUEUE_FULL("イベント {0} などを受け取れませんでした（待ち行列の上限 {1}、{2} 件）", "Event {0} and others were rejected (queue limit {1}, {2} in total)"),
     UNINITIALIZED("値を入れる前の変数を使いました", "A variable was used before it was assigned"),
@@ -30,7 +30,9 @@ public enum RuntimeCode {
     ARGUMENT_OUT_OF_RANGE("{0} の引数が範囲外です（{1}）", "Argument out of range in {0} ({1})"),
     KEY_NOT_FOUND("鍵 {0} は Dictionary にありません", "The key {0} was not present in the dictionary"),
     DUPLICATE_KEY("鍵 {0} は Dictionary にもうあります", "An item with the key {0} has already been added"),
-    COLLECTION_MODIFIED("foreach・ForEach・LINQ の途中で List・Dictionary が変わりました", "The collection was modified during foreach, ForEach or a LINQ method"),
+    COLLECTION_MODIFIED("foreach・ForEach・LINQ の途中で List・Dictionary などが変わりました", "The collection was modified during foreach, ForEach or a LINQ method"),
+    /** 空の Queue・Stack から取り出した（PC-6h）。 */
+    EMPTY_COLLECTION("{0} は空です", "The {0} is empty"),
     // ---- PC-6c: LINQ（.NET の InvalidOperationException の文言） ----
     NO_ELEMENTS("並びに要素がありません", "Sequence contains no elements"),
     NO_MATCH("条件に合う要素がありません", "Sequence contains no matching element"),
@@ -85,7 +87,7 @@ public enum RuntimeCode {
             case WAIT_NOT_POSITIVE, ARGUMENT_OUT_OF_RANGE -> "ArgumentOutOfRangeException";
             case KEY_NOT_FOUND -> "KeyNotFoundException";
             case DUPLICATE_KEY, INVALID_ARGUMENT -> "ArgumentException";
-            case COLLECTION_MODIFIED, NO_ELEMENTS, NO_MATCH, MORE_THAN_ONE, MORE_THAN_ONE_MATCH, SWITCH_NO_MATCH -> "InvalidOperationException";
+            case COLLECTION_MODIFIED, EMPTY_COLLECTION, NO_ELEMENTS, NO_MATCH, MORE_THAN_ONE, MORE_THAN_ONE_MATCH, SWITCH_NO_MATCH -> "InvalidOperationException";
             case TASK_INTERRUPTED -> "TaskCanceledException";
             case EXCEPTION -> "Exception";
             case RECURSION_LIMIT, SYNC_BUDGET, AWAIT_IN_SYNC, STRING_TOO_LONG, COLLECTION_TOO_LARGE, TOO_MANY_TASKS, EVENT_QUEUE_FULL,

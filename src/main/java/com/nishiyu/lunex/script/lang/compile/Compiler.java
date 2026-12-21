@@ -274,6 +274,9 @@ public final class Compiler {
                 walk(na.value, fn, refs); // 引数の名前は名前の参照ではない
                 return;
             }
+            case NameOf no -> {
+                return; // 名前だけで、値は読まない（PC-6h）
+            }
             case TypePattern tp -> {
                 if (tp.designation != null) declareIn(tp.designation, fn);
                 return;
@@ -408,6 +411,7 @@ public final class Compiler {
     }
 
     private void constsIn(Node n, Map<Symbol, Declarator> consts, Set<Symbol> done) {
+        if (n instanceof NameOf) return; // 値は読まない
         if (n instanceof Ident id && symbol(id) instanceof Symbol s && consts.containsKey(s)) initConst(s, consts, done);
         for (Node c : n.children()) constsIn(c, consts, done);
     }
@@ -427,12 +431,13 @@ public final class Compiler {
         return true;
     }
 
-    /** 初期値を省いたフィールドの既定値（int は 0、double は 0.0、bool は false、null になりうる型は null）。 */
+    /** 初期値を省いたフィールドと {@code default} の値（int は 0、double は 0.0、bool は false、char は {@code '\0'}、null になりうる型は null）。 */
     private void emitDefault(Type t) {
         if (t instanceof Type.EnumType et) emitEnum(et, 0); // C# と同じく値 0（0 の項目がなくても）
         else if (t == Types.INT) out().emit(Op.INT, 0);
         else if (t == Types.DOUBLE) out().emit(Op.CONST, constant(0.0));
         else if (t == Types.BOOL) out().emit(Op.FALSE);
+        else if (t == Types.CHAR) out().emit(Op.CONST, constant('\0'));
         else if (t instanceof Type.Tuple x) {
             for (Type e : x.elements()) emitDefault(e);
             out().emit(Op.NEW_TUPLE, x.elements().size());
@@ -485,7 +490,7 @@ public final class Compiler {
                     out().emit(Op.STORE_LOCAL, slot);
                     out().place(present);
                 }
-                if (pt != null && isDoubleTarget(pt)) {
+                if (pt != null && isDoubleTarget(pt)) { // ホストが int を渡した所（スクリプトからの呼び出しは引数の所で変換する）
                     out().emit(Op.LOAD_LOCAL, slot);
                     out().emit(Op.I2D);
                     out().emit(Op.STORE_LOCAL, slot);
@@ -937,13 +942,13 @@ public final class Compiler {
 
     private void compileForEach(ForEach f) {
         Type iterable = typeOf(f.iterable);
-        if (iterable instanceof Type.ListOf || iterable instanceof Type.Seq || iterable instanceof Type.MapOf) {
+        if (iterable instanceof Type.ListOf || iterable instanceof Type.Seq || iterable instanceof Type.MapOf || iterable instanceof Type.Coll) {
             compileForEachEnumerable(f, Types.elementOf(iterable));
             return;
         }
         int arr = cur.temp();
         int idx = cur.temp();
-        Type element = iterable instanceof Type.Array a ? a.element() : Types.JSON;
+        Type element = iterable instanceof Type.Array a ? a.element() : isString(iterable) ? Types.CHAR : Types.JSON;
         newPatternCells(f.iterable);
         expr(f.iterable);
         out().emit(Op.STORE_LOCAL, arr);
@@ -961,7 +966,7 @@ public final class Compiler {
         out().jump(Op.JUMP_IF_FALSE, end);
         out().emit(Op.LOAD_LOCAL, arr);
         out().emit(Op.LOAD_LOCAL, idx);
-        out().emit(Op.GET_INDEX);
+        out().emit(element == Types.JSON && !(iterable instanceof Type.Array) ? Op.GET_INDEX : Op.GET_ELEMENT);
         forEachVariable(f, element);
         out().span = f.span();
         loop(new Loop(end, cont, cur.finallies.size()), f.body);
@@ -1081,10 +1086,7 @@ public final class Compiler {
             case Index i -> {
                 int obj = cur.temp();
                 int idx = cur.temp();
-                expr(i.object);
-                out().emit(Op.STORE_LOCAL, obj);
-                indexExpr(i);
-                out().emit(Op.STORE_LOCAL, idx);
+                place(i, obj, idx);
                 places.put(i, new int[]{obj, idx});
             }
             default -> {
@@ -1127,7 +1129,7 @@ public final class Compiler {
             String item = fields != null ? fields.get(i) : type instanceof Type.Tuple x ? x.nameAt(i) : i == 0 ? "Key" : "Value";
             int part = cur.temp();
             out().emit(Op.LOAD_LOCAL, slot);
-            if (fields != null) out().emit(Op.GET_FIELD, name(item));
+            if (fields != null) out().emit(Op.GET_PROPERTY, name(item));
             else out().emit(Op.TUPLE_ITEM, i);
             out().emit(Op.STORE_LOCAL, part);
             split(t.elements.get(i), part, elements.get(i), path + "." + item, places, parts);
@@ -1262,7 +1264,8 @@ public final class Compiler {
                     boolean isDouble = nn == Types.DOUBLE;
                     out().emit(Op.LOAD_LOCAL, slot);
                     if (isEnum) out().emit(Op.E2I);
-                    exprTo(r.value, isDouble ? Types.DOUBLE : null);
+                    if (nn == Types.CHAR) out().emit(Op.C2I); // char は値で比べる（PC-6h）
+                    exprTo(r.value, isDouble ? Types.DOUBLE : isEnum ? null : Types.INT);
                     if (isEnum) out().emit(Op.E2I);
                     out().emit(switch (r.op) {
                         case "<" -> isDouble ? Op.LT_D : Op.LT_I;
@@ -1381,11 +1384,31 @@ public final class Compiler {
         return from != null && to != null && Types.needsConversion(from, to);
     }
 
-    /** int の値を double の場所へ入れるなら変換する（タプルは要素ごとに。PC-6e）。 */
+    /** int の値を double の、char の値を int・double の場所へ入れるなら変換する（タプルは要素ごとに。PC-6e）。null はそのまま。 */
     private void convert(Type from, Type to) {
         if (!converts(from, to)) return;
+        charToInt(from);
         if (isDoubleTarget(to)) out().emit(Op.I2D);
-        else out().emit(Op.CONVERT_TUPLE, checkType(Types.nonNull(to)));
+        else if (Types.nonNull(to) != Types.INT) out().emit(Op.CONVERT_TUPLE, checkType(Types.nonNull(to)));
+    }
+
+    private static boolean isChar(Type t) {
+        return t != null && Types.nonNull(t) == Types.CHAR;
+    }
+
+    /** 積んである値が char なら int にする（C# の char は計算・大小の比較の前に int になる。PC-6h）。 */
+    private void charToInt(Type t) {
+        if (isChar(t)) out().emit(Op.C2I);
+    }
+
+    /** 計算する項。文字列の連結（{@code concat}）でなければ char を int にする。 */
+    private void operand(Expr e, boolean concat) {
+        expr(e);
+        if (!concat) charToInt(typeOf(e));
+    }
+
+    private static boolean concatenates(String op, Type left, Type right) {
+        return op.equals("+") && (isString(left) || isString(right));
     }
 
     private void exprTo(Expr e, Type target) {
@@ -1414,7 +1437,7 @@ public final class Compiler {
                 Symbol s = symbol(id);
                 if (s.kind() == Symbol.Kind.PROPERTY) {
                     load(self());
-                    out().emit(Op.GET_FIELD, name(s.name()));
+                    out().emit(Op.GET_PROPERTY, name(s.name()));
                 } else {
                     load(s);
                 }
@@ -1424,6 +1447,16 @@ public final class Compiler {
                 else out().emit(Op.CONST, constant(n.value));
             }
             case StringLit s -> out().emit(Op.CONST, constant(s.value));
+            case CharLit c -> out().emit(Op.CONST, constant(c.value));
+            case NameOf n -> out().emit(Op.CONST, constant(n.name()));
+            case DefaultExpr d -> emitDefault(typeOf(d));
+            case NotNull n -> {
+                // x! は検査だけの書き方で、実行時は何もしない（PC-6h）
+                if (isChainLink(n)) chainTop(n);
+                else expr(n.operand);
+            }
+            case FromEnd f -> throw new IllegalStateException("^ outside an index");
+            case RangeExpr r -> throw new IllegalStateException("range outside an index");
             case InterpolatedString t -> {
                 int parts = 0;
                 for (int i = 0; i < t.cooked.size(); i++) {
@@ -1452,6 +1485,7 @@ public final class Compiler {
                 Type element = Types.elementOf(typeOf(a));
                 for (Expr el : a.elements) exprTo(el, element);
                 out().emit(Op.NEW_ARRAY, a.elements.size());
+                if (Types.nonNull(typeOf(a)) instanceof Type.Coll) out().emit(Op.CALL_METHOD, name("$SetOf"), 0); // HashSet<int> s = [1, 2];
             }
             case NamedArg n -> throw new IllegalStateException("named argument outside a call");
             case OutArg o -> throw new IllegalStateException("out argument outside a call");
@@ -1514,6 +1548,22 @@ public final class Compiler {
                         out().span = n.span();
                         out().emit(Op.CALL_METHOD, name("$NewList"), 0);
                     }
+                } else if (t instanceof Type.Coll c) {
+                    if (n.args.isEmpty()) {
+                        out().emit(Op.NEW_COLL, c.kind().ordinal());
+                    } else {
+                        expr(n.args.get(0));
+                        out().span = n.span();
+                        out().emit(Op.CALL_METHOD, name("$New" + switch (c.kind()) {
+                            case SET -> "Set";
+                            case QUEUE -> "Queue";
+                            case STACK -> "Stack";
+                        }), 0);
+                    }
+                } else if (t == Types.BUILDER) {
+                    if (n.args.isEmpty()) out().emit(Op.NULL);
+                    else expr(n.args.get(0));
+                    out().emit(Op.NEW_COLL, Op.NEW_BUILDER);
                 } else {
                     for (Expr a : n.args) {
                         expr(a);
@@ -1528,12 +1578,12 @@ public final class Compiler {
                 Type target = typeOf(c.type);
                 Type from = Types.nonNull(typeOf(c.operand));
                 if (target == Types.INT && from == Types.DOUBLE) out().emit(Op.D2I);
-                else if (target == Types.DOUBLE && from == Types.INT) out().emit(Op.I2D);
+                else if (target == Types.CHAR && from == Types.INT) out().emit(Op.I2C);
                 else if (target == Types.INT && from instanceof Type.EnumType) out().emit(Op.E2I);
                 else if (target instanceof Type.EnumType et && from == Types.INT) {
                     contract.put("enum " + et.name(), et.describe());
                     out().emit(Op.TO_ENUM, constant(et));
-                }
+                } else convert(typeOf(c.operand), target);
             }
             case Await a -> {
                 expr(a.operand);
@@ -1569,16 +1619,16 @@ public final class Compiler {
                 out().emit(Op.NOT);
             }
             case "~" -> {
-                expr(u.operand);
+                operand(u.operand, false);
                 out().emit(Op.BNOT);
             }
-            case "+" -> expr(u.operand);
+            case "+" -> operand(u.operand, false);
             default -> {
                 if (u.operand instanceof NumberLit n && n.integer && n.intValue == 2147483648L && !n.parenthesized) {
                     out().emit(Op.INT, Integer.MIN_VALUE);
                     return;
                 }
-                expr(u.operand);
+                operand(u.operand, false);
                 out().emit(Types.nonNull(typeOf(u.operand)) == Types.DOUBLE ? Op.NEG_D : Op.NEG_I);
             }
         }
@@ -1595,7 +1645,7 @@ public final class Compiler {
         Type r = Types.nonNull(right);
         boolean dbl = l == Types.DOUBLE || r == Types.DOUBLE;
         int code = switch (op) {
-            case "+" -> isString(l) || isString(r) ? Op.CONCAT : dbl ? Op.ADD_D : Op.ADD_I;
+            case "+" -> concatenates(op, l, r) ? Op.CONCAT : dbl ? Op.ADD_D : Op.ADD_I;
             case "-" -> dbl ? Op.SUB_D : Op.SUB_I;
             case "*" -> dbl ? Op.MUL_D : Op.MUL_I;
             case "/" -> dbl ? Op.DIV_D : Op.DIV_I;
@@ -1652,8 +1702,9 @@ public final class Compiler {
                     binaryOp(b.op, Types.INT, Types.INT);
                     return;
                 }
-                expr(b.left);
-                expr(b.right);
+                boolean concat = concatenates(b.op, typeOf(b.left), typeOf(b.right));
+                operand(b.left, concat);
+                operand(b.right, concat);
                 binaryOp(b.op, typeOf(b.left), typeOf(b.right));
             }
         }
@@ -1692,8 +1743,7 @@ public final class Compiler {
                     out().place(end);
                 } else {
                     load(s);
-                    expr(a.value);
-                    compound(op, declared, typeOf(a.value));
+                    compound(op, declared, a.value);
                     out().emit(Op.DUP);
                     store(s);
                 }
@@ -1720,8 +1770,7 @@ public final class Compiler {
                     out().emit(Op.LOAD_LOCAL, obj);
                     out().emit(Op.LOAD_LOCAL, obj);
                     out().emit(Op.GET_FIELD, nm);
-                    expr(a.value);
-                    compound(op, declared, typeOf(a.value));
+                    compound(op, declared, a.value);
                     out().emit(Op.SET_MEMBER, nm);
                 }
             }
@@ -1730,10 +1779,7 @@ public final class Compiler {
                 int idx = cur.temp();
                 int get = getOp(i);
                 int set = setOp(i);
-                expr(i.object);
-                out().emit(Op.STORE_LOCAL, obj);
-                indexExpr(i);
-                out().emit(Op.STORE_LOCAL, idx);
+                place(i, obj, idx);
                 if (op.equals("=")) {
                     out().emit(Op.LOAD_LOCAL, obj);
                     out().emit(Op.LOAD_LOCAL, idx);
@@ -1756,8 +1802,7 @@ public final class Compiler {
                     out().emit(Op.LOAD_LOCAL, obj);
                     out().emit(Op.LOAD_LOCAL, idx);
                     out().emit(get);
-                    expr(a.value);
-                    compound(op, declared, typeOf(a.value));
+                    compound(op, declared, a.value);
                     out().emit(set);
                 }
             }
@@ -1800,10 +1845,16 @@ public final class Compiler {
         }
     }
 
-    private void compound(String op, Type target, Type value) {
+    /** 積んである今の値と {@code e} を計算する（{@code c += (char)1} は int で計算して char に戻す。PC-6h）。 */
+    private void compound(String op, Type target, Expr e) {
         String binop = op.substring(0, op.length() - 1);
         Type t = Types.nonNull(target);
+        Type value = typeOf(e);
+        boolean concat = concatenates(binop, t, value);
+        if (!concat) charToInt(t);
+        operand(e, concat);
         binaryOp(binop, t, value);
+        if (t == Types.CHAR) out().emit(Op.I2C);
         boolean dbl = Types.nonNull(t) == Types.DOUBLE || Types.nonNull(value) == Types.DOUBLE;
         if (isDoubleTarget(target) && !dbl && !isString(t)) out().emit(Op.I2D);
     }
@@ -1812,10 +1863,13 @@ public final class Compiler {
         Type t = targetType(u.target);
         boolean dbl = Types.nonNull(t) == Types.DOUBLE;
         int one = dbl ? constant(1.0) : -1;
+        boolean chr = isChar(t);
         Runnable addOne = () -> {
+            if (chr) out().emit(Op.C2I);
             if (dbl) out().emit(Op.CONST, one);
             else out().emit(Op.INT, 1);
             out().emit(u.op.equals("++") ? (dbl ? Op.ADD_D : Op.ADD_I) : (dbl ? Op.SUB_D : Op.SUB_I));
+            if (chr) out().emit(Op.I2C); // 0 と 65535 の間を回る（C# の unchecked と同じ）
         };
         switch (u.target) {
             case Ident id -> {
@@ -1848,10 +1902,7 @@ public final class Compiler {
                 int obj = cur.temp();
                 int idx = cur.temp();
                 int old = cur.temp();
-                expr(i.object);
-                out().emit(Op.STORE_LOCAL, obj);
-                indexExpr(i);
-                out().emit(Op.STORE_LOCAL, idx);
+                place(i, obj, idx);
                 out().emit(Op.LOAD_LOCAL, obj);
                 out().emit(Op.LOAD_LOCAL, idx);
                 out().emit(Op.LOAD_LOCAL, obj);
@@ -1873,6 +1924,7 @@ public final class Compiler {
     // ---- ?. の鎖 ----
 
     private static boolean isChainLink(Expr e) {
+        if (e instanceof NotNull n) return !e.parenthesized && isChainLink(n.operand); // a?.B()!.C の ! は鎖を切らない（PC-6h）
         return !e.parenthesized && (e instanceof Member || e instanceof Index || e instanceof Call);
     }
 
@@ -1906,7 +1958,7 @@ public final class Compiler {
                 if (item >= 0) {
                     out().emit(Op.TUPLE_ITEM, item);
                 } else if (isFieldAccess(m)) {
-                    out().emit(Op.GET_FIELD, name(m.property.name));
+                    out().emit(Types.nonNull(typeOf(m.object)) == Types.JSON ? Op.GET_FIELD : Op.GET_PROPERTY, name(m.property.name));
                 } else {
                     requireMember(typeOf(m.object), m.property.name);
                     out().emit(Op.GET_MEMBER, name(m.property.name));
@@ -1915,25 +1967,76 @@ public final class Compiler {
             case Index i -> {
                 chainObject(i.object, end);
                 if (i.optional) out().jump(Op.JUMP_IF_NULL, end);
+                if (i.index instanceof RangeExpr r) {
+                    slice(i, r);
+                    return;
+                }
+                if (i.index instanceof FromEnd) out().emit(Op.DUP);
                 indexExpr(i);
                 out().span = i.span();
                 out().emit(getOp(i));
             }
             case Call c -> callLink(c, end);
+            case NotNull n -> chainObject(n.operand, end);
             default -> expr(e);
         }
     }
 
     /** 添字の式（{@code Dictionary} の鍵は鍵の型へ。{@code Dictionary<double, V>} の {@code d[1]} は 1.0 の鍵）。 */
     private void indexExpr(Index i) {
-        if (Types.nonNull(typeOf(i.object)) instanceof Type.MapOf m) exprTo(i.index, m.key());
-        else expr(i.index);
+        if (i.index instanceof FromEnd f) {
+            // 先に積んである元（読む側で DUP したもの）の長さから数える（PC-6h）
+            position(f.operand);
+            out().span = i.span();
+            out().emit(Op.FROM_END);
+        } else if (Types.nonNull(typeOf(i.object)) instanceof Type.MapOf m) {
+            exprTo(i.index, m.key());
+        } else if (Types.nonNull(typeOf(i.object)) == Types.JSON) {
+            expr(i.index);
+        } else {
+            position(i.index);
+        }
     }
 
-    /** 添字を読む命令（{@code Dictionary} は鍵がなければ誤りの {@link Op#GET_ITEM}、List は範囲外の例外が違う {@link Op#GET_LIST_ITEM}、ほかは {@link Op#GET_INDEX}）。 */
+    /** 位置（int。char の位置は int にする。{@code counts[c]}）。 */
+    private void position(Expr e) {
+        exprTo(e, Types.INT);
+    }
+
+    /** 代入先の受け手と添字を一時の枠に置く（{@code ^1} の長さは、右辺を計算する前に読む。C# と同じ）。 */
+    private void place(Index i, int obj, int idx) {
+        expr(i.object);
+        out().emit(Op.STORE_LOCAL, obj);
+        if (i.index instanceof FromEnd) out().emit(Op.LOAD_LOCAL, obj);
+        indexExpr(i);
+        out().emit(Op.STORE_LOCAL, idx);
+    }
+
+    /** {@code xs[a..b]}（PC-6h）。端を書いた順に計算してから、長さを読んで写す。 */
+    private void slice(Index i, RangeExpr r) {
+        Type t = Types.nonNull(typeOf(i.object));
+        int form = t instanceof Type.ListOf ? Op.SLICE_LIST : isString(t) ? Op.SLICE_STRING : 0;
+        if (r.start != null) {
+            boolean back = r.start instanceof FromEnd;
+            position(back ? ((FromEnd) r.start).operand : r.start);
+            form |= Op.SLICE_START | (back ? Op.SLICE_START_FROM_END : 0);
+        }
+        if (r.end != null) {
+            boolean back = r.end instanceof FromEnd;
+            position(back ? ((FromEnd) r.end).operand : r.end);
+            form |= Op.SLICE_END | (back ? Op.SLICE_END_FROM_END : 0);
+        }
+        out().span = i.span();
+        out().emit(Op.SLICE, form);
+    }
+
+    /**
+     * 添字を読む命令（{@code Dictionary} は鍵がなければ誤りの {@link Op#GET_ITEM}、List は範囲外の例外が違う {@link Op#GET_LIST_ITEM}、
+     * 配列と文字列は {@link Op#GET_ELEMENT}、dynamic は {@link Op#GET_INDEX}）。
+     */
     private int getOp(Index i) {
         Type t = Types.nonNull(typeOf(i.object));
-        return t instanceof Type.MapOf ? Op.GET_ITEM : t instanceof Type.ListOf ? Op.GET_LIST_ITEM : Op.GET_INDEX;
+        return t instanceof Type.MapOf ? Op.GET_ITEM : t instanceof Type.ListOf ? Op.GET_LIST_ITEM : t == Types.JSON ? Op.GET_INDEX : Op.GET_ELEMENT;
     }
 
     /** 添字に入れる命令（{@code Dictionary} は {@link Op#SET_ITEM}、{@code List} は版を進める {@link Op#SET_LIST_ITEM}）。 */
@@ -1941,7 +2044,7 @@ public final class Compiler {
         Type t = Types.nonNull(typeOf(i.object));
         if (t instanceof Type.MapOf) return Op.SET_ITEM;
         if (t instanceof Type.ListOf) return Op.SET_LIST_ITEM;
-        return Op.SET_INDEX;
+        return t == Types.JSON ? Op.SET_INDEX : Op.SET_ELEMENT;
     }
 
     /** タプルの要素・KeyValuePair の Key・Value を読むなら、その番号（PC-6e）。違えば -1。 */
@@ -2009,6 +2112,7 @@ public final class Compiler {
             out().span = c.span();
             // LINQ の多重定義は検査器の決めた名前で呼ぶ（Sum$int・FirstOrDefault$d・$Reverse など。PC-6c）
             String called = check.methodNames().getOrDefault(c, m.property.name);
+            if (isExtension(m) && !called.startsWith("$")) called = "$" + called;
             out().emit(Op.CALL_METHOD, name(called), argc);
             return;
         }
@@ -2018,6 +2122,14 @@ public final class Compiler {
         int argc = arguments(c.args, sig);
         out().span = c.span();
         out().emit(Op.CALL, argc);
+    }
+
+    /** C# の拡張メソッド（LINQ と GetValueOrDefault）の呼び出しか。受け手が null なら ArgumentNullException になる（名前の頭の {@code $} で実行器に伝える）。 */
+    private boolean isExtension(Member m) {
+        Type owner = Types.nonNull(typeOf(m.object));
+        boolean collection = Types.elementOf(owner) != null;
+        String name = m.property.name;
+        return collection && (name.equals("Count") || !com.nishiyu.lunex.script.lang.types.StandardLibrary.declares(owner, name));
     }
 
     /**
@@ -2038,6 +2150,26 @@ public final class Compiler {
         out().emit(Op.CALL_METHOD, name(m.property.name), argc);
         int slot = cur.temp();
         out().emit(Op.STORE_LOCAL, slot);
+        if (Types.nonNull(typeOf(m.object)) instanceof Type.Coll) {
+            // q.TryDequeue(out x) など（PC-6h）: 実行器は（取り出せたか, 要素）のタプルを返す（要素が null のことがあるため）
+            if (!isDiscard(target)) {
+                Label none = new Label();
+                Label done = new Label();
+                out().emit(Op.LOAD_LOCAL, slot);
+                out().emit(Op.TUPLE_ITEM, 0);
+                out().jump(Op.JUMP_IF_FALSE, none);
+                out().emit(Op.LOAD_LOCAL, slot);
+                out().emit(Op.TUPLE_ITEM, 1);
+                out().jump(Op.JUMP, done);
+                out().place(none);
+                emitDefault(result);
+                out().place(done);
+                store(symbol(target instanceof DeclExpr d ? d.name : (Ident) target));
+            }
+            out().emit(Op.LOAD_LOCAL, slot);
+            out().emit(Op.TUPLE_ITEM, 0);
+            return;
+        }
         if (!isDiscard(target)) {
             Label parsed = new Label();
             out().emit(Op.LOAD_LOCAL, slot);
@@ -2057,6 +2189,7 @@ public final class Compiler {
      * {@link Op#ARRANGE} で並べ替え、省いた所に「省いた」印を入れる（PC-3）。積んだ引数の数を返す。
      */
     private int arguments(List<Expr> args, Type.Function sig) {
+        if (sig != null && !sig.typeParams().isEmpty()) sig = instantiate(args, sig);
         if (sig == null || !Arguments.hasNamed(args)) {
             for (int i = 0; i < args.size(); i++) {
                 Type p = sig == null ? null : sig.paramTypeAt(i);
@@ -2074,6 +2207,21 @@ public final class Compiler {
         for (int i = 0; i < args.size(); i++) operands[2 + i] = bound.slots()[i];
         out().emit(Op.ARRANGE, operands);
         return bound.length();
+    }
+
+    /** 総称の関数の引数の型を、ラムダでない引数から決めた型引数で置き換える（{@code Array.IndexOf(ints, 'a')} の 'a' は int になる）。 */
+    private Type.Function instantiate(List<Expr> args, Type.Function sig) {
+        Arguments.Result bound = Arguments.bind(sig, args);
+        if (!bound.ok()) return sig;
+        Map<Type.TypeVar, Type> bindings = new LinkedHashMap<>();
+        for (int i = 0; i < args.size(); i++) {
+            Expr v = Arguments.value(args.get(i));
+            Type p = Arguments.paramType(sig, bound.slots()[i]);
+            if (!(v instanceof Lambda) && p != null && typeOf(v) != null) Types.unify(p, typeOf(v), bindings);
+        }
+        List<Type.Param> params = sig.params().stream()
+                .map(p -> new Type.Param(p.name(), Types.substitute(p.type(), bindings), p.optional(), p.rest(), p.out())).toList();
+        return new Type.Function(List.of(), params, sig.result(), sig.observer());
     }
 
     /**
@@ -2135,13 +2283,21 @@ public final class Compiler {
         return switch (e) {
             case Ident id -> id.name;
             case Member m -> path(m.object) + (m.optional ? "?." : ".") + m.property.name;
-            case Index i -> path(i.object) + (i.optional ? "?[" : "[") + switch (i.index) {
-                case NumberLit n -> n.raw;
-                case StringLit s -> Formatter.quote(s.value);
-                case Ident id -> id.name;
-                default -> "…";
-            } + "]";
+            case Index i -> path(i.object) + (i.optional ? "?[" : "[") + indexPath(i.index) + "]";
+            case NotNull n -> path(n.operand);
             case Call c -> path(c.callee) + "(…)";
+            default -> "…";
+        };
+    }
+
+    private static String indexPath(Expr e) {
+        return switch (e) {
+            case NumberLit n -> n.raw;
+            case StringLit s -> Formatter.quote(s.value);
+            case CharLit c -> Formatter.quote(c.value);
+            case Ident id -> id.name;
+            case FromEnd f -> "^" + indexPath(f.operand);
+            case RangeExpr r -> (r.start == null ? "" : indexPath(r.start)) + ".." + (r.end == null ? "" : indexPath(r.end));
             default -> "…";
         };
     }

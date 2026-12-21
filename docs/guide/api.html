@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API reference · Lunex Docs</title>
+  <link rel="stylesheet" href="docs.css">
+  <script src="docs.js" defer></script>
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="bar">
+    <a class="brand" href="index.html"><span aria-hidden="true"></span>Lunex <small>Docs</small></a>
+    <a href="https://github.com/nishiyu24/lunex">GitHub</a>
+  </div>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Documentation">
+<details open>
+<summary>Menu</summary>
+<strong>Start</strong>
+<ul>
+  <li><a href="index.html">Overview</a></li>
+</ul>
+<strong>Write programs</strong>
+<ul>
+  <li><a href="machines.html">Machines</a></li>
+  <li><a href="mob-programs.html">Mob programs</a></li>
+  <li><a href="shared-ai.html">Shared AI</a></li>
+</ul>
+<strong>Language</strong>
+<ul>
+  <li><a href="language.html">Language basics</a></li>
+  <li><a href="data-types.html">Data types and patterns</a></li>
+  <li><a href="library.html">Standard library</a></li>
+</ul>
+<strong>Look up</strong>
+<ul>
+  <li><a href="api.html" aria-current="page">API reference</a>
+    <ul class="toc">
+      <li><a href="#machine">Machine programs</a>
+      <ul>
+        <li><a href="#machine-commands">Commands</a></li>
+        <li><a href="#machine-database">Database</a></li>
+        <li><a href="#machine-fs">Fs</a></li>
+        <li><a href="#machine-http">Http</a></li>
+        <li><a href="#machine-inventory">Inventory</a></li>
+        <li><a href="#machine-machine">Machine</a></li>
+        <li><a href="#machine-events">Members of the program</a></li>
+        <li><a href="#machine-net">Net</a></li>
+        <li><a href="#machine-printer">Printer</a></li>
+        <li><a href="#machine-probe">Probe</a></li>
+        <li><a href="#machine-redstone">Redstone</a></li>
+        <li><a href="#machine-router">Router</a></li>
+        <li><a href="#machine-screen">Screen</a></li>
+        <li><a href="#machine-speaker">Speaker</a></li>
+        <li><a href="#machine-server">Server</a></li>
+      </ul></li>
+      <li><a href="#mob">Mob programs</a>
+      <ul>
+        <li><a href="#mob-entity">Entity</a></li>
+        <li><a href="#mob-mob">Mob</a></li>
+        <li><a href="#mob-server">Server</a></li>
+      </ul></li>
+      <li><a href="#ai">Shared AI</a>
+      <ul>
+        <li><a href="#ai-bt">Bt</a></li>
+        <li><a href="#ai-mob">Mob</a></li>
+        <li><a href="#ai-entity">Entity</a></li>
+      </ul></li>
+      <li><a href="#screen">Screen scripts</a>
+      <ul>
+        <li><a href="#screen-events">Members of the program</a></li>
+      </ul></li>
+      <li><a href="#values">Types</a></li>
+    </ul>
+  </li>
+  <li><a href="behavior-tree.html">Behavior trees</a></li>
+  <li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul>
+</details>
+</nav>
+<main id="main">
+<article>
+<p class="eyebrow">Look up</p>
+<h1>API reference</h1>
+<p class="lead">Every function, event and type that Lunex adds to C#, grouped by the kind of program that can use it. <code>Console</code>, <code>Math</code>, <code>Json</code> and collections are in the <a href="library.html">standard library</a>.</p>
+
+<p>Pass optional parameters, shown with <code>=</code>, <a href="language.html#arguments">by name</a>. Subscribe to an event with <code>+=</code>. A <code>target</code> string selects a machine or a neighbouring block, as described in <a href="machines.html#targets">Targets and directions</a>. Await a function that returns <code>Task</code>. In a shared AI, only members marked <span class="tag">Condition</span> can be called inside <code>Bt.When</code> and <code>Bt.Check</code>.</p>
+
+<!-- API:BEGIN -->
+<h2 id="machine">Machine programs</h2>
+<p>Base class <code>MachineScript</code>. See <a href="machines.html">the guide</a>.</p>
+<h3 id="machine-commands">Commands</h3>
+<p>Requires the <a href="machines.html#apis"><code>command</code> permission</a>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>CommandResult ExecCommand(string command)</code></th><td>Runs a server command at OP level 4 and returns whether it succeeded and the list of output messages.</td></tr>
+</tbody></table></div>
+<h3 id="machine-database">Database</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>string? DownloadProgram(string target, string programName)</code></th><td>Downloads a program (source code as a string) from the database.</td></tr>
+<tr><th scope="row"><code>bool UploadProgram(string target, string programName, string code)</code></th><td>Uploads (saves) a program (source code as a string) to the database.</td></tr>
+<tr><th scope="row"><code>string[] ListPrograms(string target)</code></th><td>Returns the names of the programs stored in the database.</td></tr>
+<tr><th scope="row"><code>string GetUsage(string target)</code></th><td>Returns the database storage usage as text (used / max).</td></tr>
+<tr><th scope="row"><code>int GetUsedCount(string target)</code></th><td>Returns the current usage of the database (item count).</td></tr>
+<tr><th scope="row"><code>int GetMaxCount(string target)</code></th><td>Returns the maximum capacity of the database (item count).</td></tr>
+<tr><th scope="row"><code>double GetResourceUsage(string target, string resourceType)</code></th><td>Returns the current usage of the given dynamic resource (item, energy, gas, mana, ...).</td></tr>
+<tr><th scope="row"><code>double GetResourceCapacity(string target, string resourceType)</code></th><td>Returns the maximum capacity of the given dynamic resource (item, energy, gas, mana, ...).</td></tr>
+<tr><th scope="row"><code>Dictionary&lt;string, ResourceInfo&gt; GetResources(string target)</code></th><td>Returns every resource registered on the mainframe as a table.</td></tr>
+</tbody></table></div>
+<h3 id="machine-fs">Fs</h3>
+<p>Works only inside the machine’s own <a href="machines.html#apis">workspace</a>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>string? ReadFile(string path)</code></th><td>Reads a whole file as a string (null if missing); parse JSON with Json.Parse</td></tr>
+<tr><th scope="row"><code>bool SaveFile(string path, string content)</code></th><td>Saves data to a file.</td></tr>
+<tr><th scope="row"><code>string[] List(string path)</code></th><td>Lists the files and folders in the given directory.</td></tr>
+<tr><th scope="row"><code>bool Exists(string path)</code></th><td>Checks whether a file or folder exists at the given path.</td></tr>
+<tr><th scope="row"><code>bool IsDir(string path)</code></th><td>Checks whether the given path is a directory (folder).</td></tr>
+<tr><th scope="row"><code>bool MakeDir(string path)</code></th><td>Creates a new directory.</td></tr>
+<tr><th scope="row"><code>bool Delete(string path)</code></th><td>Deletes the given file or directory.</td></tr>
+</tbody></table></div>
+<h3 id="machine-http">Http</h3>
+<p>Requires the <a href="machines.html#apis"><code>network</code> permission</a>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>Task&lt;HttpResponse&gt; Get(string url)</code></th><td>Sends a GET request and returns a task for the response</td></tr>
+<tr><th scope="row"><code>Task&lt;HttpResponse&gt; Post(string url, string body)</code></th><td>Sends a POST request and returns a task for the response</td></tr>
+<tr><th scope="row"><code>Task&lt;HttpResponse&gt; Request(string url, string method = "GET", string? body = null, Dictionary&lt;string, string&gt;? headers = null)</code></th><td>Sends a request with a method, body and headers and returns a task for the response</td></tr>
+</tbody></table></div>
+<h3 id="machine-inventory">Inventory</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>int GetInventorySize(string target)</code></th><td>Gets the maximum number of slots (size) of the specified inventory.</td></tr>
+<tr><th scope="row"><code>int GetItemCount(string target, int slot)</code></th><td>Gets the quantity of items present in the specified slot.</td></tr>
+<tr><th scope="row"><code>dynamic GetItemData(string target, int slot)</code></th><td>Gets the NBT data information of the item in the specified slot.</td></tr>
+<tr><th scope="row"><code>string GetItemName(string target, int slot)</code></th><td>Gets the ID (name) of the item present in the specified slot.</td></tr>
+<tr><th scope="row"><code>int GetMaxStackSize(string target, int slot)</code></th><td>Gets the maximum stack size of the item in the specified slot.</td></tr>
+<tr><th scope="row"><code>string GetTags(string target, int slot)</code></th><td>Gets a comma-separated string of tags attached to the item in the specified slot.</td></tr>
+<tr><th scope="row"><code>Item[] ListItems(string target)</code></th><td>Gets a list of all items (name and quantity) present in the target's inventory.</td></tr>
+<tr><th scope="row"><code>bool MoveItem(string target, int fromSlot, int toSlot, int amount)</code></th><td>Moves items between specified slots within the target's inventory.</td></tr>
+<tr><th scope="row"><code>bool PullItem(string target, int targetSlot, int amount)</code></th><td>Pulls items from the target's inventory into the machine.</td></tr>
+<tr><th scope="row"><code>bool PushItem(string target, int machineSlot, int amount)</code></th><td>Pushes items from the machine's slot to the target's inventory.</td></tr>
+<tr><th scope="row"><code>ItemSlot[] SearchItem(string target, string itemName)</code></th><td>Searches the inventory for an item matching the specified name and returns a list of matching slot information.</td></tr>
+</tbody></table></div>
+<h3 id="machine-machine">Machine</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>bool Dig(string target)</code></th><td>Breaks the block in front of this device (or in the given direction).</td></tr>
+<tr><th scope="row"><code>bool Place(string target, int slot)</code></th><td>Places a block in front of this device (or in the given direction).</td></tr>
+<tr><th scope="row"><code>string GetBootProgram()</code></th><td>Returns the name of the default program run when the machine reboots.</td></tr>
+<tr><th scope="row"><code>void SetBootProgram(string programName)</code></th><td>Sets the name of the default program run when the machine reboots.</td></tr>
+<tr><th scope="row"><code>double GetEnergy(string target)</code></th><td>Returns the remaining energy (power) of the given device (machine).</td></tr>
+<tr><th scope="row"><code>int GetItemCount(string target, int slot)</code></th><td>Returns the number of items in an inventory slot.</td></tr>
+<tr><th scope="row"><code>string GetItemName(string target, int slot)</code></th><td>Returns the name (ID) of the item in an inventory slot.</td></tr>
+<tr><th scope="row"><code>string GetLabel()</code></th><td>Returns the label (name) set on the machine.</td></tr>
+<tr><th scope="row"><code>void SetLabel(string label)</code></th><td>Sets the label (name) of the machine.</td></tr>
+<tr><th scope="row"><code>bool Reboot(string target, string? programName = null)</code></th><td>Reboots the given machine (itself when omitted). The program to start can be given.</td></tr>
+<tr><th scope="row"><code>bool RunRemoteProgram(string target, string programName)</code></th><td>Remotely runs (force-starts) a registered program on a machine on the network.</td></tr>
+<tr><th scope="row"><code>bool Shutdown(string target)</code></th><td>Stops the program of the given machine (itself when omitted) and powers it off.</td></tr>
+</tbody></table></div>
+<h3 id="machine-events">Members of the program</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>event Tick()</code></th><td>Called every tick</td></tr>
+<tr><th scope="row"><code>event NetReceive(string senderIp, int port, string data)</code></th><td>Called when a message is received from the LAN.</td></tr>
+<tr><th scope="row"><code>event NetworkUpdated()</code></th><td>Called when the network configuration changes.</td></tr>
+<tr><th scope="row"><code>event FetchRequest(string playerName, string requestId, string endpoint, string payload)</code></th><td>Called when a screen script sends a Fetch (reply with Screen.SendFetchResponse).</td></tr>
+<tr><th scope="row"><code>event RedstoneChanged(Direction side, int power)</code></th><td>The redstone signal on a probe face changed (new) Requires a <a href="machines.html#apis">Probe part</a>.</td></tr>
+</tbody></table></div>
+<h3 id="machine-net">Net</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>string GetIp()</code></th><td>Returns the current IP address.</td></tr>
+<tr><th scope="row"><code>string GetSubnet()</code></th><td>Returns the current subnet mask.</td></tr>
+<tr><th scope="row"><code>string GetGateway()</code></th><td>Returns the current default gateway.</td></tr>
+<tr><th scope="row"><code>bool SetConfig(string ip, string subnet, string gateway)</code></th><td>Configures the network settings.</td></tr>
+<tr><th scope="row"><code>bool SetTag(string tag)</code></th><td>Sets a network tag on this device (for lookups).</td></tr>
+<tr><th scope="row"><code>string[] GetIPsByTag(string tag)</code></th><td>Returns the IPs that have the given network tag.</td></tr>
+<tr><th scope="row"><code>string[] GetIPsByType(string type)</code></th><td>Returns the IPs of the given block type.</td></tr>
+<tr><th scope="row"><code>string? Resolve(string domain)</code></th><td>Resolves a domain name to an IP.</td></tr>
+<tr><th scope="row"><code>DeviceInfo[] Scan()</code></th><td>Returns every device connected to the network (Ip, Type, Tag).</td></tr>
+<tr><th scope="row"><code>bool Send(string targetIp, int port, string data)</code></th><td>Sends data to the given IP address.</td></tr>
+</tbody></table></div>
+<h3 id="machine-printer">Printer</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>bool PrintBook(string target, string title, string content)</code></th><td>Prints a book.</td></tr>
+<tr><th scope="row"><code>bool WriteDisc(string target, string scriptName, string code)</code></th><td>Writes a program to a disc.</td></tr>
+</tbody></table></div>
+<h3 id="machine-probe">Probe</h3>
+<p>Requires a <a href="machines.html#apis">Probe part</a>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>string GetBlockName(string target, Direction face)</code></th><td>Returns the ID (name) of the block next to the given face.</td></tr>
+<tr><th scope="row"><code>bool GetFaceEnabled(string target, Direction face)</code></th><td>Returns whether the given face is connected.</td></tr>
+<tr><th scope="row"><code>bool SetFaceEnabled(string target, Direction face, bool enabled)</code></th><td>Enables or disables the connection of the given face.</td></tr>
+<tr><th scope="row"><code>int GetRedstone(string target, Direction face)</code></th><td>Returns the redstone input (0-15) from the block next to the given face.</td></tr>
+<tr><th scope="row"><code>bool SetRedstone(string target, Direction face, int power)</code></th><td>Outputs a redstone signal (0-15) on the given face.</td></tr>
+</tbody></table></div>
+<h3 id="machine-redstone">Redstone</h3>
+<p>Requires a <a href="machines.html#apis">Probe part</a>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>bool GetRedstoneInput(string target)</code></th><td>Returns whether this device receives a redstone signal (on/off).</td></tr>
+<tr><th scope="row"><code>int GetAnalogRedstoneInput(string target)</code></th><td>Returns the strength (0-15) of the redstone signal this device receives.</td></tr>
+<tr><th scope="row"><code>void SetRedstoneOutput(string target, int power)</code></th><td>Outputs a redstone signal (0-15) from this device.</td></tr>
+</tbody></table></div>
+<h3 id="machine-router">Router</h3>
+<p>Requires a <a href="machines.html#apis">Router part</a>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>bool AddDNSRecord(string target, string domain, string ip)</code></th><td>Adds an A record to the DNS of the given router.</td></tr>
+<tr><th scope="row"><code>bool StartDNSServer(string target)</code></th><td>Enables the DNS server of the given router.</td></tr>
+<tr><th scope="row"><code>bool StartDHCPServer(string target, string baseIp, int startOctet, int poolSize, string subnet, string gateway)</code></th><td>Starts the DHCP server of the given router with the given settings.</td></tr>
+<tr><th scope="row"><code>bool StopDHCPServer(string target)</code></th><td>Stops the DHCP server of the given router.</td></tr>
+<tr><th scope="row"><code>bool AddFilterRule(string target, string ip, bool isBlocked)</code></th><td>Adds a filter that blocks (or allows) traffic from a source IP.</td></tr>
+<tr><th scope="row"><code>bool AddReplaceRule(string target, int port, string targetStr, string replaceStr)</code></th><td>Adds a rule that replaces a data string passing through the router.</td></tr>
+<tr><th scope="row"><code>bool ClearReplaceRules(string target)</code></th><td>Clears every data replacement rule.</td></tr>
+<tr><th scope="row"><code>bool SetPortForward(string target, int port, string destIp)</code></th><td>Adds a rule that forwards packets arriving on the given port to the given IP.</td></tr>
+<tr><th scope="row"><code>bool RemovePortForward(string target, int port)</code></th><td>Removes the forwarding rule of the given port.</td></tr>
+<tr><th scope="row"><code>PacketLog[] GetPacketLogs(string target)</code></th><td>Returns the log of recent packets relayed by the router (source, destination, port, data, ...).</td></tr>
+<tr><th scope="row"><code>bool ClearPacketLogs(string target)</code></th><td>Clears the packet logs recorded by the router.</td></tr>
+</tbody></table></div>
+<h3 id="machine-screen">Screen</h3>
+<p>Requires a <a href="machines.html#apis">Screen part</a>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>int GetWidth(string target)</code></th><td>Returns the width of this screen in pixels.</td></tr>
+<tr><th scope="row"><code>int GetHeight(string target)</code></th><td>Returns the height of this screen in pixels.</td></tr>
+<tr><th scope="row"><code>bool Load(string target, string source, string? css = null, string? script = null)</code></th><td>Renders HTML (or a file or URL), CSS and a script on the screen.</td></tr>
+<tr><th scope="row"><code>bool Reload(string target)</code></th><td>Reloads the last loaded HTML, file or URL and redraws the screen.</td></tr>
+<tr><th scope="row"><code>void ClearScreen(string target)</code></th><td>Clears everything shown on this screen.</td></tr>
+<tr><th scope="row"><code>void SetLODColor(string target, int argbColor)</code></th><td>Sets the plain color shown when the screen is far away.</td></tr>
+<tr><th scope="row"><code>bool LinkSpeakers(string target, string[] speakers)</code></th><td>Links speakers to the screen and changes where its sound plays.</td></tr>
+<tr><th scope="row"><code>void SendFetchResponse(string requestId, string responsePayload)</code></th><td>Answers a fetch request from a client (a JSON string, for example).</td></tr>
+<tr><th scope="row"><code>void BroadcastEvent(string target, string eventName, string payload)</code></th><td>Broadcasts an event to every client of the given screen.</td></tr>
+</tbody></table></div>
+<h3 id="machine-speaker">Speaker</h3>
+<p>Requires a <a href="machines.html#apis">Speaker part</a>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>bool PlaySound(string target, string soundEventId, double pitch)</code></th><td>Plays a Minecraft sound from this speaker.</td></tr>
+<tr><th scope="row"><code>bool SetMaxSoundDistance(string target, double maxDistance)</code></th><td>Sets how far this speaker's sound carries (0-30, default 10).</td></tr>
+</tbody></table></div>
+<h3 id="machine-server">Server</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>void Chat(string message)</code></th><td>Sends a chat message as a system broadcast.</td></tr>
+<tr><th scope="row"><code>double GetTime()</code></th><td>Gets the current system time in milliseconds.</td></tr>
+<tr><th scope="row"><code>bool IsJson(string text)</code></th><td>Determines whether a string is in a valid JSON format.</td></tr>
+</tbody></table></div>
+<h2 id="mob">Mob programs</h2>
+<p>Base class <code>MobScript</code>. See <a href="mob-programs.html">the guide</a>.</p>
+<h3 id="mob-entity">Entity</h3>
+<p>Read these from a value of type <code>Entity</code>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>string Type</code></th><td>The entity type ID (minecraft:zombie etc.)</td></tr>
+<tr><th scope="row"><code>double Health</code></th><td>Health</td></tr>
+</tbody></table></div>
+<h3 id="mob-mob">Mob</h3>
+<p>Call these on the <code>mob</code> argument of <code>Main</code>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>event Hurt(double amount, string source, Entity? attacker)</code></th><td>Was hurt (attacker is who hurt it, or null)</td></tr>
+<tr><th scope="row"><code>event Click(Player player)</code></th><td>Was right-clicked by a player</td></tr>
+<tr><th scope="row"><code>void MoveTo(int x, int y, int z)</code></th><td>Moves to the specified coordinates (stores it as destination in the mob's memory for the mechanical tree; kept until mob.Stop()).</td></tr>
+<tr><th scope="row"><code>void Stop()</code></th><td>Stops movement.</td></tr>
+<tr><th scope="row"><code>bool IsMechanical()</code></th><td>Returns whether this mob is mechanical (runs an individual program) and can use the grid API.</td></tr>
+<tr><th scope="row"><code>Task&lt;bool&gt; Forward()</code></th><td>Moves forward by 1 block in the facing direction (enters grid mode).</td></tr>
+<tr><th scope="row"><code>Task&lt;bool&gt; Back()</code></th><td>Moves backward by 1 block (keeps facing).</td></tr>
+<tr><th scope="row"><code>Task&lt;bool&gt; Up()</code></th><td>Moves up by 1 block.</td></tr>
+<tr><th scope="row"><code>Task&lt;bool&gt; Down()</code></th><td>Moves down by 1 block.</td></tr>
+<tr><th scope="row"><code>Task&lt;bool&gt; TurnLeft()</code></th><td>Turns 90 degrees to the left.</td></tr>
+<tr><th scope="row"><code>Task&lt;bool&gt; TurnRight()</code></th><td>Turns 90 degrees to the right.</td></tr>
+<tr><th scope="row"><code>Task&lt;bool&gt; Dig(int toolSlot, int recoverySlot, Direction direction)</code></th><td>Digs the block(s) in the given direction with the tool and stores drops in the recovery slot. Horizontal digs clear a column as tall as the mob. toolSlot 0 means bare hand.</td></tr>
+<tr><th scope="row"><code>Task&lt;bool&gt; Place(int slot, Direction direction)</code></th><td>Places the block from the given slot in the given direction.</td></tr>
+<tr><th scope="row"><code>Direction GetFacing()</code></th><td>Returns the current grid facing (Direction.North etc.).</td></tr>
+<tr><th scope="row"><code>bool IsGridLocked()</code></th><td>Returns whether the mob is in grid mode (anchored, AI suspended).</td></tr>
+<tr><th scope="row"><code>void ReleaseGrid()</code></th><td>Leaves grid mode and returns to normal AI and gravity.</td></tr>
+<tr><th scope="row"><code>string GetLastGridError()</code></th><td>Returns the reason the last grid action failed (blocked / no_energy / busy / invalid_slot / nothing_to_dig ...).</td></tr>
+<tr><th scope="row"><code>int GetEnergy()</code></th><td>Returns the current operating energy (FE).</td></tr>
+<tr><th scope="row"><code>int GetMaxEnergy()</code></th><td>Returns the maximum operating energy (FE).</td></tr>
+<tr><th scope="row"><code>int Refuel(int slot, int? count = null)</code></th><td>Burns fuel from the given slot into energy. Omit count to use as much as fits. Returns the energy gained.</td></tr>
+<tr><th scope="row"><code>int GetInventorySize()</code></th><td>Returns the number of inventory slots.</td></tr>
+<tr><th scope="row"><code>int GetItemCount(int slot)</code></th><td>Returns the item count in the given slot.</td></tr>
+<tr><th scope="row"><code>Item? GetItemDetail(int slot)</code></th><td>Returns the item (Name and Count) in the given slot, or null if empty.</td></tr>
+<tr><th scope="row"><code>int TransferTo(int fromSlot, int toSlot, int count)</code></th><td>Moves items between slots and returns the moved amount. Omit count to move the whole stack.</td></tr>
+<tr><th scope="row"><code>string GetRunningPath()</code></th><td>Returns the running branch of the tree (e.g. "root &gt; COMBAT &gt; fighter &gt; engage &gt; attack_melee"; empty when idle).</td></tr>
+<tr><th scope="row"><code>void SetAi(string id)</code></th><td>Runs an AI (a lunex_ai ID) above the behavior trees</td></tr>
+<tr><th scope="row"><code>void ClearAi()</code></th><td>Removes the AI set with SetAi</td></tr>
+<tr><th scope="row"><code>void SendCommand(string name)</code></th><td>Sends a command to the AI (received with mob.Command += name =&gt; { ... };)</td></tr>
+</tbody></table></div>
+<h3 id="mob-server">Server</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>void Chat(string message)</code></th><td>Sends a chat message as a system broadcast.</td></tr>
+<tr><th scope="row"><code>double GetTime()</code></th><td>Gets the current system time in milliseconds.</td></tr>
+<tr><th scope="row"><code>bool IsJson(string text)</code></th><td>Determines whether a string is in a valid JSON format.</td></tr>
+</tbody></table></div>
+<h2 id="ai">Shared AI</h2>
+<p>Base class <code>AiScript</code>. See <a href="shared-ai.html">the guide</a>.</p>
+<h3 id="ai-bt">Bt</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>Node When(observe Func&lt;bool&gt; condition, Node child)</code></th><td>Checks condition every tick and interrupts child when it becomes false</td></tr>
+<tr><th scope="row"><code>Node Check(observe Func&lt;bool&gt; condition)</code></th><td>Succeeds when condition is true, fails otherwise</td></tr>
+<tr><th scope="row"><code>Node Run(Func&lt;Act&gt; action)</code></th><td>Calls action each time it starts and runs the returned action</td></tr>
+<tr><th scope="row"><code>Node Chance(double p)</code></th><td>Succeeds with probability p (0-1) per evaluation (the hit time is drawn ahead and scheduled; same distribution as evaluating every tick)</td></tr>
+<tr><th scope="row"><code>Node Named(string label, Node child)</code></th><td>Names a branch for the running-path display</td></tr>
+<tr><th scope="row"><code>Node Behavior(string id)</code></th><td>Expands a behavior's tree (e.g. lunex:follower) here</td></tr>
+<tr><th scope="row"><code>Node Cooldown(int ticks, Node child)</code></th><td>Fails without running the child for ticks after it finishes</td></tr>
+<tr><th scope="row"><code>Node Invert(Node child)</code></th><td>Swaps the child's success and failure</td></tr>
+<tr><th scope="row"><code>Node Loop(Node child)</code></th><td>Repeats the child times times on success (0 = forever); fails when the child fails</td></tr>
+<tr><th scope="row"><code>Node Loop(int times, Node child)</code></th><td>Repeats the child times times on success (0 = forever); fails when the child fails</td></tr>
+<tr><th scope="row"><code>Node Parallel(params Node[] children)</code></th><td>Runs children together (all: succeeds when all succeed, any: when one succeeds)</td></tr>
+<tr><th scope="row"><code>Node Parallel(string policy, params Node[] children)</code></th><td>Runs children together (all: succeeds when all succeed, any: when one succeeds)</td></tr>
+<tr><th scope="row"><code>Node Priority(params Node[] children)</code></th><td>Re-evaluates children from the top every tick; a higher child that applies interrupts a running lower one</td></tr>
+<tr><th scope="row"><code>Node Retry(Node child)</code></th><td>Tries the child up to times times while it fails</td></tr>
+<tr><th scope="row"><code>Node Retry(int times, Node child)</code></th><td>Tries the child up to times times while it fails</td></tr>
+<tr><th scope="row"><code>Node Selector(params Node[] children)</code></th><td>Tries children in order and succeeds with the first that succeeds (resumes at the running child)</td></tr>
+<tr><th scope="row"><code>Node Sequence(params Node[] children)</code></th><td>Runs children in order; fails as soon as one fails (resumes at the running child)</td></tr>
+<tr><th scope="row"><code>Node Succeed(Node child)</code></th><td>Succeeds even if the child fails</td></tr>
+<tr><th scope="row"><code>Node Timeout(int ticks, Node child)</code></th><td>Interrupts the child and fails when it runs longer than ticks</td></tr>
+</tbody></table></div>
+<h3 id="ai-mob">Mob</h3>
+<p>Call these on the <code>mob</code> argument of <code>Main</code>.</p>
+<p>Where a description mentions “key”, it means the <code>target</code> argument.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>void Sense(string group, int? radius = null, string? filter = null, Action&lt;Entity&gt;? found = null, Action&lt;Entity&gt;? lost = null)</code></th><td>Calls found and lost when the nearest entity of group (an ID or @monster etc.) within radius changes</td></tr>
+<tr><th scope="row"><code>Act FindBlock(string block, Action&lt;Pos&gt; found, int? radius = null, int? interval = null)</code></th><td>Finds the nearest block within radius and calls found</td></tr>
+<tr><th scope="row"><code>Act FindWater(Action&lt;Pos&gt; found, int? radius = null, int? interval = null)</code></th><td>Finds the nearest water source within radius and calls found</td></tr>
+<tr><th scope="row"><code>event Threat(Entity attacker)</code></th><td>Someone attacked, or was attacked by, the nearest player</td></tr>
+<tr><th scope="row"><code>event Command(string name)</code></th><td>Received a command (from mob.SendCommand or the game)</td></tr>
+<tr><th scope="row"><code>event Hurt(double amount, string source, Entity? attacker)</code></th><td>Was hurt (attacker is who hurt it, or null)</td></tr>
+<tr><th scope="row"><code>event Click(Player player)</code></th><td>Was right-clicked by a player</td></tr>
+<tr><th scope="row"><code>Act AttackMelee(Entity target, double speed = 1.2, int cooldown = 20, int hits = 0)</code></th><td>Chases and hits the entity at key; succeeds when it falls (or after hits hits when hits &gt; 0)</td></tr>
+<tr><th scope="row"><code>Act Breed(Entity target)</code></th><td>Feeds the animal at key within interact range from the inventory to breed it</td></tr>
+<tr><th scope="row"><code>Act ContainerTake(Pos target, string item, int count = 1)</code></th><td>Takes up to count of item from the container at key</td></tr>
+<tr><th scope="row"><code>Act Craft(string result, string ingredients, int count = 1)</code></th><td>Crafts count of result from inventory ingredients ("ID*count,...")</td></tr>
+<tr><th scope="row"><code>Act Explode(Entity target, double distance = 3.0, int fuse = 30, double power = 3.0)</code></th><td>Burns a fuse for fuse ticks while key stays within distance, then explodes (fails if it moves away)</td></tr>
+<tr><th scope="row"><code>Act Explode(Pos target, double distance = 3.0, int fuse = 30, double power = 3.0)</code></th><td>Burns a fuse for fuse ticks while key stays within distance, then explodes (fails if it moves away)</td></tr>
+<tr><th scope="row"><code>Act Fish(Pos target, int minWait = 200, int maxWait = 600)</code></th><td>Waits min_wait to max_wait ticks by the water at key (within 4 blocks) and gets a catch from the fishing loot table</td></tr>
+<tr><th scope="row"><code>Act FurnacePut(Pos target, string item, int count = 1, string slot = "input")</code></th><td>Puts up to count of item from the inventory into slot (input / fuel) of the furnace at key</td></tr>
+<tr><th scope="row"><code>Act Interact(Pos target)</code></th><td>Right-clicks (uses) the block at key</td></tr>
+<tr><th scope="row"><code>Act LookAround()</code></th><td>Looks in a random direction for 1-2 seconds</td></tr>
+<tr><th scope="row"><code>Act LookAt(Entity target, int ticks = 40)</code></th><td>Looks at the entity or block at key for ticks (0 = one tick)</td></tr>
+<tr><th scope="row"><code>Act LookAt(Pos target, int ticks = 40)</code></th><td>Looks at the entity or block at key for ticks (0 = one tick)</td></tr>
+<tr><th scope="row"><code>Act Mine(Pos target)</code></th><td>Mines the block at key (succeeds when it breaks and clears key; progress resets when interrupted)</td></tr>
+<tr><th scope="row"><code>Act MoveAway(Entity target, double distance = 8.0, double speed = 1.5)</code></th><td>Moves at least distance away from the entity or block at key</td></tr>
+<tr><th scope="row"><code>Act MoveAway(Pos target, double distance = 8.0, double speed = 1.5)</code></th><td>Moves at least distance away from the entity or block at key</td></tr>
+<tr><th scope="row"><code>Act MoveTo(Entity target, double distance = 0.0, double speed = 1.0)</code></th><td>Moves within distance (0 = interact range) of the entity or block at key; fails when it stops getting closer</td></tr>
+<tr><th scope="row"><code>Act MoveTo(Pos target, double distance = 0.0, double speed = 1.0)</code></th><td>Moves within distance (0 = interact range) of the entity or block at key; fails when it stops getting closer</td></tr>
+<tr><th scope="row"><code>Act Panic(double speed = 1.25)</code></th><td>Runs to a random nearby spot (towards water when burning)</td></tr>
+<tr><th scope="row"><code>Act PickUp(Entity target)</code></th><td>Picks up the item at key within interact range</td></tr>
+<tr><th scope="row"><code>Act PlaceBlock(Pos target, string block)</code></th><td>Places one block from the inventory at key</td></tr>
+<tr><th scope="row"><code>Act PlaceTorch(int light = 8)</code></th><td>Places a torch from the inventory at the feet when the light level there is below light</td></tr>
+<tr><th scope="row"><code>Act Shoot(Entity target, double speed = 1.0, double range = 12.0, int cooldown = 30, bool consume = false)</code></th><td>Keeps within range of the entity at key and shoots arrows when in sight; succeeds when it falls (consume: uses arrows from the inventory and fails without them)</td></tr>
+<tr><th scope="row"><code>Act Skill(string id, Entity? target = null)</code></th><td>Uses the skill id (registry lunex:skill, e.g. lunex:slam / lunex:dash / lunex:heal). Stands still facing the entity at key while winding up; a targeted skill fails when the target is out of range at the start</td></tr>
+<tr><th scope="row"><code>Act StopMoving()</code></th><td>Stops moving</td></tr>
+<tr><th scope="row"><code>Act Wait(int ticks = 20)</code></th><td>Waits for ticks (0 = forever)</td></tr>
+<tr><th scope="row"><code>Act Wander(double speed = 1.0, int radius = 10)</code></th><td>Walks to a random land spot within radius (succeeds on arrival)</td></tr>
+<tr><th scope="row"><code>bool Attacked(int ticks = 100)</code></th><td>Was hurt by anything within ticks <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool BlockNear(string block, int radius = 0)</code></th><td>block exists within radius (0 = sensing range, max 16; the search spans several ticks, refreshed every 20 ticks) <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool Burning()</code></th><td>Is burning <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool CanSee(Entity target)</code></th><td>The entity at key is in sight <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool ContainerHas(Pos target, string item, int count = 1)</code></th><td>The container at key holds at least count of item <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool Dark(int light = 8)</code></th><td>Light level at the feet is below light <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool Daytime()</code></th><td>It is daytime <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool HasEffect(string effect)</code></th><td>Has the potion effect effect (an ID) <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool HasItem(string item, int count = 1)</code></th><td>Has at least count of item in the inventory <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool HealthBelow(double percent)</code></th><td>Health is at or below percent % <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool InWater()</code></th><td>Is in water <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool IsType(Entity target, string type)</code></th><td>The entity or block at key is of type (an ID or @monster etc.) <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool IsType(Pos target, string type)</code></th><td>The entity or block at key is of type (an ID or @monster etc.) <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool Near(Entity target, double distance = 0.0)</code></th><td>The entity or block at key is within distance (0 = interact range) <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool Near(Pos target, double distance = 0.0)</code></th><td>The entity or block at key is within distance (0 = interact range) <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool OnGround()</code></th><td>Is on the ground <span class="tag">Condition</span></td></tr>
+<tr><th scope="row"><code>bool TimeBetween(int from, int to)</code></th><td>The time of day (0-24000 ticks; 0 = 6 AM, 6000 = noon, 12000 = 6 PM, 18000 = midnight) is at least from and below to. When from is greater than to the range wraps past midnight (e.g. 22000-2000); equal values never succeed <span class="tag">Condition</span></td></tr>
+</tbody></table></div>
+<h3 id="ai-entity">Entity</h3>
+<p>Read these from a value of type <code>Entity</code>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>string Type</code></th><td>The entity type ID (minecraft:zombie etc.)</td></tr>
+<tr><th scope="row"><code>double Health</code></th><td>Health</td></tr>
+</tbody></table></div>
+<h2 id="screen">Screen scripts</h2>
+<p>Base class <code>ScreenScript</code>. See <a href="machines.html#screens">the guide</a>.</p>
+<h3 id="screen-events">Members of the program</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>Task&lt;string&gt; Fetch(string endpoint)</code></th><td>Sends a request to the server machine and returns a task for the response text</td></tr>
+<tr><th scope="row"><code>event ScreenAction(string name, string value)</code></th><td>A screen action (a button etc.). name is the action, value is its value as text</td></tr>
+<tr><th scope="row"><code>event ServerEvent(string name, string json)</code></th><td>An event sent by the machine with Screen.BroadcastEvent</td></tr>
+</tbody></table></div>
+<h2 id="values">Types</h2>
+<p>Records can be created with <code>new</code>. Lunex supplies the values of the other types.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Type</th><th>Description</th><th>Available in</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>record CommandResult(bool Success, string[] Output)</code></th><td>Whether a command succeeded and its output</td><td>Machine</td></tr>
+<tr><th scope="row"><code>record ResourceInfo(double Amount, double Capacity)</code></th><td>The amount and capacity of a resource</td><td>Machine</td></tr>
+<tr><th scope="row"><code>record HttpResponse(bool Ok, int Status, string Body, string Error)</code></th><td>An HTTP response; on failure Ok is false and Error says why</td><td>Machine</td></tr>
+<tr><th scope="row"><code>record ItemSlot(string Id, int Slot, int Count)</code></th><td>The contents of one inventory slot</td><td>Machine</td></tr>
+<tr><th scope="row"><code>record DeviceInfo(string Ip, string Type, string Tag)</code></th><td>One device on the network</td><td>Machine</td></tr>
+<tr><th scope="row"><code>record PacketLog(string SrcIp, string DestIp, int Port, string Data, double Time)</code></th><td>A packet relayed by a router</td><td>Machine</td></tr>
+<tr><th scope="row"><code>record Pos(int X, int Y, int Z)</code></th><td>A block position (create one with new Pos(x, y, z))</td><td>All hosts</td></tr>
+<tr><th scope="row"><code>record Item(string Name, int Count)</code></th><td>An item ID and count</td><td>All hosts</td></tr>
+<tr><th scope="row"><code>enum Direction { Up, Down, North, South, East, West, Front, Back, Left, Right }</code></th><td>A direction (Direction.Up etc.). A C# enum; values start at 0 in declaration order</td><td>All hosts</td></tr>
+<tr><th scope="row"><code>Entity</code></th><td>An entity in the world (removed ones count as null)</td><td>Mob, Shared AI</td></tr>
+<tr><th scope="row"><code>Player : Entity</code></th><td>A player</td><td>Mob, Shared AI</td></tr>
+<tr><th scope="row"><code>Mob : Entity</code></th><td>The mob this program runs</td><td>Mob, Shared AI</td></tr>
+<tr><th scope="row"><code>Node</code></th><td>A behavior tree node</td><td>Shared AI</td></tr>
+<tr><th scope="row"><code>Act</code></th><td>One mob action (returned by a Bt.Run function)</td><td>Shared AI</td></tr>
+</tbody></table></div>
+<!-- API:END -->
+
+<p>This list is generated from the declarations in the mod. After changing them, run <code>LUNEX_UPDATE_SNAPSHOTS=true ./gradlew test --tests '*ApiReferenceDocTest.referenceMatchesTheLedger'</code> and update the menu if a section was added.</p>
+</article>
+<nav class="pager" aria-label="Previous and next page">
+  <a href="library.html" rel="prev">← Standard library</a>
+  <a href="behavior-tree.html" rel="next">Behavior trees →</a>
+</nav>
+</main>
+</div>
+<footer>
+  <a href="index.html">Lunex Docs</a>
+  <a href="https://github.com/nishiyu24/lunex/blob/master/docs/DESIGN_PLAN.md" hreflang="ja">Design plan (Japanese, Markdown)</a>
+  <a href="#top">Back to top ↑</a>
+</footer>
+</body>
+</html>

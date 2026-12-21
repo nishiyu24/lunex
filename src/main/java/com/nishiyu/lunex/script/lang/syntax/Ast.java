@@ -746,9 +746,9 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Expr extends Node
-            permits Ident, NumberLit, StringLit, InterpolatedString, BoolLit, NullLit, ArrayLit, NamedArg, OutArg, Lambda,
+            permits Ident, NumberLit, StringLit, CharLit, InterpolatedString, BoolLit, NullLit, ArrayLit, NamedArg, OutArg, Lambda,
             Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, IsPattern, SwitchExpr, WithExpr,
-            TupleExpr, DeclExpr, ThrowExpr, ErrorExpr {
+            TupleExpr, DeclExpr, ThrowExpr, NotNull, DefaultExpr, NameOf, FromEnd, RangeExpr, ErrorExpr {
         /** ソースで括弧に囲まれていた。 */
         public boolean parenthesized;
 
@@ -796,8 +796,30 @@ public final class Ast {
 
     public static final class StringLit extends Expr {
         public final String value;
+        /** 逐語的 {@code @"…"}・生文字列 {@code """…"""} の原文（書式化でそのまま残す。改行は LF。PC-6h）。普通の文字列なら null。 */
+        public final String raw;
 
         public StringLit(Span span, String value) {
+            this(span, value, null);
+        }
+
+        public StringLit(Span span, String value, String raw) {
+            super(span);
+            this.value = value;
+            this.raw = raw;
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    /** {@code 'a'}（PC-6h。UTF-16 の 1 単位）。 */
+    public static final class CharLit extends Expr {
+        public final char value;
+
+        public CharLit(Span span, char value) {
             super(span);
             this.value = value;
         }
@@ -805,6 +827,88 @@ public final class Ast {
         @Override
         public List<Node> children() {
             return List.of();
+        }
+    }
+
+    /** {@code x!}（PC-6h。null でないとみなす。実行時には何もしない）。 */
+    public static final class NotNull extends Expr {
+        public final Expr operand;
+
+        public NotNull(Span span, Expr operand) {
+            super(span);
+            this.operand = operand;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(operand);
+        }
+    }
+
+    /** {@code default(T)}・{@code default}（{@code type} が null。型は渡す先から決める。PC-6h）。 */
+    public static final class DefaultExpr extends Expr {
+        public final TypeNode type;
+
+        public DefaultExpr(Span span, TypeNode type) {
+            super(span);
+            this.type = type;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(type);
+        }
+    }
+
+    /** {@code nameof(x)}・{@code nameof(a.b)}（PC-6h。最後の名前の文字列の定数）。中は {@link Ident} と {@link Member} だけ。 */
+    public static final class NameOf extends Expr {
+        public final Expr target;
+
+        public NameOf(Span span, Expr target) {
+            super(span);
+            this.target = target;
+        }
+
+        /** 文字列になる名前。 */
+        public String name() {
+            return target instanceof Member m ? m.property.name : target instanceof Ident i ? i.name : "";
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(target);
+        }
+    }
+
+    /** {@code xs[^1]} の {@code ^1}（後ろから数えた位置。{@link Index} の添字と {@link RangeExpr} の端にだけ書ける。PC-6h）。 */
+    public static final class FromEnd extends Expr {
+        public final Expr operand;
+
+        public FromEnd(Span span, Expr operand) {
+            super(span);
+            this.operand = operand;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(operand);
+        }
+    }
+
+    /** {@code xs[1..3]} の {@code 1..3}（端は省ける。{@link Index} の添字にだけ書ける。PC-6h）。 */
+    public static final class RangeExpr extends Expr {
+        public final Expr start;
+        public final Expr end;
+
+        public RangeExpr(Span span, Expr start, Expr end) {
+            super(span);
+            this.start = start;
+            this.end = end;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(start, end);
         }
     }
 

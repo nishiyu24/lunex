@@ -17,8 +17,8 @@ const MARKER_OWNER = "lunex";
 const KEYWORDS = ["var", "const", "if", "else", "for", "foreach", "in", "while", "do", "switch", "case", "default", "break",
     "continue", "return", "new", "async", "await", "true", "false", "null",
     "using", "class", "public", "private", "protected", "internal", "static", "readonly", "override",
-    "enum", "record", "is", "with", "out", "try", "catch", "when", "finally", "throw"];
-const TYPE_KEYWORDS = ["void", "int", "double", "bool", "string", "dynamic"];
+    "enum", "record", "is", "with", "out", "try", "catch", "when", "finally", "throw", "nameof"];
+const TYPE_KEYWORDS = ["void", "int", "double", "bool", "char", "string", "dynamic"];
 
 /** 色分けの規則（構文の検査には使わない）。 */
 export const MONARCH = {
@@ -26,7 +26,7 @@ export const MONARCH = {
     keywords: KEYWORDS,
     typeKeywords: TYPE_KEYWORDS,
     operators: ["=", ">", "<", "!", "~", "?", ":", "==", "<=", ">=", "!=", "&&", "||", "++", "--", "+", "-", "*", "/", "&", "|",
-        "^", "%", "<<", ">>", "+=", "-=", "*=", "/=", "&=", "|=", "^=", "%=", "<<=", ">>=", "=>", "??", "??=", "?."],
+        "^", "%", "<<", ">>", "+=", "-=", "*=", "/=", "&=", "|=", "^=", "%=", "<<=", ">>=", "=>", "??", "??=", "?.", ".."],
     symbols: /[=><!~?:&|+\-*\/\^%.]+/,
     escapes: /\\(?:[abfnrtv\\"'0]|x[0-9A-Fa-f]{1,4}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})/,
     tokenizer: {
@@ -43,6 +43,10 @@ export const MONARCH = {
             [/\d[\d_]*d/, "number.float"],
             [/\d[\d_]*/, "number"],
             [/[;,.]/, "delimiter"],
+            [/"""+/, {token: "string.quote", next: "@raw.$0"}],
+            [/@"/, {token: "string.quote", next: "@verbatim"}],
+            [/'(?:[^'\\]|@escapes)'/, "string"],
+            [/'/, "string.invalid"],
             [/"([^"\\]|\\.)*$/, "string.invalid"],
             [/"/, {token: "string.quote", next: "@string"}],
         ],
@@ -51,6 +55,17 @@ export const MONARCH = {
             [/@escapes/, "string.escape"],
             [/\\./, "string.escape.invalid"],
             [/"/, {token: "string.quote", next: "@pop"}],
+        ],
+        // @"…"（"" が 1 つの "。改行を含められる）
+        verbatim: [
+            [/[^"]+/, "string"],
+            [/""/, "string.escape"],
+            [/"/, {token: "string.quote", next: "@pop"}],
+        ],
+        // """…"""（始まりと同じ数の " で終わる）
+        raw: [
+            [/[^"]+/, "string"],
+            [/"+/, {cases: {"$0==$S2": {token: "string.quote", next: "@pop"}, "@default": "string"}}],
         ],
         interpolated: [
             [/\{\{|\}\}/, "string.escape"],
@@ -108,7 +123,8 @@ export const LunexEditor = {
             comments: {lineComment: "//", blockComment: ["/*", "*/"]},
             brackets: [["{", "}"], ["[", "]"], ["(", ")"]],
             autoClosingPairs: [{open: "{", close: "}"}, {open: "[", close: "]"}, {open: "(", close: ")"},
-                {open: "\"", close: "\"", notIn: ["string", "comment"]}, {open: "/*", close: " */", notIn: ["string"]}],
+                {open: "\"", close: "\"", notIn: ["string", "comment"]},
+                {open: "'", close: "'", notIn: ["string", "comment"]}, {open: "/*", close: " */", notIn: ["string"]}],
             surroundingPairs: [{open: "{", close: "}"}, {open: "[", close: "]"}, {open: "(", close: ")"}, {open: "\"", close: "\""}],
             indentationRules: {increaseIndentPattern: /^.*\{[^}"']*$/, decreaseIndentPattern: /^\s*\}/},
         });

@@ -47,9 +47,11 @@ public final class Snapshot {
      * 版 7（PC-6e）でタプルと {@code KeyValuePair}（{@link ScriptTuple}）、辞書を並びとして読む形（{@link ScriptView.Kind}）を足した。
      * 版 8（PC-6g）で例外の値（{@link ScriptError}。参照として書き、同じ例外は同じ値のまま戻す）、巻き戻しの途中の状態（{@link Fiber.Unwinding}）、
      * catch の {@code when} の枠（{@link Fiber.Filter}）を足し、誤りの文言の長さの上限（64 KB）をなくした。
-     * この版だけを読む（版 7 以前は {@link Reason#FORMAT_VERSION} で拒む）。
+     * 版 9（PC-6h）で char、HashSet・Queue・Stack（{@link ScriptColl}）、{@link ScriptBuilder}、{@code Console.Write} の書きかけの行を足し、
+     * サロゲートの片方だけを含む文字列（{@code s[0]} で作れる）も元のまま戻るようにした。
+     * この版だけを読む（版 8 以前は {@link Reason#FORMAT_VERSION} で拒む）。
      */
-    public static final int FORMAT_VERSION = 8;
+    public static final int FORMAT_VERSION = 9;
     private static final int MAGIC = 0x4C58534E; // "LXSN"
 
     public enum Reason {
@@ -92,11 +94,12 @@ public final class Snapshot {
     // 値の印
     private static final int V_NULL = 0, V_FALSE = 1, V_TRUE = 2, V_INT = 3, V_DOUBLE = 4, V_STRING = 5, V_REF = 6, V_UNSET = 7,
             V_HOST = 8, V_NAMESPACE = 9, V_METHOD = 10, V_ENUM = 11, V_TUPLE = 12, V_PAIR = 13,
-            V_UNWINDING = 14;
+            V_UNWINDING = 14, V_CHAR = 15;
     /** 読むときのタプルの入れ子の深さの上限（型の大きさの上限 {@code Types.MAX_TUPLE_SIZE} より深くはならない）。 */
     private static final int MAX_TUPLE_DEPTH = 512;
     // 参照する値の種類
-    private static final int H_ARRAY = 0, H_MAP = 1, H_CELL = 2, H_CLOSURE = 3, H_TASK = 4, H_VIEW = 5, H_LINQ = 6, H_ERROR = 7;
+    private static final int H_ARRAY = 0, H_MAP = 1, H_CELL = 2, H_CLOSURE = 3, H_TASK = 4, H_VIEW = 5, H_LINQ = 6, H_ERROR = 7, H_COLL = 8,
+            H_BUILDER = 9;
 
     // ==================================================================
     // 保存
@@ -191,6 +194,7 @@ public final class Snapshot {
                 out.writeUTF(p.tag());
                 value(p.value());
             }
+            text(inst.line.toString());
             out.flush();
             return bytes.toByteArray();
         }
@@ -215,7 +219,8 @@ public final class Snapshot {
                 return;
             }
             if (!(v instanceof ScriptArray || v instanceof ScriptMap || v instanceof Cell || v instanceof Closure || v instanceof ScriptTask
-                    || v instanceof ScriptView || v instanceof Linq.State || v instanceof ScriptError)) {
+                    || v instanceof ScriptView || v instanceof Linq.State || v instanceof ScriptError
+                    || v instanceof ScriptColl || v instanceof ScriptBuilder)) {
                 return;
             }
             if (ids.containsKey(v)) return;
@@ -257,6 +262,9 @@ public final class Snapshot {
                     discover(v);
                 });
                 case Cell c -> discover(c.value);
+                case ScriptColl c -> {
+                    if (c.items != null) c.items.forEach(this::discover); // HashSet の要素は参照を持たない
+                }
                 case Closure c -> {
                     for (Cell cell : c.captures) discover(cell);
                 }
@@ -298,6 +306,8 @@ public final class Snapshot {
                 case Cell c -> H_CELL;
                 case Closure c -> H_CLOSURE;
                 case ScriptError e -> H_ERROR;
+                case ScriptColl c -> H_COLL;
+                case ScriptBuilder b -> H_BUILDER;
                 default -> H_TASK;
             };
         }
@@ -326,10 +336,25 @@ public final class Snapshot {
                             value(slots.slotValue(k));
                         }
                     }
-                    List<Integer> free = slots.freeSlots();
-                    out.writeInt(free.size());
-                    for (int f : free) out.writeInt(f);
+                    freeSlots(slots);
                 }
+                case ScriptColl c -> {
+                    out.writeByte(c.kind.ordinal());
+                    out.writeInt(c.version);
+                    if (c.set == null) {
+                        out.writeInt(c.size());
+                        for (Object v : c.items.subList(c.head, c.items.size())) value(v);
+                        return;
+                    }
+                    out.writeInt(c.capacity);
+                    out.writeInt(c.places());
+                    for (int i = 0; i < c.places(); i++) {
+                        out.writeBoolean(!c.set.isFree(i));
+                        if (!c.set.isFree(i)) value(c.set.slotValue(i));
+                    }
+                    freeSlots(c.set);
+                }
+                case ScriptBuilder b -> text(b.text.toString());
                 case Cell c -> value(c.value);
                 case Linq.State st -> {
                     // 型の番号と項目（Linq.fields の順。基本の型はそのまま、配列は長さと中身、ほかは値）
@@ -380,6 +405,22 @@ public final class Snapshot {
                 case ScriptError e -> error(e);
                 default -> throw new IllegalStateException(o.toString());
             }
+        }
+
+        private void freeSlots(SlotMap slots) throws IOException {
+            List<Integer> free = slots.freeSlots();
+            out.writeInt(free.size());
+            for (int f : free) out.writeInt(f);
+        }
+
+        /** 文字列: UTF-8。サロゲートの片方だけを含むなら UTF-8 では戻せないので、UTF-16 の並びのまま書く。 */
+        void text(String s) throws IOException {
+            byte[] b = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            boolean exact = new String(b, java.nio.charset.StandardCharsets.UTF_8).equals(s);
+            out.writeBoolean(exact);
+            out.writeInt(exact ? b.length : s.length());
+            if (exact) out.write(b);
+            else out.writeChars(s);
         }
 
         void fiber(Fiber f) throws IOException {
@@ -444,11 +485,7 @@ public final class Snapshot {
             nullableString(e.type);
             value(e.inner);
             out.writeInt(e.args().size());
-            for (String a : e.args()) {
-                byte[] b = a.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                out.writeInt(b.length);
-                out.write(b);
-            }
+            for (String a : e.args()) text(a);
             Span s = e.span();
             out.writeBoolean(s != null);
             if (s != null) {
@@ -473,9 +510,11 @@ public final class Snapshot {
                 }
                 case String s -> {
                     out.writeByte(V_STRING);
-                    byte[] b = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                    out.writeInt(b.length);
-                    out.write(b);
+                    text(s);
+                }
+                case Character c -> {
+                    out.writeByte(V_CHAR);
+                    out.writeChar(c);
                 }
                 case HostValue h -> {
                     out.writeByte(V_HOST);
@@ -651,6 +690,8 @@ public final class Snapshot {
                     case H_VIEW -> null; // 辞書を解決してから作る
                     case H_LINQ -> null; // 型の番号を読んでから作る
                     case H_ERROR -> null;
+                    case H_COLL -> null; // 種類を読んでから作る
+                    case H_BUILDER -> null;
                     default -> throw corrupt("value kind " + kinds[i]);
                 };
             }
@@ -720,17 +761,34 @@ public final class Snapshot {
                                 freeCount++;
                             }
                         }
-                        int f = size();
-                        if (f != freeCount) throw corrupt("free slots");
-                        List<Integer> order = new java.util.ArrayList<>(f);
-                        java.util.Set<Integer> seen = new java.util.HashSet<>();
-                        for (int k = 0; k < f; k++) {
-                            int slot = in.readInt();
-                            if (slot < 0 || slot >= n || !m.entries.isFree(slot) || !seen.add(slot)) throw corrupt("free slot " + slot);
-                            order.add(slot);
-                        }
-                        m.entries.restoreFree(order);
+                        freeSlots(m.entries, freeCount);
                     }
+                    case H_COLL -> {
+                        ScriptColl c = new ScriptColl(enumAt(com.nishiyu.lunex.script.lang.types.Type.Coll.Kind.values(), in.readByte()));
+                        c.version = in.readInt();
+                        heap[i] = c;
+                        if (c.set == null) {
+                            int n = size();
+                            for (int k = 0; k < n; k++) c.items.add(rawValue());
+                        } else {
+                            c.capacity = in.readInt();
+                            int n = size();
+                            if (c.capacity < n) throw corrupt("set capacity");
+                            int freeCount = 0;
+                            for (int k = 0; k < n; k++) {
+                                if (in.readBoolean()) {
+                                    Object v = rawValue();
+                                    if (v != null && !ScriptTuple.isKey(v) || c.contains(v)) throw corrupt("set element");
+                                    c.set.restoreSlot(ScriptColl.toKey(v), v);
+                                } else {
+                                    c.set.restoreSlot(null, null);
+                                    freeCount++;
+                                }
+                            }
+                            freeSlots(c.set, freeCount);
+                        }
+                    }
+                    case H_BUILDER -> heap[i] = new ScriptBuilder(text());
                     case H_CELL -> ((Cell) heap[i]).value = rawValue();
                     case H_CLOSURE -> {
                         int proto = in.readInt();
@@ -795,6 +853,7 @@ public final class Snapshot {
                     // 置き場所と空きの順を保つため、値だけをその場で解決する（鍵は数・文字列・bool・enum とそれらのタプルだけで、参照を持たない）
                     case ScriptMap m -> m.entries.replaceValues(this::resolve);
                     case Cell c -> c.value = resolve(c.value);
+                    case ScriptColl c when c.items != null -> c.items.replaceAll(this::resolve);
                     case ScriptTask t -> t.result = resolve(t.result);
                     default -> {
                     }
@@ -882,6 +941,7 @@ public final class Snapshot {
                 String tag = in.readUTF();
                 inst.pins.add(new ScriptInstance.Pin(tag, resolve(rawValue())));
             }
+            inst.line.append(text());
             if (in.available() != 0) throw corrupt("trailing data");
         }
 
@@ -1018,7 +1078,7 @@ public final class Snapshot {
         ScriptError error(RuntimeCode code) throws IOException, RejectException {
             int n = size();
             Object[] args = new Object[n];
-            for (int i = 0; i < n; i++) args[i] = new String(in.readNBytes(size()), java.nio.charset.StandardCharsets.UTF_8);
+            for (int i = 0; i < n; i++) args[i] = text();
             ScriptError e = new ScriptError(code, args);
             Span span = null;
             if (in.readBoolean()) {
@@ -1030,6 +1090,30 @@ public final class Snapshot {
             e.restoreLocation(span, nullableString());
             e.reported = in.readBoolean();
             return e;
+        }
+
+        /** 空きの順（空いている置き場所の並べ替えになっていること）。 */
+        private void freeSlots(SlotMap slots, int count) throws IOException, RejectException {
+            int f = size();
+            if (f != count) throw corrupt("free slots");
+            List<Integer> order = new ArrayList<>(f);
+            java.util.Set<Integer> seen = new java.util.HashSet<>();
+            for (int k = 0; k < f; k++) {
+                int slot = in.readInt();
+                if (slot < 0 || slot >= slots.slotCount() || !slots.isFree(slot) || !seen.add(slot)) throw corrupt("free slot " + slot);
+                order.add(slot);
+            }
+            slots.restoreFree(order);
+        }
+
+        /** {@link Writer#text}。 */
+        private String text() throws IOException, RejectException {
+            boolean utf8 = in.readBoolean();
+            int n = size();
+            if (utf8) return new String(in.readNBytes(n), java.nio.charset.StandardCharsets.UTF_8);
+            char[] c = new char[n];
+            for (int i = 0; i < n; i++) c[i] = in.readChar();
+            return new String(c);
         }
 
         /** 参照は {@link Ref} のまま読む（全部読んだ後で {@link #resolve} する）。 */
@@ -1055,10 +1139,11 @@ public final class Snapshot {
                 case V_INT -> in.readInt();
                 case V_DOUBLE -> in.readDouble();
                 case V_STRING -> {
-                    int n = size();
-                    if (n > inst.limits().maxStringLength() * 4L) throw new RejectException(Reason.TOO_LARGE, "string");
-                    yield new String(in.readNBytes(n), java.nio.charset.StandardCharsets.UTF_8);
+                    String s = text();
+                    if (s.length() > inst.limits().maxStringLength() * 4L) throw new RejectException(Reason.TOO_LARGE, "string"); // ホストの渡した長い文字列も戻せるように、上限より緩く見る
+                    yield s;
                 }
+                case V_CHAR -> in.readChar();
                 case V_REF -> {
                     int id = in.readInt();
                     if (heap != null && (id < 0 || id >= heap.length)) throw corrupt("reference " + id);

@@ -17,7 +17,11 @@ final class StandardNatives {
 
     static void install(Natives.Builder b) {
         b.function("Console", "WriteLine", c -> {
-            c.log(c.argCount() == 0 ? "" : Values.text(c.arg(0)));
+            c.instance().writeLine(c.argCount() == 0 ? "" : Values.text(c.arg(0)));
+            return null;
+        });
+        b.function("Console", "Write", c -> {
+            c.instance().write(Values.text(c.arg(0)));
             return null;
         });
         b.function("Json", "Parse", c -> {
@@ -111,7 +115,7 @@ final class StandardNatives {
         }
 
         b.function("string", "Join", c -> {
-            String sep = c.stringArg(0);
+            String sep = Values.text(c.arg(0)); // 文字列か char。null は空（C# と同じ）
             Object values = c.arg(1);
             if (values == null) throw ScriptError.argumentNull("string.Join");
             java.util.List<Object> items = ScriptSeqs.items(values);
@@ -176,6 +180,16 @@ final class StandardNatives {
         b.property("double", "NaN", c -> Double.NaN);
         b.property("double", "PositiveInfinity", c -> Double.POSITIVE_INFINITY);
         b.property("double", "NegativeInfinity", c -> Double.NEGATIVE_INFINITY);
+
+        // char の静的なメソッド（PC-6h）
+        b.function("char", "IsDigit", c -> Chars.isDigit((Character) c.arg(0)));
+        b.function("char", "IsLetter", c -> Chars.isLetter((Character) c.arg(0)));
+        b.function("char", "IsLetterOrDigit", c -> Chars.isLetter((Character) c.arg(0)) || Chars.isDigit((Character) c.arg(0)));
+        b.function("char", "IsWhiteSpace", c -> Chars.isWhiteSpace((Character) c.arg(0)));
+        b.function("char", "IsUpper", c -> Chars.isUpper((Character) c.arg(0)));
+        b.function("char", "IsLower", c -> Chars.isLower((Character) c.arg(0)));
+        b.function("char", "ToUpper", c -> Casing.upper((char) (Character) c.arg(0)));
+        b.function("char", "ToLower", c -> Casing.lower((char) (Character) c.arg(0)));
 
         // 宣言から外したホスト（AI は await を使わない）では結び付けない
         if (b.declaresGlobal("Wait")) b.global("Wait", c -> {

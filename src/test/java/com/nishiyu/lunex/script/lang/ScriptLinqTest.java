@@ -292,6 +292,6 @@ class ScriptLinqTest {
 
     @Test
     void oldSnapshotsAreRejected() {
-        assertEquals(8, Snapshot.FORMAT_VERSION);
+        assertEquals(9, Snapshot.FORMAT_VERSION);
     }
 }

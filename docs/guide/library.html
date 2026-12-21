@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Standard library · Lunex Docs</title>
+  <link rel="stylesheet" href="docs.css">
+  <script src="docs.js" defer></script>
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="bar">
+    <a class="brand" href="index.html"><span aria-hidden="true"></span>Lunex <small>Docs</small></a>
+    <a href="https://github.com/nishiyu24/lunex">GitHub</a>
+  </div>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Documentation">
+<details open>
+<summary>Menu</summary>
+<strong>Start</strong>
+<ul>
+  <li><a href="index.html">Overview</a></li>
+</ul>
+<strong>Write programs</strong>
+<ul>
+  <li><a href="machines.html">Machines</a></li>
+  <li><a href="mob-programs.html">Mob programs</a></li>
+  <li><a href="shared-ai.html">Shared AI</a></li>
+</ul>
+<strong>Language</strong>
+<ul>
+  <li><a href="language.html">Language basics</a></li>
+  <li><a href="data-types.html">Data types and patterns</a></li>
+  <li><a href="library.html" aria-current="page">Standard library</a>
+    <ul class="toc">
+      <li><a href="#library">Types and methods</a></li>
+      <li><a href="#formats">Number formats and parsing</a></li>
+      <li><a href="#characters">Characters, indexes and ranges</a></li>
+      <li><a href="#collections">Collections and output</a></li>
+      <li><a href="#linq">LINQ</a></li>
+    </ul>
+  </li>
+</ul>
+<strong>Look up</strong>
+<ul>
+  <li><a href="api.html">API reference</a></li>
+  <li><a href="behavior-tree.html">Behavior trees</a></li>
+  <li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul>
+</details>
+</nav>
+<main id="main">
+<article>
+<p class="eyebrow">Language</p>
+<h1>Standard library</h1>
+<p class="lead">Text, numbers, collections, JSON and LINQ work the same way on every host. For functions that touch the world, see the <a href="api.html">API reference</a>.</p>
+
+<h2 id="library">Types and methods</h2>
+
+<p>The standard library uses C# names and types. Most calls return the same results as .NET 10 with invariant globalization, and Lunex reports an error where it does not. Tests compare dictionary order, records, strings, number formatting and case conversion with .NET. This program prints the keys of a dictionary, an average and a die roll.</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    public override void Main() {
+        List&lt;string&gt; names = ["iron", "gold"];
+        names.Add("coal");
+        var lengths = new Dictionary&lt;string, int&gt;();
+        foreach (var name in names) {
+            lengths[name] = name.Length;
+        }
+        Console.WriteLine(string.Join(", ", lengths.Keys));
+        int total = 0;
+        foreach (var n in lengths.Values) {
+            total += n;
+        }
+        double average = (double)total / lengths.Count;
+        Console.WriteLine($"Average {average.ToString("F1")} letters");
+        Console.WriteLine(names.Exists(n =&gt; n.StartsWith("g")));
+        Console.WriteLine((int)Math.Floor(Random.Shared.NextDouble() * 6) + 1);
+    }
+}
+</code></pre>
+
+<div class="scroll"><table>
+<thead><tr><th>Name</th><th>Members</th></tr></thead>
+<tbody>
+<tr><td><code>Console</code></td><td><code>WriteLine()</code> and <code>WriteLine(value)</code> accept numbers, <code>bool</code>, <code>char</code>, strings, <code>dynamic</code> and nullable forms of those types. Pass a collection through <code>Json.Stringify</code> or <code>string.Join</code> first. <code>Write(value)</code> does not end the line.</td></tr>
+<tr><td><code>Json</code></td><td><code>Parse</code> returns <code>dynamic</code>. <code>Stringify</code> returns JSON text.</td></tr>
+<tr><td><code>Math</code></td><td><code>PI</code>, <code>E</code>, <code>Abs</code>, <code>Sign</code>, <code>Min</code>, <code>Max</code>, <code>Clamp</code>, <code>Floor</code>, <code>Ceiling</code>, <code>Round</code>, <code>Truncate</code>, <code>Sqrt</code>, <code>Pow</code>, <code>Exp</code>, <code>Log</code>, <code>Log10</code>, the trigonometric functions and <code>Atan2</code></td></tr>
+<tr><td><code>Random.Shared</code></td><td><code>Next()</code>, <code>Next(max)</code>, <code>Next(min, max)</code> and <code>NextDouble()</code>. The upper bound is exclusive. Each program instance saves its own random state.</td></tr>
+<tr><td><code>string</code></td><td><code>Length</code>, <code>Contains</code>, <code>StartsWith</code>, <code>EndsWith</code>, <code>IndexOf</code>, <code>Substring</code>, <code>ToUpper</code>, <code>ToLower</code>, <code>Trim</code>, <code>Split</code>, <code>Replace</code>, <code>PadLeft</code>, <code>PadRight</code>, <code>ToCharArray</code>, <code>s[i]</code>, and static <code>string.Join</code>, <code>string.IsNullOrEmpty</code> and <code>string.Format</code></td></tr>
+<tr><td><code>char</code></td><td><code>ToString()</code> and static <code>IsDigit</code>, <code>IsLetter</code>, <code>IsLetterOrDigit</code>, <code>IsWhiteSpace</code>, <code>IsUpper</code>, <code>IsLower</code>, <code>ToUpper</code> and <code>ToLower</code></td></tr>
+<tr><td><code>StringBuilder</code></td><td><code>Append</code>, <code>AppendLine</code>, <code>Insert</code>, <code>Remove</code>, <code>Replace</code>, <code>Clear</code>, <code>Length</code> and <code>ToString()</code>. Add <code>using System.Text;</code> above the class. <code>AppendLine</code> always ends the line with <code>\n</code>.</td></tr>
+<tr><td>Numbers</td><td><code>ToString()</code> and <code>ToString("F2")</code> with the <a href="#formats">formats</a> below.</td></tr>
+<tr><td><code>int</code></td><td><code>Parse</code>, <code>TryParse</code>, <code>MaxValue</code> and <code>MinValue</code></td></tr>
+<tr><td><code>double</code></td><td><code>Parse</code>, <code>TryParse</code>, <code>IsNaN</code>, <code>IsInfinity</code>, <code>IsFinite</code>, <code>MaxValue</code>, <code>MinValue</code>, <code>NaN</code>, <code>PositiveInfinity</code> and <code>NegativeInfinity</code></td></tr>
+<tr><td><code>T[]</code></td><td>Fixed size. <code>Length</code> and the <a href="#linq">LINQ methods</a>, plus static <code>Array.IndexOf</code>, <code>Exists</code>, <code>TrueForAll</code>, <code>FindIndex</code>, <code>FindAll</code>, <code>ConvertAll</code> and <code>ForEach</code></td></tr>
+<tr><td><code>List&lt;T&gt;</code></td><td><code>Count</code>, <code>Add</code>, <code>AddRange</code>, <code>Insert</code>, <code>Remove</code>, <code>RemoveAt</code>, <code>Clear</code>, <code>Contains</code>, <code>IndexOf</code>, <code>Find</code>, <code>FindIndex</code>, <code>FindAll</code>, <code>Exists</code>, <code>TrueForAll</code>, <code>ConvertAll</code>, <code>ForEach</code>, <code>GetRange</code>, <code>Reverse</code>, <code>ToArray</code>, <code>ToList</code>, <code>list[i]</code> and the <a href="#linq">LINQ methods</a>. <code>Reverse()</code> reverses the list in place and returns nothing, as in C#. As in C#, <code>Find</code>, <code>FindAll</code>, <code>Exists</code> and <code>TrueForAll</code> take a <code>Predicate&lt;T&gt;</code> and <code>ConvertAll</code> takes a <code>Converter&lt;T, U&gt;</code>. A lambda works for both, but a <code>Func&lt;T, bool&gt;</code> variable does not.</td></tr>
+<tr><td><code>Dictionary&lt;K, V&gt;</code></td><td><code>Count</code>, <code>Add</code>, <code>ContainsKey</code>, <code>ContainsValue</code>, <code>Remove</code>, <code>Clear</code>, <code>Keys</code>, <code>Values</code>, <code>GetValueOrDefault</code>, <code>dict[key]</code> and the <a href="#linq">LINQ methods</a>. Keys must be <code>int</code>, <code>double</code>, <code>bool</code>, <code>char</code>, <code>string</code>, an enum or a <a href="data-types.html#tuples">tuple</a> of these.</td></tr>
+<tr><td><code>HashSet&lt;T&gt;</code></td><td><code>Count</code>, <code>Add</code>, <code>Remove</code>, <code>Contains</code>, <code>Clear</code>, <code>UnionWith</code>, <code>ExceptWith</code>, <code>IntersectWith</code> and the <a href="#linq">LINQ methods</a>. <code>Add</code> returns <code>false</code> for a duplicate. Elements must be types that can be dictionary keys.</td></tr>
+<tr><td><code>Queue&lt;T&gt;</code>, <code>Stack&lt;T&gt;</code></td><td><code>Enqueue</code>, <code>Dequeue</code> and <code>TryDequeue</code>, or <code>Push</code>, <code>Pop</code> and <code>TryPop</code>. Both have <code>Count</code>, <code>Peek</code>, <code>TryPeek</code>, <code>Contains</code>, <code>Clear</code>, <code>ToArray</code> and the <a href="#linq">LINQ methods</a>.</td></tr>
+<tr><td><code>KeyValuePair&lt;K, V&gt;</code></td><td><code>Key</code> and <code>Value</code>. One entry of a dictionary, read with <code>foreach</code> or LINQ. Programs cannot create one.</td></tr>
+<tr><td><code>IEnumerable&lt;T&gt;</code></td><td>Accepts an array, a list, a set, a queue, a stack, a dictionary, its <code>Keys</code> or <code>Values</code>, or a LINQ result. The elements of a dictionary are <code>KeyValuePair&lt;K, V&gt;</code>. The <a href="#linq">LINQ methods</a>. <code>IOrderedEnumerable&lt;T&gt;</code> is the result of <code>OrderBy</code> and also has <code>ThenBy</code> and <code>ThenByDescending</code>.</td></tr>
+</tbody></table></div>
+
+<h2 id="formats">Number formats and parsing</h2>
+
+<p>Write a width after a comma and a format after a colon inside an interpolated string. <code>TryParse</code> reads a number from text and reports whether it succeeded.</p>
+
+<pre><code class="language-csharp">public class Gauge : MachineScript {
+    public override void Main() {
+        double fuel = 1234.567;
+        int count = 7;
+        Console.WriteLine($"{fuel:F1} {fuel:N0} {0.256:P0} {count:D3} {255:X}");
+        Console.WriteLine($"[{count,5}] [{"coal",-6}] [{fuel,10:F2}]");
+        string text = "42";
+        if (int.TryParse(text, out var n)) {
+            Console.WriteLine(n + 1);
+        } else {
+            Console.WriteLine($"{text} is not a number");
+        }
+    }
+}
+</code></pre>
+
+<p>This prints <code>1234.6 1,235 26 % 007 FF</code>, then <code>[    7] [coal  ] [   1234.57]</code>, then <code>43</code>.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Format</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>F</code>, <code>N</code></td><td>Fixed decimals. <code>N</code> adds thousands separators. The default is two decimals.</td></tr>
+<tr><td><code>P</code></td><td>Multiplies by 100 and adds <code> %</code>. The default is two decimals.</td></tr>
+<tr><td><code>E</code></td><td>Exponent notation, such as <code>1.234567E+003</code>. The default is six decimals.</td></tr>
+<tr><td><code>D</code>, <code>X</code></td><td><code>int</code> only. Decimal digits padded with zeros, and hexadecimal. Use <code>x</code> for lowercase.</td></tr>
+<tr><td><code>G</code></td><td>The same text as no format.</td></tr>
+</tbody></table></div>
+
+<p>Add 0 to 99 digits to any of these except <code>G</code>. The same formats work in <code>ToString("F1")</code> and <code>string.Format("{0:F1}", x)</code>. Results match .NET 10 with invariant globalization. A <code>double</code> exactly halfway between two results rounds to the even digit, so <code>0.5.ToString("F0")</code> is <code>0</code>.</p>
+
+<ul>
+  <li>Put <code>?:</code> in parentheses inside an interpolated string, as in <code>$"{(on ? 1 : 0)}"</code>. Without them the colon starts a format, and Lunex reports <code>interpolation_conditional</code>.</li>
+  <li><code>int.Parse</code> and <code>double.Parse</code> fail the task with <code>invalid_number</code> if the text is not a number. Use <code>TryParse</code> for text you do not control, or <a href="language.html#exceptions">catch</a> the <code>FormatException</code>. <code>double.Parse</code> accepts commas, exponents and <code>NaN</code>. <code>int.Parse</code> accepts only digits, a sign and surrounding spaces.</li>
+  <li><code>out var n</code> declares a variable, <code>out n</code> assigns an existing one of the same type and <code>out _</code> discards the result. After a failed <code>TryParse</code> the variable is <code>0</code>.</li>
+  <li><code>int.MaxValue</code>, <code>double.NaN</code>, <code>Math.PI</code> and the other limits are constants, so <code>const</code> declarations can use them.</li>
+</ul>
+
+<p>Lunex supports fewer format and parsing features than C#:</p>
+<ul>
+  <li>Custom formats such as <code>0.00</code>, the formats <code>C</code>, <code>B</code> and <code>R</code>, digits after <code>G</code> and culture arguments are unavailable. A literal format of this kind reports <code>unsupported_format</code>.</li>
+  <li>Only numbers and <code>dynamic</code> values take a format. Other types report <code>invalid_format</code>, and so do <code>D</code> and <code>X</code> on a <code>double</code>. A width works with every value.</li>
+  <li><code>out</code> works only with <code>TryParse</code> and only with a variable. Your own functions cannot declare <code>out</code> or <code>ref</code> parameters. Return a <a href="data-types.html#tuples">tuple</a> instead.</li>
+  <li>A local function cannot use a variable declared with <code>out var</code>. A lambda can.</li>
+  <li>Field initializers cannot call <code>Parse</code>. Assign the field in <code>Main</code>.</li>
+  <li><code>string.Format</code> does not accept <code>dynamic</code> values or a single <code>null</code>. Use an interpolated string.</li>
+  <li><code>bool.Parse</code> and <code>Convert</code> are unavailable.</li>
+</ul>
+
+<h2 id="characters">Characters, indexes and ranges</h2>
+
+<p>This machine program finds a path through a small text map. It uses a queue, a set, characters and a range:</p>
+
+<pre><code class="language-csharp">using System.Text;
+
+public class Route : MachineScript {
+    public override void Main() {
+        string[] map = ["S.#", "..#", "#.E"];
+        var seen = new HashSet&lt;(int, int)&gt;();
+        var next = new Queue&lt;(int Row, int Column, string Path)&gt;();
+        next.Enqueue((0, 0, ""));
+        while (next.TryDequeue(out var at)) {
+            if (at.Row &gt;= map.Length || at.Column &gt;= map[at.Row].Length) {
+                continue;
+            }
+            char tile = map[at.Row][at.Column];
+            if (tile == '#' || !seen.Add((at.Row, at.Column))) {
+                continue;
+            }
+            if (tile == 'E') {
+                var steps = new StringBuilder();
+                foreach (var c in at.Path[..^1]) {
+                    steps.Append(c == 'D' ? "down, " : "right, ");
+                }
+                steps.Append("then ").Append(at.Path[^1]);
+                Console.WriteLine(steps.ToString());
+                break;
+            }
+            next.Enqueue((at.Row + 1, at.Column, at.Path + 'D'));
+            next.Enqueue((at.Row, at.Column + 1, at.Path + 'R'));
+        }
+    }
+}
+</code></pre>
+
+<p>It prints <code>down, right, down, then R</code>.</p>
+
+<ul>
+  <li>A <code>char</code> such as <code>'a'</code> is one UTF-16 code unit. Read one with <code>s[i]</code> or <code>foreach (var c in s)</code>. An emoji takes two.</li>
+  <li>Arithmetic on characters gives an <code>int</code>, as in C#: <code>'a' + 1</code> is <code>98</code> and <code>"" + 'a' + 1</code> is <code>a1</code>. Convert back with <code>(char)('a' + 1)</code>. <code>c++</code> works, but <code>c += 1</code> does not.</li>
+  <li><code>xs[^1]</code> is the last element of an array, a list or a string. <code>xs[1..3]</code> copies elements 1 and 2, and you can leave out either end. Put calculated ends in parentheses, as in <code>xs[i..(i + 2)]</code>. You cannot assign to a range.</li>
+  <li><code>default(T)</code> is the zero, false or null value of a type. Plain <code>default</code> works where the target sets the type, as in <code>int n = default;</code>, but not inside <code>?:</code>, <code>??</code> or a <code>switch</code> expression.</li>
+  <li><code>nameof(x)</code> is the constant string <code>"x"</code>, and it follows renames in the editor.</li>
+  <li><code>x!</code> tells the checker that a value is not <code>null</code>. Nothing checks this at run time, so a wrong <code>!</code> fails later with <code>null_reference</code>. It does not turn an <code>int?</code> into an <code>int</code>.</li>
+  <li><code>@"C:\dir"</code> has no escapes, and <code>""</code> writes one quote. <code>"""…"""</code> can also hold quotes and several lines. Line breaks in both are always <code>\n</code>. Neither combines with <code>$</code>.</li>
+</ul>
+
+<h2 id="collections">Collections and output</h2>
+
+<ul>
+  <li>Create a list with <code>new List&lt;int&gt;()</code>, <code>new List&lt;int&gt;(items)</code> or a typed collection expression such as <code>List&lt;int&gt; xs = [1, 2];</code>. Writing <code>var xs = [1, 2];</code> reports <code>collection_target</code>. A <code>HashSet&lt;T&gt;</code> accepts a collection expression too. For a queue or a stack, write <code>new Queue&lt;int&gt;(items)</code>.</li>
+  <li><code>Dequeue</code>, <code>Pop</code> and <code>Peek</code> fail with <code>empty_collection</code> on an empty queue or stack. Use <code>while (queue.TryDequeue(out var item))</code> to empty one.</li>
+  <li>Reading a missing key with <code>dict[key]</code> fails with <code>key_not_found</code>. Check with <code>ContainsKey</code> first. <code>Add</code> fails if the key exists. Dictionaries order keys as the .NET implementation does: insertion order, except that a key added after a <code>Remove</code> takes the freed slot. The .NET documentation does not guarantee an order.</li>
+  <li>A list changed inside its own <code>foreach</code> fails with <code>collection_modified</code>, and so does adding a new key to a dictionary. As in .NET, a dictionary allows overwriting an existing key, <code>Remove</code> and <code>Clear</code> during iteration. A <code>HashSet&lt;T&gt;</code> allows <code>Remove</code> and <code>Clear</code>. A queue or a stack allows no change.</li>
+  <li><code>Console.Write</code> collects text until the line ends, and the log receives the whole line. If the program finishes or starts waiting first, the log receives the text so far as one line. In C#, text written after an <code>await</code> would continue the same line.</li>
+  <li>Iterate a dictionary with <code>foreach (var (key, value) in dict)</code>, or with <code>foreach (var entry in dict)</code> and read <code>entry.Key</code> and <code>entry.Value</code>.</li>
+  <li><code>List&lt;T&gt;.Find</code> and <code>GetValueOrDefault</code> return <code>null</code> when nothing matches. C# returns <code>0</code> or <code>false</code> for value types, so Lunex rejects them for <code>int</code>, <code>double</code> and <code>bool</code>. Use <code>FindIndex</code> or <code>ContainsKey</code>.</li>
+  <li>Output follows C#. <code>bool</code> prints as <code>True</code> or <code>False</code>, <code>null</code> prints as an empty string, <code>0.00001</code> prints as <code>1E-05</code> and <code>1e17</code> prints as <code>1E+17</code>. <code>Json.Stringify</code> still writes <code>true</code> and <code>null</code>.</li>
+  <li>String comparisons and case conversions compare character codes, which matches .NET with invariant globalization. C# with the default settings uses the current culture, so results can differ for some languages, such as Turkish.</li>
+</ul>
+
+<h2 id="linq">LINQ</h2>
+
+<p>Arrays, lists, dictionaries, their <code>Keys</code> and <code>Values</code>, and every LINQ result have the LINQ methods below. As in C#, LINQ is lazy. Methods that return a sequence, such as <code>Where</code> and <code>OrderBy</code>, only describe the query. Lunex calls your functions when you read the result with <code>foreach</code>, <code>ToList</code>, <code>First</code>, <code>Count</code> or a similar method, and each read starts again from the current contents. Lunex calls your functions in the same order and the same number of times as .NET 10.</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    public override void Main() {
+        List&lt;int&gt; levels = [12, 3, 25, 7, 18];
+        var high = levels.Where(n =&gt; n &gt;= 10).OrderByDescending(n =&gt; n);
+        Console.WriteLine(string.Join(", ", high));
+        levels.Add(30);
+        Console.WriteLine(high.First());
+        int low = levels.Count(n =&gt; n &lt; 10);
+        Console.WriteLine($"{low} low, average {levels.Average().ToString("F1")}");
+        Console.WriteLine(levels.FirstOrDefault(n =&gt; n &gt; 100, -1));
+
+        var stock = new Dictionary&lt;string, int&gt;();
+        stock["iron"] = 3;
+        stock["gold"] = 1;
+        stock["coal"] = 9;
+        string scarce = stock.Keys.OrderBy(k =&gt; stock[k]).First();
+        Dictionary&lt;string, int&gt; lengths = stock.Keys.ToDictionary(k =&gt; k, k =&gt; k.Length);
+        Console.WriteLine($"{scarce} {stock.Values.Sum()} {lengths["coal"]}");
+    }
+}
+</code></pre>
+
+<div class="scroll"><table>
+<thead><tr><th>Kind</th><th>Methods</th></tr></thead>
+<tbody>
+<tr><td>Build a sequence</td><td><code>Where</code>, <code>Select</code>, <code>OrderBy</code>, <code>OrderByDescending</code>, <code>ThenBy</code>, <code>ThenByDescending</code>, <code>Skip</code>, <code>Take</code>, <code>Distinct</code> and <code>Reverse</code></td></tr>
+<tr><td>Test</td><td><code>Any()</code>, <code>Any(predicate)</code>, <code>All</code>, <code>Contains</code>, <code>Count()</code> and <code>Count(predicate)</code>. On a list, <code>Count</code> without parentheses is still the list’s property.</td></tr>
+<tr><td>Pick one element</td><td><code>First</code>, <code>Last</code> and <code>Single</code>, with or without a predicate. <code>FirstOrDefault</code>, <code>LastOrDefault</code> and <code>SingleOrDefault</code>, with or without a predicate, and with or without a default value.</td></tr>
+<tr><td>Aggregate</td><td><code>Sum</code>, <code>Average</code>, <code>Min</code> and <code>Max</code> on <code>int</code>, <code>double</code>, <code>int?</code> and <code>double?</code>, with or without a selector. <code>Min</code> and <code>Max</code> also work on strings, <code>bool</code>, enums and tuples of comparable elements.</td></tr>
+<tr><td>Collect</td><td><code>ToList</code>, <code>ToArray</code> and <code>ToDictionary</code> with a key selector and an optional element selector. <code>new List&lt;T&gt;(sequence)</code> and <code>AddRange(sequence)</code> also read a sequence.</td></tr>
+</tbody></table></div>
+
+<p>Results follow .NET. <code>Sum</code> of <code>int</code> values fails with <code>overflow</code> when the total does not fit. <code>Min</code> of <code>double</code> values returns <code>NaN</code> if any value is <code>NaN</code>. The <code>int?</code> and <code>double?</code> forms skip <code>null</code>, and <code>Min</code> or <code>Max</code> of strings return <code>null</code> for an empty sequence. <code>OrderBy</code> is stable, sorts <code>null</code> first and <code>NaN</code> before every other number, and compares strings by character code, as .NET does with invariant globalization.</p>
+
+<p>These cases fail at run time. A <a href="language.html#exceptions">catch clause</a> receives them as the matching .NET exceptions, mostly <code>InvalidOperationException</code>:</p>
+<ul>
+  <li><code>First</code>, <code>Last</code>, <code>Single</code> and <code>Average</code> on an empty sequence fail with <code>no_elements</code>. So do <code>Min</code> and <code>Max</code> on an empty sequence of <code>int</code>, <code>double</code>, <code>bool</code> or an enum.</li>
+  <li><code>First</code>, <code>Last</code> and <code>Single</code> with a predicate that matches nothing fail with <code>no_match</code>. <code>Single</code> fails with <code>more_than_one</code> or <code>more_than_one_match</code> when there are two or more elements.</li>
+  <li><code>ToDictionary</code> fails with <code>duplicate_key</code> when two elements produce the same key.</li>
+  <li>Changing a list or adding a dictionary key while a LINQ method reads it fails with <code>collection_modified</code>, as with <code>foreach</code>. .NET reads some list methods directly from the list’s storage, for example <code>Count(predicate)</code>, and does not notice a change made by your function. Lunex still reports <code>collection_modified</code> there.</li>
+</ul>
+
+<p>Lunex reports these cases as errors:</p>
+<ul>
+  <li><code>FirstOrDefault()</code>, <code>LastOrDefault()</code> and <code>SingleOrDefault()</code> without a default value report <code>default_of_value_type</code> on sequences of <code>int</code>, <code>double</code>, <code>bool</code> or an enum, because C# returns <code>0</code> or <code>false</code> where Lunex would return <code>null</code>. Pass the default, as in <code>levels.FirstOrDefault(n =&gt; n &gt; 100, -1)</code>.</li>
+  <li><code>OrderBy</code>, <code>ThenBy</code>, <code>Min</code> and <code>Max</code> on values other than <code>int</code>, <code>double</code>, strings, <code>bool</code>, enums, tuples of these and their nullable forms report <code>not_comparable</code>. C# compiles them and throws at run time.</li>
+  <li><code>ToDictionary</code> with a key type that cannot be a dictionary key reports <code>dictionary_key</code>.</li>
+  <li><code>Sum</code>, <code>Average</code>, <code>Min</code>, <code>Max</code>, the <code>…OrDefault</code> methods and <code>Reverse</code> on an array or sequence cannot be passed as a method group, which reports <code>linq_method_group</code>. Wrap them in a lambda, such as <code>() =&gt; xs.Sum()</code>.</li>
+  <li><code>GroupBy</code>, <code>Join</code>, <code>SelectMany</code>, <code>Aggregate</code>, <code>ElementAt</code>, <code>MinBy</code>, <code>MaxBy</code>, the index overloads such as <code>Select((x, i) =&gt; …)</code> and query syntax (<code>from x in xs select x</code>) are unavailable.</li>
+</ul>
+
+<p><code>Json.Stringify</code> cannot write an unread LINQ result passed as <code>dynamic</code> and fails with <code>json_unsupported</code>. Call <code>ToList()</code> first.</p>
+</article>
+<nav class="pager" aria-label="Previous and next page">
+  <a href="data-types.html" rel="prev">← Data types and patterns</a>
+  <a href="api.html" rel="next">API reference →</a>
+</nav>
+</main>
+</div>
+<footer>
+  <a href="index.html">Lunex Docs</a>
+  <a href="https://github.com/nishiyu24/lunex/blob/master/docs/DESIGN_PLAN.md" hreflang="ja">Design plan (Japanese, Markdown)</a>
+  <a href="#top">Back to top ↑</a>
+</footer>
+</body>
+</html>

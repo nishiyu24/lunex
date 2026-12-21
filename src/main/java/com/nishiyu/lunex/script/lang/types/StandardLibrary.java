@@ -38,6 +38,12 @@ public final class StandardLibrary {
     private static final Map<String, Type> INT_MEMBERS = new LinkedHashMap<>();
     private static final Map<String, Type> DOUBLE_MEMBERS = new LinkedHashMap<>();
     private static final Map<String, Type> BOOL_MEMBERS = new LinkedHashMap<>();
+    private static final Map<String, Type> CHAR_MEMBERS = new LinkedHashMap<>();
+    /** {@code HashSet<T>}・{@code Queue<T>}・{@code Stack<T>}・{@code StringBuilder}（PC-6h）。 */
+    private static final Map<String, Type> SET_MEMBERS = new LinkedHashMap<>();
+    private static final Map<String, Type> QUEUE_MEMBERS = new LinkedHashMap<>();
+    private static final Map<String, Type> STACK_MEMBERS = new LinkedHashMap<>();
+    private static final Map<String, Type> BUILDER_MEMBERS = new LinkedHashMap<>();
     /** enum の値の項目（PC-6a。{@code ToString} は項目の名前）。 */
     private static final Map<String, Type> ENUM_MEMBERS = new LinkedHashMap<>();
     private static final Map<String, Type> ARRAY_MEMBERS = new LinkedHashMap<>();
@@ -64,18 +70,28 @@ public final class StandardLibrary {
         STRING_MEMBERS.put("Length", Types.INT);
         put(b, env, STRING_MEMBERS,
                 "Contains", "observe bool (string value)",
+                "Contains", "observe bool (char value)",
                 "StartsWith", "observe bool (string value)",
+                "StartsWith", "observe bool (char value)",
                 "EndsWith", "observe bool (string value)",
+                "EndsWith", "observe bool (char value)",
                 "IndexOf", "observe int (string value)",
+                "IndexOf", "observe int (char value)",
                 "Substring", "observe string (int startIndex)",
                 "Substring", "observe string (int startIndex, int length)",
                 "ToUpper", "observe string ()",
                 "ToLower", "observe string ()",
                 "Trim", "observe string ()",
-                "Split", "observe string[] (string separator)",
-                "Replace", "observe string (string oldValue, string newValue)",
+                "Trim", "observe string (char trimChar)",
+                "Split", "observe string[] (string? separator)",
+                "Split", "observe string[] (char separator)",
+                "Replace", "observe string (string oldValue, string? newValue)",
+                "Replace", "observe string (char oldChar, char newChar)",
                 "PadLeft", "observe string (int totalWidth)",
+                "PadLeft", "observe string (int totalWidth, char paddingChar)",
                 "PadRight", "observe string (int totalWidth)",
+                "PadRight", "observe string (int totalWidth, char paddingChar)",
+                "ToCharArray", "observe char[] ()",
                 "ToString", "observe string ()");
 
         for (Map<String, Type> m : List.of(INT_MEMBERS, DOUBLE_MEMBERS)) {
@@ -83,6 +99,48 @@ public final class StandardLibrary {
         }
         put(b, env, BOOL_MEMBERS, "ToString", "observe string ()");
         put(b, env, ENUM_MEMBERS, "ToString", "observe string ()");
+        put(b, env, CHAR_MEMBERS, "ToString", "observe string ()");
+
+        SET_MEMBERS.put("Count", Types.INT);
+        put(b, env, SET_MEMBERS,
+                "Add", "bool (T item)",
+                "Remove", "bool (T item)",
+                "Contains", "observe bool (T item)",
+                "Clear", "void ()",
+                "UnionWith", "void (IEnumerable<T> other)",
+                "ExceptWith", "void (IEnumerable<T> other)",
+                "IntersectWith", "void (IEnumerable<T> other)");
+        QUEUE_MEMBERS.put("Count", Types.INT);
+        put(b, env, QUEUE_MEMBERS,
+                "Enqueue", "void (T item)",
+                "Dequeue", "T ()",
+                "Peek", "observe T ()",
+                "Contains", "observe bool (T item)",
+                "Clear", "void ()",
+                "ToArray", "observe T[] ()");
+        STACK_MEMBERS.put("Count", Types.INT);
+        put(b, env, STACK_MEMBERS,
+                "Push", "void (T item)",
+                "Pop", "T ()",
+                "Peek", "observe T ()",
+                "Contains", "observe bool (T item)",
+                "Clear", "void ()",
+                "ToArray", "observe T[] ()");
+
+        BUILDER_MEMBERS.put("Length", Types.INT);
+        BUILDER_MEMBERS.put("Append", new Type.Overloads(List.of(
+                new Type.Function(List.of(), List.of(new Type.Param("value", Types.PRINTABLE, false, false)), Types.BUILDER, false),
+                (Type.Function) b.parse("StringBuilder (char value, int repeatCount)", env))));
+        put(b, env, BUILDER_MEMBERS,
+                "AppendLine", "StringBuilder ()",
+                "AppendLine", "StringBuilder (string? value)",
+                "Replace", "StringBuilder (string oldValue, string? newValue)",
+                "Replace", "StringBuilder (char oldChar, char newChar)",
+                "Remove", "StringBuilder (int startIndex, int length)",
+                "Clear", "StringBuilder ()",
+                "ToString", "observe string ()");
+        BUILDER_MEMBERS.put("Insert", new Type.Function(List.of(), List.of(new Type.Param("index", Types.INT, false, false),
+                new Type.Param("value", Types.PRINTABLE, false, false)), Types.BUILDER, false));
 
         // 配列は大きさを変えられない（C# と同じ）。並べ替え・探す処理は Array の静的なメソッドと LINQ
         ARRAY_MEMBERS.put("Length", Types.INT);
@@ -229,7 +287,35 @@ public final class StandardLibrary {
     public static Type invokedMember(Type receiver, String name) {
         if (receiver instanceof Type.ListOf l && name.equals("Count")) return linq(name, l.element(), false);
         if (receiver instanceof Type.MapOf m && name.equals("Count")) return linq(name, Types.elementOf(m), false); // PC-6e
+        if (receiver instanceof Type.Coll c && name.equals("Count")) return linq(name, c.element(), false);
         return member(receiver, name);
+    }
+
+    private static Map<String, Type> members(Type.Coll.Kind kind) {
+        return switch (kind) {
+            case SET -> SET_MEMBERS;
+            case QUEUE -> QUEUE_MEMBERS;
+            case STACK -> STACK_MEMBERS;
+        };
+    }
+
+    /** {@code out} で取り出すメソッド（{@code q.TryDequeue(out var x)}。PC-6h）の名前と、条件の中で呼べるか（取り除かないもの）。 */
+    private static Map<String, Boolean> takers(Type.Coll.Kind kind) {
+        return switch (kind) {
+            case SET -> Map.of();
+            case QUEUE -> Map.of("TryDequeue", false, "TryPeek", true);
+            case STACK -> Map.of("TryPop", false, "TryPeek", true);
+        };
+    }
+
+    private static Type coll(Type.Coll c, String name) {
+        Type t = members(c.kind()).get(name);
+        if (t != null) return element(t, c.element());
+        Boolean observer = takers(c.kind()).get(name);
+        if (observer == null) return linq(name, c.element(), false);
+        // C# の [MaybeNullWhen(false)] out T。空なら値の型は 0・false、ほかは null
+        Type result = Types.isValueType(c.element()) ? c.element() : Types.nullable(c.element());
+        return new Type.Function(List.of(), List.of(new Type.Param("result", result, false, false, true)), Types.BOOL, observer);
     }
 
     private static void put(Declarations.Builder b, Map<String, Type> env, Map<String, Type> table, String... pairs) {
@@ -254,6 +340,7 @@ public final class StandardLibrary {
         b.namespace("Console");
         b.member("Console", "WriteLine", "void ()");
         b.member("Console", "WriteLine", printer());
+        b.member("Console", "Write", printer());
 
         b.namespace("Json");
         b.member("Json", "Parse", "observe dynamic (string json)");
@@ -302,12 +389,15 @@ public final class StandardLibrary {
 
         // string.Join・string.IsNullOrEmpty（C# の string は System.String の別名）
         b.namespace("string");
-        for (String e : new String[]{"string", "string?", "int", "double", "bool", "dynamic"}) {
-            b.member("string", "Join", "observe string (string separator, IEnumerable<" + e + "> values)");
+        for (String separator : new String[]{"string?", "char"}) {
+            for (String e : new String[]{"string", "string?", "int", "double", "bool", "char", "dynamic"}) {
+                b.member("string", "Join", "observe string (" + separator + " separator, IEnumerable<" + e + "> values)");
+            }
+            // enum の並び（C# の Join<T>。enum はプログラムごとに違うので、要素の型を「文字にできる enum」とだけ書く。PC-6a）
+            b.member("string", "Join", new Type.Function(List.of(), List.of(
+                    new Type.Param("separator", separator.equals("char") ? Types.CHAR : Types.nullable(Types.STRING), false, false),
+                    new Type.Param("values", new Type.Seq(Types.PRINTABLE), false, false)), Types.STRING, true));
         }
-        // enum の並び（C# の Join<T>。enum はプログラムごとに違うので、要素の型を「文字にできる enum」とだけ書く。PC-6a）
-        b.member("string", "Join", new Type.Function(List.of(), List.of(new Type.Param("separator", Types.STRING, false, false),
-                new Type.Param("values", new Type.Seq(Types.PRINTABLE), false, false)), Types.STRING, true));
         b.member("string", "IsNullOrEmpty", "observe bool (string? value)");
 
         // string.Format（C# の params object?[]。書式の番号と実引数の数は実行時に確かめる。PC-6f）
@@ -328,6 +418,15 @@ public final class StandardLibrary {
             if (!e.getKey().startsWith("Math.")) b.member(e.getKey().substring(0, dot), e.getKey().substring(dot + 1), e.getValue() instanceof Long ? "int" : "double");
         }
         for (String f : new String[]{"IsNaN", "IsInfinity", "IsFinite"}) b.member("double", f, "observe bool (double d)");
+
+        // char の静的なメソッド（C# の char は System.Char の別名。C# では (string, int) の呼び方もあるので多重定義。PC-6h）
+        b.namespace("char");
+        for (String f : new String[]{"IsDigit", "IsLetter", "IsLetterOrDigit", "IsWhiteSpace", "IsUpper", "IsLower"}) {
+            b.member("char", f, new Type.Overloads(List.of((Type.Function) b.parse("observe bool (char c)", Map.of()))));
+        }
+        for (String f : new String[]{"ToUpper", "ToLower"}) {
+            b.member("char", f, new Type.Overloads(List.of((Type.Function) b.parse("observe char (char c)", Map.of()))));
+        }
 
         Exceptions.install(b); // PC-6g
 
@@ -352,6 +451,9 @@ public final class StandardLibrary {
             case Type.Prim p when p == Types.INT -> INT_MEMBERS.get(name);
             case Type.Prim p when p == Types.DOUBLE -> DOUBLE_MEMBERS.get(name);
             case Type.Prim p when p == Types.BOOL -> BOOL_MEMBERS.get(name);
+            case Type.Prim p when p == Types.CHAR -> CHAR_MEMBERS.get(name);
+            case Type.Special s when s == Types.BUILDER -> BUILDER_MEMBERS.get(name);
+            case Type.Coll c -> coll(c, name);
             case Type.EnumType e -> ENUM_MEMBERS.get(name);
             // 型の名前の項目は列挙の項目（State.Idle の型は State）
             case Type.TypeName n -> n.enumType() != null && n.enumType().members().containsKey(name) ? n.type() : null;
@@ -379,6 +481,18 @@ public final class StandardLibrary {
         };
     }
 
+    /** {@code nameof(xs.Count)} に書ける、その型自身の項目か（C# の拡張メソッドは書けない。CS8093。PC-6h）。 */
+    public static boolean declares(Type receiver, String name) {
+        return switch (receiver) {
+            case Type.Array a -> ARRAY_MEMBERS.containsKey(name);
+            case Type.ListOf l -> LIST_MEMBERS.containsKey(name) && !name.equals("ToList");
+            case Type.MapOf m -> MAP_MEMBERS.containsKey(name) && !name.equals("GetValueOrDefault");
+            case Type.Coll c -> members(c.kind()).containsKey(name) || takers(c.kind()).containsKey(name);
+            case Type.Seq q -> false;
+            default -> member(receiver, name) != null;
+        };
+    }
+
     private static Type element(Type t, Type element) {
         return t == null ? null : Types.substitute(t, Map.of(T, element));
     }
@@ -391,6 +505,9 @@ public final class StandardLibrary {
             case Type.Prim p when p == Types.INT -> INT_MEMBERS.keySet();
             case Type.Prim p when p == Types.DOUBLE -> DOUBLE_MEMBERS.keySet();
             case Type.Prim p when p == Types.BOOL -> BOOL_MEMBERS.keySet();
+            case Type.Prim p when p == Types.CHAR -> CHAR_MEMBERS.keySet();
+            case Type.Special s when s == Types.BUILDER -> BUILDER_MEMBERS.keySet();
+            case Type.Coll c -> union(members(c.kind()).keySet(), takers(c.kind()).keySet(), LINQ_MEMBERS.keySet(), AGGREGATES);
             case Type.EnumType e -> ENUM_MEMBERS.keySet();
             case Type.TypeName n -> n.enumType() != null ? n.enumType().members().keySet() : Set.of();
             case Type.Obj o -> Types.isPrintable(o) ? ENUM_MEMBERS.keySet() : Set.of();

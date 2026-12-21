@@ -13,7 +13,8 @@ import java.util.Map;
  *       {@code null} は Java の null</li>
  *   <li>配列と {@code List<T>} は {@link ScriptArray}、オブジェクト・{@code Dictionary}・dynamic のオブジェクトは {@link ScriptMap}、
  *       辞書の {@code Keys}・{@code Values} は {@link ScriptView}、関数は {@link Closure} か {@link MethodRef}、
- *       タプルと {@code KeyValuePair} は {@link ScriptTuple}（PC-6e）、
+ *       タプルと {@code KeyValuePair} は {@link ScriptTuple}（PC-6e）、{@code char} は {@link Character}、
+ *       {@code HashSet<T>}・{@code Queue<T>}・{@code Stack<T>} は {@link ScriptColl}、{@code StringBuilder} は {@link ScriptBuilder}（PC-6h）、
  *       完了を待てる処理は {@link ScriptTask}、ゲームの値は {@link HostValue}、enum の値は {@link EnumValue}（PC-6a）</li>
  * </ul>
  */
@@ -53,6 +54,9 @@ public final class Values {
         // 同じ値の箱どうしでも NaN は等しくない（C# の double の ==）
         if (a == b) return !(a instanceof Double d && d.isNaN());
         if (a == null || b == null) return false;
+        // char は char どうしのほか、int・double とも値で比べる（C# は int にしてから比べる。PC-6h）
+        if (a instanceof Character x) return b instanceof Character y ? x.charValue() == y.charValue() : b instanceof Number n && n.doubleValue() == x;
+        if (b instanceof Character y) return a instanceof Number n && n.doubleValue() == y;
         if (a instanceof Number x && b instanceof Number y) {
             if (x instanceof Integer && y instanceof Integer) return x.intValue() == y.intValue();
             return x.doubleValue() == y.doubleValue();
@@ -88,6 +92,9 @@ public final class Values {
             case Double d -> "double";
             case Boolean b -> "bool";
             case String s -> "string";
+            case Character c -> "char";
+            case ScriptColl c -> c.kind.text();
+            case ScriptBuilder b -> "StringBuilder";
             case ScriptArray a -> "array";
             case ScriptMap m -> m.record != null ? m.record : "object";
             case ScriptView w -> "IEnumerable";
@@ -133,6 +140,7 @@ public final class Values {
             case ScriptTuple t -> Records.text(t);
             case ScriptMap m -> displayContainer(m);
             case ScriptView w -> displayContainer(w);
+            case ScriptColl c -> displayContainer(c);
             case HostValue h -> h.hostType() + "(" + h.hostId() + ")";
             case Closure c -> c.toString();
             case MethodRef m -> "<function " + m.name() + ">";
@@ -147,7 +155,7 @@ public final class Values {
         try {
             return toJsonText(v);
         } catch (ScriptError e) {
-            return v instanceof ScriptArray ? "[…]" : "{…}";
+            return v instanceof ScriptArray || v instanceof ScriptColl ? "[…]" : "{…}";
         }
     }
 
@@ -201,6 +209,8 @@ public final class Values {
                 sb.append(formatDouble(d));
             }
             case String s -> quote(sb, s);
+            case Character c -> quote(sb, c.toString()); // 1 文字の文字列（C# の JsonSerializer と同じ）
+            case ScriptColl c -> writeJsonArray(sb, c.toList(), depth);
             case ScriptArray a -> writeJsonArray(sb, a.items, depth);
             case ScriptView w -> writeJsonArray(sb, w.items(), depth);
             // 読む前の LINQ の並びは関数を呼ばないと中身が決まらない（ToList() で List にする）
@@ -278,6 +288,9 @@ public final class Values {
             case Double d -> d;
             case Float f -> (double) f;
             case String s -> s;
+            case Character c -> c;
+            case ScriptColl c -> c;
+            case ScriptBuilder b -> b;
             case HostValue h -> h;
             case EnumValue e -> e;
             case ScriptArray a -> a;

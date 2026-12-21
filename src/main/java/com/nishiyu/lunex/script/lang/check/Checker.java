@@ -104,7 +104,7 @@ public final class Checker {
 
     /** {@code using} に書ける名前空間（PC-1。API は using なしでも使える）。 */
     public static final List<String> KNOWN_NAMESPACES = List.of(
-            "System", "System.Collections.Generic", "System.Linq", "System.Threading.Tasks", "Lunex");
+            "System", "System.Collections.Generic", "System.Linq", "System.Text", "System.Threading.Tasks", "Lunex");
 
     private static final Set<Modifier> METHOD_MODIFIERS = java.util.EnumSet.of(
             Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE, Modifier.STATIC, Modifier.OVERRIDE);
@@ -119,7 +119,7 @@ public final class Checker {
             Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE);
     /** 型の名前として書ける組み込みの名前（自分の型の名前に使えない。PC-6a）。 */
     private static final Set<String> BUILTIN_TYPE_NAMES = Set.of("Task", "Func", "Action", "Predicate", "Converter", "List",
-            "Dictionary", "IEnumerable", "IOrderedEnumerable", "KeyValuePair", "Program");
+            "Dictionary", "IEnumerable", "IOrderedEnumerable", "KeyValuePair", "Program", "HashSet", "Queue", "Stack", "StringBuilder");
     /**
      * record の項目・メソッドに使えない名前（PC-6d）: C# の object と、コンパイラが record に作るメンバー。C# では書き換えになるもの
      * （ToString など）もあるが、Lunex では作られるものだけを使う。
@@ -129,6 +129,14 @@ public final class Checker {
 
     /** 誤りの呼び先の引数を検査している深さ（型のないラムダの引数を続きの誤りにしない）。 */
     private int unknownCallee;
+    /** 渡す先の型が決まっている、型のない {@code default}（{@link #checkAssignable}。PC-6h）。 */
+    private DefaultExpr targetedDefault;
+    /** 呼び出しの引数として、すでに診断した {@code default}（同じ所を 2 度知らせない）。 */
+    private final Set<DefaultExpr> rejectedDefaults = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    /** {@code out} の結果が、呼び出しが true のときだけ null でない変数（{@code q.TryDequeue(out var s)} の s。PC-6h）。 */
+    private final Map<Call, Symbol> maybeNullOuts = new IdentityHashMap<>();
+    /** {@code using System.Text;} があるか（{@code StringBuilder} に要る。クラスのない部品の検査では求めない。PC-6h）。 */
+    private boolean textNamespace = true;
 
     private final Source source;
     private final Declarations decls;
@@ -195,7 +203,11 @@ public final class Checker {
         this.source = source;
         this.decls = decls;
         this.namedTypes = new LinkedHashMap<>(decls.namedTypes());
-        this.resolver = new TypeResolver(namedTypes, this::addDiagnostic);
+        this.resolver = newResolver();
+    }
+
+    private TypeResolver newResolver() {
+        return new TypeResolver(namedTypes, this::addDiagnostic).requireTextNamespace(() -> !textNamespace);
     }
 
     /** 構文解析の結果を検査する。構文の診断も合わせて返す。 */
@@ -280,6 +292,8 @@ public final class Checker {
             global.names.put(e.getKey(), s);
         }
         ClassDecl cls = null;
+        textNamespace = program.classDecl() == null
+                || program.body.stream().anyMatch(s -> s instanceof UsingDirective u && u.name.name.equals("System.Text"));
         for (Stmt s : program.body) {
             switch (s) {
                 case UsingDirective u -> {
@@ -386,7 +400,7 @@ public final class Checker {
             if (!namedTypes.containsKey(name)) namedTypes.put(name, type);
             userTypes.put(type, e.modifiers);
         }
-        if (any) resolver = new TypeResolver(namedTypes, this::addDiagnostic);
+        if (any) resolver = newResolver();
     }
 
     /** 台帳の型・ホストの名前・組み込みの型・クラスと同じ名前を、プログラムの型に使っていないか。 */
@@ -430,7 +444,7 @@ public final class Checker {
             }
         }
         if (infos.isEmpty()) return;
-        resolver = new TypeResolver(namedTypes, this::addDiagnostic);
+        resolver = newResolver();
         Scope saved = scope;
         try {
             for (RecordInfo info : infos) {
@@ -673,6 +687,7 @@ public final class Checker {
             case Type.Array a -> declaredTypesIn(a.element(), out);
             case Type.ListOf l -> declaredTypesIn(l.element(), out);
             case Type.Seq q -> declaredTypesIn(q.element(), out);
+            case Type.Coll c -> declaredTypesIn(c.element(), out);
             case Type.MapOf m -> {
                 declaredTypesIn(m.key(), out);
                 declaredTypesIn(m.value(), out);
@@ -842,7 +857,7 @@ public final class Checker {
         }
     }
 
-    /** フィールド 1 つの初期値。省けるのは既定値のある型（int・double・bool と null になりうる型）だけ。 */
+    /** フィールド 1 つの初期値。省けるのは既定値のある型（int・double・bool・char・enum と null になりうる型）だけ。 */
     private void checkField(VarDecl v, Declarator d) {
         if (v.kind == VarKind.TYPED && d.init == null) {
             Symbol sym = resolutions.get(d.name);
@@ -861,7 +876,7 @@ public final class Checker {
         // タプルはすべての要素に既定値があるときだけ（(int, int) p; は (0, 0)。C# は null でない string も null のまま通すが、Lunex は誤り）
         if (t instanceof Type.Tuple x) return x.elements().stream().allMatch(Checker::hasDefault);
         if (t instanceof Type.PairOf p) return false;
-        return t == Types.INT || t == Types.DOUBLE || t == Types.BOOL || t instanceof Type.EnumType || Types.isNullable(t);
+        return t == Types.INT || t == Types.DOUBLE || t == Types.BOOL || t == Types.CHAR || t instanceof Type.EnumType || Types.isNullable(t);
     }
 
     private void checkEntry(ClassDecl cls) {
@@ -1431,6 +1446,7 @@ public final class Checker {
                 value = checkAssignable(d.init, declared);
                 if (sym != null && v.kind == VarKind.CONST) {
                     Object c = constants.get(d.init);
+                    if (c instanceof Character ch && (declared == Types.INT || declared == Types.DOUBLE)) c = (long) ch;
                     sym.constant = declared == Types.DOUBLE && c instanceof Long l ? (Object) (double) l : c;
                 }
             }
@@ -1482,6 +1498,9 @@ public final class Checker {
         return switch (e) {
             case NumberLit n -> true;
             case StringLit s -> true;
+            case CharLit c -> true;
+            case NameOf n -> true;
+            case DefaultExpr d -> true;
             case BoolLit b -> true;
             case NullLit n -> true;
             case ErrorExpr x -> true;
@@ -1509,6 +1528,7 @@ public final class Checker {
     private boolean isConstantString(Expr e) {
         return isConstant(e) && switch (e) {
             case StringLit s -> true;
+            case NameOf n -> true;
             case InterpolatedString t -> true;
             case ErrorExpr x -> true;
             case Ident id -> scope.lookup(id.name) instanceof Symbol sym && (sym.type == null || sym.type == Types.ERROR || isString(sym.type));
@@ -1615,6 +1635,7 @@ public final class Checker {
                             boolean labelBad = bad || pr.bad;
                             if (!labelBad) {
                                 Object label = c.pattern instanceof ConstantPattern cp && !patternTypes.containsKey(cp) ? constants.get(cp.value) : null;
+                                if (label instanceof Character ch && domain.kind != Space.Domain.Kind.CHAR) label = (long) ch;
                                 if (label instanceof Long n && domain.kind == Space.Domain.Kind.DOUBLE) label = (double) n;
                                 if (label != null && !labels.add(label)) {
                                     report(DiagCode.DUPLICATE_CASE, c.pattern, text(c.pattern));
@@ -1787,7 +1808,7 @@ public final class Checker {
                     report(DiagCode.PATTERN_ON_DYNAMIC, rp);
                     yield PatternResult.failed(d);
                 }
-                if (d.kind != Space.Domain.Kind.INT && d.kind != Space.Domain.Kind.DOUBLE && d.kind != Space.Domain.Kind.ENUM) {
+                if (d.kind != Space.Domain.Kind.INT && d.kind != Space.Domain.Kind.CHAR && d.kind != Space.Domain.Kind.DOUBLE && d.kind != Space.Domain.Kind.ENUM) {
                     report(DiagCode.RELATIONAL_PATTERN_TYPE, rp, show(d.type));
                     yield PatternResult.failed(d);
                 }
@@ -1836,12 +1857,17 @@ public final class Checker {
     }
 
     /**
-     * 定数の値の区間の鍵（bool は 0・1、int・enum は値、double は {@link Space.Domain#key}）。型が合わなければ null。
-     * C# と同じく int の値は double のパターンに使える。enum には同じ enum の項目だけ（C# は 0 も許すが、Lunex は enum に int を入れない）。
+     * 定数の値の区間の鍵（bool は 0・1、int・char・enum は値、double は {@link Space.Domain#key}）。型が合わなければ null。
+     * C# と同じく char の値は int・double の、int の値は double のパターンに使える。enum には同じ enum の項目だけ（C# は 0 も許すが、Lunex は enum に int を入れない）。
      */
     private static Long constantKey(Object c, Type ct, Space.Domain d) {
         Type t = Types.widen(ct);
+        if (c instanceof Character ch && d.kind != Space.Domain.Kind.CHAR) {
+            c = (long) ch;
+            t = Types.INT;
+        }
         return switch (d.kind) {
+            case CHAR -> c instanceof Character ch ? (Long) (long) ch : null;
             case BOOL -> c instanceof Boolean b ? (Long) (b ? 1L : 0L) : null;
             case INT -> c instanceof Long l && t == Types.INT ? l : null;
             case DOUBLE -> c instanceof Long l && t == Types.INT ? (Long) Space.Domain.key(l)
@@ -2046,7 +2072,8 @@ public final class Checker {
         if (Types.elementOf(iterable) != null) {
             element = Types.elementOf(iterable);
             if (element == Types.NEVER) element = Types.ERROR;
-        } else if (iterable == Types.JSON) element = Types.JSON;
+        } else if (isString(iterable)) element = Types.CHAR;
+        else if (iterable == Types.JSON) element = Types.JSON;
         else if (iterable == Types.ERROR) element = Types.ERROR;
         else {
             if (Types.isNullable(iterable)) report(DiagCode.POSSIBLY_NULL, f.iterable, text(f.iterable));
@@ -2576,7 +2603,8 @@ public final class Checker {
                 // そのまま
             } else if (Types.isAssignable(cur, t)) {
                 cur = t;
-            } else if (Types.isAssignable(Types.nonNull(cur), t) || Types.isAssignable(t, Types.nonNull(cur))) {
+            } else if (!Types.isValueType(t) && !Types.isValueType(Types.nonNull(cur))
+                    && (Types.isAssignable(Types.nonNull(cur), t) || Types.isAssignable(t, Types.nonNull(cur)))) {
                 cur = Types.nullable(Types.isAssignable(Types.nonNull(cur), t) ? t : Types.nonNull(cur));
             } else {
                 if (i < at.size()) report(DiagCode.TYPE_MISMATCH, at.get(i), show(t), show(cur));
@@ -2592,6 +2620,8 @@ public final class Checker {
 
     /** 型を検査して {@code target} に入れられることを確かめる。json は境界の検査として記録する。 */
     private Type checkAssignable(Expr e, Type target) {
+        DefaultExpr bare = bareDefault(e);
+        if (bare != null) targetedDefault = bare;
         Type t = check(e, target);
         if (t == Types.VOID && target != Types.VOID) {
             if (target == Types.ERROR) return Types.ERROR;
@@ -2679,6 +2709,9 @@ public final class Checker {
         Object v = switch (e) {
             case NumberLit n -> n.integer ? (n.intValue <= Integer.MAX_VALUE ? (Object) n.intValue : null) : (Object) n.value;
             case StringLit s -> s.value;
+            case CharLit c -> c.value;
+            case NameOf n -> n.name();
+            case DefaultExpr d -> defaultConstant(t);
             case BoolLit b -> b.value;
             case NullLit n -> NULL_CONSTANT;
             case Ident id -> {
@@ -2696,6 +2729,16 @@ public final class Checker {
         if (v != null) constants.put(e, v);
     }
 
+    /** {@code default(T)} の定数の値（タプルなど、定数にならない型なら null）。 */
+    private static Object defaultConstant(Type t) {
+        if (t == Types.INT) return 0L;
+        if (t == Types.DOUBLE) return 0.0;
+        if (t == Types.BOOL) return false;
+        if (t == Types.CHAR) return '\0';
+        if (t instanceof Type.EnumType e) return new EnumConst(e, 0);
+        return Types.isNullable(t) ? NULL_CONSTANT : null;
+    }
+
     private static boolean inInt(long v) {
         return v >= Integer.MIN_VALUE && v <= Integer.MAX_VALUE;
     }
@@ -2706,6 +2749,7 @@ public final class Checker {
             return (long) Integer.MIN_VALUE;
         }
         if (o == null) return null;
+        if (o instanceof Character ch) o = (long) ch;
         switch (u.op) {
             case "-" -> {
                 if (o instanceof Long l) {
@@ -2740,6 +2784,14 @@ public final class Checker {
             if (o instanceof EnumConst ec) return new EnumConst(et, ec.value());
             return null;
         }
+        if (target == Types.CHAR) {
+            if (o instanceof Long l && (l < Character.MIN_VALUE || l > Character.MAX_VALUE)) {
+                report(DiagCode.CONSTANT_CONVERSION, c, text(c.operand), "char");
+                return null;
+            }
+            return o instanceof Long l ? (Object) (char) l.longValue() : o instanceof Character ? o : null;
+        }
+        if (o instanceof Character ch && (target == Types.INT || target == Types.DOUBLE)) o = (long) ch;
         if (target == Types.INT) {
             if (o instanceof EnumConst ec) return ec.value();
             if (o instanceof Long) return o;
@@ -2766,6 +2818,8 @@ public final class Checker {
         Object r = constants.get(b.right);
         if (l == null || r == null) return null;
         String op = b.op;
+        if (l instanceof Character x) l = (long) x;
+        if (r instanceof Character x) r = (long) x;
         if (l instanceof Boolean x && r instanceof Boolean y) {
             return switch (op) {
                 case "&&", "&" -> x && y;
@@ -2882,6 +2936,19 @@ public final class Checker {
                 yield Types.INT;
             }
             case StringLit s -> new Type.StringLiteral(s.value);
+            case CharLit c -> Types.CHAR;
+            case NameOf n -> checkNameOf(n);
+            case DefaultExpr d -> checkDefault(d, expected);
+            case NotNull n -> suppressed(n, value(n.operand, expected), expected);
+            case FromEnd f -> {
+                check(f.operand, null);
+                yield Types.ERROR; // 構文で診断済み（添字の中のものは indexLink が調べる）
+            }
+            case RangeExpr r -> {
+                if (r.start != null) check(r.start, null);
+                if (r.end != null) check(r.end, null);
+                yield Types.ERROR;
+            }
             case BoolLit b -> Types.BOOL;
             case NullLit n -> Types.NULL;
             case ErrorExpr x -> Types.ERROR;
@@ -2925,9 +2992,9 @@ public final class Checker {
             case Cast c -> checkCast(c);
             case Update u -> {
                 Type t = assignTarget(u.target, u);
-                if (t != Types.ERROR && !Types.isNumeric(t)) report(DiagCode.UNARY_OPERATOR_TYPE, u, u.op, show(t));
+                if (t != Types.ERROR && !Types.isArithmetic(t)) report(DiagCode.UNARY_OPERATOR_TYPE, u, u.op, show(t));
                 if (u.target instanceof Ident id && resolutions.get(id) != null) narrow.remove(resolutions.get(id));
-                yield Types.isNumeric(t) ? t : Types.ERROR;
+                yield Types.isArithmetic(t) ? t : Types.ERROR;
             }
             case Binary b -> checkBinary(b, expected);
             case Assign a -> checkAssign(a);
@@ -3017,14 +3084,14 @@ public final class Checker {
         Type t = operand(u.operand);
         if (t == Types.ERROR) return Types.ERROR;
         if (u.op.equals("~")) {
-            if (t != Types.INT) report(DiagCode.UNARY_OPERATOR_TYPE, u, u.op, show(t));
+            if (t != Types.INT && t != Types.CHAR) report(DiagCode.UNARY_OPERATOR_TYPE, u, u.op, show(t));
             return Types.INT;
         }
-        if (!Types.isNumeric(t)) {
+        if (!Types.isArithmetic(t)) {
             report(DiagCode.UNARY_OPERATOR_TYPE, u, u.op, show(t));
             return Types.ERROR;
         }
-        return t;
+        return t == Types.CHAR ? Types.INT : t; // -'a' は int（C# と同じ）
     }
 
     private Type checkCast(Cast c) {
@@ -3033,13 +3100,16 @@ public final class Checker {
         Type t = operand(c.operand);
         if (t == Types.ERROR || target == Types.ERROR) return target;
         if (t == Types.JSON) {
-            runtimeChecks.put(c.operand, target);
+            if (Types.nonNull(target) == Types.CHAR) report(DiagCode.INVALID_CAST, c, show(t), show(target)); // dynamic に char は入らない
+            else runtimeChecks.put(c.operand, target);
             return target;
         }
         boolean ok;
         if (target instanceof Type.EnumType) ok = t == Types.INT || t.equals(target); // (State)1。ほかの enum・double からは変えない
         else if (target == Types.INT && t instanceof Type.EnumType) ok = true; // (int)State.Idle
-        else ok = Types.isNumeric(target) ? Types.isNumeric(t) : Types.isAssignable(t, target);
+        else if (t == Types.NEVER) ok = !Types.isValueType(target); // (string)null!
+        else if (target == Types.CHAR) ok = t == Types.CHAR || t == Types.INT; // (char)65。double・enum からは変えない（C# より狭い）
+        else ok = Types.isNumeric(target) ? Types.isArithmetic(t) : Types.isAssignable(t, target);
         if (!ok) report(DiagCode.INVALID_CAST, c, show(t), show(target));
         return target;
     }
@@ -3114,7 +3184,8 @@ public final class Checker {
         }
         // 同じ enum どうしは値の大小で比べられる（C# と同じ。足し算などの計算はない）
         if (relational(op) && left instanceof Type.EnumType && left.equals(right)) return Types.BOOL;
-        boolean nums = Types.isNumeric(left) && Types.isNumeric(right);
+        boolean nums = Types.isArithmetic(left) && Types.isArithmetic(right);
+        boolean ints = nums && left != Types.DOUBLE && right != Types.DOUBLE; // char は int になる
         Type numeric = left == Types.DOUBLE || right == Types.DOUBLE ? Types.DOUBLE : Types.INT;
         switch (op) {
             case "+" -> {
@@ -3131,11 +3202,11 @@ public final class Checker {
                 return Types.BOOL;
             }
             case "&", "|", "^" -> {
-                if (left == Types.INT && right == Types.INT) return Types.INT;
+                if (ints) return Types.INT;
                 if (left == Types.BOOL && right == Types.BOOL) return Types.BOOL;
             }
             case "<<", ">>" -> {
-                if (left == Types.INT && right == Types.INT) return Types.INT;
+                if (ints) return Types.INT;
             }
             default -> {
             }
@@ -3214,7 +3285,12 @@ public final class Checker {
         } else if (t != Types.BOOL && t != Types.ERROR && t != Types.NEVER) {
             report(DiagCode.CONDITION_NOT_BOOLEAN, e, show(t));
         }
-        return new Facts(new HashMap<>(narrow), new HashMap<>(narrow));
+        Facts facts = new Facts(new HashMap<>(narrow), new HashMap<>(narrow));
+        // while (q.TryDequeue(out var s)): true なら s は null でない（C# の [MaybeNullWhen(false)] と同じ。PC-6h）
+        if (e instanceof Call c && maybeNullOuts.get(c) instanceof Symbol s && narrowable(s) && s.type != null) {
+            facts.whenTrue.put(s, Types.nonNull(s.type));
+        }
+        return facts;
     }
 
     // ---- 代入 ----
@@ -3234,7 +3310,7 @@ public final class Checker {
         Type declared = sym != null && sym.kind.assignable() && sym.type != null && sym.initialized ? sym.type : target;
         Type value;
         switch (op) {
-            case "=" -> value = declared == Types.ERROR ? check(a.value, null) : checkAssignable(a.value, declared);
+            case "=" -> value = declared == Types.ERROR ? check(a.value, a.value instanceof ArrayLit ? Types.ERROR : null) : checkAssignable(a.value, declared);
             case "??=" -> {
                 Type nn = Types.nonNull(declared);
                 Map<Symbol, Type> skipped = new HashMap<>(narrow);
@@ -3246,6 +3322,9 @@ public final class Checker {
                 Type right = operand(a.value);
                 String binop = op.substring(0, op.length() - 1);
                 value = arithmetic(a, binop, left, right);
+                // char の c += x は、x が char のとき（シフトなら int も）だけ結果を char に戻す（C# と同じ。c += 1 は誤り）
+                boolean back = left == Types.CHAR && value == Types.INT && (right == Types.CHAR || binop.equals("<<") || binop.equals(">>"));
+                if (back) value = Types.CHAR;
                 if (value != Types.ERROR && declared != Types.ERROR && !Types.isAssignable(value, declared)) {
                     reportMismatch(a, value, declared);
                 }
@@ -3395,6 +3474,14 @@ public final class Checker {
             case Index i -> {
                 Link obj = objectOf(i.object, false);
                 rootEffect(i);
+                if (i.index instanceof FromEnd || i.index instanceof RangeExpr) {
+                    Type t = positionIndex(i, obj.own);
+                    if (t != Types.ERROR && i.index instanceof RangeExpr) report(DiagCode.RANGE_ASSIGN, i, text(i));
+                    else if (t != Types.ERROR && isString(obj.own)) report(DiagCode.STRING_READ_ONLY, i, text(i.object));
+                    if (i.index instanceof RangeExpr || isString(obj.own)) t = Types.ERROR;
+                    types.put(i, t);
+                    return t;
+                }
                 Type idx = value(i.index, obj.own instanceof Type.MapOf m ? m.key() : null);
                 Type t = switch (obj.own) {
                     case Type.Array arr -> {
@@ -3410,8 +3497,8 @@ public final class Checker {
                         yield m.value();
                     }
                     case Type.Special s when s == Types.JSON || s == Types.ERROR -> s;
-                    case Type.Prim p when p == Types.STRING -> {
-                        report(DiagCode.STRING_INDEX, i, text(i.object));
+                    case Type st when isString(st) -> {
+                        report(DiagCode.STRING_READ_ONLY, i, text(i.object));
                         yield Types.ERROR;
                     }
                     default -> {
@@ -3464,6 +3551,14 @@ public final class Checker {
             if (e instanceof Member m) return memberLink(m);
             if (e instanceof Index i) return indexLink(i);
             if (e instanceof Call c) return callLink(c);
+            // a?.B()!.C の ! は鎖を切らない（C# と同じ。a が null なら全体が null）
+            if (e instanceof NotNull n && !n.operand.parenthesized
+                    && (n.operand instanceof Member || n.operand instanceof Index || n.operand instanceof Call)) {
+                Link inner = chainOf(n.operand);
+                Link out = new Link(suppressed(n, inner.own, null), inner.shorted);
+                types.put(n, out.value());
+                return out;
+            }
         }
         return new Link(value(e), false);
     }
@@ -3585,6 +3680,12 @@ public final class Checker {
     private Link indexLink(Index i) {
         Link obj = objectOf(i.object, i.optional);
         Map<Symbol, Type> skipped = obj.shorted ? new HashMap<>(narrow) : null;
+        if (i.index instanceof FromEnd || i.index instanceof RangeExpr) {
+            Link out = new Link(positionIndex(i, obj.own), obj.shorted);
+            if (skipped != null) narrow = merge(skipped, narrow);
+            types.put(i, out.value());
+            return out;
+        }
         Type idx = value(i.index, obj.own instanceof Type.MapOf m ? m.key() : null);
         if (skipped != null) narrow = merge(skipped, narrow);
         Type t = switch (obj.own) {
@@ -3600,16 +3701,12 @@ public final class Checker {
                 checkKey(i.index, idx, m);
                 yield m.value();
             }
-            case Type.Prim p when p == Types.STRING -> {
-                report(DiagCode.STRING_INDEX, i, text(i.object));
-                yield Types.ERROR;
-            }
-            case Type.StringLiteral s -> {
-                report(DiagCode.STRING_INDEX, i, text(i.object));
-                yield Types.ERROR;
+            case Type st when isString(st) -> {
+                checkIndex(i.index, idx);
+                yield Types.CHAR; // s[i]（PC-6h）
             }
             case Type.Special s when s == Types.JSON -> {
-                if (!Types.isAssignable(idx, Types.INT) && !Types.isAssignable(idx, Types.STRING)) {
+                if (idx == Types.CHAR || !Types.isAssignable(idx, Types.INT) && !Types.isAssignable(idx, Types.STRING)) {
                     report(DiagCode.TYPE_MISMATCH, i.index, show(idx), "int | string");
                 }
                 yield Types.JSON;
@@ -3649,6 +3746,15 @@ public final class Checker {
         Type result;
         boolean observerCallee;
         Map<Symbol, Type> skipped = callee.shorted ? new HashMap<>(narrow) : null;
+        // 型のない default を渡せるのは、呼び方が 1 つに決まる自分のメソッドとデリゲートだけ（標準のメソッドは C# の多重定義で曖昧になりうる。PC-6h）
+        boolean own = target != null && resolutions.get(target) instanceof Symbol s && s.declaration() instanceof FunctionDecl
+                || ct instanceof Type.Function df && df.delegate() != null;
+        if (!own) {
+            for (Expr a : c.args) {
+                DefaultExpr bare = bareDefault(Arguments.value(a));
+                if (bare != null && rejectedDefaults.add(bare)) report(DiagCode.DEFAULT_NEEDS_TYPE, a);
+            }
+        }
         switch (ct) {
             case Type.Function f -> {
                 lastCalled = null;
@@ -3679,13 +3785,31 @@ public final class Checker {
                 observerCallee = true;
             }
         }
+        if (owner instanceof Type.Coll coll && lastCalled != null && lastCalled.hasOut() && c.args.size() == 1
+                && !Types.isNullable(coll.element()) && !Types.isValueType(coll.element())
+                && Arguments.value(c.args.get(0)) instanceof OutArg out && outSymbol(out) instanceof Symbol s) {
+            maybeNullOuts.put(c, s);
+        }
         if (skipped != null) narrow = merge(skipped, narrow); // ?. で呼ばないことがある
         if (owner != null) checkFormatCall(c, owner, ((Member) c.callee).property.name);
+        // 何でも受ける引数は、C# では型ごとの多重定義。null そのものでは曖昧になる（Console.WriteLine(null)。型のある変数の null は渡せる）
+        if (lastCalled != null) {
+            for (int i = 0; i < Math.min(c.args.size(), lastCalled.params().size()); i++) {
+                Type.Param p = lastCalled.params().get(i);
+                if (p.type() == Types.PRINTABLE && isNullLiteral(Arguments.value(c.args.get(i)))) report(DiagCode.NULL_ARGUMENT, c.args.get(i), name);
+            }
+        }
         if (!observerCallee) effect(c, DiagCode.OBSERVER_CALL, name);
         invalidateVolatile();
         Link out = new Link(result, callee.shorted);
         types.put(c, out.value());
         return out;
+    }
+
+    /** {@code null} か {@code null!}。 */
+    private static boolean isNullLiteral(Expr e) {
+        while (e instanceof NotNull n) e = n.operand;
+        return e instanceof NullLit;
     }
 
     /** 書式を文字のまま渡した {@code x.ToString("F1")} の書式と、{@code string.Format} に渡せない値を確かめる（PC-6f）。 */
@@ -3699,7 +3823,7 @@ public final class Checker {
                 Expr v = Arguments.value(c.args.get(i));
                 Type t = types.get(v);
                 // null 1 つと dynamic は、C# では値の配列そのものとして渡る（null なら ArgumentNullException）
-                if (t == Types.JSON || v instanceof NullLit && c.args.size() == 2) report(DiagCode.FORMAT_ARGUMENT, c.args.get(i), show(t));
+                if (t == Types.JSON || isNullLiteral(v) && c.args.size() == 2) report(DiagCode.FORMAT_ARGUMENT, c.args.get(i), show(t));
             }
         }
     }
@@ -3756,6 +3880,15 @@ public final class Checker {
                 if (param != null) resolutions.put(e.getKey(), param);
             }
         }
+    }
+
+    /** {@code out} の変数の記号（捨てるなら null）。 */
+    private Symbol outSymbol(OutArg o) {
+        return switch (o.target) {
+            case DeclExpr d when !d.isDiscard() -> resolutions.get(d.name);
+            case Ident id -> resolutions.get(id);
+            default -> null;
+        };
     }
 
     private static String countText(int required, int max) {
@@ -3862,6 +3995,12 @@ public final class Checker {
             return Types.ERROR;
         }
         if (fits.size() > 1) {
+            // xs.Min(x => 文字) は、int の呼び方ではなく総称の呼び方で char になる（C# の多重定義の選び方。PC-6h）
+            Type.Function last = fits.get(fits.size() - 1);
+            if (calledAggregate(c) && !last.typeParams().isEmpty() && quietlyAccepts(last, c.args)
+                    && lambdaResult(c.args.get(0)) instanceof Type r && Types.nonNull(r) == Types.CHAR) {
+                return callFunction(last, c.args, c, name);
+            }
             for (Type.Function s : fits) {
                 if (quietlyAccepts(s, c.args)) return callFunction(s, c.args, c, name);
             }
@@ -3870,6 +4009,10 @@ public final class Checker {
             return Types.ERROR;
         }
         return callFunction(fits.get(0), c.args, c, name);
+    }
+
+    private static boolean calledAggregate(Call c) {
+        return c.args.size() == 1 && c.callee instanceof Member m && (m.property.name.equals("Min") || m.property.name.equals("Max"));
     }
 
     // ---- LINQ（PC-6c） ----
@@ -3953,7 +4096,8 @@ public final class Checker {
     /** 大小を比べられる型か（タプルは要素を前から順に比べる。要素の null は最も小さい。PC-6e）。 */
     private static boolean isOrdered(Type t) {
         if (t instanceof Type.Tuple x) return x.elements().stream().allMatch(e -> isOrdered(Types.nonNull(e)));
-        return t == Types.INT || t == Types.DOUBLE || t == Types.STRING || t == Types.BOOL || t instanceof Type.EnumType;
+        return t == Types.INT || t == Types.DOUBLE || t == Types.STRING || t == Types.BOOL || t == Types.CHAR
+                || t instanceof Type.EnumType;
     }
 
     /** 診断を出さずに、引数がこの呼び方に合うか試す（宣言の順に試し、最初に合ったものを使う）。 */
@@ -4008,11 +4152,14 @@ public final class Checker {
         return null;
     }
 
-    /** コレクション式の渡し先（{@code T[]}・{@code List<T>}・{@code IEnumerable<T>}。null になりうる型ならその中身）。 */
+    /** コレクション式の渡し先（{@code T[]}・{@code List<T>}・{@code HashSet<T>}・{@code IEnumerable<T>}。null になりうる型ならその中身）。 */
     private static Type collectionTarget(Type expected) {
-        if (expected instanceof Type.Array || expected instanceof Type.ListOf || expected instanceof Type.Seq) return expected;
+        if (expected instanceof Type.Array || expected instanceof Type.ListOf || expected instanceof Type.Seq
+                || expected instanceof Type.Coll c && c.kind() == Type.Coll.Kind.SET) {
+            return expected;
+        }
         if (expected instanceof Type.Union u) {
-            for (Type m : u.members()) if (m instanceof Type.Array || m instanceof Type.ListOf || m instanceof Type.Seq) return m;
+            for (Type m : u.members()) if (collectionTarget(m) != null) return m;
         }
         return null;
     }
@@ -4036,15 +4183,12 @@ public final class Checker {
     private Type checkNew(New n, Type expected) {
         if (n.callee == null) {
             // new()（型は渡し先から決める）
-            Type target = expected instanceof Type.MapOf || expected instanceof Type.ListOf ? expected : null;
+            Type target = expected != null && newable(Types.nonNull(expected)) ? Types.nonNull(expected) : null;
             if (expected != null && Exceptions.isException(Types.nonNull(expected))) return newException((Type.Opaque) Types.nonNull(expected), n);
             // Waypoint w = new(1, 2);（PC-6d）
             if (expected != null && Types.nonNull(expected) instanceof Type.Obj record && record.name() != null) return construct(record, n);
-            if (expected instanceof Type.Union u) {
-                for (Type t : u.members()) if (t instanceof Type.MapOf || t instanceof Type.ListOf) target = t;
-            }
-            if (target instanceof Type.ListOf l && n.args.size() == 1) {
-                checkAssignable(n.args.get(0), new Type.Seq(l.element()));
+            if (n.args.size() == 1 && source(target) != null) {
+                checkAssignable(n.args.get(0), source(target));
                 return target;
             }
             checkNoArgs(n);
@@ -4056,14 +4200,27 @@ public final class Checker {
             report(DiagCode.NOT_CONSTRUCTIBLE, n, show(expected));
             return Types.ERROR;
         }
-        if (n.callee.name.equals("List")) {
+        if (n.callee.name.equals("StringBuilder") && n.typeArgs.isEmpty()) {
+            // new StringBuilder()・new StringBuilder("最初の文字列")（C# の容量の引数は使えない。PC-6h）
+            Type t = resolver.resolve(new NamedType(n.callee.span(), n.callee.name, List.of()));
+            types.put(n.callee, t);
+            if (n.args.size() == 1) checkAssignable(n.args.get(0), Types.nullable(Types.STRING));
+            else checkNoArgs(n);
+            return t;
+        }
+        Type.Coll.Kind kind = Type.Coll.Kind.of(n.callee.name);
+        if (n.callee.name.equals("List") || kind != null) {
             if (n.typeArgs.size() != 1) {
-                report(DiagCode.TYPE_ARGUMENT_COUNT, n, "List", 1);
+                report(DiagCode.TYPE_ARGUMENT_COUNT, n, n.callee.name, 1);
                 for (Expr a : n.args) check(a, null);
                 return Types.ERROR;
             }
             Type e = resolver.resolve(n.typeArgs.get(0));
             types.put(n.typeArgs.get(0), e);
+            if (kind == Type.Coll.Kind.SET && e != Types.ERROR && !Types.isDictionaryKey(e)) {
+                report(DiagCode.SET_ELEMENT, n.typeArgs.get(0), show(e));
+                e = Types.ERROR;
+            }
             if (e == Types.ERROR) {
                 for (Expr a : n.args) check(a, null);
                 return Types.ERROR;
@@ -4071,7 +4228,7 @@ public final class Checker {
             // new List<T>(xs) は xs の写し（C# の容量の引数 new List<T>(n) は使えない）
             if (n.args.size() == 1) checkAssignable(n.args.get(0), new Type.Seq(e));
             else checkNoArgs(n);
-            return new Type.ListOf(e);
+            return kind == null ? new Type.ListOf(e) : new Type.Coll(kind, e);
         }
         if (n.typeArgs.isEmpty() && namedTypes.get(n.callee.name) instanceof Type.Obj record) {
             // new Pos(1, 2, 3)・new Pos(X: 1, Y: 2, Z: 3)（値の型。C# の位置指定のレコード。PC-3）・プログラムの record（PC-6d）
@@ -4101,6 +4258,166 @@ public final class Checker {
         }
         report(DiagCode.TYPE_ARGUMENT_COUNT, n, "Dictionary", 2);
         return Types.ERROR;
+    }
+
+    /** 渡し先の型から {@code new()} で作れる、標準の入れ物の型か。 */
+    private static boolean newable(Type t) {
+        return t instanceof Type.MapOf || t instanceof Type.ListOf || t instanceof Type.Coll || t == Types.BUILDER;
+    }
+
+    /** {@code new List<T>(xs)} の {@code xs} の型（引数を取れない型なら null）。 */
+    private static Type source(Type target) {
+        if (target instanceof Type.ListOf || target instanceof Type.Coll) return new Type.Seq(Types.elementOf(target));
+        return target == Types.BUILDER ? Types.nullable(Types.STRING) : null;
+    }
+
+    // ---- default・nameof・!・位置の添字（PC-6h） ----
+
+    /** 型のない {@code default}（{@code default!} を含む）なら、その式。 */
+    private static DefaultExpr bareDefault(Expr e) {
+        while (e instanceof NotNull n) e = n.operand;
+        return e instanceof DefaultExpr d && d.type == null ? d : null;
+    }
+
+    /**
+     * {@code default(T)}・{@code default}。型のない形は、渡す先の型がそのまま決まる所（代入・宣言・return・自分のメソッドの引数）にだけ書ける。
+     * C# は {@code ?:}・{@code ??}・{@code switch} の中でも書けるが、型がほかの項で決まって分かりにくい（{@code int? x = b ? default : 1;} は 0）
+     * ので、型を書かせる。
+     */
+    private Type checkDefault(DefaultExpr d, Type expected) { // rejectedDefaults は、呼び出しですでに診断したもの
+        Type t;
+        if (d.type != null) {
+            t = resolver.resolve(d.type);
+            types.put(d.type, t);
+        } else {
+            if (rejectedDefaults.contains(d)) return Types.ERROR;
+            t = expected;
+            if (t != Types.ERROR && (d != targetedDefault || t == null || t == Types.VOID || t == Types.PRINTABLE || Types.containsTypeVar(t))) {
+                report(DiagCode.DEFAULT_NEEDS_TYPE, d);
+                return Types.ERROR;
+            }
+        }
+        if (t == Types.ERROR || Types.isNullable(t)) return t;
+        if (t == Types.JSON) return Types.NULL;
+        if (!Types.isValueType(t)) return Types.nullable(t); // default(string) は null
+        if (hasDefault(t)) return t;
+        report(DiagCode.DEFAULT_UNAVAILABLE, d, show(t));
+        return Types.ERROR;
+    }
+
+    /**
+     * {@code x!} の型: 参照型なら null を除いた型。{@code int?} などの値の型は変わらない（C# の {@code Nullable<T>} のまま）。
+     * {@code null!} は渡す先の型になる（渡す先がなければ、どの型にもなれる {@code NEVER}）。
+     */
+    private Type suppressed(NotNull n, Type t, Type expected) {
+        if (t == Types.NULL) {
+            Symbol sym = subjectSymbol(n.operand);
+            if (sym != null && sym.type != null) {
+                t = sym.type; // null を入れた変数も宣言の型の値
+            } else {
+                if (expected == null || expected == Types.VOID || expected == Types.PRINTABLE || Types.containsTypeVar(expected)) return Types.NEVER;
+                if (Types.isValueType(Types.nonNull(expected))) {
+                    if (!Types.isNullable(expected)) {
+                        report(DiagCode.TYPE_MISMATCH, n, "null", show(expected));
+                        return Types.ERROR;
+                    }
+                    return expected;
+                }
+                return Types.nonNull(expected);
+            }
+        }
+        if (t instanceof Type.Overloads || t instanceof Type.Function f && f.delegate() == null) {
+            report(DiagCode.SUPPRESS_OPERAND, n, text(n.operand));
+            return Types.ERROR;
+        }
+        return Types.isValueType(Types.nonNull(t)) ? t : Types.nonNull(t);
+    }
+
+    /** {@code xs[^1]}・{@code xs[1..3]} の結果の型（配列・List・文字列だけ。範囲は同じ種類の写し）。 */
+    private Type positionIndex(Index i, Type owner) {
+        Type element = switch (owner) {
+            case Type.Array a -> a.element() == Types.NEVER ? Types.ERROR : a.element();
+            case Type.ListOf l -> l.element();
+            case Type st when isString(st) -> Types.CHAR;
+            default -> null;
+        };
+        if (i.index instanceof RangeExpr r) {
+            if (r.start != null) checkPosition(r.start);
+            if (r.end != null) checkPosition(r.end);
+        } else {
+            checkPosition(i.index);
+        }
+        types.put(i.index, Types.INT);
+        if (element == null) {
+            if (owner != Types.ERROR) report(DiagCode.INDEX_RANGE_TYPE, i.object, show(owner));
+            return Types.ERROR;
+        }
+        return i.index instanceof RangeExpr ? Types.widen(owner) : element;
+    }
+
+    private void checkPosition(Expr e) {
+        Expr at = e instanceof FromEnd f ? f.operand : e;
+        checkIndex(at, value(at));
+        types.put(e, Types.INT);
+    }
+
+    /** {@code nameof(x)}: 名前があることだけを確かめる（値は読まないので、絞り込み・代入の有無・static かどうかは問わない。C# と同じ）。 */
+    private Type checkNameOf(NameOf n) {
+        nameOwner(n.target);
+        return new Type.StringLiteral(n.name());
+    }
+
+    /** {@code nameof} の中の名前の型（項目を調べるため）。見つからなければ診断して {@code ERROR}。 */
+    private Type nameOwner(Expr e) {
+        if (e instanceof Ident id) {
+            if (id == probeTarget) captureProbe(null);
+            Symbol sym = scope.lookup(id.name);
+            if (sym == null) {
+                Type named = namedTypes.get(id.name);
+                if (named == null) reportUndeclared(id, false);
+                return named == null ? Types.ERROR : named;
+            }
+            resolutions.put(id, sym);
+            if (sym.kind != Symbol.Kind.FUNCTION && (!sym.initialized || sym.type == null) && !sym.patternVariable) {
+                report(DiagCode.USE_BEFORE_DECLARATION, id, id.name);
+                return Types.ERROR;
+            }
+            if (sym.type == null) return Types.ERROR;
+            types.put(id, sym.type);
+            return sym.type;
+        }
+        if (!(e instanceof Member m)) return Types.ERROR; // 構文で診断済み
+        Type owner = nameOwner(m.object);
+        if (owner instanceof Type.TypeName tn) {
+            if (tn.enumType() != null && tn.enumType().members().containsKey(m.property.name)) return tn.type();
+            owner = tn.type();
+        }
+        if (owner instanceof Type.Opaque o && o.isNamespace()) {
+            Type t = o.member(m.property.name);
+            if (m.property == probeTarget) probeResult = new Probe(true, List.of(), null, o);
+            if (t != null) return t;
+            owner = switch (o.name()) { // nameof(string.Length)
+                case "string" -> Types.STRING;
+                case "int" -> Types.INT;
+                case "double" -> Types.DOUBLE;
+                case "char" -> Types.CHAR;
+                default -> o;
+            };
+        }
+        owner = Types.nonNull(owner);
+        String key = m.property.name;
+        if (m.property == probeTarget) probeResult = new Probe(true, callableMethods(owner), null, owner);
+        if (owner == Types.ERROR) return Types.ERROR;
+        Type t = switch (owner) {
+            case Type.Opaque o -> o.member(key);
+            case Type.Obj o when o.fields().containsKey(key) || records.get(o.name()) instanceof RecordInfo info && info.scope.names.containsKey(key) -> {
+                if (records.get(o.name()) instanceof RecordInfo info && info.scope.names.get(key) instanceof Symbol sym) resolutions.put(m.property, sym);
+                yield o.fields().containsKey(key) ? o.fields().get(key).type() : Types.ERROR;
+            }
+            default -> StandardLibrary.declares(owner, key) ? StandardLibrary.member(owner, key) : null;
+        };
+        if (t == null) report(DiagCode.UNKNOWN_PROPERTY, m.property, key, show(owner));
+        return t == null ? Types.ERROR : t;
     }
 
     private Type construct(Type.Obj record, New n) {

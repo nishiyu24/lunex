@@ -27,8 +27,8 @@ public final class Parser {
     public static final int MAX_SOURCE_CHARS = 512 * 1024;
 
     /** 組み込みの型の名前（予約語）。 */
-    public static final Set<String> TYPE_KEYWORDS = Set.of("int", "double", "bool", "string", "void", "dynamic");
-    private static final Set<String> UNSUPPORTED_NUMERIC = Set.of("float", "long", "char", "byte", "short", "decimal", "uint", "ulong");
+    public static final Set<String> TYPE_KEYWORDS = Set.of("int", "double", "bool", "char", "string", "void", "dynamic");
+    private static final Set<String> UNSUPPORTED_NUMERIC = Set.of("float", "long", "byte", "short", "decimal", "uint", "ulong");
 
     public record Result(Source source, Program program, List<Comment> comments, List<Diagnostic> diagnostics) {
         public boolean hasErrors() {
@@ -245,13 +245,13 @@ public final class Parser {
 
     /** {@code string.Join(…)}・{@code int.Parse(…)}・{@code double.NaN} の型の名前（型ではなく静的なメンバーの入れ物。PC-2・PC-6f）。 */
     private boolean isTypeStatic(Token t) {
-        return (t.is("string") || t.is("int") || t.is("double")) && peek(1).is(".");
+        return (t.is("string") || t.is("int") || t.is("double") || t.is("char")) && peek(1).is(".");
     }
 
     /** {@code (Name)} の次の字句が型変換の値の始まりか（C# 12.9.7 の規則）。 */
     private static boolean castFollows(Token t) {
         return switch (t.kind()) {
-            case IDENT, NUMBER, STRING, INTERP_FULL, INTERP_HEAD -> true;
+            case IDENT, NUMBER, STRING, CHAR, INTERP_FULL, INTERP_HEAD -> true;
             case KEYWORD -> !t.text().equals("as") && !t.text().equals("is");
             case PUNCT -> t.is("~") || t.is("!") || t.is("(");
             default -> false;
@@ -271,6 +271,8 @@ public final class Parser {
             return fin(new Ident(t.span(), t.text()));
         }
         if (at("(")) fail(DiagCode.DECONSTRUCTION_PLACE);
+        // C# では nameof という名前のメソッドがあると、nameof(x) はその呼び出しになる。混ざらないように名前にはしない
+        if (t.isIdent("nameof")) report(DiagCode.RESERVED_WORD, t, t.text());
         if (!isIdent(t)) fail(DiagCode.EXPECTED, "name", t.display());
         next();
         return fin(new Ident(t.span(), t.text()));
@@ -1047,11 +1049,22 @@ public final class Parser {
     // 式
     // ==================================================================
 
+    /** 次に読む式の後ろに {@code ..} が続いてよい（{@code [ ]} の中の範囲の端。PC-6h）。 */
+    private boolean rangeAllowed;
+
     private Expr parseExpression() {
         return parseAssignment();
     }
 
     private Expr parseAssignment() {
+        boolean allowed = rangeAllowed;
+        rangeAllowed = false;
+        Expr e = parseAssignmentInner();
+        if (!allowed && at("..")) throw fail(DiagCode.INDEX_RANGE_PLACE, "..");
+        return e;
+    }
+
+    private Expr parseAssignmentInner() {
         enter();
         try {
             Expr lambda = tryLambda();
@@ -1109,6 +1122,7 @@ public final class Parser {
                     if (c.optional) return true;
                     e = c.callee;
                 }
+                case NotNull n -> e = n.operand; // a?.B!.C の ! は鎖を切らない（C# と同じ）
                 default -> {
                     return false;
                 }
@@ -1470,14 +1484,18 @@ public final class Parser {
                 // a?[i]（? と [ の間に空白がないときだけ。三項演算子は a ? [1] : b と書く）
                 next();
                 next();
-                Expr idx = parseExpression();
+                Expr idx = parseIndex();
                 expect("]");
                 e = fin(new Index(from(start), e, idx, true));
             } else if (t.is("[")) {
                 next();
-                Expr idx = parseExpression();
+                Expr idx = parseIndex();
                 expect("]");
                 e = fin(new Index(from(start), e, idx, false));
+            } else if (t.is("!")) {
+                next();
+                if (e instanceof NotNull && !e.parenthesized) report(DiagCode.SUPPRESSED_TWICE, t);
+                e = fin(new NotNull(from(start), e));
             } else if (t.is("(")) {
                 int openIdx = pos;
                 List<Expr> args = parseArguments();
@@ -1486,6 +1504,47 @@ public final class Parser {
                 return e;
             }
         }
+    }
+
+    /** 添字: 式・{@code ^1}・{@code 1..3}（PC-6h）。 */
+    private Expr parseIndex() {
+        int start = cur().start();
+        Expr first = at("..") ? null : parseIndexEnd();
+        if (!at("..")) return first;
+        if (first != null) checkRangeEnd(first);
+        next();
+        Expr last = at("]") ? null : parseIndexEnd();
+        if (last != null) checkRangeEnd(last);
+        return fin(new RangeExpr(from(start), first, last));
+    }
+
+    private Expr parseIndexEnd() {
+        rangeAllowed = true;
+        if (!at("^")) return parseExpression();
+        int start = next().start();
+        Expr operand = parseExpression();
+        checkRangeEnd(operand);
+        return fin(new FromEnd(from(start), operand));
+    }
+
+    /** C# の {@code ^} と {@code ..} は {@code +} より強い（{@code xs[1..n + 1]} は {@code (1..n) + 1} で誤り）。弱い式は括弧で囲む。 */
+    private void checkRangeEnd(Expr e) {
+        if (!e.parenthesized && (e instanceof Binary || e instanceof Conditional || e instanceof Assign || e instanceof Lambda
+                || e instanceof IsPattern || e instanceof SwitchExpr || e instanceof WithExpr)) {
+            report(DiagCode.RANGE_NEEDS_PARENTHESES, e.span());
+        }
+    }
+
+    /** {@code nameof(x)}（{@code nameof} の位置から。PC-6h）。 */
+    private Expr parseNameOf() {
+        int start = next().start();
+        expect("(");
+        Expr target = parseExpression();
+        Expr e = target;
+        while (e instanceof Member m && !m.optional && !e.parenthesized) e = m.object;
+        if (!(e instanceof Ident) || e.parenthesized) report(DiagCode.NAMEOF_OPERAND, target.span());
+        expect(")");
+        return fin(new NameOf(from(start), target));
     }
 
     /** 開き括弧の次の字句が改行の後にあるか（1 項目 1 行で書かれていたか）。 */
@@ -1570,6 +1629,7 @@ public final class Parser {
         int start = t.start();
         switch (t.kind()) {
             case IDENT -> {
+                if (t.isIdent("nameof") && peek(1).is("(")) return parseNameOf();
                 next();
                 return fin(new Ident(t.span(), t.text()));
             }
@@ -1580,7 +1640,12 @@ public final class Parser {
             }
             case STRING -> {
                 next();
-                return fin(new StringLit(t.span(), (String) t.value()));
+                boolean plain = t.text().charAt(0) != '@' && !t.text().startsWith("\"\"\"");
+                return fin(new StringLit(t.span(), (String) t.value(), plain ? null : Lexer.lf(t.text())));
+            }
+            case CHAR -> {
+                next();
+                return fin(t.value() == null ? new ErrorExpr(t.span()) : new CharLit(t.span(), (Character) t.value()));
             }
             case INTERP_FULL, INTERP_HEAD -> {
                 return parseInterpolated();
@@ -1595,11 +1660,20 @@ public final class Parser {
                         next();
                         return fin(new NullLit(t.span()));
                     }
-                    case "string", "int", "double" -> {
+                    case "string", "int", "double", "char" -> {
                         // string.Join(…)・int.Parse(…) など（C# の string は System.String、int は System.Int32。PC-2・PC-6f）
                         if (!peek(1).is(".")) throw fail(DiagCode.EXPECTED, "expression", t.display());
                         next();
                         return fin(new Ident(t.span(), t.text()));
+                    }
+                    case "default" -> {
+                        next();
+                        TypeNode type = null;
+                        if (eat("(")) {
+                            type = parseType();
+                            expect(")");
+                        }
+                        return fin(new DefaultExpr(from(start), type));
                     }
                     case "this", "base" -> throw fail(DiagCode.UNSUPPORTED_THIS, t.text());
                     case "var" -> {
@@ -1637,6 +1711,7 @@ public final class Parser {
                         } while (depth > 0 && cur().kind() != Token.Kind.EOF);
                         return fin(new ErrorExpr(from(t.span().start())));
                     }
+                    case "^", ".." -> throw fail(DiagCode.INDEX_RANGE_PLACE, t.text());
                     default -> throw fail(DiagCode.EXPECTED, "expression", t.display());
                 }
             }
@@ -1724,7 +1799,7 @@ public final class Parser {
         Token open = next();
         List<Expr> elements = new ArrayList<>();
         while (!at("]")) {
-            if (at(".") && peek(1).is(".")) fail(DiagCode.UNSUPPORTED_SPREAD); // C# 12 の展開 [..xs]
+            if (at("..")) fail(DiagCode.UNSUPPORTED_SPREAD); // C# 12 の展開 [..xs]
             elements.add(parseAssignment());
             if (!eat(",")) break;
         }

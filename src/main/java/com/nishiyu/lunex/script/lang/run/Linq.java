@@ -70,7 +70,8 @@ final class Linq {
             ListEn.class, ViewEn.class, RangeEn.class, IdxEn.class, PipeEn.class, SkipTakeEn.class, OrderedEn.class,
             DistinctEn.class, ReverseEn.class, ArrEn.class,
             Const.class, Scan.class, Backward.class, ApplyCo.class, Post.class, SingleCo.class, CachingScan.class,
-            KeysCo.class, OrderedOp.class);
+            KeysCo.class, OrderedOp.class,
+            CollEn.class);
 
     private static final Map<Class<?>, List<Field>> FIELDS = new ConcurrentHashMap<>();
 
@@ -896,6 +897,33 @@ final class Linq {
         }
     }
 
+    /** {@code HashSet<T>}・{@code Queue<T>}・{@code Stack<T>} の列挙子（PC-6h）。 */
+    static final class CollEn extends En {
+        ScriptColl coll;
+        int version;
+        int index;
+
+        CollEn() {
+        }
+
+        CollEn(ScriptColl coll) {
+            this.coll = coll;
+            this.version = coll.version;
+        }
+
+        Object run(Ctx c) {
+            if (coll.version != version) throw modified();
+            while (index < coll.places()) {
+                Object v = coll.at(index++);
+                if (v == Values.UNSET) continue; // 消した要素の場所
+                current = v;
+                return Boolean.TRUE;
+            }
+            current = null;
+            return Boolean.FALSE;
+        }
+    }
+
     /** 添字で読む（{@code IList<T>} の添字。数は始めに決め、範囲外は誤り）。 */
     static final class RangeEn extends En {
         ScriptArray list;
@@ -1296,14 +1324,15 @@ final class Linq {
      */
     static final class Scan extends Co {
         static final int COLLECT = 0, COUNT = 1, FIRST = 2, LAST = 3, ELEMENT_AT = 4, CONTAINS = 5, ANY = 6, ALL = 7,
-                SINGLE = 8, TO_DICT = 9, DISTINCT_LIST = 10, DISTINCT_COUNT = 11, JOIN = 12, ADD_TO = 13, AGG = 14;
+                SINGLE = 8, TO_DICT = 9, DISTINCT_LIST = 10, DISTINCT_COUNT = 11, JOIN = 12, ADD_TO = 13, AGG = 14,
+                REMOVE_FROM = 15, MARK_IN = 16;
         private static final int P_NEXT = 0, P_PRED = 1, P_SEL = 2, P_FINAL = 3, P_KEY = 4, P_ELEM = 5;
 
         En src;
         Object[] preds;
         Object[] sels;
         int mode;
-        /** CONTAINS の値・TO_DICT の鍵の関数・JOIN の区切り・ADD_TO の List。 */
+        /** CONTAINS の値・TO_DICT の鍵の関数・JOIN の区切り・ADD_TO の List か HashSet・REMOVE_FROM と MARK_IN の HashSet。 */
         Object arg;
         /** TO_DICT の値の関数（null なら要素）。 */
         Object arg2;
@@ -1325,6 +1354,8 @@ final class Linq {
         ItemSet set;
         Object key;
         long textLength;
+        /** MARK_IN（IntersectWith）で見つけた要素の場所の印。場所の数は {@link #index}。 */
+        int[] marks;
         // 集計
         boolean has;
         boolean sawNaN;
@@ -1504,11 +1535,17 @@ final class Linq {
                     out.items.add(t);
                 }
                 case ADD_TO -> {
+                    if (arg instanceof ScriptColl coll) {
+                        if (coll.add(value)) c.checkSize(coll.size());
+                        return CONTINUE;
+                    }
                     ScriptArray target = (ScriptArray) arg;
                     c.checkSize(target.items.size() + 1);
                     target.items.add(value);
                     target.version++;
                 }
+                case REMOVE_FROM -> ((ScriptColl) arg).remove(value);
+                case MARK_IN -> ((ScriptColl) arg).mark(marks, value);
                 case AGG -> {
                     return aggregate(value);
                 }
@@ -1567,6 +1604,13 @@ final class Linq {
                 }
                 case ADD_TO -> {
                     return index == 1 ? arg : null;
+                }
+                case REMOVE_FROM -> {
+                    return null;
+                }
+                case MARK_IN -> {
+                    ((ScriptColl) arg).retain(marks, index);
+                    return null;
                 }
                 case AGG -> {
                     return aggregateResult();
@@ -1817,7 +1861,7 @@ final class Linq {
     /** 結果の後始末（見つからないときの誤り・既定値、数の調整、並びの逆転など）。 */
     static final class Post extends Co {
         static final int OR_THROW = 0, OR_THROW_MATCH = 1, OR_DEFAULT = 2, FOUND = 3, REVERSE = 4, SUB_MIN = 5,
-                RANGE_COUNT = 6, PICK_REVERSED = 7, OR_THROW_SINGLE = 8;
+                RANGE_COUNT = 6, PICK_REVERSED = 7, OR_THROW_SINGLE = 8, TO_QUEUE = 9, TO_STACK = 10;
 
         Co inner;
         int kind;
@@ -1865,6 +1909,12 @@ final class Linq {
                 case PICK_REVERSED -> {
                     List<Object> items = ((ScriptArray) r).items;
                     yield a < items.size() ? items.get(items.size() - a - 1) : NONE;
+                }
+                case TO_QUEUE, TO_STACK -> {
+                    ScriptColl coll = new ScriptColl(kind == TO_QUEUE ? com.nishiyu.lunex.script.lang.types.Type.Coll.Kind.QUEUE
+                            : com.nishiyu.lunex.script.lang.types.Type.Coll.Kind.STACK);
+                    coll.items.addAll(((ScriptArray) r).items);
+                    yield coll;
                 }
                 default -> throw new IllegalStateException("post " + kind);
             };
@@ -2147,6 +2197,7 @@ final class Linq {
         return switch (src) {
             case ScriptArray a -> new ListEn(a);
             case ScriptView w -> new ViewEn(w);
+            case ScriptColl c -> new CollEn(c);
             case Seq q -> q.enumerator();
             case null -> throw ScriptError.argumentNull("source");
             default -> throw new ScriptError(RuntimeCode.JSON_TYPE, "IEnumerable", "IEnumerable", Interpreter.describe(src));
@@ -2158,6 +2209,7 @@ final class Linq {
         return switch (src) {
             case ScriptArray a -> new Const(new ScriptArray(a.items));
             case ScriptView w -> new Const(new ScriptArray(w.items()));
+            case ScriptColl c -> new Const(new ScriptArray(c.toList()));
             case Seq q -> q.toList();
             default -> throw notSequence(src);
         };
@@ -2168,6 +2220,7 @@ final class Linq {
         return switch (src) {
             case ScriptArray a -> new Const(a.items.size());
             case ScriptView w -> new Const(w.source.entries.size());
+            case ScriptColl c -> new Const(c.size());
             case Seq q -> q.count();
             default -> throw notSequence(src);
         };
@@ -2178,13 +2231,14 @@ final class Linq {
         return switch (src) {
             case ScriptArray a -> a.items.size();
             case ScriptView w -> w.source.entries.size();
+            case ScriptColl c -> c.size();
             case Seq q -> q.cheapCount();
             default -> throw notSequence(src);
         };
     }
 
     static int sizeOf(Object collection) {
-        return collection instanceof ScriptArray a ? a.items.size() : ((ScriptView) collection).source.entries.size();
+        return sizeOfSequence(collection);
     }
 
     static Co firstOf(Object src) {
@@ -2223,6 +2277,7 @@ final class Linq {
                 for (Object x : w.source.entries.values()) if (ScriptSeqs.itemEquals(x, value)) yield new Const(true);
                 yield new Const(false);
             }
+            case ScriptColl c -> new Const(c.contains(value));
             case Seq q -> q.contains(value);
             default -> throw notSequence(src);
         };
@@ -2281,6 +2336,7 @@ final class Linq {
         return switch (src) {
             case ScriptArray a -> a.items.size();
             case ScriptView w -> w.source.entries.size();
+            case ScriptColl c -> c.size();
             default -> throw notSequence(src);
         };
     }
@@ -2327,11 +2383,32 @@ final class Linq {
     }
 
     /** 並びを List に足す（{@code List<T>.AddRange}・{@code new List<T>(並び)}。ICollection でない並びは 1 つずつ Add）。 */
-    static Co addAll(ScriptArray target, Seq values, boolean returnTarget) {
+    static Co addAll(Object target, Seq values, boolean returnTarget) {
         Scan s = new Scan(values.enumerator(), NO_FNS, NO_FNS, Scan.ADD_TO);
         s.arg = target;
         s.index = returnTarget ? 1 : 0;
         return s;
+    }
+
+    /** {@code s.ExceptWith(並び)}: 読んだ要素を 1 つずつ消す。 */
+    static Co removeAll(ScriptColl target, Seq values) {
+        Scan s = new Scan(values.enumerator(), NO_FNS, NO_FNS, Scan.REMOVE_FROM);
+        s.arg = target;
+        return s;
+    }
+
+    /** {@code s.IntersectWith(並び)}: 読んだ要素の場所に印を付け、最後に印のない場所を消す。 */
+    static Co intersect(ScriptColl target, Seq values) {
+        Scan s = new Scan(values.enumerator(), NO_FNS, NO_FNS, Scan.MARK_IN);
+        s.arg = target;
+        s.index = target.places();
+        s.marks = new int[(s.index >> 5) + 1];
+        return s;
+    }
+
+    /** {@code new Queue<T>(並び)}・{@code new Stack<T>(並び)}（.NET は列挙子で読み終えてから入れる）。 */
+    static Co newColl(Seq values, boolean queue) {
+        return new Post(new Scan(values.enumerator(), NO_FNS, NO_FNS, Scan.COLLECT), queue ? Post.TO_QUEUE : Post.TO_STACK, 0, 0);
     }
 
     /** 集計の種類（コンパイラーが名前の後ろに付けた型の印から）。 */
@@ -2361,7 +2438,7 @@ final class Linq {
     // ==================================================================
 
     static boolean isSequence(Object v) {
-        return v instanceof ScriptArray || v instanceof ScriptView || v instanceof Seq;
+        return v instanceof ScriptArray || v instanceof ScriptView || v instanceof ScriptColl || v instanceof Seq;
     }
 
     private static void requireSequence(Object src) {
@@ -2439,6 +2516,7 @@ final class Linq {
             if (Double.isNaN(p)) return Double.isNaN(q) ? 0 : -1;
             return 1;
         }
+        if (a instanceof Character x && b instanceof Character y) return Character.compare(x, y);
         if (a instanceof String x && b instanceof String y) return Integer.signum(x.compareTo(y));
         if (a instanceof Boolean x && b instanceof Boolean y) return Boolean.compare(x, y);
         if (a instanceof EnumValue x && b instanceof EnumValue y) return Integer.compare(x.value(), y.value());
@@ -2458,6 +2536,7 @@ final class Linq {
         return switch (v) {
             case null -> 0;
             case Integer i -> i;
+            case Character c -> c;
             case Double d -> d == 0.0 ? 0 : d.isNaN() ? 1 : Double.hashCode(d);
             case String s -> s.hashCode();
             case Boolean b -> b ? 1231 : 1237;

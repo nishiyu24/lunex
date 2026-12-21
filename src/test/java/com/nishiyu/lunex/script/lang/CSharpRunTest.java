@@ -1295,6 +1295,319 @@ class CSharpRunTest {
             Run();
             """);
 
+    /** char・添字と範囲・default・nameof・{@code !}・集まり・StringBuilder・Console.Write（PC-6h）。 */
+    static final List<String> SMALL_CASES = List.of(
+            // char: 変換・計算・連結・比較・書式・鍵
+            """
+            record W(char C, char? D = null);
+            int F(int n) => n * 2;
+            double G(double d) => d / 2;
+            string H(char a, int b = 'z') => $"{a}{b}";
+            @@
+            char c = 'a';
+            Console.WriteLine(c);
+            Console.WriteLine(c + 1);
+            Console.WriteLine('a' + 'b');
+            Console.WriteLine("" + 'a' + 'b' + 1);
+            Console.WriteLine('a' + 'b' + "" + 'c');
+            Console.WriteLine('a' + 1.5);
+            Console.WriteLine(1 + 'a' + "x" + 1 + 'a');
+            c++;
+            Console.WriteLine(c);
+            Console.WriteLine(c++);
+            Console.WriteLine(++c);
+            Console.WriteLine(c--);
+            char z = '\\uffff';
+            z++;
+            Console.WriteLine((int)z);
+            z--;
+            Console.WriteLine((int)z);
+            c = 'z';
+            c += (char)1; Console.WriteLine(c);
+            c -= 'A'; Console.WriteLine((int)c);
+            c *= 'z'; Console.WriteLine((int)c);
+            c <<= 5; Console.WriteLine((int)c);
+            c ^= 'q'; Console.WriteLine((int)c);
+            c |= 'q'; Console.WriteLine((int)c);
+            c %= 'q'; Console.WriteLine((int)c);
+            int big = 70000;
+            int neg = -1;
+            Console.WriteLine((int)(char)big);
+            Console.WriteLine((int)(char)neg);
+            Console.WriteLine(-'a');
+            Console.WriteLine(~'a');
+            Console.WriteLine('a' << 2);
+            Console.WriteLine('a' / 2.0);
+            Console.WriteLine('a' == 97);
+            Console.WriteLine('a' == 97.5);
+            Console.WriteLine('a' < 'b' && 'b' > 97 && 1.5 < 'a');
+            int n = 'a'; n += 'b'; Console.WriteLine(n);
+            double d = 'a'; d *= 'b'; Console.WriteLine(d);
+            string s = "s"; s += 'b'; s += c; Console.WriteLine(s.Length);
+            Console.WriteLine($"[{'a'}] [{'a',4}] [{'a',-4}] [{'a' + 1:F1}] [{(char)('a' + 1)}]");
+            Console.WriteLine(F('a') + " " + G('a') + " " + H('q') + " " + H('q', 'a'));
+            Console.WriteLine(new W('x'));
+            Console.WriteLine(new W('x', 'y') == new W('x', 'y'));
+            Console.WriteLine(new W('x') with { D = '1' });
+            char? q = null;
+            Console.WriteLine($"[{q}] {q == 'a'} {q != 'a'} {q ?? 'k'}");
+            Console.WriteLine(true ? 'a' : 1);
+            Console.WriteLine(true ? 'a' : 1.5);
+            var bn = big > 1 ? 'a' : 1; Console.WriteLine(bn);
+            int? qn = 'a'; Console.WriteLine(qn);
+            double? qd = 'b'; Console.WriteLine(qd);
+            Console.WriteLine(Math.Max('a', 'b'));
+            Console.WriteLine(Math.Sqrt('a'));
+            Console.WriteLine(Math.Min('a', 1.5));
+            (int, double) t = ('a', 'b'); Console.WriteLine(t);
+            (char, int) u = ('a', 1); Console.WriteLine(u); Console.WriteLine(u == (97, 1));
+            (int, double) v = u; Console.WriteLine(v);
+            Dictionary<char, int> dc = new();
+            foreach (var x in "hello world") { if (!dc.ContainsKey(x)) dc[x] = 0; dc[x]++; }
+            foreach (var (k, m) in dc) Console.WriteLine($"{k}={m}");
+            Console.WriteLine(dc['l']);
+            Dictionary<int, string> di = new(); di['a'] = "A"; Console.WriteLine(di[97] + di.ContainsKey('a') + di.ContainsKey('b'));
+            List<char> lc = ['b', 'a', 'c']; Console.WriteLine(string.Join("", lc.OrderBy(x => x)) + lc.Contains('a') + lc.IndexOf('c') + lc.Contains('z'));
+            List<int> li = ['a', 'b']; Console.WriteLine(li.Contains(97) + " " + string.Join(",", li));
+            double[] da = ['a', 1]; Console.WriteLine(da[0] / 2 + Array.IndexOf(da, 'a'));
+            int[] ia = [97, 5]; Console.WriteLine(Array.IndexOf(ia, 'a'));
+            """,
+            // char: パターンと switch・関数・LINQ
+            """
+            string Type(char c) => c switch { ' ' => "space", >= '0' and <= '9' => "digit", 'a' or 'e' or 'i' or 'o' or 'u' => "vowel", _ => "other" };
+            int Code(int n) { switch (n) { case 'a': return 1; case 'b': case > 'x' and <= 'z': return 2; default: return 0; } }
+            string Which(char c) { switch (c) { case 'a': return "A"; case < 'a': return "<"; case 'b' when c > 1: return "B"; default: return "?"; } }
+            char Next(char c) => (char)(c + 1);
+            @@
+            foreach (var c in "a 1zé") Console.WriteLine(Type(c));
+            foreach (var n in new List<int>([97, 98, 121, 1])) Console.WriteLine(Code(n));
+            foreach (var c in "ab!c") Console.WriteLine(Which(c));
+            int? q = 97; Console.WriteLine(q is 'a'); Console.WriteLine(q is > 'a'); q = null; Console.WriteLine(q is 'a');
+            double d = 97; Console.WriteLine(d is 'a'); Console.WriteLine(d is >= 'b');
+            char? cq = 'a'; Console.WriteLine(cq is 'a' or 'b'); Console.WriteLine(cq is not 'a');
+            var cs = "The quick brown fox".ToCharArray();
+            Console.WriteLine(cs.Length);
+            Console.WriteLine(cs.Count(char.IsUpper));
+            Console.WriteLine(string.Join("", cs.Where(char.IsLetter).Select(char.ToUpper)));
+            Console.WriteLine(string.Join("", cs.Select(Next)));
+            Console.WriteLine(cs.Sum(c => c));
+            Console.WriteLine(cs.Average(c => c));
+            Console.WriteLine(cs.Max()); Console.WriteLine((int)cs.Min()); Console.WriteLine(cs.Max(c => c - 'a'));
+            Console.WriteLine(cs.Min(c => c));
+            Console.WriteLine(string.Join("", cs.OrderByDescending(c => c).ThenBy(c => c).Distinct()));
+            Console.WriteLine(string.Join(",", cs.Select(c => (int)c).Take(3)));
+            var m = cs.Distinct().ToDictionary(c => c, c => cs.Count(x => x == c)); Console.WriteLine(m['o']);
+            Func<char, int> f = c => c; Console.WriteLine(f('a'));
+            Func<int> g = () => 'a'; Console.WriteLine(g());
+            Func<double> h = () => { return 'a'; }; Console.WriteLine(h());
+            Console.WriteLine(string.Join("", cs.Reverse()));
+            Console.WriteLine(cs.First() + "" + cs.Last() + cs.FirstOrDefault(c => c == '!', '?'));
+            Console.WriteLine(string.Join("|", "b,a,,c".Split(',').OrderBy(x => x)));
+            """,
+            // 文字列: 添字・範囲・char の多重定義・逐語的文字列と生文字列
+            """
+            string Kind(Action a) {
+                try { a(); return "ok"; }
+                catch (ArgumentNullException) { return "null"; }
+                catch (ArgumentOutOfRangeException) { return "range"; }
+                catch (ArgumentException) { return "argument"; }
+                catch (IndexOutOfRangeException) { return "index"; }
+                catch (NullReferenceException) { return "nullref"; }
+                catch (KeyNotFoundException) { return "key"; }
+                catch (InvalidOperationException) { return "invalid"; }
+                catch (Exception) { return "other"; }
+            }
+            string? N() => null;
+            @@
+            string s = "hello, world";
+            Console.WriteLine(s[0]); Console.WriteLine(s[^1]); Console.WriteLine(s[1..4]); Console.WriteLine(s[..5]); Console.WriteLine(s[^5..]); Console.WriteLine(s[..]); Console.WriteLine("[" + s[3..3] + "]"); Console.WriteLine(s[^5..^2]);
+            int i = 2; Console.WriteLine(s[i..(i + 3)]); Console.WriteLine(s[(i + 1)..^i]);
+            foreach (int n in "az") Console.WriteLine(n);
+            foreach (var c in "") Console.WriteLine(c);
+            Console.WriteLine(s.Contains('w') + " " + s.Contains('z') + " " + s.StartsWith('h') + " " + "".StartsWith('h') + " " + s.EndsWith('d') + " " + "".EndsWith('d'));
+            Console.WriteLine(s.IndexOf('o') + " " + s.IndexOf('z'));
+            Console.WriteLine(s.Replace('l', 'L') + s.Replace('z', 'Z'));
+            Console.WriteLine("xxabxcxx".Trim('x') + "|" + "xxx".Trim('x') + "|" + "abc".Trim('x'));
+            Console.WriteLine("7".PadLeft(3, '0') + "7".PadRight(3, '-') + "777".PadLeft(2, '0'));
+            Console.WriteLine(string.Join("|", "a,b,,c".Split(','))); Console.WriteLine("".Split(',').Length);
+            Console.WriteLine(string.Join(',', new List<string>(["a", "b"]))); Console.WriteLine(string.Join(", ", "abc".ToCharArray()));
+            Console.WriteLine('a'.ToString() + 'b'.ToString().Length);
+            Console.WriteLine(@"C:\\dir\\n ""q"" {x}"); Console.WriteLine(@"a
+            b");
+            Console.WriteLine(\"\"\"a "b" \\n {x}\"\"\"); Console.WriteLine(\"\"\"\"a \"\"\" b\"\"\"\"); Console.WriteLine(\"\"\"
+                first "x"
+                  second
+
+                third\\
+                \"\"\");
+            Console.WriteLine(\"\"\"
+
+                x
+
+                \"\"\".Length);
+            Console.WriteLine("\\u3042"[0]); Console.WriteLine("😀".Length); Console.WriteLine((int)"😀"[0]); Console.WriteLine("" + "😀"[0] + "😀"[1]);
+            Console.WriteLine(Kind(() => Console.WriteLine(s[12]))); Console.WriteLine(Kind(() => Console.WriteLine(s[-1]))); Console.WriteLine(Kind(() => Console.WriteLine(s[^0]))); Console.WriteLine(Kind(() => Console.WriteLine(s[^13])));
+            Console.WriteLine(Kind(() => Console.WriteLine(s[^-1]))); Console.WriteLine(Kind(() => Console.WriteLine(s[5..3]))); Console.WriteLine(Kind(() => Console.WriteLine(s[0..13]))); Console.WriteLine(Kind(() => Console.WriteLine(s[^13..]))); Console.WriteLine(Kind(() => Console.WriteLine(s[-1..]))); Console.WriteLine(Kind(() => Console.WriteLine(s[..^13])));
+            Console.WriteLine(Kind(() => Console.WriteLine(s[..^-1]))); Console.WriteLine(Kind(() => Console.WriteLine(s[12..]))); Console.WriteLine(Kind(() => Console.WriteLine(N()![0]))); Console.WriteLine(Kind(() => Console.WriteLine(N()![^1]))); Console.WriteLine(Kind(() => Console.WriteLine(N()![1..]))); Console.WriteLine(Kind(() => { foreach (var c in N()!) { } }));
+            Console.WriteLine(Kind(() => Console.WriteLine("a".PadLeft(-1, 'x'))));
+            Console.WriteLine(Kind(() => "a".Contains(N()!))); Console.WriteLine(Kind(() => "a".IndexOf(N()!))); Console.WriteLine(Kind(() => "a".StartsWith(N()!))); Console.WriteLine(Kind(() => "a".EndsWith(N()!))); Console.WriteLine(Kind(() => "a".Replace(N()!, "x"))); Console.WriteLine(Kind(() => "a".Replace("", "x")));
+            Console.WriteLine("a,b".Replace(",", N()!)); Console.WriteLine("a,b".Split(N()!).Length); Console.WriteLine(string.Join(N()!, "ab".ToCharArray()));
+            Console.WriteLine(Kind(() => int.Parse(N()!))); Console.WriteLine(Kind(() => string.Format(N()!, 1))); Console.WriteLine(Kind(() => N()!.ToUpper()));
+            """,
+            // 配列・List: ^ と範囲（写し・評価の順・例外）
+            """
+            string Kind(Action a) {
+                try { a(); return "ok"; }
+                catch (ArgumentNullException) { return "null"; }
+                catch (ArgumentOutOfRangeException) { return "range"; }
+                catch (ArgumentException) { return "argument"; }
+                catch (IndexOutOfRangeException) { return "index"; }
+                catch (NullReferenceException) { return "nullref"; }
+                catch (KeyNotFoundException) { return "key"; }
+                catch (InvalidOperationException) { return "invalid"; }
+                catch (Exception) { return "other"; }
+            }
+            int Log(string s, int v) { Console.WriteLine(s); return v; }
+            int[]? A() => null; List<int>? L() => null; int[] Arr(int[] a) { Console.WriteLine("array"); return a; } List<int> Lst(List<int> a) { Console.WriteLine("list"); return a; }
+            @@
+            int[] a = [1, 2, 3, 4, 5]; List<int> l = [1, 2, 3, 4, 5];
+            int[] b = a[1..3]; b[0] = 9; Console.WriteLine(string.Join(",", a) + " " + string.Join(",", b));
+            List<int> m = l[1..3]; m[0] = 9; m.Add(7); Console.WriteLine(string.Join(",", l) + " " + string.Join(",", m));
+            Console.WriteLine(string.Join(",", a[..]) + " " + string.Join(",", a[^2..]) + " " + string.Join(",", a[..^2]) + " " + a[2..2].Length + " " + a[5..].Length);
+            Console.WriteLine(string.Join(",", l[..]) + " " + string.Join(",", l[^2..]) + " " + string.Join(",", l[..^2]) + " " + l[2..2].Count + " " + l[5..].Count);
+            a[^1] = 50; a[^2] += 6; a[^3]++; ++a[^4]; a[^5] *= 7; Console.WriteLine(string.Join(",", a));
+            l[^1] = 50; l[^2] += 6; l[^3]++; ++l[^4]; l[^5] *= 7; Console.WriteLine(string.Join(",", l));
+            Console.WriteLine(Arr(a)[^Log("i", 1)]); Arr(a)[^Log("i", 1)] = Log("v", 2); Arr(a)[^Log("i", 1)] += Log("v", 2); Console.WriteLine(Arr(a)[Log("s", 1)..^Log("e", 1)].Length);
+            Console.WriteLine(Lst(l)[^Log("i", 1)]); Lst(l)[^Log("i", 1)] = Log("v", 2); Lst(l)[^Log("i", 1)] += Log("v", 2); Console.WriteLine(Lst(l)[Log("s", 1)..^Log("e", 1)].Count);
+            List<int> g = [1, 2, 3]; int Grow() { g.Add(9); return 1; }
+            Console.WriteLine(g[^Grow()]); g[^1] = Grow(); Console.WriteLine(string.Join(",", g)); Console.WriteLine(g[..^Grow()].Count); Console.WriteLine(g[Grow()..].Count);
+            int[][] jag = [[1, 2], [3, 4, 5]]; Console.WriteLine(jag[^1][^1] + jag[^2][^1]); jag[^1][^1] = 8; Console.WriteLine(jag[1][2]); Console.WriteLine(jag[1..][0].Length);
+            string[] ss = ["a", "b"]; ss[^1] += "c"; Console.WriteLine(ss[1]); char k = '\\u0001'; Console.WriteLine(ss[k]); (ss[^1], ss[^2]) = (ss[^2], ss[^1]); Console.WriteLine(ss[0]);
+            int[]? none = null; Console.WriteLine(none?[^1] == null); Console.WriteLine(none?[1..] == null); List<int>? some = l; Console.WriteLine(some?[^1]); Console.WriteLine(some?[1..].Count);
+            int neg = -1; int zero = 0;
+            foreach (var act in new List<Action>([() => a[^zero] = 1, () => a[^6]++, () => Console.WriteLine(a[^neg]), () => Console.WriteLine(a[5]), () => Console.WriteLine(a[neg..].Length), () => Console.WriteLine(a[^neg..].Length), () => Console.WriteLine(a[3..2].Length), () => Console.WriteLine(a[..6].Length), () => Console.WriteLine(a[..^neg].Length), () => Console.WriteLine(a[^6..].Length), () => Console.WriteLine(a[6..].Length)])) Console.WriteLine(Kind(act));
+            foreach (var act in new List<Action>([() => l[^zero] = 1, () => l[^6]++, () => Console.WriteLine(l[^neg]), () => Console.WriteLine(l[5]), () => Console.WriteLine(l[neg..].Count), () => Console.WriteLine(l[^neg..].Count), () => Console.WriteLine(l[3..2].Count), () => Console.WriteLine(l[..6].Count), () => Console.WriteLine(l[..^neg].Count), () => Console.WriteLine(l[^6..].Count), () => Console.WriteLine(l[6..].Count)])) Console.WriteLine(Kind(act));
+            foreach (var act in new List<Action>([() => Console.WriteLine(A()![0]), () => Console.WriteLine(A()![^1]), () => Console.WriteLine(A()![1..].Length), () => Console.WriteLine(A()![^neg..].Length), () => A()![0] = 1, () => A()![Log("x", 0)] = Log("y", 1), () => A()![0]++, () => Console.WriteLine(A()!.Length), () => { foreach (var x in A()!) { } }])) Console.WriteLine(Kind(act));
+            foreach (var act in new List<Action>([() => Console.WriteLine(L()![0]), () => Console.WriteLine(L()![^1]), () => Console.WriteLine(L()![1..].Count), () => L()![0] = 1, () => L()![Log("x", 0)] = Log("y", 1), () => L()!.Add(1), () => Console.WriteLine(L()!.Count), () => Console.WriteLine(L()!.Count()), () => Console.WriteLine(L()!.Where(x => x > 1).Count()), () => { foreach (var x in L()!) { } }, () => l.AddRange(L()!), () => Console.WriteLine(new List<int>(L()!).Count)])) Console.WriteLine(Kind(act));
+            """,
+            // default・nameof・!
+            """
+            enum E { Zero, One }
+            record R(int X, string? Name = default, E Kind = default, char C = default);
+            int F(int n = default, bool b = default) => b ? 1 : n;
+            int G() => default; string? H() => default; (int, bool) T() => default;
+            string? Maybe(bool b) => b ? "yes" : null;
+            void Check(int n) { if (n < 0) throw new ArgumentException("negative", nameof(n)); }
+            @@
+            int n = default; double d = default; bool b = default; char c = default; string? s = default; E e = default; R? r = default; int? q = default; (int A, string? B) t = default;
+            Console.WriteLine($"{n} {d} {b} {(int)c} [{s}] {e} [{r}] [{q}] {t.A} [{t.B}]");
+            Console.WriteLine(default(int) + default(double)); Console.WriteLine(default(E)); Console.WriteLine(default(string) == null); Console.WriteLine((int)default(char)); Console.WriteLine(default((int, bool)));
+            var rr = new R(default); Console.WriteLine($"{rr.X}{rr.Name}{rr.Kind}{(int)rr.C}"); Console.WriteLine(F() + F(default, true)); Console.WriteLine(G()); Console.WriteLine(H() == null); Console.WriteLine(T());
+            n = 5; n = default; Console.WriteLine(n); int[] a = [default, 1]; Console.WriteLine(a[0]);
+            List<int> list = [1]; Console.WriteLine(nameof(list) + nameof(list.Count) + nameof(R) + nameof(R.X) + nameof(E.One) + nameof(Main) + nameof(string.Length) + nameof(Math.Max) + nameof(Console.WriteLine));
+            const string K = nameof(n) + "!"; Console.WriteLine(K); switch ("list") { case nameof(list): Console.WriteLine("matched"); break; }
+            try { Check(-1); } catch (ArgumentException x) { Console.WriteLine(x.Message); }
+            Console.WriteLine(Maybe(true)!.Length); string y = Maybe(true)!; Console.WriteLine(y); string z = Maybe(false)!; Console.WriteLine(z == null); Console.WriteLine("[" + z + "]");
+            try { Console.WriteLine(Maybe(false)!.Length); } catch (NullReferenceException) { Console.WriteLine("null"); }
+            try { Console.WriteLine(Maybe(false)!.Trim()); } catch (NullReferenceException) { Console.WriteLine("null"); }
+            r = null; try { Console.WriteLine(r!.X); } catch (NullReferenceException) { Console.WriteLine("null"); } try { var w = r! with { X = 1 }; } catch (NullReferenceException) { Console.WriteLine("null"); }
+            Console.WriteLine(Maybe(false)?.ToUpper()!.Length == null); Dictionary<string, List<int>?> m = new(); m["a"] = [4]; Console.WriteLine(m["a"]![0]);
+            """,
+            // HashSet: 並び順（消した場所の使い回し）を乱数の操作で比べる
+            """
+            HashSet<int> h = new(); HashSet<string> g = new(); Dictionary<int, int> d = new();
+            int seed = 12345;
+            int Next(int n) { seed = seed * 1103515245 + 12345; return ((seed >> 16) & 32767) % n; }
+            for (int i = 0; i < 400; i++) {
+                int k = Next(12); int v = Next(30);
+                if (k < 5) { h.Add(v); g.Add($"k{v}"); }
+                else if (k < 9) { h.Remove(v); g.Remove($"k{v}"); }
+                else if (k == 9) { List<int> other = [Next(30), Next(30), Next(30)]; h.UnionWith(other); g.UnionWith(other.Select(x => $"k{x}")); }
+                else if (k == 10) { List<int> other = [Next(30), Next(30), Next(30)]; h.ExceptWith(other); g.ExceptWith(other.Select(x => $"k{x}").ToArray()); }
+                else if (i % 3 == 0) { int lim = Next(30); h.IntersectWith(h.Where(x => x < lim).ToList()); g.IntersectWith(g.Where(x => x.Length < 3)); }
+                if (i % 5 == 0) { Console.WriteLine($"{i}: {string.Join(",", h)} | {string.Join(",", g)}"); }
+                if (i % 50 == 0) { var c = new HashSet<int>(h); c.Add(100); c.Add(101); Console.WriteLine(string.Join(",", c)); var e = new HashSet<int>(h.Where(x => x > 5)); e.Add(1); Console.WriteLine(string.Join(",", e)); h = new(h.ToList()); }
+            }
+            """,
+            // HashSet
+            """
+            string Kind(Action a) {
+                try { a(); return "ok"; }
+                catch (ArgumentNullException) { return "null"; }
+                catch (ArgumentOutOfRangeException) { return "range"; }
+                catch (ArgumentException) { return "argument"; }
+                catch (IndexOutOfRangeException) { return "index"; }
+                catch (NullReferenceException) { return "nullref"; }
+                catch (KeyNotFoundException) { return "key"; }
+                catch (InvalidOperationException) { return "invalid"; }
+                catch (Exception) { return "other"; }
+            }
+            HashSet<int>? NS() => null; IEnumerable<int>? NE() => null;
+            IEnumerable<int> Loud(List<int> l) => l.Select(x => { Console.WriteLine($"read {x}"); return x; });
+            @@
+            HashSet<int> h = [3, 1, 3, 2]; Console.WriteLine(h.Count); Console.WriteLine(string.Join(",", h)); Console.WriteLine(h.Add(1)); Console.WriteLine(h.Add(9)); Console.WriteLine(h.Remove(3)); Console.WriteLine(h.Remove(33)); h.Add(7); h.Add(8); Console.WriteLine(string.Join(",", h)); Console.WriteLine(h.Contains(7));
+            HashSet<double> hd = [0.0]; double nz = -0.0; double nan = 0.0 / 0; Console.WriteLine(hd.Add(nz)); hd.Add(nan); Console.WriteLine(hd.Add(nan)); hd.Add('a'); hd.Add(1); Console.WriteLine(string.Join(" ", hd)); HashSet<double> hn = [nz]; hn.Add(0.0); Console.WriteLine(string.Join(" ", hn));
+            HashSet<(int, string)> ht = [(1, "a"), (1, "a"), (2, "b")]; Console.WriteLine(string.Join(" ", ht)); Console.WriteLine(ht.Contains((2, "b"))); HashSet<char> hc = new("mississippi".ToCharArray()); Console.WriteLine(string.Join("", hc));
+            h = [1, 2, 3, 4, 5]; h.ExceptWith(Loud([2, 9])); h.UnionWith(Loud([5, 6])); h.IntersectWith(Loud([6, 1, 3, 77])); Console.WriteLine(string.Join(",", h)); h.ExceptWith(h); Console.WriteLine(h.Count); h.IntersectWith(Loud([1])); h.ExceptWith(Loud([1])); h.UnionWith(h); h = [1, 2]; h.UnionWith(h); h.IntersectWith(h); Console.WriteLine(h.Count); h.IntersectWith([]); Console.WriteLine(h.Count);
+            h = [1, 2, 3, 4]; foreach (var x in h) { if (x == 2) h.Remove(3); if (x == 1) h.Add(1); Console.WriteLine(x); } foreach (var x in h) h.Clear(); Console.WriteLine(h.Count);
+            h = [1, 2, 3]; Console.WriteLine(Kind(() => { foreach (var x in h) h.Add(x + 10); })); Console.WriteLine(Kind(() => { foreach (var x in h.Where(y => y > 0)) h.Add(x + 20); })); Console.WriteLine(string.Join(",", h)); Console.WriteLine(Kind(() => h.UnionWith(h.Select(x => x + 100))));
+            Console.WriteLine(Kind(() => h.UnionWith(NE()!))); Console.WriteLine(Kind(() => h.ExceptWith(NE()!))); Console.WriteLine(Kind(() => h.IntersectWith(NE()!))); Console.WriteLine(Kind(() => Console.WriteLine(new HashSet<int>(NE()!).Count))); Console.WriteLine(Kind(() => NS()!.Add(1))); Console.WriteLine(Kind(() => { foreach (var x in NS()!) { } })); Console.WriteLine(Kind(() => Console.WriteLine(NS()!.Any()))); 
+            HashSet<int> i = [4, 5, 6]; Console.WriteLine(i.First() + i.Last() + i.Sum() + i.Max()); Console.WriteLine(i.Any(x => x > 5)); Console.WriteLine(i.ToList().Count + i.ToArray().Length + i.Count()); Console.WriteLine(string.Join(",", i.Select(x => x * 2).Skip(1))); Console.WriteLine(string.Join(",", i.Reverse())); Console.WriteLine(string.Join(",", i.OrderByDescending(x => x)));
+            List<int> l = new(i); l.AddRange(i); Console.WriteLine(string.Join(",", l)); Console.WriteLine(h == i); var same = i; Console.WriteLine(same == i); Console.WriteLine(i.ToDictionary(x => x, x => x * x)[5]);
+            HashSet<int> copy = new(i); copy.Add(1); Console.WriteLine(i.Count + copy.Count); var fromQueue = new HashSet<int>(new Queue<int>([3, 3, 2])); Console.WriteLine(string.Join(",", fromQueue)); Dictionary<int, int> dd = new(); dd[4] = 1; dd[8] = 2; Console.WriteLine(string.Join(",", new HashSet<int>(dd.Keys))); i.IntersectWith(dd.Keys); Console.WriteLine(string.Join(",", i));
+            """,
+            // Queue と Stack
+            """
+            string Kind(Action a) {
+                try { a(); return "ok"; }
+                catch (ArgumentNullException) { return "null"; }
+                catch (ArgumentOutOfRangeException) { return "range"; }
+                catch (ArgumentException) { return "argument"; }
+                catch (IndexOutOfRangeException) { return "index"; }
+                catch (NullReferenceException) { return "nullref"; }
+                catch (KeyNotFoundException) { return "key"; }
+                catch (InvalidOperationException) { return "invalid"; }
+                catch (Exception) { return "other"; }
+            }
+            Queue<int>? NQ() => null; IEnumerable<int>? NE() => null;
+            @@
+            Queue<int> q = new(); q.Enqueue(1); q.Enqueue(2); q.Enqueue(3); Console.WriteLine(q.Dequeue()); Console.WriteLine(q.Peek()); Console.WriteLine(q.Count); q.Enqueue(4); Console.WriteLine(string.Join(",", q)); Console.WriteLine(q.Contains(3) + " " + q.Contains(1)); int[] qa = q.ToArray(); Console.WriteLine(string.Join(",", qa));
+            if (q.TryDequeue(out var a)) Console.WriteLine(a); Console.WriteLine(q.TryPeek(out var b) + " " + b); q.Clear(); Console.WriteLine(q.TryDequeue(out a) + " " + a); Console.WriteLine(q.TryPeek(out b) + " " + b);
+            Stack<string> s = new(); s.Push("a"); s.Push("b"); s.Push("c"); Console.WriteLine(s.Pop() + s.Peek() + s.Count); s.Push("d"); Console.WriteLine(string.Join(",", s)); foreach (var x in s) Console.WriteLine(x); Console.WriteLine(string.Join(",", s.ToArray())); Console.WriteLine(s.TryPop(out var c) + " " + c); Console.WriteLine(s.TryPeek(out c) + " " + c); s.Clear(); Console.WriteLine(s.TryPop(out c) + " [" + c + "]");
+            Stack<int> st = new([1, 2, 3]); Console.WriteLine(st.Pop()); Console.WriteLine(string.Join(",", new Stack<int>(st))); Console.WriteLine(string.Join(",", new Queue<int>(st))); Console.WriteLine(string.Join(",", new Stack<int>(new List<int>([1, 2, 3]).Where(x => x > 1)))); Console.WriteLine(string.Join(",", new Queue<int>(new HashSet<int>([5, 5, 6]))));
+            Console.WriteLine(Kind(() => q.Dequeue())); Console.WriteLine(Kind(() => q.Peek())); Console.WriteLine(Kind(() => s.Pop())); Console.WriteLine(Kind(() => s.Peek())); Console.WriteLine(Kind(() => NQ()!.Enqueue(1))); Console.WriteLine(Kind(() => Console.WriteLine(new Queue<int>(NE()!).Count))); Console.WriteLine(Kind(() => Console.WriteLine(new Stack<int>(NE()!).Count)));
+            q = new([1, 2, 3]); Console.WriteLine(Kind(() => { foreach (var x in q) q.Enqueue(x); })); Console.WriteLine(Kind(() => { foreach (var x in q) q.Dequeue(); })); Console.WriteLine(Kind(() => { foreach (var x in q) q.TryDequeue(out var _); })); Console.WriteLine(Kind(() => { foreach (var x in q) q.Clear(); })); Console.WriteLine(q.Count);
+            st = new([1, 2, 3]); Console.WriteLine(Kind(() => { foreach (var x in st) st.Push(x); })); Console.WriteLine(Kind(() => { foreach (var x in st) st.Pop(); })); Console.WriteLine(Kind(() => { foreach (var x in st) st.TryPop(out var _); })); Console.WriteLine(Kind(() => { foreach (var x in st) { Console.WriteLine(x); break; } })); Console.WriteLine(Kind(() => { foreach (var x in st.Select(y => y)) st.Clear(); }));
+            Queue<double> qd = new([1, 2]); qd.Enqueue(3); qd.Enqueue('a'); Console.WriteLine(qd.Sum()); Queue<(int X, int Y)> qt = new(); qt.Enqueue((1, 2)); var (px, py) = qt.Dequeue(); Console.WriteLine(px + py); qt.Enqueue((3, 4)); Console.WriteLine(qt.Peek().X);
+            Queue<int> bfs = new([0]); HashSet<int> seen = [0]; List<int> order = []; while (bfs.TryDequeue(out var n)) { order.Add(n); foreach (var m in new List<int>([n * 2 + 1, n * 2 + 2, n / 2])) if (m < 20 && seen.Add(m)) bfs.Enqueue(m); } Console.WriteLine(string.Join(",", order));
+            q = new(); for (int i = 0; i < 100; i++) { q.Enqueue(i); if (i % 3 == 0) q.Dequeue(); } Console.WriteLine(q.Count + " " + q.Peek() + " " + q.Sum() + " " + q.Last());
+            """,
+            // StringBuilder と Console.Write
+            """
+            using System.Text; ##
+            string Kind(Action a) {
+                try { a(); return "ok"; }
+                catch (ArgumentNullException) { return "null"; }
+                catch (ArgumentOutOfRangeException) { return "range"; }
+                catch (ArgumentException) { return "argument"; }
+                catch (IndexOutOfRangeException) { return "index"; }
+                catch (NullReferenceException) { return "nullref"; }
+                catch (KeyNotFoundException) { return "key"; }
+                catch (InvalidOperationException) { return "invalid"; }
+                catch (Exception) { return "other"; }
+            }
+            enum E { A, B } record R(int X);
+            string? N() => null; StringBuilder? NB() => null;
+            @@
+            var sb = new StringBuilder(); sb.Append("a").Append(1).Append(1.5).Append('c').Append(true).Append('x', 3).Append('y', 0).Append(E.B).Append(new R(2)).Append((1, "t")); Console.WriteLine(sb); Console.WriteLine(sb.Length); Console.WriteLine(sb.ToString() == $"{sb}"); string? none = null; int? nn = null; sb.Clear().Append(none).Append(nn).Append(N()); Console.WriteLine(sb.Length);
+            sb.Append("line").AppendLine("1").AppendLine().Append("2"); Console.WriteLine(sb.ToString());
+            sb = new("hello"); sb.Insert(0, ">").Insert(6, 1.5).Insert(sb.Length, '!').Insert(1, true).Insert(0, 7); Console.WriteLine(sb); sb.Remove(0, 2).Remove(sb.Length - 1, 1).Remove(3, 0); Console.WriteLine(sb); sb.Replace("l", "LL").Replace('h', 'H').Replace("zz", "y").Replace("o", N()!); Console.WriteLine(sb); Console.WriteLine("" + sb + 1); string s = "x"; s += sb; Console.WriteLine(s);
+            var o = sb; o.Append("same"); Console.WriteLine(sb == o); Console.WriteLine(sb.Length == o.Length); Console.WriteLine(sb == new StringBuilder(sb.ToString())); Console.WriteLine(new StringBuilder(N()).Length); Console.WriteLine(new StringBuilder("ab").Append(new StringBuilder("cd")).ToString());
+            Console.WriteLine(Kind(() => sb.Insert(-1, "a"))); Console.WriteLine(Kind(() => sb.Insert(100, "a"))); Console.WriteLine(Kind(() => sb.Remove(0, 100))); Console.WriteLine(Kind(() => sb.Remove(-1, 0))); Console.WriteLine(Kind(() => sb.Remove(0, -1))); Console.WriteLine(Kind(() => sb.Replace("", "a"))); Console.WriteLine(Kind(() => sb.Replace(N()!, "a"))); Console.WriteLine(Kind(() => sb.Append('a', -1))); Console.WriteLine(Kind(() => NB()!.Append("a"))); Console.WriteLine(Kind(() => Console.WriteLine(NB()!.Length)));
+            var rev = new StringBuilder(); string src = "stressed"; for (int i = src.Length - 1; i >= 0; i--) rev.Append(src[i]); Console.WriteLine(rev); foreach (var w in "a b c".Split(' ')) rev.Append(w).Append(' '); Console.WriteLine(rev.ToString().Trim());
+            Console.Write("a"); Console.Write('b'); Console.Write(1); Console.Write(2.5); Console.Write(true); Console.Write(none); Console.Write(sb); Console.WriteLine(); Console.Write("x\\ny\\n"); Console.Write("z"); Console.WriteLine("!"); Console.Write("\\n"); Console.Write(""); Console.WriteLine("end\\nend2"); for (int i = 0; i < 3; i++) Console.Write($"{i} "); Console.WriteLine();
+            """);
+
     @Test
     void exceptionsPrintTheSameAsDotNet() throws IOException {
         assertSameAsDotNet(EXCEPTION_CASES, "exception");
@@ -1303,6 +1616,11 @@ class CSharpRunTest {
     @Test
     void formatsPrintTheSameAsDotNet() throws IOException {
         assertSameAsDotNet(FORMAT_CASES, "format");
+    }
+
+    @Test
+    void charsRangesAndCollectionsPrintTheSameAsDotNet() throws IOException {
+        assertSameAsDotNet(SMALL_CASES, "small");
     }
 
     @Test
@@ -1331,7 +1649,7 @@ class CSharpRunTest {
             ScriptRunner r = ScriptRunner.start(CSharpAgreementTest.program(body));
             r.ticks(2000);
             assertEquals(List.of(), r.reported.stream().map(e -> e.describe(r.program.source())).toList(), body);
-            lunex.add(r.logs);
+            lunex.add(List.of(String.join("\n", r.logs).split("\n", -1))); // 改行を含む 1 件は、.NET の出力と同じく行に分ける
         }
         // .NET
         StringBuilder cs = new StringBuilder("#nullable enable\n");

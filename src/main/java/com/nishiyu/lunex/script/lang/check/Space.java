@@ -16,7 +16,7 @@ import java.util.Set;
  * <ul>
  *   <li>{@code nul}: null を含むか</li>
  *   <li>{@code r}: 整数の閉区間の並び（{@code [lo0, hi0, lo1, hi1, …]}。昇順で、重ならず、隣り合わない）。
- *       bool は 0・1、int と enum は値、double は大小の順を保つ 64 ビットの鍵（-0.0 は 0.0 と同じ、NaN は +∞ の次）、
+ *       bool は 0・1、int・char・enum は値、double は大小の順を保つ 64 ビットの鍵（-0.0 は 0.0 と同じ、NaN は +∞ の次）、
  *       型の場合分け（ホストの型・dynamic）は型の番号</li>
  *   <li>{@code co}・{@code strs}: 文字列。{@code co} なら {@code strs} 以外のすべて、そうでなければ {@code strs} だけ</li>
  * </ul>
@@ -184,7 +184,7 @@ final class Space {
 
     /** 調べる値の型ごとの、値の表し方と全体（null を含むのは参照型か null になりうる型）。 */
     static final class Domain {
-        enum Kind { BOOL, INT, ENUM, DOUBLE, STRING, ATOMS }
+        enum Kind { BOOL, INT, CHAR, ENUM, DOUBLE, STRING, ATOMS }
 
         static final long NAN_KEY = key(Double.POSITIVE_INFINITY) + 1;
 
@@ -237,6 +237,7 @@ final class Space {
             Type nn = Types.nonNull(t);
             if (nn == Types.BOOL) return new Domain(Kind.BOOL, nn, nullable, false, List.of(), range(0, 1));
             if (nn == Types.INT) return new Domain(Kind.INT, nn, nullable, false, List.of(), range(Integer.MIN_VALUE, Integer.MAX_VALUE));
+            if (nn == Types.CHAR) return new Domain(Kind.CHAR, nn, nullable, false, List.of(), range(Character.MIN_VALUE, Character.MAX_VALUE));
             if (nn instanceof Type.EnumType) {
                 return new Domain(Kind.ENUM, nn, nullable, false, List.of(), range(Integer.MIN_VALUE, Integer.MAX_VALUE));
             }
@@ -280,7 +281,7 @@ final class Space {
             return s;
         }
 
-        /** {@code op}（{@code < <= > >=}）と定数の値で合う値。int・enum は値、double は {@link #key} の鍵。 */
+        /** {@code op}（{@code < <= > >=}）と定数の値で合う値。int・char・enum は値、double は {@link #key} の鍵。 */
         Space relational(String op, long c) {
             Space values = values();
             if (kind == Kind.DOUBLE) values = values.minus(point(NAN_KEY)); // NaN はどの比較にも合わない
@@ -300,6 +301,7 @@ final class Space {
                 return switch (kind) {
                     case BOOL -> v == 0 ? "false" : "true";
                     case INT -> Long.toString(v);
+                    case CHAR -> com.nishiyu.lunex.script.lang.syntax.Formatter.quote((char) v);
                     case ENUM -> {
                         Type.EnumType et = (Type.EnumType) type;
                         // 項目のある値を先に

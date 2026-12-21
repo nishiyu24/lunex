@@ -476,7 +476,28 @@ public final class BlockView {
             }
             case StringLit s -> {
                 cat = "value";
-                r.add(new Name(Formatter.quote(s.value), tree.id(s), "lit"));
+                r.add(new Name(s.raw != null ? s.raw : Formatter.quote(s.value), tree.id(s), "lit"));
+            }
+            case CharLit c -> {
+                cat = "value";
+                r.add(new Name(Formatter.quote(c.value), tree.id(c), "lit"));
+            }
+            case DefaultExpr d -> {
+                cat = "value";
+                r.kw("default");
+                if (d.type != null) r.punct("(").add(type(d.type)).punct(")");
+            }
+            case NameOf n -> {
+                cat = "value";
+                r.kw("nameof").punct("(").add(slot("target", n.target)).punct(")");
+            }
+            case NotNull n -> r.add(slot("operand", n.operand)).op("!");
+            // xs[^1]・xs[1..^1]（PC-6h）。省いた端には欄を出さない（範囲そのものを書き換えて足す）
+            case FromEnd f -> r.op("^").add(slot("operand", f.operand));
+            case RangeExpr x -> {
+                if (x.start != null) r.add(slot("start", x.start));
+                r.op("..");
+                if (x.end != null) r.add(slot("end", x.end));
             }
             case InterpolatedString s -> {
                 cat = "value";

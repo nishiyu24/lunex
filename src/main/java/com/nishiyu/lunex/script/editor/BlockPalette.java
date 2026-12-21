@@ -83,8 +83,15 @@ public final class BlockPalette {
         out.add(stmt("variable", "variable", "int", "int count = 0;", "整数の変数", "Integer variable"));
         out.add(stmt("variable", "variable", "double", "double value = 0.0;", "小数の変数", "Decimal variable"));
         out.add(stmt("variable", "variable", "string", "string text = \"\";", "文字列の変数", "String variable"));
+        out.add(stmt("variable", "variable", "char", "char letter = 'a';", "文字 1 つの変数", "Variable holding one character"));
         out.add(stmt("variable", "variable", "bool", "bool flag = false;", "真偽の変数", "Boolean variable"));
         out.add(stmt("variable", "variable", "var", "var data = 0;", "型を初期値から決める変数", "Variable typed by its initial value"));
+        out.add(stmt("variable", "variable", "HashSet", "var seen = new HashSet<string>();", "重なりのない集まり（Add・Contains・Remove）",
+                "Collection without duplicates (Add, Contains, Remove)"));
+        out.add(stmt("variable", "variable", "Queue", "var queue = new Queue<int>();", "先に入れたものから取り出す列（Enqueue・Dequeue）",
+                "First-in, first-out queue (Enqueue, Dequeue)"));
+        out.add(stmt("variable", "variable", "Stack", "var stack = new Stack<int>();", "後に入れたものから取り出す山（Push・Pop）",
+                "Last-in, first-out stack (Push, Pop)"));
         out.add(stmt("variable", "variable", "var (a, b)", "var (a, b) = (0, 0);", "タプル・record を分けて変数に入れる",
                 "Splits a tuple or record into variables"));
         out.add(stmt("variable", "variable", "const", "const int LIMIT = 10;", "変えない値", "Constant value"));
@@ -96,6 +103,8 @@ public final class BlockPalette {
         if (decls.globals().containsKey("Console")) {
             out.add(new Item("console", "call", "Console.WriteLine", "Console.WriteLine(\"\");", null,
                     new Doc("文字を記録に出す（1 行）", "Writes a line to the log"), "void (object? value)"));
+            out.add(new Item("console", "call", "Console.Write", "Console.Write(\"\");", null,
+                    new Doc("文字を記録に出す（改行しない。次に書く文字は同じ行に続く）", "Writes to the log without ending the line"), "void (object? value)"));
         }
         if (decls.globals().containsKey("Wait")) {
             boolean canAwait = host == HostKind.MOB;
@@ -103,6 +112,7 @@ public final class BlockPalette {
                     new Doc("tick 数だけ待つ（async の関数の中で await する）", "Waits for ticks (await it inside an async function)"), "Task (int ticks)"));
         }
         for (String[] v : new String[][]{{"0", "整数", "Integer"}, {"0.0", "小数", "Decimal"}, {"\"\"", "文字列", "String"},
+                {"'a'", "文字 1 つ", "Character"},
                 {"(0, 0)", "値の組（タプル）", "Tuple"}, {"true", "真", "True"}, {"false", "偽", "False"}, {"null", "値なし", "No value"},
                 {"$\"{0:F1}\"", "数を書式で文字にする（F1 は小数点以下 1 桁、N0 は 3 桁区切り、P0 は %）", "Number as text with a format (F1: one decimal, N0: thousands separators, P0: percent)"},
                 {"int.Parse(\"0\")", "文字を整数として読む（読めなければ誤り）", "Reads text as an integer (an error if it is not one)"},
@@ -115,7 +125,11 @@ public final class BlockPalette {
                 {"a is …", "0 is > 0", "パターンに合うか（is null・is > 0 and < 10・is Mob m）", "Whether the value matches a pattern (is null, is > 0 and < 10, is Mob m)"},
                 {"a switch { … }", "0 switch { 0 => \"zero\", _ => \"other\" }", "パターンで値を選ぶ（すべての値を扱う。_ は残りすべて）",
                         "Chooses a value by pattern (must handle every value; _ matches the rest)"},
-                {"a with { … }", "value with { X = 0 }", "record の写しを作り、書いた項目だけを変える", "Copies a record, changing only the listed properties"}}) {
+                {"a with { … }", "value with { X = 0 }", "record の写しを作り、書いた項目だけを変える", "Copies a record, changing only the listed properties"},
+                {"a[^1]", "value[^1]", "配列・List・文字列の後ろから 1 番目", "Last element of an array, List or string"},
+                {"a[1..3]", "value[1..3]", "1 番目から 3 番目の前までの写し（端は省ける）", "Copy of elements 1 up to, but not including, 3 (either end can be left out)"},
+                {"a!", "value!", "null でないとみなす（実行時には確かめない）", "Treats the value as not null (not checked at run time)"},
+                {"nameof(a)", "nameof(value)", "名前を文字列にする", "The name as a string"}}) {
             out.add(new Item("operator", "operator", v[0], null, v[1], new Doc(v[2], v[3]), ""));
         }
         return out;
@@ -192,9 +206,10 @@ public final class BlockPalette {
                 case "int" -> "0";
                 case "double" -> "0.0";
                 case "string" -> "\"\"";
+                case "char" -> "'a'";
                 case "bool" -> "false";
                 case "dynamic" -> "null";
-                case "Dictionary", "List" -> "new()";
+                case "Dictionary", "List", "HashSet", "Queue", "Stack", "StringBuilder" -> "new()";
                 case "Action", "Func" -> {
                     int arity = n.args.size() - (n.name.equals("Func") ? 1 : 0);
                     List<String> ps = new ArrayList<>();

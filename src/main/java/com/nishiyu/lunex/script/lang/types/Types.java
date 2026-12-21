@@ -13,6 +13,7 @@ public final class Types {
     public static final Type DOUBLE = Type.Prim.DOUBLE;
     public static final Type BOOL = Type.Prim.BOOL;
     public static final Type STRING = Type.Prim.STRING;
+    public static final Type CHAR = Type.Prim.CHAR;
     public static final Type NULL = Type.Special.NULL;
     public static final Type VOID = Type.Special.VOID;
     public static final Type JSON = Type.Special.JSON;
@@ -20,6 +21,8 @@ public final class Types {
     public static final Type NEVER = Type.Special.NEVER;
     /** 文字にできる値（{@code Console.WriteLine} の引数。表示は {@code object?}）。標準の宣言だけに使う。 */
     public static final Type PRINTABLE = Type.Special.PRINTABLE;
+    /** {@code StringBuilder}（PC-6h）。 */
+    public static final Type BUILDER = Type.Special.BUILDER;
 
     private Types() {
     }
@@ -30,7 +33,7 @@ public final class Types {
 
     /**
      * 和の型。入れ子を平らにし、重複・{@code NEVER} を除く。1 つなら そのもの。
-     * int と double が並ぶと double にまとめる（C# の共通の型: int は暗黙に double になる）。
+     * int と double が並ぶと double に、char と int なら int にまとめる（C# の共通の型: char は int に、int は double に暗黙に変わる）。
      */
     public static Type union(Iterable<Type> types) {
         Set<Type> members = new LinkedHashSet<>();
@@ -39,6 +42,7 @@ public final class Types {
         // 文字列リテラルは string に含まれる
         if (members.contains(STRING)) members.removeIf(t -> t instanceof Type.StringLiteral);
         if (members.contains(DOUBLE)) members.remove(INT);
+        if (members.contains(DOUBLE) || members.contains(INT)) members.remove(CHAR);
         if (members.size() > 1) members.remove(NEVER);
         if (members.isEmpty()) return NEVER;
         if (members.size() == 1) return members.iterator().next();
@@ -66,6 +70,11 @@ public final class Types {
         return t == INT || t == DOUBLE;
     }
 
+    /** 数として計算できる型（char は int になる。PC-6h）。 */
+    public static boolean isArithmetic(Type t) {
+        return isNumeric(t) || t == CHAR;
+    }
+
     /** null を除いた型。 */
     public static Type nonNull(Type t) {
         if (t instanceof Type.Union u) {
@@ -88,6 +97,7 @@ public final class Types {
             case Type.Array a -> new Type.Array(widen(a.element()));
             case Type.ListOf l -> new Type.ListOf(widen(l.element()));
             case Type.Seq q -> new Type.Seq(widen(q.element()), q.ordered());
+            case Type.Coll c -> new Type.Coll(c.kind(), widen(c.element()));
             // 名前のある record の項目は宣言の型そのもの（広げる所がない。自分を項目に持つ record を辿らない）
             case Type.Obj o when o.name() == null -> {
                 java.util.LinkedHashMap<String, Type.Field> fields = new java.util.LinkedHashMap<>();
@@ -105,6 +115,7 @@ public final class Types {
             case Type.Array a -> containsNever(a.element());
             case Type.ListOf l -> containsNever(l.element());
             case Type.Seq q -> containsNever(q.element());
+            case Type.Coll c -> containsNever(c.element());
             case Type.MapOf m -> containsNever(m.key()) || containsNever(m.value());
             case Type.PairOf p -> containsNever(p.key()) || containsNever(p.value());
             case Type.Tuple x -> x.elements().stream().anyMatch(Types::containsNever);
@@ -137,6 +148,7 @@ public final class Types {
             case Type.Array a -> display(a.element()) + "[]";
             case Type.ListOf l -> "List<" + display(l.element()) + ">";
             case Type.Seq q -> (q.ordered() ? "IOrderedEnumerable<" : "IEnumerable<") + display(q.element()) + ">";
+            case Type.Coll c -> c.kind().text() + "<" + display(c.element()) + ">";
             case Type.MapOf m -> "Dictionary<" + display(m.key()) + ", " + display(m.value()) + ">";
             case Type.PairOf p -> "KeyValuePair<" + display(p.key()) + ", " + display(p.value()) + ">";
             case Type.Tuple x -> {
@@ -212,7 +224,7 @@ public final class Types {
 
     /**
      * {@code from} の値を {@code to} の場所に入れられるか。{@code json} は境界の検査付きでどの値の型にもなれる。
-     * 数値は int → double だけ暗黙に変わる（逆は {@code (int)x} と書く）。
+     * 数値は char → int → double だけ暗黙に変わる（逆は {@code (int)x} と書く）。
      */
     public static boolean isAssignable(Type from, Type to) {
         if (from.equals(to) || from == ERROR || to == ERROR || from == NEVER) return true;
@@ -228,14 +240,17 @@ public final class Types {
         if (to == JSON) return isJsonCompatible(from);
         if (to == PRINTABLE) return isPrintable(from);
         return switch (to) {
-            case Type.Prim p -> (p == STRING && from instanceof Type.StringLiteral) || (p == DOUBLE && from == INT);
+            case Type.Prim p -> (p == STRING && from instanceof Type.StringLiteral) || (p == DOUBLE && (from == INT || from == CHAR))
+                    || (p == INT && from == CHAR);
             case Type.Array a -> from instanceof Type.Array fa && invariant(fa.element(), a.element());
             case Type.ListOf l -> from instanceof Type.ListOf fl && invariant(fl.element(), l.element());
+            case Type.Coll c -> from instanceof Type.Coll fc && fc.kind() == c.kind() && invariant(fc.element(), c.element());
             // IEnumerable<T> は配列・List<T>・並びを読むだけ（要素の型は同じものに限る。C# の共変性は扱わない）
             // IOrderedEnumerable<T> には OrderBy の結果だけを渡せる
             case Type.Seq q -> switch (from) {
                 case Type.Array fa -> !q.ordered() && invariant(fa.element(), q.element());
                 case Type.ListOf fl -> !q.ordered() && invariant(fl.element(), q.element());
+                case Type.Coll fc -> !q.ordered() && invariant(fc.element(), q.element());
                 case Type.Seq fq -> (fq.ordered() || !q.ordered()) && invariant(fq.element(), q.element());
                 // Dictionary<K, V> は IEnumerable<KeyValuePair<K, V>>（PC-6e）
                 case Type.MapOf fm -> !q.ordered() && invariant(new Type.PairOf(fm.key(), fm.value()), q.element());
@@ -299,6 +314,7 @@ public final class Types {
             case Type.Array a -> new Type.Array(mapNames(a.element(), other instanceof Type.Array o ? o.element() : null));
             case Type.ListOf l -> new Type.ListOf(mapNames(l.element(), other instanceof Type.ListOf o ? o.element() : null));
             case Type.Seq q -> new Type.Seq(mapNames(q.element(), other instanceof Type.Seq o ? o.element() : null), q.ordered());
+            case Type.Coll c -> new Type.Coll(c.kind(), mapNames(c.element(), other instanceof Type.Coll o ? o.element() : null));
             case Type.MapOf m -> {
                 Type.MapOf o = other instanceof Type.MapOf x ? x : null;
                 yield new Type.MapOf(mapNames(m.key(), o == null ? null : o.key()), mapNames(m.value(), o == null ? null : o.value()));
@@ -345,6 +361,7 @@ public final class Types {
             case Type.Array a -> containsDynamic(a.element());
             case Type.ListOf l -> containsDynamic(l.element());
             case Type.Seq q -> containsDynamic(q.element());
+            case Type.Coll c -> containsDynamic(c.element());
             case Type.MapOf m -> containsDynamic(m.key()) || containsDynamic(m.value());
             case Type.PairOf p -> containsDynamic(p.key()) || containsDynamic(p.value());
             case Type.Tuple x -> x.elements().stream().anyMatch(Types::containsDynamic);
@@ -367,6 +384,7 @@ public final class Types {
             case Type.Array a -> size(a.element());
             case Type.ListOf l -> size(l.element());
             case Type.Seq q -> size(q.element());
+            case Type.Coll c -> size(c.element());
             case Type.Task task -> size(task.result());
             case Type.MapOf m -> size(m.key()) + size(m.value());
             case Type.PairOf p -> size(p.key()) + size(p.value());
@@ -393,11 +411,11 @@ public final class Types {
         return t instanceof Type.Tuple || t instanceof Type.PairOf;
     }
 
-    /** int の値を double にする所があるか（タプルの要素を含む。{@code (int, int)} を {@code (double, double)} に入れるとき）。 */
+    /** int の値を double に、char の値を int・double にする所があるか（タプルの要素を含む。{@code (int, int)} を {@code (double, double)} に入れるとき）。 */
     public static boolean needsConversion(Type from, Type to) {
         Type f = nonNull(widen(from));
         Type t = nonNull(to);
-        if (f == INT && t == DOUBLE) return true;
+        if ((f == INT || f == CHAR) && t == DOUBLE || f == CHAR && t == INT) return true;
         if (!(f instanceof Type.Tuple a) || !(t instanceof Type.Tuple b) || a.elements().size() != b.elements().size()) return false;
         for (int i = 0; i < a.elements().size(); i++) if (needsConversion(a.elements().get(i), b.elements().get(i))) return true;
         return false;
@@ -453,11 +471,11 @@ public final class Types {
     }
 
     /** 文字にできる値の型（数・bool・文字列・{@code dynamic}・null と、それらの {@code T?}）。{@code Console.WriteLine} と文字列の連結・埋め込み。 */
-    /** {@code Dictionary} の鍵にできる型（値で比べられる int・double・bool・string・enum と、それらのタプル。総称の型の変数も）。 */
+    /** {@code Dictionary} の鍵にできる型（値で比べられる int・double・bool・string・char・enum と、それらのタプル。総称の型の変数も）。 */
     public static boolean isDictionaryKey(Type t) {
         // タプルは要素がすべて鍵にできる型（null になりうる型も可）なら値で比べられる（PC-6e）
         if (t instanceof Type.Tuple x) return x.elements().stream().allMatch(e -> isDictionaryKey(nonNull(e)));
-        return t == INT || t == DOUBLE || t == BOOL || t == STRING || t == ERROR || t instanceof Type.TypeVar || t instanceof Type.EnumType;
+        return t == INT || t == DOUBLE || t == BOOL || t == STRING || t == CHAR || t == ERROR || t instanceof Type.TypeVar || t instanceof Type.EnumType;
     }
 
     public static boolean isPrintable(Type t) {
@@ -469,7 +487,7 @@ public final class Types {
         return switch (t) {
             case Type.Prim p -> true;
             case Type.StringLiteral s -> true;
-            case Type.Special s -> s == NULL || s == JSON || s == ERROR || s == NEVER || s == PRINTABLE;
+            case Type.Special s -> s == NULL || s == JSON || s == ERROR || s == NEVER || s == PRINTABLE || s == BUILDER;
             case Type.Union u -> u.members().stream().allMatch(m -> isPrintable(m, visiting));
             // enum は C# と同じく項目の名前（定義にない値なら数）の文字になる
             case Type.EnumType e -> true;
@@ -501,7 +519,7 @@ public final class Types {
 
     private static boolean isJsonTarget(Type to, Set<String> visiting) {
         return switch (to) {
-            case Type.Prim p -> true;
+            case Type.Prim p -> p != CHAR; // JSON に文字の型はない（PC-6h）
             case Type.Special s -> s == NULL || s == JSON || s == ERROR || s == PRINTABLE;
             case Type.StringLiteral s -> true;
             case Type.Array a -> isJsonTarget(a.element(), visiting);
@@ -525,6 +543,7 @@ public final class Types {
 
     /** {@code ==} で比べて等しくなりうるか（重なりがあるか）。 */
     public static boolean overlaps(Type a, Type b) {
+        if (a == JSON && nonNull(b) == CHAR || b == JSON && nonNull(a) == CHAR) return false; // dynamic に char は入らない（PC-6h）
         if (a == ERROR || b == ERROR || a == JSON || b == JSON || a == NEVER || b == NEVER) return true;
         if (a instanceof Type.Union u) return u.members().stream().anyMatch(m -> overlaps(m, b));
         if (b instanceof Type.Union u) return u.members().stream().anyMatch(m -> overlaps(a, m));
@@ -549,12 +568,13 @@ public final class Types {
     // 型引数
     // ==================================================================
 
-    /** {@code foreach} で読める並び（配列・{@code List<T>}・{@code IEnumerable<T>}・{@code Dictionary<K, V>}）の要素の型。並びでなければ null。 */
+    /** {@code foreach} で読める並び（配列・{@code List<T>}・{@code IEnumerable<T>}・{@code Dictionary<K, V>}・{@code HashSet<T>} など）の要素の型。並びでなければ null（文字列は LINQ に渡せないので含めない）。 */
     public static Type elementOf(Type t) {
         return switch (t) {
             case Type.Array a -> a.element();
             case Type.ListOf l -> l.element();
             case Type.Seq q -> q.element();
+            case Type.Coll c -> c.element();
             case Type.MapOf m -> new Type.PairOf(m.key(), m.value());
             default -> null;
         };
@@ -562,7 +582,7 @@ public final class Types {
 
     /** 値の型（{@code default} が 0・0.0・false・値 0 の enum で、null にならない）か。C# の {@code default(T)} を返す関数を値の型に使わないために見る。 */
     public static boolean isValueType(Type t) {
-        return t == INT || t == DOUBLE || t == BOOL || t instanceof Type.EnumType || isStruct(t);
+        return t == INT || t == DOUBLE || t == BOOL || t == CHAR || t instanceof Type.EnumType || isStruct(t);
     }
 
     public static boolean containsTypeVar(Type t) {
@@ -571,6 +591,7 @@ public final class Types {
             case Type.Array a -> containsTypeVar(a.element());
             case Type.ListOf l -> containsTypeVar(l.element());
             case Type.Seq q -> containsTypeVar(q.element());
+            case Type.Coll c -> containsTypeVar(c.element());
             case Type.MapOf m -> containsTypeVar(m.key()) || containsTypeVar(m.value());
             case Type.PairOf p -> containsTypeVar(p.key()) || containsTypeVar(p.value());
             case Type.Tuple x -> x.elements().stream().anyMatch(Types::containsTypeVar);
@@ -590,6 +611,7 @@ public final class Types {
             case Type.Array a -> new Type.Array(substitute(a.element(), bindings));
             case Type.ListOf l -> new Type.ListOf(substitute(l.element(), bindings));
             case Type.Seq q -> new Type.Seq(substitute(q.element(), bindings), q.ordered());
+            case Type.Coll c -> new Type.Coll(c.kind(), substitute(c.element(), bindings));
             case Type.MapOf m -> new Type.MapOf(substitute(m.key(), bindings), substitute(m.value(), bindings));
             case Type.PairOf p -> new Type.PairOf(substitute(p.key(), bindings), substitute(p.value(), bindings));
             case Type.Tuple x -> new Type.Tuple(x.elements().stream().map(e -> substitute(e, bindings)).toList(), x.names());
@@ -635,6 +657,9 @@ public final class Types {
             }
             case Type.ListOf l -> {
                 if (actual instanceof Type.ListOf b) unify(l.element(), b.element(), bindings);
+            }
+            case Type.Coll c -> {
+                if (actual instanceof Type.Coll b) unify(c.element(), b.element(), bindings);
             }
             case Type.Seq q -> {
                 Type e = elementOf(actual);

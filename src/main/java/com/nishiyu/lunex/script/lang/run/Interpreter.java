@@ -506,6 +506,56 @@ final class Interpreter {
                 fr.push(v instanceof Double d ? (Object) StandardNatives.toInt(d) : v);
                 fr.pc = pc + 1;
             }
+            case Op.C2I -> {
+                Object v = fr.pop();
+                fr.push(v instanceof Character c ? (Object) (int) c : v);
+                fr.pc = pc + 1;
+            }
+            case Op.I2C -> {
+                Object v = fr.pop();
+                fr.push(v instanceof Integer i ? (Object) (char) (int) i : v);
+                fr.pc = pc + 1;
+            }
+            case Op.FROM_END -> {
+                int n = (Integer) fr.pop();
+                fr.push(lengthOf(fr.pop(), "^" + n) - n);
+                fr.pc = pc + 1;
+            }
+            case Op.SLICE -> {
+                int form = code[pc + 1];
+                int end = (form & Op.SLICE_END) != 0 ? (Integer) fr.pop() : 0;
+                int start = (form & Op.SLICE_START) != 0 ? (Integer) fr.pop() : 0;
+                fr.push(slice(fr.pop(), form, start, end));
+                fr.pc = pc + 2;
+            }
+            case Op.NEW_COLL -> {
+                int kind = code[pc + 1];
+                fr.push(kind == Op.NEW_BUILDER ? new ScriptBuilder(Values.text(fr.pop())) : new ScriptColl(Type.Coll.Kind.values()[kind]));
+                fr.pc = pc + 2;
+            }
+            case Op.GET_PROPERTY -> {
+                Object recv = fr.pop();
+                fr.pc = pc + 2;
+                String name = program.name(code[pc + 1]);
+                if (recv == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, name);
+                fr.push(getField(recv, name));
+            }
+            case Op.GET_ELEMENT -> {
+                Object idx = fr.pop();
+                Object obj = fr.pop();
+                requireIndexed(obj, idx);
+                fr.push(getIndex(obj, idx));
+                fr.pc = pc + 1;
+            }
+            case Op.SET_ELEMENT -> {
+                Object v = fr.pop();
+                Object idx = fr.pop();
+                Object obj = fr.pop();
+                requireIndexed(obj, idx);
+                setIndex(obj, idx, v);
+                fr.push(v);
+                fr.pc = pc + 1;
+            }
             case Op.E2I -> {
                 Object v = fr.pop();
                 fr.push(v instanceof EnumValue e ? (Object) e.value() : v);
@@ -611,6 +661,7 @@ final class Interpreter {
             case Op.GET_LIST_ITEM -> {
                 Object idx = fr.pop();
                 Object obj = fr.pop();
+                requireIndexed(obj, idx);
                 fr.push(listIndex(obj, idx, () -> getIndex(obj, idx)));
                 fr.pc = pc + 1;
             }
@@ -641,7 +692,8 @@ final class Interpreter {
                 Object[] args = popArgs(fr, argc);
                 Object recv = fr.pop();
                 fr.pc = pc + 3;
-                if (recv == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, name);
+                // 頭の $ は拡張メソッド（LINQ）と、並びを受け取る作り方（new List<T>(xs)）。C# では受け手も引数なので、null の例外が違う
+                if (recv == null) throw name.charAt(0) == '$' ? ScriptError.argumentNull("source") : new ScriptError(RuntimeCode.NULL_REFERENCE, name);
                 return afterCall(fr, callMethod(f, recv, name, args));
             }
             case Op.CALL_MODULE -> {
@@ -738,6 +790,7 @@ final class Interpreter {
             case Op.ARRAY_LEN -> {
                 Object v = fr.pop();
                 if (v instanceof ScriptArray a) fr.push(a.items.size());
+                else if (v instanceof String s) fr.push(s.length()); // foreach (char c in s)（PC-6h）
                 else if (v == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "foreach");
                 else throw new ScriptError(RuntimeCode.JSON_TYPE, "foreach", "array", describe(v));
                 fr.pc = pc + 1;
@@ -760,6 +813,7 @@ final class Interpreter {
                 Object v = fr.pop();
                 Object idx = fr.pop();
                 Object obj = fr.pop();
+                requireIndexed(obj, idx);
                 listIndex(obj, idx, () -> {
                     setIndex(obj, idx, v);
                     return null;
@@ -774,6 +828,10 @@ final class Interpreter {
                     case ScriptArray a -> {
                         fr.push(a);
                         fr.push(a.version);
+                    }
+                    case ScriptColl c -> {
+                        fr.push(c);
+                        fr.push(c.version);
                     }
                     case ScriptView w -> iterateMap(fr, w.source);
                     case ScriptMap m when m.record == null -> iterateMap(fr, m); // Dictionary は KeyValuePair の並び（PC-6e）
@@ -803,6 +861,20 @@ final class Interpreter {
                         fr.pc = pc + 6;
                     } else {
                         fr.pc = code[pc + 5];
+                    }
+                    return null;
+                }
+                if (src instanceof ScriptColl c) {
+                    if (c.version != (Integer) fr.locals[code[pc + 3]]) throw new ScriptError(RuntimeCode.COLLECTION_MODIFIED);
+                    int i = (Integer) fr.locals[code[pc + 4]];
+                    Object item = Values.UNSET;
+                    while (item == Values.UNSET && i < c.places()) item = c.at(i++); // HashSet から消した要素の場所は飛ばす
+                    fr.locals[code[pc + 4]] = i;
+                    if (item == Values.UNSET) {
+                        fr.pc = code[pc + 5];
+                    } else {
+                        fr.push(item);
+                        fr.pc = pc + 6;
                     }
                     return null;
                 }
@@ -842,10 +914,11 @@ final class Interpreter {
         fr.push(m.version);
     }
 
-    /** タプルの int の要素のうち、{@code t} の要素が double のものを double にする（{@code (int, int)} を {@code (double, double)} に入れるとき。PC-6e）。 */
+    /** タプルの int・char の要素を、{@code t} の要素の型（double・int）に合わせる（{@code (int, int)} を {@code (double, double)} に入れるとき。PC-6e）。 */
     private static Object convertTuple(Object v, Type t) {
         Type to = Types.nonNull(t);
-        if (to == Types.DOUBLE) return v instanceof Integer i ? (Object) (double) i : v;
+        if (to == Types.DOUBLE) return v instanceof Integer i ? (Object) (double) i : v instanceof Character c ? (Object) (double) c : v;
+        if (to == Types.INT) return v instanceof Character c ? (Object) (int) c : v;
         if (!(to instanceof Type.Tuple x) || !(v instanceof ScriptTuple s)) return v;
         Object[] items = new Object[s.items.length];
         for (int i = 0; i < items.length; i++) items[i] = convertTuple(s.items[i], x.elements().get(i));
@@ -943,6 +1016,10 @@ final class Interpreter {
     private Object callNative(Natives.Entry e, String name, Object receiver, Object[] args) {
         if (e == null) throw new ScriptError(RuntimeCode.MISSING_NATIVE, name);
         if (budget != null) budget.remaining -= e.cost() - 1;
+        for (int i = 0; i < args.length; i++) {
+            // null を渡せない引数には、null! と書いたときだけ null が来る（PC-6h）
+            if (args[i] == null && !natives.acceptsNull(e.key(), i)) throw ScriptError.argumentNull(name);
+        }
         Object r;
         try {
             r = e.function().call(new NativeCall(inst, budget, e.key(), receiver, args));
@@ -972,6 +1049,8 @@ final class Interpreter {
         return switch (recv) {
             case null -> throw new ScriptError(RuntimeCode.NULL_REFERENCE, name);
             case String s -> name.equals("Length") ? (Object) s.length() : new MethodRef(s, name);
+            case ScriptColl c -> name.equals("Count") ? (Object) c.size() : new MethodRef(c, name);
+            case ScriptBuilder b -> name.equals("Length") ? (Object) b.text.length() : new MethodRef(b, name);
             case ScriptArray a -> name.equals("Length") || name.equals("Count") ? (Object) a.items.size() : new MethodRef(a, name);
             case ScriptMap m -> switch (name) {
                 case "Count" -> m.entries.size();
@@ -1016,6 +1095,47 @@ final class Interpreter {
                 : new ScriptError(RuntimeCode.RECORD_NO_PROPERTY, m.record, name);
     }
 
+    /** 型の決まった受け手が null（{@code null!} で入る）なら、dynamic と違って NullReferenceException。 */
+    private static void requireIndexed(Object obj, Object idx) {
+        if (obj == null) throw new ScriptError(RuntimeCode.NULL_REFERENCE, "[" + Values.display(idx) + "]");
+    }
+
+    private static int lengthOf(Object obj, String what) {
+        return switch (obj) {
+            case ScriptArray a -> a.items.size();
+            case String s -> s.length();
+            case null -> throw new ScriptError(RuntimeCode.NULL_REFERENCE, "[" + what + "]");
+            default -> throw new ScriptError(RuntimeCode.JSON_NOT_CONTAINER, "[" + what + "]", describe(obj));
+        };
+    }
+
+    /**
+     * {@code xs[a..b]}（PC-6h）。配列は {@code RuntimeHelpers.GetSubArray}、文字列は {@code Substring}、List は {@code Slice}（{@code GetRange}）と
+     * 同じ範囲の検査と例外。
+     */
+    private Object slice(Object obj, int form, int a, int b) {
+        boolean list = (form & Op.SLICE_LIST) != 0;
+        boolean string = (form & Op.SLICE_STRING) != 0;
+        String what = ((form & Op.SLICE_START) == 0 ? "" : ((form & Op.SLICE_START_FROM_END) != 0 ? "^" : "") + a) + ".."
+                + ((form & Op.SLICE_END) == 0 ? "" : ((form & Op.SLICE_END_FROM_END) != 0 ? "^" : "") + b);
+        if (!list && !string) {
+            // 配列は System.Index を作る所で負の数が誤りになる（元が null かを見るより先）
+            if (a < 0 || b < 0) throw outOfRange("[" + what + "]", "negative index");
+            if (obj == null) throw ScriptError.argumentNull("[" + what + "]");
+        }
+        int length = lengthOf(obj, what);
+        int start = (form & Op.SLICE_START_FROM_END) != 0 ? length - a : a;
+        int end = (form & Op.SLICE_END) == 0 ? length : (form & Op.SLICE_END_FROM_END) != 0 ? length - b : b;
+        int count = end - start;
+        if (start < 0 || count < 0 || length - start < count) {
+            ScriptError e = outOfRange("[" + what + "]", "length " + length);
+            throw list && start >= 0 && count >= 0 ? e.as("ArgumentException") : e;
+        }
+        charge(count / 16);
+        if (obj instanceof String s) return s.substring(start, end);
+        return new ScriptArray(((ScriptArray) obj).items.subList(start, end));
+    }
+
     private Object getIndex(Object obj, Object idx) {
         switch (obj) {
             case null -> throw ScriptError.nullDynamic("[" + Values.display(idx) + "]");
@@ -1023,6 +1143,10 @@ final class Interpreter {
                 if (!(idx instanceof Integer i)) throw new ScriptError(RuntimeCode.JSON_TYPE, "[" + Values.display(idx) + "]", "int", describe(idx));
                 if (i < 0 || i >= a.items.size()) throw new ScriptError(RuntimeCode.INDEX_OUT_OF_RANGE, i, a.items.size());
                 return a.items.get(i);
+            }
+            case String s when idx instanceof Integer i -> {
+                if (i < 0 || i >= s.length()) throw new ScriptError(RuntimeCode.INDEX_OUT_OF_RANGE, i, s.length());
+                return s.charAt(i);
             }
             case ScriptMap m -> {
                 if (!(idx instanceof String)) throw new ScriptError(RuntimeCode.JSON_TYPE, "[" + Values.display(idx) + "]", "string", describe(idx));
@@ -1069,10 +1193,16 @@ final class Interpreter {
             case Namespace n when n.name().equals("Array") && StandardNatives.ARRAY_LOOPS.contains(name) -> arrayStatic(f, name, args);
             // string.Join(区切り, LINQ の並び) は並びを列挙する（関数を呼ぶので枠で動かす。PC-6c）
             case Namespace n when n.name().equals("string") && name.equals("Join") && args.length == 2 && args[1] instanceof Linq.Seq q ->
-                    startLinq(f, Linq.join((String) args[0], q), null);
+                    startLinq(f, Linq.join(Values.text(args[0]), q), null);
             case Namespace n -> callNative(natives.entry(n.name() + "." + name), n.name() + "." + name, n, args);
             case HostValue h -> callNative(natives.hostMember(h.hostType(), name), h.hostType() + "." + name, h, args);
             case String s -> stringMethod(s, name, args);
+            case Character c -> {
+                if (!name.equals("ToString")) throw new ScriptError(RuntimeCode.MISSING_NATIVE, "char." + name);
+                yield c.toString();
+            }
+            case ScriptColl c -> collMethod(f, c, name, args);
+            case ScriptBuilder b -> builderMethod(b, name, args);
             case Integer i -> numberMethod(i, name, args);
             case Double d -> numberMethod(d, name, args);
             case Boolean b -> {
@@ -1118,10 +1248,11 @@ final class Interpreter {
     private Object stringMethod(String s, String name, Object[] args) {
         charge(s.length() / 32);
         Object r = switch (name) {
-            case "Contains" -> s.contains((String) args[0]);
-            case "StartsWith" -> s.startsWith((String) args[0]);
-            case "EndsWith" -> s.endsWith((String) args[0]);
-            case "IndexOf" -> s.indexOf((String) args[0]);
+            // 引数は文字列か char（PC-6h）
+            case "Contains" -> s.contains(textArg(args[0]));
+            case "StartsWith" -> s.startsWith(textArg(args[0]));
+            case "EndsWith" -> s.endsWith(textArg(args[0]));
+            case "IndexOf" -> s.indexOf(textArg(args[0]));
             case "Substring" -> {
                 int start = (Integer) args[0];
                 int len = args.length > 1 && args[1] != Values.UNSET ? (Integer) args[1] : s.length() - start;
@@ -1132,19 +1263,22 @@ final class Interpreter {
             }
             case "ToUpper" -> Casing.upper(s);
             case "ToLower" -> Casing.lower(s);
-            case "Trim" -> trim(s);
-            case "Split" -> split(s, (String) args[0]);
-            case "Replace" -> {
-                String old = (String) args[0];
-                if (old.isEmpty()) throw new ScriptError(RuntimeCode.INVALID_ARGUMENT, "Replace", "oldValue is empty");
-                yield s.replace(old, (String) args[1]);
+            case "Trim" -> args.length == 0 ? trim(s) : trim(s, (Character) args[0]);
+            case "Split" -> split(s, Values.text(args[0])); // null は区切りなし（空と同じ）
+            case "Replace" -> replace(s, args);
+            case "ToCharArray" -> {
+                checkSize(s.length());
+                charge(s.length() / 16);
+                List<Object> chars = new ArrayList<>(s.length());
+                for (int i = 0; i < s.length(); i++) chars.add(s.charAt(i));
+                yield new ScriptArray(chars);
             }
             case "PadLeft", "PadRight" -> {
                 int width = (Integer) args[0];
                 if (width < 0) throw outOfRange(name, "totalWidth " + width);
                 if (width > limits.maxStringLength()) throw new ScriptError(RuntimeCode.STRING_TOO_LONG, limits.maxStringLength());
                 if (s.length() >= width) yield s;
-                String pad = " ".repeat(width - s.length());
+                String pad = (args.length > 1 ? args[1].toString() : " ").repeat(width - s.length());
                 yield name.equals("PadLeft") ? pad + s : s + pad;
             }
             case "ToString" -> s;
@@ -1154,16 +1288,32 @@ final class Interpreter {
         return r;
     }
 
-    /** C# の {@code char.IsWhiteSpace}（空白の区分・行と段落の区切り・U+0009〜U+000D・U+0085）。 */
-    private static boolean isWhiteSpace(char c) {
-        return Character.isSpaceChar(c) || (c >= 0x09 && c <= 0x0D) || c == 0x85;
+    /** 探す文字列か char（null は {@code null!} で来たときだけ）。 */
+    private static String textArg(Object v) {
+        if (v == null) throw ScriptError.argumentNull("value");
+        return v.toString();
+    }
+
+    /** {@code Replace}（文字列と StringBuilder。新しい方の null は空と同じ）。 */
+    private static String replace(String s, Object[] args) {
+        String old = textArg(args[0]);
+        if (old.isEmpty()) throw new ScriptError(RuntimeCode.INVALID_ARGUMENT, "Replace", "oldValue is empty");
+        return s.replace(old, Values.text(args[1]));
+    }
+
+    private static String trim(String s, char c) {
+        int start = 0;
+        int end = s.length();
+        while (start < end && s.charAt(start) == c) start++;
+        while (end > start && s.charAt(end - 1) == c) end--;
+        return s.substring(start, end);
     }
 
     static String trim(String s) {
         int start = 0;
         int end = s.length();
-        while (start < end && isWhiteSpace(s.charAt(start))) start++;
-        while (end > start && isWhiteSpace(s.charAt(end - 1))) end--;
+        while (start < end && Chars.isWhiteSpace(s.charAt(start))) start++;
+        while (end > start && Chars.isWhiteSpace(s.charAt(end - 1))) end--;
         return s.substring(start, end);
     }
 
@@ -1192,6 +1342,180 @@ final class Interpreter {
         if (!name.equals("ToString")) throw new ScriptError(RuntimeCode.MISSING_NATIVE, Values.typeName(n) + "." + name);
         if (!present(args, 0)) return Values.text(n);
         return Formats.number(n, (String) args[0]);
+    }
+
+    // ---- StringBuilder（PC-6h） ----
+
+    private Object builderMethod(ScriptBuilder b, String name, Object[] args) {
+        StringBuilder sb = b.text;
+        charge(sb.length() / (name.equals("Append") || name.equals("AppendLine") ? 1024 : 32));
+        switch (name) {
+            case "Append" -> {
+                if (args.length > 1) {
+                    int n = (Integer) args[1];
+                    if (n < 0) throw outOfRange("Append", "repeatCount " + n);
+                    checkGrowth(sb, n);
+                    charge(n / 32);
+                    sb.repeat((Character) args[0], n);
+                } else {
+                    append(sb, sb.length(), Values.text(args[0]));
+                }
+            }
+            case "AppendLine" -> append(sb, sb.length(), (args.length == 0 ? "" : Values.text(args[0])) + "\n");
+            case "Insert" -> {
+                int at = (Integer) args[0];
+                if (at < 0 || at > sb.length()) throw outOfRange("Insert", "index " + at, "Length " + sb.length());
+                append(sb, at, Values.text(args[1]));
+            }
+            case "Remove" -> {
+                int start = (Integer) args[0];
+                int n = (Integer) args[1];
+                if (start < 0 || n < 0 || n > sb.length() - start) throw outOfRange("Remove", "startIndex " + start, "length " + n, "Length " + sb.length());
+                sb.delete(start, start + n);
+            }
+            case "Replace" -> {
+                String s = replace(sb.toString(), args);
+                inst.checkString(s);
+                sb.setLength(0);
+                sb.append(s);
+            }
+            case "Clear" -> sb.setLength(0);
+            case "ToString" -> {
+                return sb.toString();
+            }
+            default -> throw new ScriptError(RuntimeCode.MISSING_NATIVE, "StringBuilder." + name);
+        }
+        return b;
+    }
+
+    private void append(StringBuilder sb, int at, String text) {
+        checkGrowth(sb, text.length());
+        charge(text.length() / 32);
+        sb.insert(at, text);
+    }
+
+    private void checkGrowth(StringBuilder sb, int more) {
+        if ((long) sb.length() + more > limits.maxStringLength()) throw new ScriptError(RuntimeCode.STRING_TOO_LONG, limits.maxStringLength());
+    }
+
+    // ---- HashSet・Queue・Stack（PC-6h） ----
+
+    private Object collMethod(Fiber f, ScriptColl c, String name, Object[] args) {
+        switch (name) {
+            case "Contains" -> {
+                if (c.set == null) charge(c.size() / 16);
+                return c.contains(args[0]);
+            }
+            case "Clear" -> {
+                c.clear();
+                return null;
+            }
+            // HashSet
+            case "Add" -> {
+                if (c.contains(args[0])) return false;
+                checkSize(c.size() + 1);
+                return c.add(args[0]);
+            }
+            case "Remove" -> {
+                return c.remove(args[0]);
+            }
+            case "UnionWith" -> {
+                Object other = operand(args[0]);
+                if (other instanceof Linq.Seq q) return startLinq(f, Linq.addAll(c, q, false), null);
+                addEach(c, other);
+                return null;
+            }
+            case "ExceptWith" -> {
+                Object other = operand(args[0]);
+                if (c.size() == 0) return null;
+                if (other == c) {
+                    c.clear();
+                    return null;
+                }
+                if (other instanceof Linq.Seq q) return startLinq(f, Linq.removeAll(c, q), null);
+                List<Object> items = ScriptSeqs.items(other);
+                charge(items.size() / 4);
+                items.forEach(c::remove);
+                return null;
+            }
+            case "IntersectWith" -> {
+                Object other = operand(args[0]);
+                if (c.size() == 0 || other == c) return null;
+                if (isCollection(other) && Linq.nonEnumeratedCount(other) == 0) {
+                    c.clear();
+                    return null;
+                }
+                if (other instanceof Linq.Seq q) return startLinq(f, Linq.intersect(c, q), null);
+                List<Object> items = ScriptSeqs.items(other);
+                charge((items.size() + c.places()) / 4);
+                int[] marks = new int[(c.places() >> 5) + 1];
+                for (Object v : items) c.mark(marks, v);
+                c.retain(marks, c.places());
+                return null;
+            }
+            // Queue・Stack
+            case "Enqueue", "Push" -> {
+                checkSize(c.size() + 1);
+                c.push(args[0]);
+                return null;
+            }
+            case "Dequeue", "Pop", "Peek" -> {
+                if (c.size() == 0) throw new ScriptError(RuntimeCode.EMPTY_COLLECTION, c.kind.text());
+                return name.equals("Peek") ? c.peek() : c.take();
+            }
+            // 取り出せたかと要素（変数への代入はコンパイラーの出す命令がする）
+            case "TryDequeue", "TryPop", "TryPeek" -> {
+                boolean found = c.size() > 0;
+                Object v = !found ? null : name.equals("TryPeek") ? c.peek() : c.take();
+                return new ScriptTuple(new Object[]{found, v}, false);
+            }
+            default -> {
+                return linqMethod(f, c, name, args);
+            }
+        }
+    }
+
+    private static Object operand(Object other) {
+        if (other == null) throw ScriptError.argumentNull("other");
+        return other instanceof ScriptMap m ? ScriptView.pairs(m) : other;
+    }
+
+    /** .NET の {@code ICollection<T>} か（読まずに数が分かり、まとめて写せる。Queue・Stack と LINQ の並びは違う）。 */
+    private static boolean isCollection(Object v) {
+        return v instanceof ScriptArray || v instanceof ScriptView || v instanceof Linq.ListSkipTakeSeq
+                || v instanceof ScriptColl c && c.set != null;
+    }
+
+    private void addEach(ScriptColl set, Object source) {
+        if (source == set) return; // どれも重なりなので変わらない
+        List<Object> items = ScriptSeqs.items(source);
+        charge(items.size() / 4);
+        for (Object v : items) if (set.add(v)) checkSize(set.size());
+    }
+
+    /** {@code new HashSet<T>(xs)}。{@code sized} は .NET が初めに xs の数だけ場所を取る形（コレクション式 {@code [1, 2]} は 1 つずつ足す）。 */
+    private Object newSet(Object src, boolean sized) {
+        if (src instanceof ScriptColl c && c.set != null) {
+            charge(c.places() / 4);
+            return ScriptColl.copyOf(c);
+        }
+        ScriptColl set = new ScriptColl(Type.Coll.Kind.SET);
+        if (src instanceof Linq.Seq q && !isCollection(src)) return Linq.addAll(set, q, true);
+        Object items = src instanceof Linq.ListSkipTakeSeq l ? new ScriptArray(l.slice()) : src;
+        if (sized && isCollection(src)) set.reserve(ScriptSeqs.items(items).size());
+        addEach(set, items);
+        set.trim();
+        return set;
+    }
+
+    /** {@code new Queue<T>(xs)}・{@code new Stack<T>(xs)}（Stack は最後の要素が上）。 */
+    private Object newLine(Object src, boolean queue) {
+        if (src instanceof Linq.Seq q && !isCollection(src)) return Linq.newColl(q, queue);
+        ScriptColl c = new ScriptColl(queue ? Type.Coll.Kind.QUEUE : Type.Coll.Kind.STACK);
+        List<Object> items = src instanceof Linq.ListSkipTakeSeq l ? l.slice() : ScriptSeqs.items(src);
+        charge(items.size() / 16);
+        c.items.addAll(items);
+        return c;
     }
 
     // ---- 配列・List・IEnumerable ----
@@ -1281,17 +1605,16 @@ final class Interpreter {
      * 配列・List・辞書の Keys・Values・LINQ の並びの LINQ のメソッド。並びを作るもの（Where・Select など）は値をそのまま返し、
      * 読むもの（ToList・First など）は {@link Linq.Co} を動かす（関数を呼ぶなら {@link LinqFrame} を積んで {@link #PUSHED}）。
      * コンパイラーは名前の後ろに {@code $型}（集計の型。Sum$int など）・{@code $d}（既定値を渡す OrDefault）を付け、
-     * 先頭の {@code $} は List の同名のメソッドと分ける印（{@code $Reverse}・{@code $NewList}）。
+     * 先頭の {@code $} は拡張メソッドの印（List の同名のメソッドと分ける {@code $Reverse}、受け手が null のときの例外）と、並びからの作り方
+     * （{@code $NewList}・{@code $NewSet}）。
      */
     private Object linqMethod(Fiber f, Object recv, String name, Object[] args) {
-        String base = name;
+        String base = name.charAt(0) == '$' ? name.substring(1) : name;
         String tag = null;
-        int dollar = name.indexOf('$');
-        if (dollar == 0) {
-            base = name.substring(1);
-        } else if (dollar > 0) {
-            base = name.substring(0, dollar);
-            tag = name.substring(dollar + 1);
+        int dollar = base.indexOf('$');
+        if (dollar > 0) {
+            tag = base.substring(dollar + 1);
+            base = base.substring(0, dollar);
         }
         Object r = switch (base) {
             case "Where" -> Linq.where(recv, args[0]);
@@ -1311,6 +1634,10 @@ final class Interpreter {
             case "Reverse" -> new Linq.ReverseSeq(recv);
             case "ToList", "ToArray" -> Linq.toListOf(recv);
             case "NewList" -> newList(recv);
+            case "NewSet" -> newSet(recv, true);
+            case "SetOf" -> newSet(recv, false);
+            case "NewQueue" -> newLine(recv, true);
+            case "NewStack" -> newLine(recv, false);
             case "Count" -> args.length == 0 ? Linq.countOf(recv) : whereScan(recv, args[0], Linq.Scan.COUNT);
             case "Any" -> args.length == 0 ? Linq.anyOf(recv) : whereScan(recv, args[0], Linq.Scan.ANY);
             case "All" -> whereScan(recv, args[0], Linq.Scan.ALL);
@@ -1605,7 +1932,7 @@ final class Interpreter {
                 e.clear();
                 yield null;
             }
-            case "GetValueOrDefault" -> e.get(dictKey(args[0], "GetValueOrDefault"));
+            case "GetValueOrDefault", "$GetValueOrDefault" -> e.get(dictKey(args[0], "GetValueOrDefault"));
             // LINQ は KeyValuePair<K, V> の並びとして（PC-6e）
             default -> linqMethod(f, ScriptView.pairs(m), name, args);
         };
@@ -1635,6 +1962,7 @@ final class Interpreter {
             case Integer i -> "int " + i;
             case Double d -> "double " + Values.formatDouble(d);
             case Boolean b -> "bool " + b;
+            case Character c -> "char " + com.nishiyu.lunex.script.lang.syntax.Formatter.quote(c);
             default -> Values.typeName(v);
         };
     }
@@ -1647,6 +1975,7 @@ final class Interpreter {
             case Type.Prim p when p == Types.DOUBLE -> v instanceof Double;
             case Type.Prim p when p == Types.BOOL -> v instanceof Boolean;
             case Type.Prim p when p == Types.STRING -> v instanceof String;
+            case Type.Prim p when p == Types.CHAR -> v instanceof Character;
             case Type.EnumType et -> v instanceof EnumValue ev && ev.type().equals(et);
             case Type.Opaque o -> v instanceof HostValue h && natives.isA(h.hostType(), o.name())
                     || v instanceof ScriptError e && Exceptions.isA(e.exceptionType(), o.name());
@@ -1677,6 +2006,7 @@ final class Interpreter {
                     case DOUBLE -> v instanceof Number;
                     case BOOL -> v instanceof Boolean;
                     case STRING -> v instanceof String;
+                    case CHAR -> v instanceof Character;
                 };
                 if (!ok) throw mismatch(path, t, v);
                 return p == Type.Prim.DOUBLE ? (Object) ((Number) v).doubleValue() : v;

@@ -3,36 +3,61 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Individual mob programs · Lunex Docs</title>
+  <title>Mob programs · Lunex Docs</title>
   <link rel="stylesheet" href="docs.css">
+  <script src="docs.js" defer></script>
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
 <header>
   <div class="bar">
     <a class="brand" href="index.html"><span aria-hidden="true"></span>Lunex <small>Docs</small></a>
-    <nav aria-label="Documentation">
-      <a href="index.html">Overview</a>
-      <a href="language.html">Lunex Script</a>
-      <a href="machines.html">Machines</a>
-      <a href="mob-programs.html" aria-current="page">Mob programs</a>
-      <a href="shared-ai.html">Shared AI</a>
-      <a href="behavior-tree.html">Behavior trees</a>
-    </nav>
+    <a href="https://github.com/nishiyu24/lunex">GitHub</a>
   </div>
 </header>
-<main id="main">
-<nav class="toc" aria-label="On this page">
-  <strong>On this page</strong>
-  <a href="#setup">Choose a program</a>
-  <a href="#tunnel">Dig a tunnel</a>
-  <a href="#fuel">Handle events and refuel</a>
-  <a href="#commands">Direct shared AI</a>
-  <a href="#recovery">Diagnose and resume</a>
+<div class="layout">
+<nav class="menu" aria-label="Documentation">
+<details open>
+<summary>Menu</summary>
+<strong>Start</strong>
+<ul>
+  <li><a href="index.html">Overview</a></li>
+</ul>
+<strong>Write programs</strong>
+<ul>
+  <li><a href="machines.html">Machines</a></li>
+  <li><a href="mob-programs.html" aria-current="page">Mob programs</a>
+    <ul class="toc">
+      <li><a href="#setup">Choose a program</a></li>
+      <li><a href="#tunnel">Dig a tunnel</a>
+      <ul>
+        <li><a href="#grid">Grid actions</a></li>
+      </ul></li>
+      <li><a href="#fuel">Handle events and refuel</a></li>
+      <li><a href="#commands">Direct shared AI</a></li>
+      <li><a href="#recovery">Diagnose and resume</a></li>
+    </ul>
+  </li>
+  <li><a href="shared-ai.html">Shared AI</a></li>
+</ul>
+<strong>Language</strong>
+<ul>
+  <li><a href="language.html">Language basics</a></li>
+  <li><a href="data-types.html">Data types and patterns</a></li>
+  <li><a href="library.html">Standard library</a></li>
+</ul>
+<strong>Look up</strong>
+<ul>
+  <li><a href="api.html">API reference</a></li>
+  <li><a href="behavior-tree.html">Behavior trees</a></li>
+  <li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul>
+</details>
 </nav>
+<main id="main">
 <article>
 <p class="eyebrow">Scripting guide</p>
-<h1>Individual mob programs</h1>
+<h1>Mob programs</h1>
 <p class="lead">Use Program Control to give a single BioMob a sequence of jobs. The program can dig, move, refuel and send commands to a <a href="shared-ai.html">shared AI</a>.</p>
 
 <h2 id="setup">Choose a program</h2>
@@ -43,6 +68,8 @@
   <li>Create <code>New_File.cs</code> from the template or right-click and choose <strong>Grid Sample</strong> to create <code>grid_miner.cs</code>. Select a startup file with <code>set_startup</code>. A missing extension becomes <code>.cs</code>.</li>
   <li>Select <strong>Boot</strong>. The host compiles the file and calls <code>public override async Task Main(Mob mob)</code> once. The argument identifies the mob running this program.</li>
 </ol>
+
+<p class="note"><strong>Current limits</strong> · A mob program cannot inspect blocks, use chests, read its position or message a machine. See <a href="troubleshooting.html#limits">what you cannot do yet</a> for alternatives.</p>
 
 <p>When <code>Main</code> returns with no waits or subscriptions, the program ends. The grid lock and any <code>MoveTo</code> destination remain. <strong>Stop</strong> and <strong>Reboot</strong> cancel grid work, clear the destination and remove the previous program tree, while preserving the grid lock. Clearing memory also discards execution state that could not be restored.</p>
 
@@ -105,7 +132,7 @@
 }
 </code></pre>
 
-<p>A <code>click</code> subscription receives empty-hand right-clicks. Sneak and right-click to open the inventory. Only the server knows about the subscription, so the client may briefly show the held item acting. The <code>hurt</code> event fires only when the mob takes damage.</p>
+<p>A <code>Click</code> subscription receives empty-hand right-clicks. Sneak and right-click to open the inventory. Only the server knows about the subscription, so the client may briefly show the held item acting. The <code>Hurt</code> event fires only when the mob takes damage.</p>
 
 <h2 id="commands">Direct shared AI</h2>
 
@@ -125,7 +152,7 @@
 
 <p><code>mob.SetAi</code> exits grid mode because grid movement suspends AI. It uses the same slot as the BioPrinter and <code>/lunex ai set</code>. Stopping the program leaves the AI attached. Call <code>mob.ClearAi()</code> to remove it.</p>
 
-<p><code>mob.SendCommand(name)</code> reaches an active AI subscribed with <code>mob.Command += name =&gt; { … };</code>. Earlier commands are dropped. This example delays for 20 ticks to allow initialization. Each program has its own variables. Use commands to communicate, and keep actions such as <code>mob.AttackMelee</code> in the AI script. Editor completion lists the methods available on each host.</p>
+<p><code>mob.SendCommand(name)</code> reaches an active AI subscribed with <code>mob.Command += name =&gt; { … };</code>. Earlier commands are dropped. This example delays for 20 ticks to allow initialization. Each program has its own variables. Use commands to communicate, and keep actions such as <code>mob.AttackMelee</code> in the AI script. The <a href="api.html#mob">API reference</a> lists the methods available to each kind of program.</p>
 
 <h2 id="recovery">Diagnose and resume</h2>
 
@@ -137,7 +164,12 @@
 
 <p>Individual mob programs run on the main server thread with a separate budget from machines. Each tick allows 200,000 instructions in total, 20,000 per mob and 5,000 per task. Tasks resume on the next tick after using their share. Host calls access the mob directly, so heavy programs can use the full budget.</p>
 </article>
+<nav class="pager" aria-label="Previous and next page">
+  <a href="machines.html" rel="prev">← Machines</a>
+  <a href="shared-ai.html" rel="next">Shared AI →</a>
+</nav>
 </main>
+</div>
 <footer>
   <a href="index.html">Lunex Docs</a>
   <a href="https://github.com/nishiyu24/lunex/blob/master/docs/DESIGN_PLAN.md" hreflang="ja">Design plan (Japanese, Markdown)</a>

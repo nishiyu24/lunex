@@ -141,6 +141,17 @@ public final class SlotMap extends AbstractMap<Object, Object> {
         return keys.size();
     }
 
+    /** {@code key} の置き場所（なければ -1）。 */
+    int slotOf(Object key) {
+        Integer i = index.get(key);
+        return i == null ? -1 : i;
+    }
+
+    /** 次に使う空きがあるか。 */
+    boolean hasFree() {
+        return !free.isEmpty();
+    }
+
     /** 置き場所 {@code i} が空いているか。 */
     boolean isFree(int i) {
         return keys.get(i) == FREE;

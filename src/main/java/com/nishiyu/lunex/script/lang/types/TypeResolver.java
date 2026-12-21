@@ -60,6 +60,14 @@ public final class TypeResolver {
         }
     }
 
+    /** {@code using System.Text;} がないか（{@code StringBuilder} に要る。C# の暗黙の using にない。PC-6h）。 */
+    private java.util.function.BooleanSupplier textNamespaceMissing = () -> false;
+
+    public TypeResolver requireTextNamespace(java.util.function.BooleanSupplier missing) {
+        this.textNamespaceMissing = missing;
+        return this;
+    }
+
     public Type resolveResult(Ast.TypeNode node) {
         return resolveResult(node, Map.of());
     }
@@ -222,6 +230,17 @@ public final class TypeResolver {
                 List<Type> args = resolveArgs(n, env);
                 return arity(n, args, 1) ? new Type.ListOf(args.get(0)) : Types.ERROR;
             }
+            case "HashSet", "Queue", "Stack" -> {
+                List<Type> args = resolveArgs(n, env);
+                if (!arity(n, args, 1)) return Types.ERROR;
+                Type.Coll.Kind kind = Type.Coll.Kind.of(n.name);
+                // HashSet の要素は Dictionary の鍵と同じ型だけ（PC-6h。C# より狭い）
+                if (kind == Type.Coll.Kind.SET && !Types.isDictionaryKey(args.get(0))) {
+                    report.accept(Diagnostic.of(DiagCode.SET_ELEMENT, n.args.get(0).span(), Types.display(args.get(0))));
+                    return Types.ERROR;
+                }
+                return new Type.Coll(kind, args.get(0));
+            }
             case "IEnumerable" -> {
                 List<Type> args = resolveArgs(n, env);
                 return arity(n, args, 1) ? new Type.Seq(args.get(0)) : Types.ERROR;
@@ -239,6 +258,11 @@ public final class TypeResolver {
             case "double" -> Types.DOUBLE;
             case "bool" -> Types.BOOL;
             case "string" -> Types.STRING;
+            case "char" -> Types.CHAR;
+            case "StringBuilder" -> {
+                if (textNamespaceMissing.getAsBoolean()) report.accept(Diagnostic.of(DiagCode.NAMESPACE_REQUIRED, n.span(), n.name, "System.Text"));
+                yield Types.BUILDER;
+            }
             case "void" -> Types.VOID;
             case "dynamic" -> Types.JSON;
             default -> null;

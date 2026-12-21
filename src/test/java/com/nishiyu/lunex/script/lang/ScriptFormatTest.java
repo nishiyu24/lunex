@@ -210,9 +210,9 @@ class ScriptFormatTest {
         assertEquals(a.id(), ScriptRunner.compile(program("", "int.TryParse(\"1\",  out  int m); // 名前だけ違う\nConsole.WriteLine($\"{ m , 5 :F1}\");")).id());
         assertNotEquals(a.id(), ScriptRunner.compile(program("", "int.TryParse(\"1\", out var n); Console.WriteLine($\"{n,5:F2}\");")).id());
         assertNotEquals(a.id(), ScriptRunner.compile(program("", "int.TryParse(\"1\", out var n); Console.WriteLine($\"{n,6:F1}\");")).id());
-        assertEquals(10, CompiledProgram.LANGUAGE_VERSION);
-        assertEquals(10, CompiledProgram.BYTECODE_VERSION);
-        assertEquals(8, com.nishiyu.lunex.script.lang.run.Snapshot.FORMAT_VERSION);
+        assertEquals(11, CompiledProgram.LANGUAGE_VERSION);
+        assertEquals(11, CompiledProgram.BYTECODE_VERSION);
+        assertEquals(9, com.nishiyu.lunex.script.lang.run.Snapshot.FORMAT_VERSION);
     }
 
     // ==========================================

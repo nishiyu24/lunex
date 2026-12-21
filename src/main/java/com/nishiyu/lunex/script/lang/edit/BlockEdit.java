@@ -154,7 +154,7 @@ public final class BlockEdit {
             }
             case Expr e -> {
                 if (tree.isNamePosition(e)) code = name(rep.code());
-                else code = expression(rep.code(), tree.parent(e) instanceof Expr || tree.parent(e) instanceof Ast.Pattern);
+                else code = expressionAt(e, rep.code());
             }
             case Ast.Pattern p -> code = pattern(rep.code(), tree.parent(p) instanceof Ast.Pattern);
             case TypeNode t -> code = type(rep.code());
@@ -277,6 +277,42 @@ public final class BlockEdit {
         if (body.isEmpty()) throw new Failed(BAD_CODE, "no statement");
         if (exactlyOne && body.size() != 1) throw new Failed(BAD_CODE, "one statement expected");
         return code.strip();
+    }
+
+    /** 式 {@code at} の場所に置ける式か（{@code [ ]} の中・範囲の端・{@code nameof} の中には、ほかの場所と違う形を書ける。PC-6h）。 */
+    private String expressionAt(Expr at, String code) {
+        Node parent = tree.parent(at);
+        for (Node p = parent; p instanceof Member || p instanceof NameOf; p = tree.parent(p)) {
+            if (p instanceof NameOf) return shaped("nameof(", code, ")", NameOf.class);
+        }
+        if (parent instanceof Index i && i.index == at) return shaped(CHECK_FN + "[", code, "]", Index.class);
+        if (parent instanceof RangeExpr && code != null && code.strip().startsWith("^")) {
+            String s = shaped(CHECK_FN + "[", code, "]", Index.class);
+            // ^1 だけ（^1..^2 の範囲や、^1 で始まる別の式は端に置けない）
+            if (!(indexOf(s) instanceof FromEnd)) throw new Failed(BAD_CODE, "one end of a range expected");
+            return s;
+        }
+        return expression(code, parent instanceof Expr || parent instanceof Ast.Pattern);
+    }
+
+    /** {@code before code after} が {@code shape} の式 1 つになるか（括弧で囲まずに置く）。 */
+    private static String shaped(String before, String code, String after, Class<? extends Expr> shape) {
+        if (code == null || code.isBlank()) throw new Failed(BAD_CODE, "empty");
+        if (!shape.isInstance(argument(before + "\n" + code + "\n" + after))) throw new Failed(BAD_CODE, "one expression expected");
+        return code.strip();
+    }
+
+    private static Expr indexOf(String code) {
+        return argument(CHECK_FN + "[\n" + code + "\n]") instanceof Index i ? i.index : null;
+    }
+
+    /** 式 1 つとして読む（1 つでなければ null）。 */
+    private static Expr argument(String code) {
+        Parser.Result r = Parser.parse("async Task " + CHECK_FN + "() {\n" + CHECK_FN + "(\n" + code + "\n);\n}");
+        if (r.hasErrors()) throw new Failed(BAD_CODE, firstMessage(r));
+        List<Stmt> body = r.program().body;
+        return body.size() == 1 && body.get(0) instanceof FunctionDecl f && f.body instanceof Block b && b.body.size() == 1
+                && b.body.get(0) instanceof ExprStmt es && es.expr instanceof Call c && c.args.size() == 1 ? c.args.get(0) : null;
     }
 
     /** 式 1 つか。{@code inOperator} なら括弧で囲む（前後の演算子と結び付かないように）。 */

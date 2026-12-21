@@ -236,6 +236,7 @@ public final class ScriptInstance {
         } finally {
             running--;
             reportUnobserved();
+            endRun();
         }
     }
 
@@ -304,6 +305,8 @@ public final class ScriptInstance {
 
     /** 停止する。タスク・時間待ち・購読・外部の処理の待ちを解放し、世代を変える（後から届く完了は捨てる）。 */
     public void stop() {
+        if (lineSaved) line.setLength(0); // 保存した行は、復元した側が続きと合わせて渡す（ここで渡すと 2 度になる）
+        flushLine();
         stopped = true;
         generation++;
         ready.clear();
@@ -325,7 +328,9 @@ public final class ScriptInstance {
 
     /** 実行状態を保存する（tick の間に呼ぶ）。 */
     public byte[] save() {
-        return Snapshot.save(this);
+        byte[] data = Snapshot.save(this);
+        lineSaved = true;
+        return data;
     }
 
     /** 保存した実行状態から個体を作り直す。{@code Main} と一番外側の初期化はやり直さない。 */
@@ -503,6 +508,7 @@ public final class ScriptInstance {
         } finally {
             running--;
             reportUnobserved();
+            endRun();
         }
     }
 
@@ -596,6 +602,7 @@ public final class ScriptInstance {
     }
 
     void report(ScriptError e) {
+        flushLine();
         e.reported = true;
         errorCount++;
         errors.add(e);
@@ -655,7 +662,46 @@ public final class ScriptInstance {
     }
 
     void log(String text) {
+        flushLine();
         host.log(text);
+    }
+
+    // ---- Console.Write（PC-6h）。ホストの記録は 1 行ずつなので、改行までためて渡す ----
+
+    /** まだ改行していない {@code Console.Write} の文字。 */
+    final StringBuilder line = new StringBuilder();
+    /** {@link #line} の今の中身を {@link #save} した。 */
+    private boolean lineSaved;
+
+    void write(String text) {
+        int from = 0;
+        for (int at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', from)) {
+            writeLine(text.substring(from, at));
+            from = at + 1;
+        }
+        if (line.length() + text.length() - from > limits.maxStringLength()) flushLine();
+        line.append(text, from, text.length());
+        lineSaved = false;
+    }
+
+    void writeLine(String text) {
+        if (line.length() + text.length() > limits.maxStringLength()) flushLine();
+        String whole = line.isEmpty() ? text : line + text;
+        line.setLength(0);
+        host.log(whole);
+    }
+
+    /** ためた文字を 1 行として渡す。 */
+    private void flushLine() {
+        if (line.isEmpty()) return;
+        String text = line.toString();
+        line.setLength(0);
+        host.log(text);
+    }
+
+    /** 実行の終わり: 次の tick に続きを動かすタスクがなければ、ためた文字を渡す（予算の切れ目では行を分けない）。 */
+    private void endRun() {
+        if (running == 0 && ready.isEmpty()) flushLine();
     }
 
     double nextRandom() {

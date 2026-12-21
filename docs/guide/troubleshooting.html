@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Troubleshooting · Lunex Docs</title>
+  <link rel="stylesheet" href="docs.css">
+  <script src="docs.js" defer></script>
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="bar">
+    <a class="brand" href="index.html"><span aria-hidden="true"></span>Lunex <small>Docs</small></a>
+    <a href="https://github.com/nishiyu24/lunex">GitHub</a>
+  </div>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Documentation">
+<details open>
+<summary>Menu</summary>
+<strong>Start</strong>
+<ul>
+  <li><a href="index.html">Overview</a></li>
+</ul>
+<strong>Write programs</strong>
+<ul>
+  <li><a href="machines.html">Machines</a></li>
+  <li><a href="mob-programs.html">Mob programs</a></li>
+  <li><a href="shared-ai.html">Shared AI</a></li>
+</ul>
+<strong>Language</strong>
+<ul>
+  <li><a href="language.html">Language basics</a></li>
+  <li><a href="data-types.html">Data types and patterns</a></li>
+  <li><a href="library.html">Standard library</a></li>
+</ul>
+<strong>Look up</strong>
+<ul>
+  <li><a href="api.html">API reference</a></li>
+  <li><a href="behavior-tree.html">Behavior trees</a></li>
+  <li><a href="troubleshooting.html" aria-current="page">Troubleshooting</a>
+    <ul class="toc">
+      <li><a href="#stopped">A program does not run</a></li>
+      <li><a href="#editor">Compiler errors</a></li>
+      <li><a href="#limits">What you cannot do yet</a></li>
+      <li><a href="#csharp">Check with C#</a></li>
+      <li><a href="#migration">Upgrade older files</a></li>
+    </ul>
+  </li>
+</ul>
+</details>
+</nav>
+<main id="main">
+<article>
+<p class="eyebrow">Look up</p>
+<h1>Troubleshooting</h1>
+<p class="lead">Find out why a program does not start, stopped or behaves differently from C#. This page also lists what Lunex cannot do yet.</p>
+
+<h2 id="stopped">A program does not run</h2>
+
+<div class="scroll"><table>
+<thead><tr><th>Symptom</th><th>Where to look</th></tr></thead>
+<tbody>
+<tr><td>A machine does not start</td><td>Read the terminal. It shows up to five errors with their line and column. See <a href="machines.html#boot">Boot a machine</a>.</td></tr>
+<tr><td>A mob does not start</td><td>Read <code>LastError</code> in the mob settings and check that the mob has <strong>Program Control</strong>. See <a href="mob-programs.html#setup">Choose a program</a>.</td></tr>
+<tr><td>A shared AI does nothing</td><td>Run <code>/lunex ai status &lt;mob&gt;</code>, then check the <a href="shared-ai.html#limits">shared AI table</a>.</td></tr>
+<tr><td>A program stays stopped after loading a world</td><td>The file changed or the saved state could not be restored. See recovery for <a href="machines.html#save">machines</a> or <a href="mob-programs.html#recovery">mobs</a> before you restart it.</td></tr>
+<tr><td>A name from the API is not found</td><td>The part or permission is missing. The <a href="api.html">API reference</a> states what each name needs.</td></tr>
+<tr><td>The program ends at once</td><td><code>Main</code> returned with no waits or event subscriptions. Subscribe to an event or start an <code>async</code> loop. See <a href="language.html#tasks">Events and tasks</a>.</td></tr>
+</tbody></table></div>
+
+<h2 id="editor">Compiler errors</h2>
+
+<p>Use the text and block views to edit the same program. Java supplies diagnostics, completion and formatting for both. Bind the editor to your host to see its available APIs. Save checks the file version and rejects errors or conflicting edits. Keep unsaved changes in your draft while resolving a conflict.</p>
+
+<div class="scroll"><table class="lookup">
+<thead><tr><th>Error</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td><code>missing_class</code> or <code>multiple_classes</code></td><td>Keep one class in the file.</td></tr>
+<tr><td><code>wrong_base</code> or <code>main_signature</code></td><td>Compare the base class and parameter list with the <a href="language.html#hosts">host table</a>.</td></tr>
+<tr><td><code>main_modifiers</code></td><td>Use <code>public override</code> and remove <code>static</code> from <code>Main</code>.</td></tr>
+<tr><td><code>field_needs_initializer</code></td><td>Provide an initial value for the field.</td></tr>
+<tr><td><code>possibly_null</code></td><td>Check a local copy before reading it.</td></tr>
+<tr><td><code>annotation_required</code></td><td>Give the receiving variable an explicit type.</td></tr>
+<tr><td><code>undeclared</code> or <code>unknown_property</code></td><td>Check the C# name. Names from older versions, such as <code>console.log</code>, now report these. See <a href="#migration">the upgrade table</a>.</td></tr>
+<tr><td><code>record_init_only</code></td><td>Copy the record with <code>pos with { X = 5 }</code> instead of changing a property.</td></tr>
+<tr><td><code>nullable_tuple</code></td><td>Give a nullable tuple a fallback with <code>??</code>, or read an element with <code>?.</code>.</td></tr>
+<tr><td><code>deconstruction_count</code></td><td>Write one variable or <code>_</code> for each element.</td></tr>
+<tr><td><code>instance_from_record</code></td><td>A record method cannot use the program’s fields or host functions. Pass the value as an argument.</td></tr>
+<tr><td><code>interpolation_conditional</code></td><td>Put <code>?:</code> in parentheses inside the interpolated string.</td></tr>
+<tr><td><code>invalid_format</code> or <code>unsupported_format</code></td><td>Use a format from <a href="library.html#formats">the format table</a> that fits the type.</td></tr>
+<tr><td><code>unassigned</code></td><td>The variable has no value on a path where the pattern did not match or <code>TryParse</code> did not run.</td></tr>
+<tr><td><code>catch_unreachable</code> or <code>general_catch_order</code></td><td>Put specific exception types first and a plain <code>catch</code> last.</td></tr>
+<tr><td><code>jump_out_of_finally</code></td><td>Move the <code>return</code>, <code>break</code> or <code>continue</code> out of <code>finally</code>.</td></tr>
+<tr><td><code>throw_place</code></td><td>Use a throw expression only after <code>??</code>, in a branch of <code>?:</code> or after <code>=&gt;</code>. Elsewhere, write a <code>throw</code> statement.</td></tr>
+<tr><td><code>char_literal</code></td><td>Use double quotes for a string. Single quotes hold exactly one character.</td></tr>
+<tr><td><code>namespace_required</code></td><td>Add <code>using System.Text;</code> above the class.</td></tr>
+<tr><td><code>range_needs_parentheses</code></td><td>Write <code>xs[i..(i + 2)]</code>.</td></tr>
+<tr><td><code>default_needs_type</code></td><td>Write the type, as in <code>default(int)</code>.</td></tr>
+<tr><td><code>constant_overflow</code></td><td>The constant result does not fit in an <code>int</code>. Use a <code>double</code> or a variable.</td></tr>
+<tr><td><code>collection_target</code></td><td>Assign the <code>[ … ]</code> expression to a typed variable or parameter.</td></tr>
+</tbody></table></div>
+
+<p>Line and column numbers start at one. Columns count UTF-16 code units. The formatter uses four spaces and preserves comments. If parsing fails, it leaves the source unchanged.</p>
+
+<h2 id="limits">What you cannot do yet</h2>
+
+<p>These gaps are known. The <a href="https://github.com/nishiyu24/lunex/blob/master/docs/DESIGN_PLAN.md#ph-plan">design plan (Japanese)</a> records what is planned for them.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Missing</th><th>What you can do today</th></tr></thead>
+<tbody>
+<tr><td>A mob program cannot look at the block in front of it</td><td>Use a shared AI with <code>mob.BlockNear</code> or <code>mob.FindBlock</code>. A machine with a probe can call <code>Probe.GetBlockName</code>.</td></tr>
+<tr><td>A mob program cannot use chests</td><td>A shared AI can take items with <code>mob.ContainerTake</code>. No API puts items into a chest.</td></tr>
+<tr><td>Programs cannot read the position of a mob or the name of a player</td><td>A shared AI can test distance with <code>mob.Near</code> and gets block positions from <code>mob.FindBlock</code>.</td></tr>
+<tr><td>Machines and mobs cannot send messages to each other</td><td>Machines can message machines with <code>Net.Send</code>. A mob program can send commands to its own shared AI.</td></tr>
+<tr><td>Machines cannot read the time of day, the weather, chat or nearby players</td><td>A shared AI has <code>mob.TimeBetween</code> and <code>mob.Daytime</code>. <code>Server.GetTime</code> returns the real-world clock.</td></tr>
+<tr><td>Programs cannot share code between files</td><td>Copy the methods into each program.</td></tr>
+<tr><td>You cannot declare your own classes</td><td>Use <a href="data-types.html#records">records</a> and <a href="data-types.html#tuples">tuples</a>, and keep changing state in fields of the program.</td></tr>
+<tr><td>Screen scripts do not run in this build</td><td>See <a href="machines.html#screens">Client screen scripts</a>.</td></tr>
+</tbody></table></div>
+
+<h2 id="csharp">Check with C#</h2>
+
+<p><a href="https://github.com/nishiyu24/lunex/blob/master/docs/csharp/LunexApi.cs"><code>docs/csharp/LunexApi.cs</code></a> declares every host API as C# classes, generated from the same declarations the Lunex checker uses. Each host has its own namespace, such as <code>Lunex.MachineApi</code> or <code>Lunex.AiApi</code>, because a <code>Mob</code> offers different members to an individual program and to a shared AI. Lunex value types become <code>record</code> types, events become C# <code>event</code> members, and functions that only read values carry an <code>[Lunex.Observe]</code> attribute.</p>
+
+<p>The Lunex test suite compiles every example in these guides, the bundled AIs and the editor templates with the C# compiler. It checks more than 1,400 short programs to confirm that Lunex and C# accept and reject the same code, apart from features Lunex leaves out. It also runs programs on both Lunex and .NET and compares their output. The reference setup is .NET 10 with nullable reference types enabled, nullable warnings treated as errors, invariant globalization, and global <code>using</code> directives for <code>System</code>, <code>System.Collections.Generic</code>, <code>System.Linq</code> and <code>System.Threading.Tasks</code>.</p>
+
+<p>To read a program in a C# IDE, make a project for one host, add <code>LunexApi.cs</code> and a global <code>using Lunex.MachineApi;</code> (or the namespace for your host), and add your files. The classes have no implementation, so the project compiles but does not run.</p>
+
+<p>Every program that Lunex accepts should also be valid C#. The reverse is not true. Enums have <a href="data-types.html#enums">fewer features</a>. Patterns have <a href="data-types.html#patterns">fewer forms</a>. LINQ has <a href="library.html#linq">fewer methods</a>. Records have <a href="data-types.html#records">fewer features</a>. Tuples have <a href="data-types.html#tuples">fewer features</a>. Numbers have <a href="library.html#formats">fewer formats</a>. Exceptions have <a href="language.html#exceptions">fewer features</a>. <code>long</code>, <code>object</code>, object initializers, spread elements such as <code>[..xs]</code>, LINQ on strings and <code>Range</code> values are unavailable. Call <code>s.ToCharArray()</code> to use LINQ on the characters of a string. Some of them report a plain syntax error rather than naming the missing feature.</p>
+
+<h2 id="migration">Upgrade older files</h2>
+
+<p>Rename <code>.lx</code> files to <code>.cs</code> manually. Wrap the program in a class with the appropriate base, move functions and constants into that class and replace lowercase <code>main</code> with the host signature above. Update the selected startup file. Restarting runs <code>Main</code> from the beginning, so check for side effects such as item transfers first.</p>
+
+<p>Programs written before the C# names report ordinary C# errors, such as <code>undeclared</code> for <code>console</code> or a syntax error for <code>let</code>. Lunex no longer suggests replacements, so use the table below. Records are now read-only, <code>F</code> formatting rounds ties to even and dictionary order after <code>Remove</code> follows .NET, so check programs that rely on these. <code>Direction</code> is now an enum, so <code>Console.WriteLine(Direction.Up)</code> prints <code>Up</code> and a direction can be a dictionary key. A <code>case</code> label is now a pattern, so a <code>switch</code> statement on a <code>dynamic</code> value cannot use a constant label such as <code>case 1:</code>. Write <code>case int n when n == 1:</code> instead. Arrays and sequences now have <code>Reverse()</code> from LINQ, which returns a new sequence. <code>List&lt;T&gt;.Reverse()</code> still reverses the list in place. Reading a record property by name, as in <code>pos["X"]</code>, now reports <code>index_type</code>. Write <code>pos.X</code>. As in C#, a <code>Task&lt;int&gt;</code> no longer converts to <code>Task&lt;double&gt;</code>, and a method that returns <code>int</code> no longer converts to <code>Func&lt;double&gt;</code>. Use a lambda such as <code>() =&gt; F()</code> for the second case. <code>KeyValuePair</code> is now a standard type name, so rename any enum or record that uses it. A <code>?:</code> inside an interpolated string now needs parentheses, as in <code>$"{(on ? 1 : 0)}"</code>. A <code>const string</code> can no longer join a string and a number, and <code>var f = Math.Abs;</code> now needs an explicit type such as <code>Func&lt;int, int&gt;</code>. Exception names such as <code>TimeoutException</code> are now standard types, so rename any enum or record that uses one. The same applies to <code>HashSet</code>, <code>Queue</code>, <code>Stack</code> and <code>StringBuilder</code>. <code>nameof</code> can no longer name a variable or method, and <code>var f = s.Contains;</code> now needs an explicit type. <code>Console.WriteLine(null)</code> is an error, as in C#, so write <code>Console.WriteLine()</code>. Saved execution states from older versions cannot be restored, so restart machines and individual mob programs after upgrading.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Before</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td><code>console.log(x)</code></td><td><code>Console.WriteLine(x)</code></td></tr>
+<tr><td><code>JSON.parse</code>, <code>JSON.stringify</code>, <code>json</code></td><td><code>Json.Parse</code>, <code>Json.Stringify</code>, <code>dynamic</code></td></tr>
+<tr><td><code>Math.floor(x)</code></td><td><code>(int)Math.Floor(x)</code></td></tr>
+<tr><td><code>Math.randomInt(min, max)</code>, <code>Math.random()</code></td><td><code>Random.Shared.Next(min, max)</code>, <code>Random.Shared.NextDouble()</code></td></tr>
+<tr><td><code>s.length</code>, <code>s.includes(t)</code>, <code>s.slice(a, b)</code></td><td><code>s.Length</code>, <code>s.Contains(t)</code>, <code>s.Substring(a, b - a)</code></td></tr>
+<tr><td><code>xs.push(x)</code> on an array</td><td>Use <code>List&lt;T&gt;</code> and <code>xs.Add(x)</code></td></tr>
+<tr><td><code>xs.map(f)</code>, <code>xs.filter(f)</code></td><td><code>xs.Select(f)</code>, <code>xs.Where(f)</code>, or <code>xs.ConvertAll(f)</code>, <code>xs.FindAll(f)</code> on a list</td></tr>
+<tr><td><code>Map&lt;K, V&gt;</code>, <code>m.get(k)</code>, <code>m.set(k, v)</code>, <code>m.has(k)</code></td><td><code>Dictionary&lt;K, V&gt;</code>, <code>m[k]</code>, <code>m[k] = v</code>, <code>m.ContainsKey(k)</code></td></tr>
+<tr><td><code>n.toFixed(2)</code></td><td><code>n.ToString("F2")</code></td></tr>
+<tr><td><code>system.chat</code>, <code>rs.getRedstoneInput</code>, <code>http.get</code>, <code>wait(n)</code></td><td><code>Server.Chat</code>, <code>Redstone.GetRedstoneInput</code>, <code>Http.Get</code>, <code>Wait(n)</code>. Every host API uses PascalCase.</td></tr>
+<tr><td><code>on("tick", () =&gt; { … })</code>, <code>on("redstone", …)</code></td><td><code>Tick += () =&gt; { … };</code>, <code>RedstoneChanged += (side, power) =&gt; { … };</code></td></tr>
+<tr><td><code>mob.on("command", name =&gt; { … })</code>, <code>mob.command("stay")</code></td><td><code>mob.Command += name =&gt; { … };</code>, <code>mob.SendCommand("stay")</code></td></tr>
+<tr><td><code>bt.priority(…)</code>, <code>bt.run(() =&gt; mob.attackMelee(e, { speed: 1.2 }))</code></td><td><code>Bt.Priority(…)</code>, <code>Bt.Run(() =&gt; mob.AttackMelee(e, speed: 1.2))</code></td></tr>
+<tr><td><code>mob.sense("@monster", { radius: 12 }, { found: f, lost: l })</code></td><td><code>mob.Sense("@monster", radius: 12, found: f, lost: l)</code></td></tr>
+<tr><td><code>Direction.EAST</code>, <code>res.status</code>, <code>{ x: 1, y: 2, z: 3 }</code></td><td><code>Direction.East</code>, <code>res.Status</code>, <code>new Pos(1, 2, 3)</code></td></tr>
+<tr><td><code>let x = 1;</code>, <code>function f() { … }</code>, <code>a === b</code>, <code>`text ${x}`</code></td><td><code>var x = 1;</code>, <code>void F() { … }</code>, <code>a == b</code>, <code>$"text {x}"</code></td></tr>
+<tr><td><code>pos.X = 5;</code> on a record</td><td><code>pos = pos with { X = 5 };</code></td></tr>
+</tbody></table></div>
+</article>
+<nav class="pager" aria-label="Previous and next page">
+  <a href="behavior-tree.html" rel="prev">← Behavior trees</a>
+</nav>
+</main>
+</div>
+<footer>
+  <a href="index.html">Lunex Docs</a>
+  <a href="https://github.com/nishiyu24/lunex/blob/master/docs/DESIGN_PLAN.md" hreflang="ja">Design plan (Japanese, Markdown)</a>
+  <a href="#top">Back to top ↑</a>
+</footer>
+</body>
+</html>

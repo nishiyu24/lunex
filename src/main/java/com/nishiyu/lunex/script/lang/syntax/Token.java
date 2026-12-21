@@ -17,6 +17,8 @@ public record Token(Kind kind, String text, Object value, Span span, boolean new
         KEYWORD,
         NUMBER,
         STRING,
+        /** 文字 {@code 'a'}（{@code value} は {@link Character}。PC-6h）。 */
+        CHAR,
         /** 置換のない補間文字列（{@code $"…"}）。 */
         INTERP_FULL,
         /** 補間文字列の先頭（{@code $"} と {@code {} の間）。 */
@@ -61,6 +63,7 @@ public record Token(Kind kind, String text, Object value, Span span, boolean new
         return switch (kind) {
             case EOF -> "end of input";
             case STRING -> "string";
+            case CHAR -> "character " + text;
             case NUMBER -> "number " + text;
             case INTERP_FULL, INTERP_HEAD, INTERP_MIDDLE, INTERP_TAIL -> "interpolated string";
             case INTERP_FORMAT -> "':'";

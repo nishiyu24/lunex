@@ -659,6 +659,7 @@ public final class Formatter {
             case Member m -> P_CALL;
             case Index i -> P_CALL;
             case New n -> P_CALL;
+            case NotNull n -> P_CALL;
             default -> P_PRIMARY;
         };
     }
@@ -702,7 +703,34 @@ public final class Formatter {
         switch (e) {
             case Ident id -> write(id.name);
             case NumberLit n -> write(n.raw);
-            case StringLit s -> write(quote(s.value));
+            case StringLit s -> write(s.raw != null ? s.raw : quote(s.value));
+            case CharLit c -> write(quote(c.value));
+            case NotNull n -> {
+                object(n.operand, false);
+                write("!");
+            }
+            case DefaultExpr d -> {
+                write("default");
+                if (d.type != null) {
+                    write("(");
+                    type(d.type);
+                    write(")");
+                }
+            }
+            case NameOf n -> {
+                write("nameof(");
+                expr(n.target, P_CALL);
+                write(")");
+            }
+            case FromEnd f -> {
+                write("^");
+                expr(f.operand, P_UNARY);
+            }
+            case RangeExpr r -> {
+                if (r.start != null) expr(r.start, P_UNARY);
+                write("..");
+                if (r.end != null) expr(r.end, P_UNARY);
+            }
             case BoolLit b -> write(b.value ? "true" : "false");
             case NullLit n -> write("null");
             case ErrorExpr x -> write("/*error*/");
@@ -1245,11 +1273,23 @@ public final class Formatter {
 
     /** 二重引用符の文字列リテラル（C# のエスケープ）。 */
     public static String quote(String value) {
-        StringBuilder sb = new StringBuilder(value.length() + 2).append('"');
+        return quote(value, '"');
+    }
+
+    /** 文字のリテラル（{@code 'a'}・{@code '\n'}。PC-6h）。組にならないサロゲートは {@code \}{@code uXXXX} で書く。 */
+    public static String quote(char value) {
+        return Character.isSurrogate(value) ? String.format("'\\u%04X'", (int) value) : quote(String.valueOf(value), '\'');
+    }
+
+    private static String quote(String value, char mark) {
+        StringBuilder sb = new StringBuilder(value.length() + 2).append(mark);
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
+            if (c == mark) {
+                sb.append('\\').append(c);
+                continue;
+            }
             switch (c) {
-                case '"' -> sb.append("\\\"");
                 case '\\' -> sb.append("\\\\");
                 case '\n' -> sb.append("\\n");
                 case '\r' -> sb.append("\\r");
@@ -1266,6 +1306,6 @@ public final class Formatter {
                 }
             }
         }
-        return sb.append('"').toString();
+        return sb.append(mark).toString();
     }
 }

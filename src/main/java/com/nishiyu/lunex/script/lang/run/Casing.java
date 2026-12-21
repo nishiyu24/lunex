@@ -34,6 +34,16 @@ public final class Casing {
         return sb == null ? s : sb.toString();
     }
 
+    /** {@code char.ToUpper}（サロゲートの片方だけなら変えない。PC-6h）。 */
+    public static char upper(char c) {
+        return (char) upper((int) c);
+    }
+
+    /** {@code char.ToLower}。 */
+    public static char lower(char c) {
+        return (char) lower((int) c);
+    }
+
     /**
      * Java の文字の表より新しい Unicode（16.0。.NET 10 が使う）で足された対応。試験（{@code CSharpRunTest}）が .NET と
      * すべての文字を比べて見つけたもの。
