@@ -13,7 +13,7 @@
 //   - Shift／Ctrl を押しながら文をクリックして範囲を選び、「関数に切り出す」
 //   - ▾ で折りたたむ（文字の表示はそのまま）
 
-import {BlockSession, Ops, canDropVar, docText, paletteGroups, reasonText, varsInScope} from './lunex-blocks-model.js';
+import {BlockSession, Ops, canDropVar, captionLines, docText, itemHeading, paletteGroups, partAt, reasonText, varsInScope, visibleDiagnostics} from './lunex-blocks-model.js';
 
 const T = {
     en: {
@@ -22,6 +22,7 @@ const T = {
         syntax: "The text has a syntax error. Fix it in the text view; blocks show the last valid version.",
         selectHint: "Shift/Ctrl+click statements to select a range", insertHere: "Add here", slotMenu: "Choose a value",
         variables: "Variables here", blocks: "blocks", noMatch: "No matching blocks",
+        showCode: "Show as code", showLabels: "Show as words", omitted: "Left out (default):",
     },
     ja: {
         search: "ブロックを検索…", trash: "ここへ運ぶと削除", extract: "関数に切り出す", undo: "元に戻す", redo: "やり直す",
@@ -29,6 +30,7 @@ const T = {
         syntax: "文字に構文の誤りがあります。文字の表示で直してください（ブロックは最後に正しかった版です）。",
         selectHint: "Shift／Ctrl を押しながら文をクリックで範囲を選ぶ", insertHere: "ここに追加", slotMenu: "値を選ぶ",
         variables: "ここで使える変数", blocks: "個のブロック", noMatch: "見つかりません",
+        showCode: "コードで表示", showLabels: "言葉で表示", omitted: "省いた引数（既定値）:",
     },
 };
 
@@ -50,6 +52,7 @@ export class BlockEditor {
         this.editor = null;
         this.selection = null; // {list, from, to}
         this.syntaxOk = true;
+        this.labels = sessionStorage.getItem("lunex.blockLabels") !== "false"; // 言葉（ラベル）で見せるか、コードの形で見せるか（PK-1）
         this.build();
     }
 
@@ -103,6 +106,9 @@ export class BlockEditor {
         this.extractBtn.disabled = true;
         bar.append(button("↶ " + this.t.undo, () => this.editor && this.editor.undo()),
             button("↷ " + this.t.redo, () => this.editor && this.editor.redo()), this.extractBtn);
+        this.labelsBtn = button("", () => this.setLabels(!this.labels));
+        this.labelsBtn.textContent = this.labels ? this.t.showCode : this.t.showLabels;
+        bar.append(this.labelsBtn);
         this.status = el("span", "lx-status", this.t.selectHint);
         bar.append(this.status);
         this.canvas = el("div", "lx-program");
@@ -110,11 +116,24 @@ export class BlockEditor {
         this.root.append(side, main);
         this.root.addEventListener("dragend", () => {
             dragging = null;
-            this.root.querySelectorAll(".cs-drop-ok").forEach(n => n.classList.remove("lx-drop-ok"));
+            this.root.querySelectorAll(".lx-drop-ok").forEach(n => n.classList.remove("lx-drop-ok"));
         });
         document.addEventListener("click", e => {
             if (this.popup && !this.popup.contains(e.target)) this.closePopup();
         }, true);
+    }
+
+    setLabels(on) {
+        this.labels = on;
+        sessionStorage.setItem("lunex.blockLabels", String(on));
+        this.labelsBtn.textContent = on ? this.t.showCode : this.t.showLabels;
+        this.renderPalette();
+        this.render();
+    }
+
+    /** 見せ方（ラベルか・言語）。 */
+    view() {
+        return {labels: this.labels, lang: this.lang};
     }
 
     renderPalette() {
@@ -124,8 +143,8 @@ export class BlockEditor {
             const head = el("div", "lx-palette-group", g.group);
             this.paletteList.append(head);
             for (const item of g.items) {
-                const it = el("div", `lx-palette-item lx-cat-${item.c}`, item.label);
-                it.title = (item.sig ? item.sig + "\n" : "") + docText(item, this.lang);
+                const it = el("div", `lx-palette-item lx-cat-${item.c}`, itemHeading(item, this.view()));
+                it.title = (this.labels && item.title ? item.label + "\n" : "") + (item.sig ? item.sig + "\n" : "") + docText(item, this.lang);
                 it.draggable = true;
                 it.addEventListener("dragstart", e => {
                     dragging = {type: "palette", item};
@@ -148,6 +167,7 @@ export class BlockEditor {
             return;
         }
         if (!this.syntaxOk || !s.isCurrent()) this.canvas.append(el("div", "lx-note lx-warn", this.t.syntax));
+        this.diagnostics = visibleDiagnostics(s.index, s.diagnostics, this.view());
         const program = s.index.root;
         for (const row of program.rows) for (const part of row) {
             if (part.t === "body") this.canvas.append(this.renderBody(part, "/0.0"));
@@ -185,28 +205,31 @@ export class BlockEditor {
             const d = dragging;
             dragging = null;
             if (!d) return;
-            if (d.type === "palette") this.run(this.session.apply(Ops.insert(list, index, d.item.stmt)));
+            if (d.type === "palette") this.run(this.session.apply(Ops.insert(list, index, d.item.stmt, d.item.task)));
             else if (d.type === "stmt") this.run(this.session.apply(Ops.move(d.node, list, index)));
         });
         z.addEventListener("click", e => {
             e.stopPropagation();
-            this.openPopup(z, {place: "stmt"}, code => Ops.insert(list, index, code));
+            this.openPopup(z, {place: "stmt"}, (code, task) => Ops.insert(list, index, code, task));
         });
         return z;
     }
 
     renderBlock(view, path, at) {
         const s = this.session;
+        const diagnostics = this.diagnostics;
         const b = el("div", `lx-block lx-cat-${view.c} ${view.st ? "lx-stmt" : "lx-expr"}`);
         b.dataset.id = view.id;
-        const diags = s.diagnostics.get(view.id) || [];
+        const diags = diagnostics.get(view.id) || [];
         if (at && this.selection && this.selection.list === at.list && at.index >= this.selection.from && at.index <= this.selection.to) {
             b.classList.add("lx-selected");
         }
         for (const c of view.lc || []) b.append(el("div", "lx-comment", "// " + c));
         const hasBody = view.rows.some(r => r.some(p => p.t === "body"));
         const folded = hasBody && s.isFolded(path);
-        view.rows.forEach((row, r) => {
+        const caption = this.labels ? captionLines(view, this.lang) : null;
+        if (caption) this.renderCaption(b, view, caption, path, folded);
+        else view.rows.forEach((row, r) => {
             const line = el("div", "lx-row");
             row.forEach((part, p) => {
                 const node = this.renderPart(part, view, `${path}/${r}.${p}`, folded);
@@ -218,7 +241,7 @@ export class BlockEditor {
         const allDiags = [...diags];
         // 名前の部品に付いた診断もこのブロックに出す
         view.rows.forEach(row => row.forEach(part => {
-            if ((part.t === "name" || part.t === "var") && s.diagnostics.has(part.node)) allDiags.push(...s.diagnostics.get(part.node));
+            if ((part.t === "name" || part.t === "var") && diagnostics.has(part.node)) allDiags.push(...diagnostics.get(part.node));
         }));
         if (allDiags.length) {
             b.classList.add(allDiags.some(d => d.severity === "error") ? "lx-has-error" : "lx-has-warning");
@@ -230,6 +253,35 @@ export class BlockEditor {
         if (view.st && at) this.statementControls(b, view, path, at, hasBody, folded);
         else if (!view.st) this.expressionControls(b, view);
         return b;
+    }
+
+    /** ラベルの行を描く。欄・札・文の並びは rows の部品そのものなので、操作はコードの形と同じ。 */
+    renderCaption(b, view, lines, path, folded) {
+        for (const pieces of lines) {
+            const line = el("div", "lx-row");
+            for (const p of pieces) {
+                if (p.at) {
+                    let at = path;
+                    for (let i = 0; i < p.at.length; i += 2) at += `/${p.at[i]}.${p.at[i + 1]}`;
+                    const node = this.renderPart(partAt(view, p.at), view, at, folded);
+                    if (node) line.append(node);
+                } else if (p.rc) {
+                    line.append(this.renderSlot({t: "slot", role: "receiver", b: view.cap.rc}, `${path}/rc`));
+                } else if (p.n) {
+                    const d = el("span", "lx-default", p.v);
+                    d.title = `${p.ty} ${p.n} = ${p.v}`;
+                    line.append(d);
+                } else {
+                    line.append(el("span", "lx-word", p.w.trim()));
+                }
+            }
+            if (line.childNodes.length) b.append(line);
+        }
+        if (view.cap.dt) {
+            const more = el("span", "lx-details", "⋯");
+            more.title = this.t.omitted + "\n" + view.cap.dt.map(d => `${d.n} = ${d.v}`).join("\n");
+            (b.querySelector(":scope > .lx-row") || b).append(more);
+        }
     }
 
     statementControls(b, view, path, at, hasBody, folded) {
@@ -330,7 +382,7 @@ export class BlockEditor {
         slot.append(this.renderBlock(child, path, null));
         const more = button("…", e => {
             e.stopPropagation();
-            this.openPopup(slot, {place: "expr", target: child}, code => Ops.replace(child.id, code));
+            this.openPopup(slot, {place: "expr", target: child}, (code, task) => Ops.replace(child.id, code, task));
         }, "lx-slot-menu");
         more.title = this.t.slotMenu;
         slot.append(more);
@@ -353,10 +405,11 @@ export class BlockEditor {
             slot.classList.remove("lx-drop-ok");
             dragging = null;
             let code = null;
+            const task = d.type === "palette" && d.item.task;
             if (d.type === "palette") code = d.item.expr;
             else if (d.type === "expr") code = d.code;
             else if (d.type === "var" && canDropVar(d.variable, child)) code = d.variable.v;
-            if (code !== null) this.run(this.session.apply(Ops.replace(child.id, code)));
+            if (code !== null) this.run(this.session.apply(Ops.replace(child.id, code, task)));
         });
         return slot;
     }
@@ -430,7 +483,7 @@ export class BlockEditor {
             for (const g of paletteGroups(this.palette, {query: input.value, place, lang: this.lang})) {
                 list.append(el("div", "lx-palette-group", g.group));
                 for (const item of g.items) {
-                    list.append(this.popupItem(item.label, item.c, () => makeOp(place === "stmt" ? item.stmt : item.expr), docText(item, this.lang)));
+                    list.append(this.popupItem(itemHeading(item, this.view()), item.c, () => makeOp(place === "stmt" ? item.stmt : item.expr, item.task), docText(item, this.lang)));
                     count++;
                 }
             }
@@ -440,7 +493,7 @@ export class BlockEditor {
         input.addEventListener("keydown", e => {
             if (e.key === "Escape") this.closePopup();
             if (e.key === "Enter") {
-                const first = list.querySelector(".cs-popup-item");
+                const first = list.querySelector(".lx-popup-item");
                 if (first) first.click();
             }
         });

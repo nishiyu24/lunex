@@ -2,6 +2,8 @@ package com.nishiyu.lunex.script.editor;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.nishiyu.lunex.script.lang.decl.BlockForm;
+import com.nishiyu.lunex.script.lang.edit.BlockCaption;
 import com.nishiyu.lunex.script.lang.edit.BlockView;
 
 import java.util.List;
@@ -13,7 +15,9 @@ import java.util.List;
  * ブロック: {id, k: 種類, c: 色分け, sh: 形（hat・c・statement・value・boolean・pattern）, s, e: 範囲, st: 文か, rows: [[部品…]…], lc/tc/dc: 前・後ろ・中のコメント, ty: 式の型}
  * 部品:     {t: "text", v, style} | {t: "name", v, node, role} | {t: "slot", role, b: ブロック|null}
  *           | {t: "body", role, list, items: [ブロック…]} | {t: "var", v, node, kind, ty, from, to}
- * パレット: {group, c, label, stmt: 文の文字|null, expr: 式の文字|null, doc: {ja, en}, sig}
+ * ラベル:   cap: {ja: [[見せ方…]…], en: 同じ, rc: 受け手のブロック, dt: [省いた引数 {n, ty, v}…]}（PK-1。ラベルがなければ cap はない）
+ * 見せ方:   {w: 言葉} | {at: [行, 位置, …]}（rows の部品。2 組目からは欄の中のブロックの rows） | {rc: true} | {n, ty, v}（省いた引数の既定値）
+ * パレット: {group, c, label, title: {ja, en}（ラベルがあれば）, task: true（Task を返すなら）, stmt: 文の文字|null, expr: 式の文字|null, doc: {ja, en}, sig}
  * </pre>
  */
 final class BlockJson {
@@ -41,6 +45,51 @@ final class BlockJson {
         strings(o, "tc", v.trailing());
         strings(o, "dc", v.dangling());
         if (v.type() != null) o.addProperty("ty", v.type());
+        if (v.caption() != null) o.add("cap", caption(v.caption()));
+        return o;
+    }
+
+    private static JsonObject caption(BlockCaption c) {
+        JsonObject o = new JsonObject();
+        o.add("ja", lines(c.ja()));
+        o.add("en", lines(c.en()));
+        if (c.receiver() != null) o.add("rc", view(c.receiver()));
+        if (!c.details().isEmpty()) {
+            JsonArray details = new JsonArray();
+            for (BlockForm.Arg a : c.details()) details.add(omitted(a.name(), a.type(), a.defaultValue()));
+            o.add("dt", details);
+        }
+        return o;
+    }
+
+    private static JsonArray lines(List<List<BlockCaption.Piece>> lines) {
+        JsonArray out = new JsonArray();
+        for (List<BlockCaption.Piece> line : lines) {
+            JsonArray row = new JsonArray();
+            for (BlockCaption.Piece p : line) {
+                JsonObject o = new JsonObject();
+                switch (p) {
+                    case BlockCaption.Words w -> o.addProperty("w", w.text());
+                    case BlockCaption.Ref r -> {
+                        JsonArray at = new JsonArray();
+                        r.path().forEach(at::add);
+                        o.add("at", at);
+                    }
+                    case BlockCaption.Receiver r -> o.addProperty("rc", true);
+                    case BlockCaption.Default d -> o = omitted(d.name(), d.type(), d.value());
+                }
+                row.add(o);
+            }
+            out.add(row);
+        }
+        return out;
+    }
+
+    private static JsonObject omitted(String name, String type, String value) {
+        JsonObject o = new JsonObject();
+        o.addProperty("n", name);
+        o.addProperty("ty", type);
+        o.addProperty("v", value);
         return o;
     }
 
@@ -98,6 +147,13 @@ final class BlockJson {
             o.addProperty("group", i.group());
             o.addProperty("c", i.category());
             o.addProperty("label", i.label());
+            if (i.title() != null) {
+                JsonObject t = new JsonObject();
+                t.addProperty("ja", i.title().ja());
+                t.addProperty("en", i.title().en());
+                o.add("title", t);
+            }
+            if (i.task()) o.addProperty("task", true);
             if (i.statement() != null) o.addProperty("stmt", i.statement());
             if (i.expression() != null) o.addProperty("expr", i.expression());
             JsonObject d = new JsonObject();

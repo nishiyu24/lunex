@@ -5,6 +5,7 @@ import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.check.Checker;
+import com.nishiyu.lunex.script.lang.decl.BlockForm;
 import com.nishiyu.lunex.script.lang.decl.Doc;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.edit.BlockTree;
@@ -54,6 +55,7 @@ public final class EditorEngine {
     private volatile ScriptLedger ledger;
     private final Map<ScriptLedger.Context, Declarations> declarations = new ConcurrentHashMap<>();
     private final Map<ScriptLedger.Context, Map<String, Doc>> docs = new ConcurrentHashMap<>();
+    private final Map<ScriptLedger.Context, Map<String, List<BlockForm>>> blockForms = new ConcurrentHashMap<>();
     private final Map<ScriptLedger.Context, List<BlockPalette.Item>> palettes = new ConcurrentHashMap<>();
 
     public EditorEngine(Supplier<ScriptLedger> ledger) {
@@ -72,7 +74,7 @@ public final class EditorEngine {
         Source source = new Source(path, text);
         LunexScript.Analysis a = LunexScript.analyze(source, declarations(ctx));
         BlockTree tree = blocks && !a.syntax().hasErrors() ? BlockTree.of(a.syntax()) : null;
-        return new Analyzed(source, a, tree, tree == null ? null : BlockView.build(tree, a.check()));
+        return new Analyzed(source, a, tree, tree == null ? null : BlockView.build(tree, a.check(), blockForms(ctx)));
     }
 
     /** 関数への切り出し。名前解決は表示に使った構文木そのものに対して行う（ID と参照の対応を保つ）。 */
@@ -131,6 +133,11 @@ public final class EditorEngine {
         return declarations.computeIfAbsent(ctx, c -> ledger().declarations(c));
     }
 
+    /** API のブロックのラベル（PK-1）。 */
+    public Map<String, List<BlockForm>> blockForms(ScriptLedger.Context ctx) {
+        return blockForms.computeIfAbsent(ctx, c -> ledger().blockForms(c));
+    }
+
     /** 台帳の項目名 → 説明。 */
     public Map<String, Doc> docs(ScriptLedger.Context ctx) {
         return docs.computeIfAbsent(ctx, c -> {
@@ -141,6 +148,6 @@ public final class EditorEngine {
     }
 
     public List<BlockPalette.Item> palette(ScriptLedger.Context ctx) {
-        return palettes.computeIfAbsent(ctx, c -> BlockPalette.build(c.host(), ledger().catalog(c), declarations(c)));
+        return palettes.computeIfAbsent(ctx, c -> BlockPalette.build(ledger().catalog(c), declarations(c)));
     }
 }

@@ -301,7 +301,7 @@ class ScriptFormatTest {
         String text = flatten(BlockView.build(tree, a.check()), vars);
         assertTrue(text.contains("int.TryParse ( \"1\" , out var n )"), text);
         assertTrue(text.contains("int.TryParse ( \"2\" , out k )"), text);
-        assertTrue(text.contains("$\"{n,4:D2}\""), text);
+        assertTrue(text.contains("$\" n , 4 :D2 \""), text);
         BlockView.Var n = vars.stream().filter(v -> v.name().equals("n")).findFirst().orElseThrow();
         assertEquals("int", n.type());
         assertTrue(n.from() <= src.indexOf("n,4") && src.lastIndexOf("out _") < n.to(), "if の条件の out var は、囲むブロックの終わりまで: " + n);

@@ -305,6 +305,8 @@ class ScriptBlockSurfaceTest {
         assertEquals(BlockEdit.BAD_TARGET, refused(p.drop().judge(new BlockDrop.Existing(ifNode), new BlockDrop.Gap(then, 0))), "自分の中");
         assertEquals(BlockEdit.SYNTAX, refused(p.drop().judge(new BlockDrop.Code("break;", null), new BlockDrop.Gap(body, 0))), "ループの外の break");
         assertEquals(BlockDrop.WRONG_PLACE, refused(p.drop().judge(new BlockDrop.Code(null, "0"), new BlockDrop.Gap(body, 0))));
+        // Task の API は、待てない所（ここの Main は async でない）では await を付けない（PK-1。付く所は ScriptBlockCaptionTest）
+        assertFalse(edited(p.drop().judge(new BlockDrop.Code("Http.Get(\"u\");", null, true), new BlockDrop.Gap(body, 0))).contains("await"));
         assertEquals(BlockDrop.WRONG_PLACE, refused(p.drop().judge(new BlockDrop.Existing(p.node("\"a\"")), new BlockDrop.Gap(body, 0))));
         assertEquals(BlockDrop.WRONG_PLACE, refused(p.drop().judge(new BlockDrop.Existing(ifNode), new BlockDrop.Slot(p.node("\"a\"")))));
         assertEquals(BlockEdit.UNKNOWN_LIST, refused(p.drop().judge(new BlockDrop.Code("int x = 0;", null), new BlockDrop.Gap("99:body", 0))));

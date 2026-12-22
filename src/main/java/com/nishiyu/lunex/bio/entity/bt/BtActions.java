@@ -144,7 +144,8 @@ public final class BtActions {
             .describe("技 id（レジストリ lunex:skill。lunex:slam / lunex:dash / lunex:heal など）を使う。溜めの間は立ち止まって key の相手を見る。"
                             + "相手を取る技は、始めるときに相手が範囲外なら失敗する",
                     "Uses the skill id (registry lunex:skill, e.g. lunex:slam / lunex:dash / lunex:heal). Stands still facing the entity at key "
-                            + "while winding up; a targeted skill fails when the target is out of range at the start"),
+                            + "while winding up; a targeted skill fails when the target is out of range at the start")
+                            .block("技 {id} を使う", "use skill {id}"),
             p -> {
                 ResourceLocation id = p.id("id");
                 SkillSpec spec = SkillSpec.get(id);
@@ -359,7 +360,8 @@ public final class BtActions {
 
     public static final Ref MOVE_AWAY = action(a("move_away")
             .reads("key", Type.TARGET).param("distance", Param.DOUBLE, 8.0).param("speed", Param.DOUBLE, 1.5)
-            .describe("key のエンティティ・ブロックから distance 以上離れる", "Moves at least distance away from the entity or block at key"),
+            .describe("key のエンティティ・ブロックから distance 以上離れる", "Moves at least distance away from the entity or block at key")
+            .block("{target} から {distance} マス以上離れる", "move at least {distance} blocks away from {target}"),
             p -> new MoveAway(p.str("key"), p.num("distance"), p.num("speed")));
 
     private static final class MoveAway extends Moving {
@@ -407,7 +409,8 @@ public final class BtActions {
 
     public static final Ref PANIC = action(a("panic")
             .param("speed", Param.DOUBLE, 1.25)
-            .describe("近くの適当な場所へ走って逃げる（燃えていれば水を目指す）", "Runs to a random nearby spot (towards water when burning)"),
+            .describe("近くの適当な場所へ走って逃げる（燃えていれば水を目指す）", "Runs to a random nearby spot (towards water when burning)")
+            .block("走って逃げる", "run away"),
             p -> new Panic(p.num("speed")));
 
     private static final class Panic extends Moving {
@@ -444,7 +447,8 @@ public final class BtActions {
 
     public static final Ref WANDER = action(a("wander")
             .param("speed", Param.DOUBLE, 1.0).param("radius", Param.INT, 10)
-            .describe("radius 以内の陸地の適当な場所へ歩く（着いたら成功）", "Walks to a random land spot within radius (succeeds on arrival)"),
+            .describe("radius 以内の陸地の適当な場所へ歩く（着いたら成功）", "Walks to a random land spot within radius (succeeds on arrival)")
+            .block("歩き回る", "wander around"),
             p -> new Wander(p.num("speed"), p.integer("radius")));
 
     private static final class Wander extends Moving {
@@ -479,7 +483,8 @@ public final class BtActions {
     }
 
     public static final Ref STOP_MOVING = action(a("stop_moving")
-            .describe("移動を止める", "Stops moving"),
+            .describe("移動を止める", "Stops moving")
+            .block("移動を止める", "stop moving"),
             p -> BtNode.instant(ctx -> {
                 ctx.mob().getNavigation().stop();
                 return true;
@@ -487,7 +492,8 @@ public final class BtActions {
 
     public static final Ref LOOK_AT = action(a("look_at")
             .reads("key", Type.TARGET).param("ticks", Param.INT, 40)
-            .describe("key のエンティティ・ブロックの方を ticks の間見る（0 で 1 tick）", "Looks at the entity or block at key for ticks (0 = one tick)"),
+            .describe("key のエンティティ・ブロックの方を ticks の間見る（0 で 1 tick）", "Looks at the entity or block at key for ticks (0 = one tick)")
+            .block("{target} を {ticks} tick の間見る", "look at {target} for {ticks} ticks"),
             p -> new LookAt(p.str("key"), p.integer("ticks")));
 
     private static final class LookAt extends BtNode {
@@ -517,7 +523,8 @@ public final class BtActions {
     }
 
     public static final Ref LOOK_AROUND = action(a("look_around")
-            .describe("ランダムな方向を 1〜2 秒見回す", "Looks in a random direction for 1-2 seconds"),
+            .describe("ランダムな方向を 1〜2 秒見回す", "Looks in a random direction for 1-2 seconds")
+            .block("周りを見回す", "look around"),
             p -> new LookAround());
 
     private static final class LookAround extends BtNode {
@@ -542,7 +549,8 @@ public final class BtActions {
 
     public static final Ref WAIT = action(a("wait")
             .param("ticks", Param.INT, 20)
-            .describe("ticks の間待つ（0 で終わらない）", "Waits for ticks (0 = forever)"),
+            .describe("ticks の間待つ（0 で終わらない）", "Waits for ticks (0 = forever)")
+            .block("{ticks} tick 待つ（0 はずっと）", "wait {ticks} ticks (0 is forever)"),
             p -> new Wait(p.integer("ticks")));
 
     private static final class Wait extends BtNode {
@@ -690,7 +698,8 @@ public final class BtActions {
             .reads("key", Type.ENTITY).param("speed", Param.DOUBLE, 1.0).param("range", Param.DOUBLE, 12.0).param("cooldown", Param.INT, 30).param("consume", Param.BOOL, false)
             .describe("key の相手と range 以内の距離を保ち、見えていれば矢を撃つ。相手が倒れたら成功（consume なら矢を消費し、無ければ失敗）",
                     "Keeps within range of the entity at key and shoots arrows when in sight; succeeds when it falls "
-                            + "(consume: uses arrows from the inventory and fails without them)"),
+                            + "(consume: uses arrows from the inventory and fails without them)")
+                            .block("{target} を {range} マス以内から矢で撃つ", "shoot arrows at {target} within {range} blocks"),
             p -> new Shoot(p.str("key"), p.num("speed"), p.num("range"), p.integer("cooldown"), p.bool("consume")));
 
     private static final class Shoot extends Engage {
@@ -754,7 +763,8 @@ public final class BtActions {
     public static final Ref EXPLODE = action(a("explode")
             .reads("key", Type.TARGET).param("distance", Param.DOUBLE, 3.0).param("fuse", Param.INT, 30).param("power", Param.DOUBLE, 3.0)
             .describe("key が distance 以内にある間 fuse tick 導火線を燃やし、自爆する（離れたら失敗）",
-                    "Burns a fuse for fuse ticks while key stays within distance, then explodes (fails if it moves away)"),
+                    "Burns a fuse for fuse ticks while key stays within distance, then explodes (fails if it moves away)")
+                    .block("{target} のそばで自爆する", "explode next to {target}"),
             p -> new Explode(p.str("key"), p.num("distance"), p.integer("fuse"), (float) p.num("power")));
 
     private static final class Explode extends Moving {
@@ -799,7 +809,8 @@ public final class BtActions {
 
     public static final Ref PICK_UP = action(a("pick_up")
             .reads("key", Type.ENTITY)
-            .describe("操作可能距離にある key のアイテムを拾う", "Picks up the item at key within interact range"),
+            .describe("操作可能距離にある key のアイテムを拾う", "Picks up the item at key within interact range")
+            .block("{target} を拾う", "pick up {target}"),
             p -> {
                 String key = p.str("key");
                 return BtNode.instant(ctx -> {
@@ -821,7 +832,8 @@ public final class BtActions {
 
     public static final Ref BREED = action(a("breed")
             .reads("key", Type.ENTITY)
-            .describe("操作可能距離にある key の動物に、インベントリの餌を与えて繁殖させる", "Feeds the animal at key within interact range from the inventory to breed it"),
+            .describe("操作可能距離にある key の動物に、インベントリの餌を与えて繁殖させる", "Feeds the animal at key within interact range from the inventory to breed it")
+            .block("{target} に餌をやって繁殖させる", "feed {target} to breed it"),
             p -> {
                 String key = p.str("key");
                 return BtNode.instant(ctx -> {
@@ -850,7 +862,8 @@ public final class BtActions {
     public static final Ref MINE = action(a("mine")
             .reads("key", Type.BLOCK)
             .describe("key のブロックを掘る（壊れたら成功し、key を消す。中断すると掘りかけは元に戻る）",
-                    "Mines the block at key (succeeds when it breaks and clears key; progress resets when interrupted)"),
+                    "Mines the block at key (succeeds when it breaks and clears key; progress resets when interrupted)")
+                    .block("{target} のブロックを掘る", "mine the block at {target}"),
             p -> new Mine(p.str("key")));
 
     private static final class Mine extends BtNode {
@@ -888,7 +901,8 @@ public final class BtActions {
 
     public static final Ref PLACE_BLOCK = action(a("place_block")
             .reads("key", Type.BLOCK).param("block", Param.STRING)
-            .describe("インベントリの block を 1 つ使い、key の位置に置く", "Places one block from the inventory at key"),
+            .describe("インベントリの block を 1 つ使い、key の位置に置く", "Places one block from the inventory at key")
+            .block("{block} を {target} に置く", "place {block} at {target}"),
             p -> {
                 String key = p.str("key");
                 Block block = BtConditions.requireBlock(p, "block");
@@ -924,7 +938,8 @@ public final class BtActions {
 
     public static final Ref INTERACT = action(a("interact")
             .reads("key", Type.BLOCK)
-            .describe("key のブロックを右クリック（操作）する", "Right-clicks (uses) the block at key"),
+            .describe("key のブロックを右クリック（操作）する", "Right-clicks (uses) the block at key")
+            .block("{target} のブロックを右クリックする", "right-click the block at {target}"),
             p -> {
                 String key = p.str("key");
                 return BtNode.instant(ctx -> {
@@ -944,7 +959,8 @@ public final class BtActions {
     public static final Ref PLACE_TORCH = action(a("place_torch")
             .param("light", Param.INT, 8)
             .describe("足元の明るさが light 未満なら、インベントリの松明を 1 本使って足元に置く",
-                    "Places a torch from the inventory at the feet when the light level there is below light"),
+                    "Places a torch from the inventory at the feet when the light level there is below light")
+                    .block("足元の明るさが {light} 未満なら松明を置く", "place a torch if light at the feet is below {light}"),
             p -> {
                 int light = p.integer("light");
                 return BtNode.instant(ctx -> {
@@ -969,7 +985,8 @@ public final class BtActions {
     public static final Ref FISH = action(a("fish")
             .reads("key", Type.BLOCK).param("min_wait", Param.INT, 200).param("max_wait", Param.INT, 600)
             .describe("key の水辺（4 ブロック以内）で min_wait〜max_wait tick 待ち、釣りのルートテーブルから獲物を得る",
-                    "Waits min_wait to max_wait ticks by the water at key (within 4 blocks) and gets a catch from the fishing loot table"),
+                    "Waits min_wait to max_wait ticks by the water at key (within 4 blocks) and gets a catch from the fishing loot table")
+                    .block("{target} の水辺で釣りをする", "fish at the water at {target}"),
             p -> new Fish(p.str("key"), p.integer("min_wait"), p.integer("max_wait")));
 
     private static final class Fish extends Moving {
@@ -1059,7 +1076,8 @@ public final class BtActions {
 
     public static final Ref CRAFT = action(a("craft")
             .param("result", Param.STRING).param("count", Param.INT, 1).param("ingredients", Param.STRING)
-            .describe("インベントリの材料（\"ID*個数,…\"）を使って result を count 個作る", "Crafts count of result from inventory ingredients (\"ID*count,...\")"),
+            .describe("インベントリの材料（\"ID*個数,…\"）を使って result を count 個作る", "Crafts count of result from inventory ingredients (\"ID*count,...\")")
+            .block("{ingredients} から {result} を {count} 個作る", "craft {count} of {result} from {ingredients}"),
             p -> {
                 List<Ingredient> ingredients = parseIngredients(p, "ingredients");
                 Item result = requireItem(p, "result");
@@ -1090,7 +1108,8 @@ public final class BtActions {
     public static final Ref FURNACE_PUT = action(a("furnace_put")
             .reads("key", Type.BLOCK).param("item", Param.STRING).param("count", Param.INT, 1).param("slot", Param.STRING, "input")
             .describe("key のかまどの slot（input / fuel）にインベントリの item を count 個まで入れる",
-                    "Puts up to count of item from the inventory into slot (input / fuel) of the furnace at key"),
+                    "Puts up to count of item from the inventory into slot (input / fuel) of the furnace at key")
+                    .block("{target} のかまどの {slot} に {item} を {count} 個入れる", "put {count} of {item} into the {slot} of the furnace at {target}"),
             p -> {
                 String key = p.str("key");
                 Item item = requireItem(p, "item");
@@ -1129,7 +1148,8 @@ public final class BtActions {
 
     public static final Ref CONTAINER_TAKE = action(a("container_take")
             .reads("key", Type.BLOCK).param("item", Param.STRING).param("count", Param.INT, 1)
-            .describe("key の容器（チェスト等）から item を count 個まで取り出す", "Takes up to count of item from the container at key"),
+            .describe("key の容器（チェスト等）から item を count 個まで取り出す", "Takes up to count of item from the container at key")
+            .block("{target} の容器から {item} を {count} 個取り出す", "take {count} of {item} from the container at {target}"),
             p -> {
                 String key = p.str("key");
                 Item item = requireItem(p, "item");

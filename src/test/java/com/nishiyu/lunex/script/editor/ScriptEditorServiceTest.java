@@ -582,6 +582,66 @@ class ScriptEditorServiceTest {
         assertTrue(inserted > 200, "置いた項目の数 " + inserted);
     }
 
+    /** パレットの見出しは面に置いたときの言葉と同じで、日英がそろう（PK-1）。{@code Task} の API は、置く所に合わせて await が付く。 */
+    @Test
+    void paletteItemsAreNamedLikeTheirBlocks() {
+        for (HostKind host : HostKind.values()) {
+            EditorSession s = host == HostKind.MOB || host == HostKind.AI ? new EditorSession(EditorSession.Kind.ENTITY, "biomob_1", "") : machine();
+            JsonArray palette = service.handle(s, req("script_catalog", "host", host.id())).getAsJsonArray("palette");
+            Set<String> api = Set.of("control", "variable", "function", "console", "value", "operator", "list", "map");
+            Set<String> titles = new java.util.HashSet<>();
+            for (JsonElement e : palette) {
+                JsonObject item = e.getAsJsonObject();
+                String label = item.get("label").getAsString();
+                if (!item.has("title")) {
+                    assertTrue(api.contains(item.get("group").getAsString()) || item.get("group").getAsString().equals("Math"), host + " の API に見出しがない: " + label);
+                    continue;
+                }
+                JsonObject t = item.getAsJsonObject("title");
+                assertFalse(t.get("ja").getAsString().isBlank() || t.get("en").getAsString().isBlank(), label);
+                assertTrue(titles.add(item.get("group") + t.get("ja").getAsString()), host + " の見出しが重なる: " + label + " " + t);
+                assertFalse(t.toString().contains("待たずに"), t.toString());
+                assertFalse(t.get("en").getAsString().matches(".*[ぁ-んァ-ヶ一-龠、。（）].*"), t.toString());
+            }
+            assertEquals("もし true なら … でなければ", find(palette, "if … else").getAsJsonObject("title").get("ja").getAsString());
+            assertEquals("もし true なら", find(palette, "if").getAsJsonObject("title").get("ja").getAsString());
+        }
+        EditorSession s = new EditorSession(EditorSession.Kind.ENTITY, "biomob_1", "");
+        JsonArray palette = service.handle(s, req("script_catalog", "host", "mob")).getAsJsonArray("palette");
+        JsonObject forward = find(palette, "mob.Forward");
+        assertEquals("前へ 1 マス進む", forward.getAsJsonObject("title").get("ja").getAsString());
+        assertTrue(forward.get("task").getAsBoolean());
+        assertFalse(find(palette, "mob.GetEnergy").has("task"));
+        String docId = s.workspace() + "/t.cs";
+        service.handle(s, req("script_open", "docId", docId, "host", "mob"));
+        long version = 1;
+        for (boolean async : new boolean[]{true, false}) {
+            String text = "public class Program : MobScript {\n    " + (async ? "async Task" : "void") + " Main2(Mob mob) {\n    }\n\n    public override "
+                    + "async Task Main(Mob mob) {\n    }\n}\n";
+            JsonObject a = analyzeBlocks(s, docId, version++, text);
+            java.util.regex.Matcher body = java.util.regex.Pattern.compile("\"list\":\"(\\d+:body)\"").matcher(a.toString());
+            assertTrue(body.find() && body.find(), a.toString()); // 1 つ目はクラスの外の並び
+            JsonObject op = op("kind", "insert", "list", body.group(1), "index", 0, "code", forward.get("stmt").getAsString());
+            op.addProperty("task", true);
+            String out = apply(s, docId, version++, a, text, op).get("text").getAsString();
+            assertEquals(async, out.contains("await mob.Forward();"), out);
+            assertTrue(out.contains("mob.Forward();"), out);
+        }
+    }
+
+    /** ラベルの JSON: 部品は rows の位置で指し、中身を二重に送らない。 */
+    @Test
+    void captionsPointIntoTheRows() {
+        EditorSession s = machine();
+        service.handle(s, req("script_open", "docId", "ws1/a.cs", "host", "machine"));
+        String text = "public class Program : MachineScript {\npublic override void Main() {\n    Http.Request(\"u\", body: \"unique\");\n}\n}\n";
+        String json = analyzeBlocks(s, "ws1/a.cs", 1, text).toString();
+        assertTrue(json.contains("{\"n\":\"method\",\"ty\":\"string\",\"v\":\"\\\"GET\\\"\"}"), json);
+        assertTrue(json.contains("\"dt\":[{\"n\":\"headers\""), json);
+        String part = "\"v\":\"\\\"unique\\\"\"";
+        assertTrue(json.contains(part) && json.indexOf(part) == json.lastIndexOf(part), json);
+    }
+
     private static JsonObject find(JsonArray items, String label) {
         for (JsonElement e : items) if (e.getAsJsonObject().get("label").getAsString().equals(label)) return e.getAsJsonObject();
         return null;

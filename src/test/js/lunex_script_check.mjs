@@ -4,7 +4,7 @@
 // 応答の逆転・まとめ送り・stale の破棄・競合・下書き・unknown_document からの開き直し・診断の形を確かめる。
 import assert from 'node:assert/strict';
 import {MemoryStorage, ScriptDocument, draftKey, toMarkers} from '../../main/resources/web/js/lunex-script.js';
-import {BlockSession, Ops, canDropVar, diagnosticsByNode, indexView, paletteGroups, reasonText, varsInScope} from '../../main/resources/web/js/lunex-blocks-model.js';
+import {BlockSession, Ops, canDropVar, captionLines, diagnosticsByNode, drawnNodes, indexView, itemHeading, paletteGroups, partAt, reasonText, varsInScope, visibleDiagnostics} from '../../main/resources/web/js/lunex-blocks-model.js';
 import {readFileSync} from 'node:fs';
 
 let failures = 0;
@@ -451,3 +451,27 @@ for (const t of tests) {
 }
 console.log(`${tests.length - failures}/${tests.length} passed`);
 process.exit(failures === 0 ? 0 : 1);
+
+test("ラベルは rows の部品を指し、見えない部品の診断は外側のブロックに出す（PK-1）", () => {
+    const leaf = (id, v) => ({id, k: "Ident", c: "variable", rows: [[{t: "name", v, node: id, role: "name"}]]});
+    const inner = {id: 2, k: "Call", c: "api", rows: [[{t: "name", v: "a.B", node: 3, role: "callee"}, {t: "slot", role: "arg", b: leaf(4, "x")}]]};
+    const root = {id: 1, k: "Await", c: "control", rows: [[{t: "text", v: "await", style: "kw"}, {t: "slot", role: "operand", b: inner}]],
+        cap: {ja: [[{rc: true}, {w: " に "}, {at: [0, 1, 0, 1]}]], en: [[{w: "give "}, {at: [0, 1, 0, 1]}, {w: " to "}, {rc: true}]], rc: leaf(5, "a")}};
+    assert.equal(partAt(root, [0, 1]).role, "operand");
+    assert.equal(partAt(root, [0, 1, 0, 1]).b.id, 4);
+    assert.equal(captionLines(root, "ja_jp"), root.cap.ja);
+    assert.equal(captionLines(root, "en_us"), root.cap.en);
+    assert.equal(captionLines(leaf(9, "z"), "ja_jp"), null);
+    const index = indexView(root);
+    assert.ok(index.byId.has(5), "受け手も引ける");
+    assert.deepEqual([...drawnNodes(root, {labels: true, lang: "ja"})].sort(), [1, 4, 5]);
+    assert.deepEqual([...drawnNodes(root, {labels: false})].sort(), [1, 2, 3, 4]);
+    const diags = new Map([[3, ["callee"]], [4, ["arg"]], [2, ["call"]]]);
+    assert.deepEqual([...visibleDiagnostics(index, diags, {labels: true, lang: "ja"})], [[1, ["callee", "call"]], [4, ["arg"]]]);
+    assert.deepEqual([...visibleDiagnostics(index, diags, {labels: false})].length, 3);
+    const item = {label: "Mob.Forward", group: "Mob", stmt: "mob.Forward();", title: {ja: "前へ 1 マス進む", en: "move forward 1 block"}, doc: {ja: "", en: ""}};
+    assert.equal(itemHeading(item, {labels: true, lang: "ja_jp"}), "前へ 1 マス進む");
+    assert.equal(itemHeading(item, {labels: false, lang: "ja_jp"}), "Mob.Forward");
+    assert.equal(paletteGroups([item], {place: "stmt", query: "マス", lang: "ja_jp"}).length, 1, "言葉でも検索できる");
+    assert.deepEqual(Ops.insert("1:body", 0, "mob.Forward();", true), {kind: "insert", list: "1:body", index: 0, code: "mob.Forward();", task: true});
+});

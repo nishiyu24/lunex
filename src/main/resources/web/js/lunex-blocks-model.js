@@ -16,6 +16,7 @@ export function indexView(root) {
     const slots = [];             // 中身のある式の欄 {view, owner, role}
     const walk = (view, parent, path) => {
         byId.set(view.id, {view, parent, path});
+        if (view.cap && view.cap.rc) walk(view.cap.rc, view, `${path}/rc`); // 受け手（ラベルのときだけ見える。PK-1）
         (view.rows || []).forEach((row, r) => row.forEach((part, p) => {
             if (part.t === "slot" && part.b) {
                 slots.push({view: part.b, owner: view, role: part.role});
@@ -32,6 +33,61 @@ export function indexView(root) {
     };
     if (root) walk(root, null, "");
     return {root, byId, lists, vars, slots};
+}
+
+/** ラベルの行（PK-1。ja で始まる言語なら日本語）。ラベルがなければ null で、コードの形（rows）を描く。 */
+export function captionLines(view, lang) {
+    if (!view.cap) return null;
+    return (lang || "").toLowerCase().startsWith("ja") ? view.cap.ja : view.cap.en;
+}
+
+/** ラベルの部品 {at: [行, 位置, …]} が指す rows の部品（2 組目からは欄の中のブロックの rows）。 */
+export function partAt(view, at) {
+    let part = null;
+    for (let i = 0, v = view; i < at.length; i += 2) {
+        part = v.rows[at[i]][at[i + 1]];
+        v = part.b;
+    }
+    return part;
+}
+
+/** 描くノードの ID。labels なら、ラベルのあるブロックはラベルに出る部品だけ。 */
+export function drawnNodes(root, {labels = false, lang = "en"} = {}) {
+    const out = new Set();
+    const part = p => {
+        if (p.t === "slot" && p.b) walk(p.b);
+        else if (p.t === "body") p.items.forEach(walk);
+        else if (p.t === "var" || p.t === "name") out.add(p.node);
+    };
+    const walk = view => {
+        out.add(view.id);
+        const lines = labels ? captionLines(view, lang) : null;
+        if (!lines) view.rows.forEach(row => row.forEach(part));
+        else lines.forEach(line => line.forEach(p => {
+            if (p.at) part(partAt(view, p.at));
+            else if (p.rc) walk(view.cap.rc);
+        }));
+    };
+    if (root) walk(root);
+    return out;
+}
+
+/** 診断を描くブロックごとに分ける。ラベルで見えない部品の診断は、見えている最も近い外側のブロックに出す（隠さない）。 */
+export function visibleDiagnostics(index, diagnostics, options) {
+    const drawn = drawnNodes(index.root, options);
+    const out = new Map();
+    for (const [node, list] of diagnostics) {
+        let id = node;
+        while (!drawn.has(id) && index.byId.has(id) && index.byId.get(id).parent) id = index.byId.get(id).parent.id;
+        out.set(id, [...(out.get(id) || []), ...list]);
+    }
+    return out;
+}
+
+/** パレットの見出し（labels ならラベルの言葉。なければコードの形）。 */
+export function itemHeading(item, {labels = false, lang = "en"} = {}) {
+    if (!labels || !item.title) return item.label;
+    return lang.toLowerCase().startsWith("ja") ? item.title.ja : item.title.en;
 }
 
 /** 診断を付け先のノードごとに分ける（node のない診断は 0 = プログラム）。 */
@@ -76,7 +132,7 @@ export function paletteGroups(palette, {query = "", place = "stmt", lang = "en"}
     for (const item of palette || []) {
         if (place === "stmt" && !item.stmt) continue;
         if (place === "expr" && !item.expr) continue;
-        const hay = `${item.label} ${item.group} ${docText(item, lang)} ${item.sig || ""}`.toLowerCase();
+        const hay = `${item.label} ${itemHeading(item, {labels: true, lang})} ${item.group} ${docText(item, lang)} ${item.sig || ""}`.toLowerCase();
         if (!words.every(w => hay.includes(w))) continue;
         if (!groups.has(item.group)) groups.set(item.group, []);
         groups.get(item.group).push(item);
@@ -85,10 +141,11 @@ export function paletteGroups(palette, {query = "", place = "stmt", lang = "en"}
 }
 
 export const Ops = {
-    insert: (list, index, code) => ({kind: "insert", list, index, code}),
+    // task: Task を返す API（待てる所なら Java が await を付ける）
+    insert: (list, index, code, task = false) => ({kind: "insert", list, index, code, ...(task ? {task} : {})}),
     move: (node, list, index) => ({kind: "move", node, list, index}),
     remove: node => ({kind: "delete", node}),
-    replace: (node, code) => ({kind: "replace", node, code}),
+    replace: (node, code, task = false) => ({kind: "replace", node, code, ...(task ? {task} : {})}),
 };
 
 /**

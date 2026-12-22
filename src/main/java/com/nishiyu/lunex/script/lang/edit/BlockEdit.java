@@ -108,6 +108,28 @@ public final class BlockEdit {
         }
     }
 
+    /**
+     * {@code Task} を返す API を置く操作（PK-1）。待てる所（{@code async} の関数の中）なら {@code await} を付ける。待てない所では付けず、
+     * ブロックのラベルに「待たずに始める」と出る。文の追加と式の置き換えのほかは、そのまま返す。
+     */
+    public static Op awaiting(BlockTree tree, Op op) {
+        return switch (op) {
+            case Insert i when i.code() != null && tree.list(i.list()) != null && canAwait(tree, tree.list(i.list()).owner()) ->
+                    new Insert(i.list(), i.index(), "await " + i.code());
+            case Replace r when r.code() != null && tree.node(r.node()) != null && !(tree.parent(tree.node(r.node())) instanceof Await)
+                    && canAwait(tree, tree.parent(tree.node(r.node()))) -> new Replace(r.node(), "await " + r.code());
+            default -> op;
+        };
+    }
+
+    private static boolean canAwait(BlockTree tree, Node at) {
+        for (Node p = at; p != null; p = tree.parent(p)) {
+            if (p instanceof Lambda l) return l.async;
+            if (p instanceof FunctionDecl f) return f.async;
+        }
+        return false;
+    }
+
     private BlockEdit(BlockTree tree) {
         this.tree = tree;
         this.text = tree.source().text();

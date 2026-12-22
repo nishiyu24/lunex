@@ -12,6 +12,7 @@ import com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec;
 import com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec.EventDecl;
 import com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec.Member;
 import com.nishiyu.lunex.script.lang.decl.ScriptModuleSpec.TypeDecl;
+import com.nishiyu.lunex.script.lang.decl.StandardBlocks;
 import com.nishiyu.lunex.script.lang.run.Natives;
 import com.nishiyu.lunex.script.lang.run.RuntimeCode;
 import com.nishiyu.lunex.script.lang.run.ScriptError;
@@ -111,6 +112,8 @@ public final class ScriptLedger {
     private final Map<String, List<String>> eventParamNames = new java.util.HashMap<>();
     /** ラベルの誤り（多重定義で同じ文が重ならないように集合で持つ）。 */
     private final Set<String> blockProblems = new LinkedHashSet<>();
+    /** ラベルのない Lunex 本体の項目（PK-1 から誤り。アドオンの項目は数えない）。 */
+    private final Set<String> unlabeled = new LinkedHashSet<>();
     /** モジュールが持つ実装（{@code ホスト|入れ物.名前}）。 */
     private final Map<String, Natives.Function> implementations = new java.util.HashMap<>();
     private final Map<HostKind, Declarations> fullDeclarations = new java.util.EnumMap<>(HostKind.class);
@@ -199,7 +202,10 @@ public final class ScriptLedger {
 
     /** ラベルの形を作り、誤りを {@link #blockProblems} に集める。ラベルがなければ null。 */
     private BlockForm block(String source, String qualified, Doc label, java.util.function.Function<List<String>, BlockForm> build) {
-        if (label == null) return null;
+        if (label == null) {
+            if (source.startsWith(com.nishiyu.lunex.Lunex.MODID + ":")) unlabeled.add("script: " + source + " " + qualified + " にブロックのラベル（日英）がない");
+            return null;
+        }
         List<String> problems = new ArrayList<>();
         BlockForm form = build.apply(problems);
         for (String p : problems) blockProblems.add("script: " + source + " " + qualified + " のラベル" + p);
@@ -496,6 +502,18 @@ public final class ScriptLedger {
         return out;
     }
 
+    /** ホストで使える API のラベル（{@code 入れ物.名前} → 呼び方ごとの形。標準ライブラリを含む。PK-1）。宣言と同じ条件で選ぶ。 */
+    public Map<String, List<BlockForm>> blockForms(Context ctx) {
+        Map<String, List<BlockForm>> out = new LinkedHashMap<>(StandardBlocks.FORMS);
+        for (Entry e : entries) {
+            if (e.block() == null || !e.appliesTo(ctx)) continue;
+            List<BlockForm> forms = new ArrayList<>(out.getOrDefault(e.qualified(), List.of()));
+            forms.add(e.block());
+            out.put(e.qualified(), List.copyOf(forms));
+        }
+        return java.util.Collections.unmodifiableMap(out);
+    }
+
     /** 宣言の型の文字列を、ホストの型の名前で解く。 */
     static Type resolve(Declarations decls, String signature) {
         List<Diagnostic> diags = new ArrayList<>();
@@ -579,11 +597,13 @@ public final class ScriptLedger {
 
     /**
      * 台帳の検証（起動時の {@code DeclarationLedger} と試験）。宣言の型が読めること、日英の説明、ブロックのラベルの書式（書いてあれば）、
+     * Lunex 本体の項目がすべてラベルを持つこと（PK-1。アドオンには求めない）、
      * Lunex 本体の BT のノードがすべて導けるか宣言で書き表されていること（{@link ScriptModuleSpec#coveredNodes}）。
      * アドオンのノードで導けないものは {@link #warnings()} に出す（起動は止めない）。
      */
     public List<String> validate() {
         List<String> problems = new ArrayList<>(blockProblems);
+        problems.addAll(unlabeled);
         for (HostKind h : HostKind.values()) {
             try {
                 fullDeclarations(h);

@@ -4,6 +4,8 @@ import com.nishiyu.lunex.script.lang.Diagnostic;
 import com.nishiyu.lunex.script.lang.Span;
 import com.nishiyu.lunex.script.lang.check.CheckResult;
 import com.nishiyu.lunex.script.lang.check.Symbol;
+import com.nishiyu.lunex.script.lang.decl.BlockForm;
+import com.nishiyu.lunex.script.lang.decl.StandardBlocks;
 import com.nishiyu.lunex.script.lang.syntax.Ast;
 import com.nishiyu.lunex.script.lang.syntax.Ast.*;
 import com.nishiyu.lunex.script.lang.syntax.Comment;
@@ -13,6 +15,7 @@ import com.nishiyu.lunex.script.lang.types.Types;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * ブロック表示の表示用データ（PL-5。DESIGN_PLAN.md B §8.4）。ブロックの形・引数欄・変数の札・診断の付け先は Java が決め、
@@ -26,9 +29,12 @@ import java.util.List;
  */
 public final class BlockView {
 
-    /** ブロック 1 つ。{@code shape} は形、{@code type} は式の型の表示（文なら null）。 */
+    /**
+     * ブロック 1 つ。{@code rows} はコードの形、{@code caption} はラベルの形（PK-1。なければ null で、コードの形だけ）。{@code shape} は形、
+     * {@code type} は式の型の表示（文なら null）。
+     */
     public record View(int id, String kind, String category, BlockShape shape, int start, int end, boolean statement, List<List<Part>> rows,
-                       List<String> leading, List<String> trailing, List<String> dangling, String type) {
+                       List<String> leading, List<String> trailing, List<String> dangling, String type, BlockCaption caption) {
     }
 
     public sealed interface Part permits Text, Name, Slot, Body, Var {
@@ -63,15 +69,26 @@ public final class BlockView {
     private final BlockTree tree;
     private final CheckResult check;
     private final String text;
+    private final BlockCaptions captions;
+    /** 受け手だけのブロック（{@code rows} には出ない）を作っている間は、ブロックにしたノードに数えない。 */
+    private int detached;
     /** ブロックにしたノードの ID（1 回目に集める）。 */
     private final java.util.Set<Integer> viewIds = new java.util.HashSet<>();
     /** ブロックにならないノード（型・宣言の名前・名前だけの式の途中など）のコメント → 最も近い外側のブロックの ID。 */
     private final java.util.Map<Integer, List<String>> forwarded = new java.util.HashMap<>();
 
-    private BlockView(BlockTree tree, CheckResult check) {
+    private BlockView(BlockTree tree, CheckResult check, Map<String, List<BlockForm>> forms) {
         this.tree = tree;
         this.check = check;
         this.text = tree.source().text();
+        this.captions = new BlockCaptions(tree, check, forms, e -> {
+            detached++;
+            try {
+                return expr(e);
+            } finally {
+                detached--;
+            }
+        });
     }
 
     /**
@@ -79,9 +96,14 @@ public final class BlockView {
      * ブロックにならないノードに付いたコメントは、最も近い外側のブロックの「中のコメント」に足す（表示から消さない）。
      */
     public static View build(BlockTree tree, CheckResult check) {
-        BlockView first = new BlockView(tree, check);
+        return build(tree, check, StandardBlocks.FORMS);
+    }
+
+    /** {@code forms} は API のラベル（{@code 入れ物.名前} → 呼び方ごとの形）。 */
+    public static View build(BlockTree tree, CheckResult check, Map<String, List<BlockForm>> forms) {
+        BlockView first = new BlockView(tree, check, forms);
         first.program(tree.program());
-        BlockView second = new BlockView(tree, check);
+        BlockView second = new BlockView(tree, check, forms);
         for (int i = 0; i < tree.size(); i++) {
             Node n = tree.node(i);
             if (!n.hasComments() || first.viewIds.contains(i)) continue;
@@ -168,7 +190,7 @@ public final class BlockView {
             default -> BlockShape.C; // 一番外側
         };
         int id = tree.id(n);
-        viewIds.add(id);
+        if (detached == 0) viewIds.add(id);
         List<String> dangling = comments(n.dangling());
         List<String> extra = forwarded.get(id);
         if (extra != null) {
@@ -176,7 +198,7 @@ public final class BlockView {
             dangling.addAll(extra);
         }
         return new View(id, BlockTree.kindName(n), category, shape, n.span().start(), n.span().end(), statement, rows,
-                comments(n.leading()), comments(n.trailing()), dangling, type);
+                comments(n.leading()), comments(n.trailing()), dangling, type, captions.of(n, rows));
     }
 
     private static List<String> comments(List<Comment> cs) {
@@ -355,7 +377,7 @@ public final class BlockView {
             case Block b -> r.body(body("body", tree.list(tree.id(b) + ":body")));
             case ExprStmt e -> {
                 View inner = expr(e.expr);
-                viewIds.remove(inner.id()); // 式のブロックは出さない（そのコメントは文のブロックへ回す）
+                if (detached == 0) viewIds.remove(inner.id()); // 式のブロックは出さない（そのコメントは文のブロックへ回す）
                 cat = inner.category();
                 // 文のブロックとして式の行をそのまま見せる（呼び出しなら関数名と引数）
                 for (List<Part> row : inner.rows()) {
@@ -505,8 +527,18 @@ public final class BlockView {
                 if (x.end != null) r.add(slot("end", x.end));
             }
             case InterpolatedString s -> {
+                // 文字の部分はそのまま、置換 {x} は式の欄（PK-1）。文字はブロックごと書き換えて直す
                 cat = "value";
-                r.add(new Name(slice(s), tree.id(s), "lit"));
+                r.add(new Text("$\"", "punct"));
+                for (int i = 0; i < s.raws.size(); i++) {
+                    if (!s.raws.get(i).isEmpty()) r.add(new Text(s.raws.get(i), "lit"));
+                    if (i == s.exprs.size()) break;
+                    r.add(slot("hole", s.exprs.get(i)));
+                    InterpolatedString.HoleFormat h = s.formats.get(i);
+                    if (h != null && h.width() != null) r.punct(",").add(slot("width", h.width()));
+                    if (h != null && h.format() != null) r.punct(":" + h.format());
+                }
+                r.punct("\"");
             }
             case BoolLit b -> {
                 cat = "value";

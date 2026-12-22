@@ -2,8 +2,15 @@ package com.nishiyu.lunex.script.editor;
 
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.Diagnostic;
+import com.nishiyu.lunex.script.lang.LunexScript;
+import com.nishiyu.lunex.script.lang.Source;
+import com.nishiyu.lunex.script.lang.decl.BlockForm;
+import com.nishiyu.lunex.script.lang.decl.BlockLabel;
 import com.nishiyu.lunex.script.lang.decl.Doc;
-import com.nishiyu.lunex.script.lang.decl.HostKind;
+import com.nishiyu.lunex.script.lang.edit.BlockCaption;
+import com.nishiyu.lunex.script.lang.edit.BlockEdit;
+import com.nishiyu.lunex.script.lang.edit.BlockTree;
+import com.nishiyu.lunex.script.lang.edit.BlockView;
 import com.nishiyu.lunex.script.lang.syntax.Ast;
 import com.nishiyu.lunex.script.lang.syntax.Formatter;
 import com.nishiyu.lunex.script.lang.syntax.Parser;
@@ -28,15 +35,31 @@ public final class BlockPalette {
     /**
      * パレットの 1 項目。{@code group} は見出し（{@code control}・{@code variable}・{@code event}・名前空間・型の名前）、
      * {@code category} は色分け、{@code statement} は文の並びに足す文字、{@code expression} は式の欄に置く文字（置けなければ null）。
+     * {@code label} はコードの形の見出し、{@code title} はブロックのラベルと同じ言葉の見出し（PK-1。ラベルがなければ null）。
+     * {@code task} なら {@code Task} を返す（待てる所に置くと {@code await} を付ける。{@link BlockEdit#awaiting}）。
      */
-    public record Item(String group, String category, String label, String statement, String expression, Doc doc, String signature) {
+    public record Item(String group, String category, String label, String statement, String expression, Doc doc, String signature,
+                       Doc title, boolean task) {
+        Item(String group, String category, String label, String statement, String expression, Doc doc, String signature) {
+            this(group, category, label, statement, expression, doc, signature, null, false);
+        }
+
+        /** 見出し（ラベルがなければコードの形）。 */
+        public String heading(boolean japanese) {
+            return title == null ? label : japanese ? title.ja() : title.en();
+        }
+
+        private Item titled(Doc t) {
+            return new Item(group, category, label, statement, expression, doc, signature, t, task);
+        }
     }
 
     private BlockPalette() {
     }
 
-    public static List<Item> build(HostKind host, List<ScriptLedger.CatalogEntry> catalog, Declarations decls) {
-        List<Item> out = new ArrayList<>(builtIns(host, decls));
+    public static List<Item> build(List<ScriptLedger.CatalogEntry> catalog, Declarations decls) {
+        List<Item> out = new ArrayList<>();
+        for (Item i : builtIns(decls)) out.add(i.titled(title(i, decls)));
         Set<String> seen = new HashSet<>();
         for (ScriptLedger.CatalogEntry e : catalog) {
             if (!seen.add(e.kind() + " " + e.qualified())) continue; // 呼び方の違う宣言は最初の 1 つ
@@ -52,10 +75,71 @@ public final class BlockPalette {
     }
 
     // ==========================================
+    // 見出し
+    // ==========================================
+
+    /** API のラベルの見出し。引数は {@code [名前]} と書く。 */
+    private static Doc title(BlockForm f) {
+        return f == null ? null : Doc.of(title(f.ja()), title(f.en()));
+    }
+
+    private static String title(BlockLabel l) {
+        StringBuilder sb = new StringBuilder();
+        for (BlockLabel.Part p : l.parts()) sb.append(p instanceof BlockLabel.Words w ? w.text() : "[" + ((BlockLabel.Slot) p).name() + "]");
+        return sb.toString();
+    }
+
+    /** 組み込みのひな形の見出し。面に置いたときと同じラベルを使う（別に書くと食い違う）。中の文は … と書く（if と if・else を見分ける）。 */
+    private static Doc title(Item i, Declarations decls) {
+        String code = i.statement() != null ? (i.task() ? "await " : "") + i.statement() : "var x = " + i.expression() + ";";
+        Source source = Source.of("class Title {\nasync Task Run() {\nwhile (true) {\n" + code + "\n}\n}\n}\n");
+        LunexScript.Analysis a = LunexScript.analyze(source, decls.withoutEntry());
+        if (a.syntax().hasErrors()) return null; // 文として置けないひな形（record）
+        BlockTree tree = BlockTree.of(a.syntax());
+        BlockView.View v = BlockView.build(tree, a.check());
+        for (int depth = 0; depth < 3; depth++) v = body(v).items().get(0); // クラス → メソッド → while
+        v = body(v).items().get(0);
+        if (i.statement() == null) {
+            v = v.rows().get(0).stream().filter(BlockView.Slot.class::isInstance).map(p -> ((BlockView.Slot) p).child()).findFirst().orElseThrow();
+        }
+        return v.caption() == null ? null : Doc.of(flat(v, true, source.text()), flat(v, false, source.text()));
+    }
+
+    private static BlockView.Body body(BlockView.View v) {
+        for (List<BlockView.Part> row : v.rows()) for (BlockView.Part p : row) if (p instanceof BlockView.Body b) return b;
+        throw new IllegalStateException(v.kind());
+    }
+
+    private static String flat(BlockView.View v, boolean ja, String text) {
+        StringBuilder sb = new StringBuilder();
+        List<BlockCaption.Piece> pieces = new ArrayList<>();
+        for (List<BlockCaption.Piece> line : v.caption().lines(ja)) {
+            if (!pieces.isEmpty()) pieces.add(new BlockCaption.Words(" "));
+            pieces.addAll(line);
+        }
+        for (BlockCaption.Piece p : pieces) {
+            switch (p) {
+                case BlockCaption.Words w -> sb.append(w.text());
+                case BlockCaption.Default d -> sb.append(d.value());
+                case BlockCaption.Receiver r -> sb.append(text, v.caption().receiver().start(), v.caption().receiver().end());
+                case BlockCaption.Ref r -> sb.append(switch (BlockCaption.resolve(v, r)) {
+                    case BlockView.Slot s when s.child() != null -> text.substring(s.child().start(), s.child().end());
+                    case BlockView.Name n -> n.role().equals("type") && pieces.indexOf(p) + 1 < pieces.size()
+                            && pieces.get(pieces.indexOf(p) + 1) instanceof BlockCaption.Ref ? n.text() + " " : n.text();
+                    case BlockView.Body b when p != pieces.get(pieces.size() - 1) -> "…";
+                    case BlockView.Var x -> x.name();
+                    default -> "";
+                });
+            }
+        }
+        return sb.toString().strip();
+    }
+
+    // ==========================================
     // 組み込み
     // ==========================================
 
-    private static List<Item> builtIns(HostKind host, Declarations decls) {
+    private static List<Item> builtIns(Declarations decls) {
         List<Item> out = new ArrayList<>();
         out.add(stmt("control", "control", "if", "if (true) {\n}", "条件が成り立てば中を実行する", "Runs the body when the condition holds"));
         out.add(stmt("control", "control", "if … else", "if (true) {\n} else {\n}", "条件で 2 つに分ける", "Chooses one of two bodies"));
@@ -107,9 +191,9 @@ public final class BlockPalette {
                     new Doc("文字を記録に出す（改行しない。次に書く文字は同じ行に続く）", "Writes to the log without ending the line"), "void (object? value)"));
         }
         if (decls.globals().containsKey("Wait")) {
-            boolean canAwait = host == HostKind.MOB;
-            out.add(new Item("control", "control", "Wait", canAwait ? "await Wait(20);" : "Wait(20);", null,
-                    new Doc("tick 数だけ待つ（async の関数の中で await する）", "Waits for ticks (await it inside an async function)"), "Task (int ticks)"));
+            out.add(new Item("control", "control", "Wait", "Wait(20);", null,
+                    new Doc("tick 数だけ待つ（async の関数の中で await する）", "Waits for ticks (await it inside an async function)"), "Task (int ticks)",
+                    null, true));
         }
         for (String[] v : new String[][]{{"0", "整数", "Integer"}, {"0.0", "小数", "Decimal"}, {"\"\"", "文字列", "String"},
                 {"'a'", "文字 1 つ", "Character"},
@@ -159,7 +243,7 @@ public final class BlockPalette {
         String lambdaParams = params.size() == 1 ? params.get(0) : "(" + String.join(", ", params) + ")";
         String target = receiver(decls, parts[0]) + parts[1];
         String code = target + " += " + lambdaParams + " => {\n};";
-        return new Item("event", "event", target, code, null, e.doc(), e.signature());
+        return new Item("event", "event", target, code, null, e.doc(), e.signature(), title(e.block()), false);
     }
 
     private static Item function(Declarations decls, ScriptLedger.CatalogEntry e) {
@@ -178,16 +262,18 @@ public final class BlockPalette {
             args.add(placeholder(m.type, m.name));
         }
         String call = receiver(decls, parts[0]) + parts[1] + "(" + String.join(", ", args) + ")";
-        boolean returnsValue = !(sig.result instanceof Ast.NamedType nt && nt.name.equals("void"));
+        boolean task = sig.result instanceof Ast.NamedType r && r.name.equals("Task");
+        boolean returnsValue = !(sig.result instanceof Ast.NamedType nt && (nt.name.equals("void") || task && nt.args.isEmpty()));
         String group = parts[0].isEmpty() ? "global" : parts[0];
         return new Item(group, observer ? "operator" : "call", receiver(decls, parts[0]) + parts[1], call + ";", returnsValue ? call : null,
-                e.doc(), e.signature());
+                e.doc(), e.signature(), title(e.block()), task);
     }
 
     private static Item property(Declarations decls, ScriptLedger.CatalogEntry e) {
         String[] parts = split(e.qualified());
         String code = receiver(decls, parts[0]) + parts[1];
-        return new Item(parts[0].isEmpty() ? "global" : parts[0], "variable", code, null, code, e.doc(), e.signature());
+        return new Item(parts[0].isEmpty() ? "global" : parts[0], "variable", code, null, code, e.doc(), e.signature(),
+                title(e.block()), false);
     }
 
     /** {@code Http.Get} → {@code [Http, Get]}、{@code Wait} → {@code ["", Wait]}。 */
@@ -226,6 +312,6 @@ public final class BlockPalette {
 
     /** 試験用: 文字の小文字の検索語。 */
     static String searchText(Item i) {
-        return (i.label() + " " + i.group() + " " + i.doc().ja() + " " + i.doc().en()).toLowerCase(Locale.ROOT);
+        return (i.label() + " " + i.heading(true) + " " + i.heading(false) + " " + i.group() + " " + i.doc().ja() + " " + i.doc().en()).toLowerCase(Locale.ROOT);
     }
 }

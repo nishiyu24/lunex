@@ -487,11 +487,33 @@ class ScriptLedgerTest {
         assertEquals(List.of("Entity", "Pos"), forms(HostKind.AI, "Mob.MoveTo").stream().map(f -> f.args().get(0).type()).toList());
         assertEquals(List.of("target"), forms(HostKind.AI, "Mob.MoveTo").get(0).ja().slots().stream().map(s -> s.name()).toList());
         assertEquals(BlockForm.Shape.CONDITION, forms(HostKind.AI, "Mob.HealthBelow").get(0).shape());
-        assertEquals(List.of(), forms(HostKind.MOB, "Mob.MoveTo"), "個別プログラムの Mob.MoveTo は別の宣言で、ラベルはまだない");
+        assertEquals(List.of("x", "y", "z"), forms(HostKind.MOB, "Mob.MoveTo").get(0).ja().slots().stream().map(s -> s.name()).toList(),
+                "個別プログラムの Mob.MoveTo は別の宣言で、ラベルも別");
+    }
+
+    /** Lunex 本体の API はすべてラベルを持つ（PK-1）。アドオンには求めない。 */
+    @Test
+    void everyApiOfLunexItselfNeedsALabel() {
+        for (HostKind host : HostKind.values()) {
+            for (CatalogEntry e : LEDGER.catalog(LEDGER.full(host))) {
+                if (e.kind() == ScriptLedger.Kind.TYPE || e.kind() == ScriptLedger.Kind.ENUM || e.kind() == ScriptLedger.Kind.NAMESPACE) continue;
+                assertNotNull(e.block(), host + " " + e.qualified() + " " + e.signature());
+            }
+        }
+        for (String owner : List.of("lunex", "petmod")) {
+            List<ScriptLedger.Module> modules = registryModules();
+            modules.add(new ScriptLedger.Module(id(owner + ":pets"), ScriptModuleSpec.builder(HostKind.MACHINE).describe("ペット", "Pets")
+                    .enumType("Mood", "気分", "A mood").constant("Happy").doc("うれしい", "Happy")
+                    .namespace("Pets").function("Call", "void (string name)").doc("呼ぶ", "Calls").property("Size", "int").doc("数", "Count")
+                    .event("PetFed", "string name").doc("食べた", "Fed").build()));
+            List<String> expected = owner.equals("petmod") ? List.of() : java.util.stream.Stream.of("Mood.Happy", "Pets.Call", "Pets.Size", "PetFed")
+                    .map(n -> "script: lunex:pets " + n + " にブロックのラベル（日英）がない").toList();
+            assertEquals(expected, ScriptLedger.of(modules, registryNodes()).validate(), owner);
+        }
     }
 
     @Test
-    void wrongLabelsAreLedgerErrorsButMissingLabelsAreNot() {
+    void wrongLabelsAreLedgerErrorsButMissingLabelsOfAddonsAreNot() {
         List<ScriptLedger.Module> modules = registryModules();
         List<ScriptLedger.Node> nodes = registryNodes();
         modules.add(new ScriptLedger.Module(id("petmod:pets"), ScriptModuleSpec.builder(HostKind.MACHINE)

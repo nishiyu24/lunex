@@ -235,6 +235,10 @@ public final class ScriptEditorService {
         BlockTree tree = target(doc, req, res);
         if (tree == null) return stale(res);
         BlockEdit.Op op = op(doc.docId, req.get("op"));
+        // Task を返す API（パレットの task）は、待てる所なら await を付けて置く（PK-1）
+        if (req.get("op") instanceof JsonObject o && o.get("task") instanceof JsonPrimitive t && t.isBoolean() && t.getAsBoolean()) {
+            op = BlockEdit.awaiting(tree, op);
+        }
         BlockEdit.Result r = BlockEdit.apply(tree, op);
         if (!r.ok()) {
             JsonObject rej = response("script_apply_rejected", doc.docId);

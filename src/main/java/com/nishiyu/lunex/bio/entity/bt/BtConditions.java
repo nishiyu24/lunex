@@ -94,7 +94,8 @@ public final class BtConditions {
 
     public static final Ref IS_TYPE = condition(c("is_type")
             .reads("key", Type.TARGET).param("type", Param.STRING)
-            .describe("key のエンティティ・ブロックが type（ID か @monster 等）である", "The entity or block at key is of type (an ID or @monster etc.)"),
+            .describe("key のエンティティ・ブロックが type（ID か @monster 等）である", "The entity or block at key is of type (an ID or @monster etc.)")
+            .block("{target} の種類が {type}", "{target} is of type {type}"),
             p -> {
                 String key = p.str("key");
                 String text = p.str("type");
@@ -117,7 +118,8 @@ public final class BtConditions {
 
     public static final Ref NEAR = condition(c("near")
             .reads("key", Type.TARGET).param("distance", Param.DOUBLE, 0.0)
-            .describe("key のエンティティ・ブロックまでが distance 以内（0 で操作可能距離）", "The entity or block at key is within distance (0 = interact range)"),
+            .describe("key のエンティティ・ブロックまでが distance 以内（0 で操作可能距離）", "The entity or block at key is within distance (0 = interact range)")
+            .block("{target} まで {distance} マス以内（0 は手の届く距離）", "{target} is within {distance} blocks (0 is reach)"),
             p -> {
                 String key = p.str("key");
                 double distance = p.num("distance");
@@ -132,7 +134,8 @@ public final class BtConditions {
 
     public static final Ref CAN_SEE = condition(c("can_see")
             .reads("key", Type.ENTITY)
-            .describe("key のエンティティが見えている", "The entity at key is in sight"),
+            .describe("key のエンティティが見えている", "The entity at key is in sight")
+            .block("{target} が見えている", "{target} is in sight"),
             p -> {
                 String key = p.str("key");
                 Sensor sight = sensor(ModSensors.SIGHT, ctx -> ctx.mob().canSeeEntity(ctx.blackboard().entity(key)));
@@ -209,7 +212,8 @@ public final class BtConditions {
     public static final Ref BLOCK_NEAR = condition(c("block_near")
             .param("block", Param.STRING).param("radius", Param.INT, 0)
             .describe("radius 以内（0 で感知範囲・上限 16）に block がある（探索は数 tick に分けて進み、結果は 20 tick ごとに更新）",
-                    "block exists within radius (0 = sensing range, max 16; the search spans several ticks, refreshed every 20 ticks)"),
+                    "block exists within radius (0 = sensing range, max 16; the search spans several ticks, refreshed every 20 ticks)")
+                    .block("近くの {radius} マス以内（0 は感知範囲）に {block} がある", "{block} is within {radius} blocks (0 is the sensing range)"),
             p -> {
                 Block block = requireBlock(p, "block");
                 double radius = p.num("radius");
@@ -254,7 +258,8 @@ public final class BtConditions {
 
     public static final Ref ATTACKED = condition(c("attacked")
             .param("ticks", Param.INT, 100)
-            .describe("ticks 以内に何かに攻撃された（相手を問わない）", "Was hurt by anything within ticks"),
+            .describe("ticks 以内に何かに攻撃された（相手を問わない）", "Was hurt by anything within ticks")
+            .block("{ticks} tick 以内に攻撃された", "was attacked within {ticks} ticks"),
             p -> {
                 int ticks = p.integer("ticks");
                 Sensor hurt = sensor(ModSensors.HURT, ctx -> {
@@ -318,15 +323,18 @@ public final class BtConditions {
     // ==========================================
 
     public static final Ref IN_WATER = condition(c("in_water")
-            .describe("水中にいる", "Is in water"),
+            .describe("水中にいる", "Is in water")
+            .block("水中にいる", "is in water"),
             p -> state(ctx -> ctx.mob().isInWater() || ctx.mob().level().isWaterAt(ctx.mob().blockPosition().below())));
 
     public static final Ref ON_GROUND = condition(c("on_ground")
-            .describe("地面に足がついている", "Is on the ground"),
+            .describe("地面に足がついている", "Is on the ground")
+            .block("地面に足がついている", "is on the ground"),
             p -> state(ctx -> ctx.mob().onGround()));
 
     public static final Ref BURNING = condition(c("burning")
-            .describe("燃えている", "Is burning"),
+            .describe("燃えている", "Is burning")
+            .block("燃えている", "is burning"),
             p -> state(ctx -> ctx.mob().isOnFire()));
 
     public static final Ref HEALTH_BELOW = condition(c("health_below")
@@ -345,7 +353,8 @@ public final class BtConditions {
 
     public static final Ref HAS_ITEM = condition(c("has_item")
             .param("item", Param.STRING).param("count", Param.INT, 1)
-            .describe("インベントリに item を count 個以上持っている", "Has at least count of item in the inventory"),
+            .describe("インベントリに item を count 個以上持っている", "Has at least count of item in the inventory")
+            .block("{item} を {count} 個以上持っている", "has at least {count} of {item}"),
             p -> {
                 Item item = requireItem(p, "item");
                 int min = p.integer("count");
@@ -355,7 +364,8 @@ public final class BtConditions {
 
     public static final Ref HAS_EFFECT = condition(c("has_effect")
             .param("effect", Param.STRING)
-            .describe("effect（ポーション効果の ID）を受けている", "Has the potion effect effect (an ID)"),
+            .describe("effect（ポーション効果の ID）を受けている", "Has the potion effect effect (an ID)")
+            .block("効果 {effect} を受けている", "has effect {effect}"),
             p -> {
                 ResourceLocation id = p.id("effect");
                 if (id == null || !net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.containsKey(id)) {
@@ -371,7 +381,8 @@ public final class BtConditions {
 
     public static final Ref DARK = condition(c("dark")
             .param("light", Param.INT, 8)
-            .describe("足元の明るさが light 未満", "Light level at the feet is below light"),
+            .describe("足元の明るさが light 未満", "Light level at the feet is below light")
+            .block("足元の明るさが {light} 未満", "light at the feet is below {light}"),
             p -> {
                 int light = p.integer("light");
                 Sensor.Hysteresis dark = new Sensor.Hysteresis();
@@ -387,7 +398,8 @@ public final class BtConditions {
     // ==========================================
 
     public static final Ref DAYTIME = condition(c("daytime")
-            .describe("昼間である", "It is daytime"),
+            .describe("昼間である", "It is daytime")
+            .block("昼間である", "it is daytime"),
             p -> {
                 Sensor time = sensor(ModSensors.TIME, ctx -> ctx.mob().level().isDay());
                 return ctx -> sensed(ctx, time);
@@ -401,7 +413,8 @@ public final class BtConditions {
             .describe("1 日の時刻（0〜24000 の tick。0 は朝 6 時、6000 は正午、12000 は夕方 6 時、18000 は真夜中）が from 以上 to 未満。"
                             + "from が to より大きければ日付をまたぐ（22000〜2000 など）。from と to が同じなら成功しない",
                     "The time of day (0-24000 ticks; 0 = 6 AM, 6000 = noon, 12000 = 6 PM, 18000 = midnight) is at least from and below to. "
-                            + "When from is greater than to the range wraps past midnight (e.g. 22000-2000); equal values never succeed"),
+                            + "When from is greater than to the range wraps past midnight (e.g. 22000-2000); equal values never succeed")
+                            .block("時刻が {from} から {to} の間", "time is between {from} and {to}"),
             p -> {
                 int from = p.integer("from");
                 int to = p.integer("to");
@@ -464,7 +477,8 @@ public final class BtConditions {
 
     public static final Ref CONTAINER_HAS = condition(c("container_has")
             .reads("key", Type.BLOCK).param("item", Param.STRING).param("count", Param.INT, 1)
-            .describe("key の位置の容器（チェスト等）に item が count 個以上ある", "The container at key holds at least count of item"),
+            .describe("key の位置の容器（チェスト等）に item が count 個以上ある", "The container at key holds at least count of item")
+            .block("{target} の容器に {item} が {count} 個以上ある", "the container at {target} has at least {count} of {item}"),
             p -> {
                 String key = p.str("key");
                 Item item = requireItem(p, "item");

@@ -50,17 +50,20 @@ public final class BtNodes {
     public static final Ref SELECTOR = register(BtNodeSpec.composite("selector")
             .describe("子を上から試し、最初に成功した子で成功する（実行中の子から再開する）",
                     "Tries children in order and succeeds with the first that succeeds (resumes at the running child)")
+                    .block("成功するまで上から順に試す {children}", "try in order until one succeeds {children}")
             .create((p, c) -> new Selector(c)));
 
     public static final Ref PRIORITY = register(BtNodeSpec.composite("priority")
             .describe("毎 tick 上の子から評価し直す。上の子が成り立てば、実行中の下の子を中断する",
                     "Re-evaluates children from the top every tick; a higher child that applies interrupts a running lower one")
+                    .block("上にあるものを優先して行う {children}", "do by priority, the top first {children}")
             .create((p, c) -> new Priority(c)));
 
     public static final Ref PARALLEL = register(BtNodeSpec.composite("parallel")
             .param("policy", Param.STRING, "all")
             .describe("子を同時に実行する（all: 全部の成功で成功、any: 1 つの成功で成功）",
                     "Runs children together (all: succeeds when all succeed, any: when one succeeds)")
+                    .block("同時に行う（成功の決め方 {policy}）{children}", "do together (success policy {policy}) {children}")
             .create((p, c) -> new Parallel(policy(p), c)));
 
     private static Policy policy(BtNodeSpec.Params p) {
@@ -78,16 +81,19 @@ public final class BtNodes {
 
     public static final Ref INVERT = register(BtNodeSpec.decorator("invert")
             .describe("子の成功と失敗を入れ替える", "Swaps the child's success and failure")
+            .block("成功と失敗を入れ替える {child}", "swap success and failure of {child}")
             .create((p, c) -> new Invert(c.get(0))));
 
     public static final Ref SUCCEED = register(BtNodeSpec.decorator("succeed")
             .describe("子が失敗しても成功を返す", "Succeeds even if the child fails")
+            .block("失敗しても成功にする {child}", "count as success even if it fails {child}")
             .create((p, c) -> new Succeed(c.get(0))));
 
     public static final Ref LOOP = register(BtNodeSpec.decorator("loop")
             .param("times", Param.INT, 0)
             .describe("子の成功を times 回くり返す（0 で無限）。子が失敗したら失敗する（仕様の repeat。名前は loop）",
                     "Repeats the child times times on success (0 = forever); fails when the child fails")
+                    .block("くり返す（回数 {times}、0 はずっと）{child}", "repeat (times {times}, 0 is forever) {child}")
             .create((p, c) -> new Loop(c.get(0), p.integer("times"))));
 
     public static final Ref RETRY = register(BtNodeSpec.decorator("retry")
@@ -99,11 +105,13 @@ public final class BtNodes {
     public static final Ref COOLDOWN = register(BtNodeSpec.decorator("cooldown")
             .param("ticks", Param.INT)
             .describe("子が終わってから ticks の間は、子を動かさずに失敗する", "Fails without running the child for ticks after it finishes")
+            .block("終わったら {ticks} tick の間は行わない {child}", "after it ends, rest {ticks} ticks {child}")
             .create((p, c) -> new Cooldown(c.get(0), p.integer("ticks"))));
 
     public static final Ref TIMEOUT = register(BtNodeSpec.decorator("timeout")
             .param("ticks", Param.INT)
             .describe("子が ticks を超えて実行中なら中断して失敗する", "Interrupts the child and fails when it runs longer than ticks")
+            .block("{ticks} tick を超えたらやめる {child}", "give up after {ticks} ticks {child}")
             .create((p, c) -> new Timeout(c.get(0), p.integer("ticks"))));
 
     public static final Ref GUARD = register(BtNodeSpec.decorator("guard")
@@ -120,6 +128,7 @@ public final class BtNodes {
             .children(0, 0)
             .param("id", Param.STRING)
             .describe("ビヘイビア（lunex:follower など）の木をここに展開する", "Expands a behavior's tree (e.g. lunex:follower) here")
+            .block("ビヘイビア {id} の木を使う", "use the tree of behavior {id}")
             .expand(p -> {
                 ResourceLocation id = ModRegistries.parseId(p.str("id"));
                 BehaviorSpec spec = BehaviorSpec.get(id);

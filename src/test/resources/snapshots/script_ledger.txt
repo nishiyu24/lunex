@@ -2,132 +2,232 @@
 type CommandResult : { bool Success; string[] Output; }  [lunex:commands]
 namespace Commands  [lunex:commands]
 function Commands.ExecCommand : CommandResult (string command)  [lunex:commands]
+    block value | コマンド {command} を実行する | run command {command}
 type ResourceInfo : { double Amount; double Capacity; }  [lunex:database]
 namespace Database  [lunex:database]
 function Database.DownloadProgram : string? (string target, string programName)  [lunex:database]
+    block value | {target} にあるプログラム {programName} の中身 | source of program {programName} in {target}
 function Database.UploadProgram : bool (string target, string programName, string code)  [lunex:database]
+    block condition | {target} にプログラム {programName} を中身 {code} で保存する | in {target}, save program {programName} with source {code}
 function Database.ListPrograms : string[] (string target)  [lunex:database]
+    block value | {target} にあるプログラムの一覧 | list of programs in {target}
 function Database.GetUsage : string (string target)  [lunex:database]
+    block value | {target} の使用量（使用数 / 最大数の文字） | usage of {target} as text (used / max)
 function Database.GetUsedCount : int (string target)  [lunex:database]
+    block value | {target} に入っている数 | item count stored in {target}
 function Database.GetMaxCount : int (string target)  [lunex:database]
+    block value | {target} に入る最大の数 | largest item count of {target}
 function Database.GetResourceUsage : double (string target, string resourceType)  [lunex:database]
+    block value | {target} の {resourceType} の量 | amount of {resourceType} in {target}
 function Database.GetResourceCapacity : double (string target, string resourceType)  [lunex:database]
+    block value | {target} の {resourceType} の容量 | capacity of {target} for {resourceType}
 function Database.GetResources : Dictionary<string, ResourceInfo> (string target)  [lunex:database]
+    block value | {target} のリソースの一覧 | every resource in {target}
 namespace Fs  [lunex:fs]
 function Fs.ReadFile : string? (string path)  [lunex:fs]
+    block value | ファイル {path} の中身 | contents of file {path}
 function Fs.SaveFile : bool (string path, string content)  [lunex:fs]
+    block condition | ファイル {path} に {content} を保存する | save to file {path} the text {content}
 function Fs.List : string[] (string path)  [lunex:fs]
+    block value | フォルダ {path} の中の一覧 | list of entries in folder {path}
 function Fs.Exists : bool (string path)  [lunex:fs]
+    block condition | {path} がある | {path} exists
 function Fs.IsDir : bool (string path)  [lunex:fs]
+    block condition | {path} がフォルダである | {path} is a folder
 function Fs.MakeDir : bool (string path)  [lunex:fs]
+    block condition | フォルダ {path} を作る | create folder {path}
 function Fs.Delete : bool (string path)  [lunex:fs]
+    block condition | {path} を削除する | delete {path}
 type HttpResponse : { bool Ok; int Status; string Body; string Error; }  [lunex:http]
 namespace Http  [lunex:http]
 function Http.Get : Task<HttpResponse> (string url)  [lunex:http]
+    block value await | {url} から読み込む | get {url}
 function Http.Post : Task<HttpResponse> (string url, string body)  [lunex:http]
+    block value await | {url} へ {body} を送る | post to {url} the body {body}
 function Http.Request : Task<HttpResponse> (string url, string method = "GET", string? body = null, Dictionary<string, string>? headers = null)  [lunex:http]
     block value await | {url} へ {method} で送る | send {method} to {url}
 type ItemSlot : { string Id; int Slot; int Count; }  [lunex:inventory]
 namespace Inventory  [lunex:inventory]
 function Inventory.GetInventorySize : int (string target)  [lunex:inventory]
+    block value | {target} のスロット数 | slot count of {target}
 function Inventory.GetItemCount : int (string target, int slot)  [lunex:inventory]
+    block value | {target} のスロット {slot} の個数 | item count in slot {slot} of {target}
 function Inventory.GetItemData : dynamic (string target, int slot)  [lunex:inventory]
+    block value | {target} のスロット {slot} のアイテムのデータ | item data in slot {slot} of {target}
 function Inventory.GetItemName : string (string target, int slot)  [lunex:inventory]
+    block value | {target} のスロット {slot} のアイテムの ID | item ID in slot {slot} of {target}
 function Inventory.GetMaxStackSize : int (string target, int slot)  [lunex:inventory]
+    block value | {target} のスロット {slot} に重ねられる最大の数 | largest stack for slot {slot} of {target}
 function Inventory.GetTags : string (string target, int slot)  [lunex:inventory]
+    block value | {target} のスロット {slot} のアイテムのタグ | item tags in slot {slot} of {target}
 function Inventory.ListItems : Item[] (string target)  [lunex:inventory]
+    block value | {target} にあるアイテムの一覧 | list of items in {target}
 function Inventory.MoveItem : bool (string target, int fromSlot, int toSlot, int amount)  [lunex:inventory]
+    block condition | {target} の中でスロット {fromSlot} から {toSlot} へ {amount} 個動かす | in {target}, move {amount} from slot {fromSlot} to slot {toSlot}
 function Inventory.PullItem : bool (string target, int targetSlot, int amount)  [lunex:inventory]
+    block condition | {target} のスロット {targetSlot} から {amount} 個を取り込む | pull {amount} from slot {targetSlot} of {target}
 function Inventory.PushItem : bool (string target, int machineSlot, int amount)  [lunex:inventory]
+    block condition | スロット {machineSlot} から {amount} 個を {target} へ送る | push {amount} from slot {machineSlot} to {target}
 function Inventory.SearchItem : ItemSlot[] (string target, string itemName)  [lunex:inventory]
+    block value | {target} にある {itemName} のスロットの一覧 | slots of {target} that hold {itemName}
 namespace Machine  [lunex:machine]
 function Machine.Dig : bool (string target)  [lunex:machine]
+    block condition | {target} の先のブロックを壊す | break the block in front of {target}
 function Machine.Place : bool (string target, int slot)  [lunex:machine]
+    block condition | {target} の先にスロット {slot} のブロックを置く | place the block from slot {slot} in front of {target}
 function Machine.GetBootProgram : string ()  [lunex:machine]
+    block value | 起動時に動かすプログラムの名前 | name of the boot program
 function Machine.SetBootProgram : void (string programName)  [lunex:machine]
+    block statement | 起動時に動かすプログラムを {programName} にする | set the boot program to {programName}
 function Machine.GetEnergy : double (string target)  [lunex:machine]
+    block value | {target} のエネルギー | energy of {target}
 function Machine.GetItemCount : int (string target, int slot)  [lunex:machine]
+    block value | {target} のスロット {slot} の個数 | item count in slot {slot} of {target}
 function Machine.GetItemName : string (string target, int slot)  [lunex:machine]
+    block value | {target} のスロット {slot} のアイテムの ID | item ID in slot {slot} of {target}
 function Machine.GetLabel : string ()  [lunex:machine]
+    block value | このマシンの名前 | name of this machine
 function Machine.SetLabel : void (string label)  [lunex:machine]
+    block statement | このマシンの名前を {label} にする | set the name of this machine to {label}
 function Machine.Reboot : bool (string target, string? programName = null)  [lunex:machine]
+    block condition | {target} を再起動する | reboot {target}
 function Machine.RunRemoteProgram : bool (string target, string programName)  [lunex:machine]
+    block condition | {target} でプログラム {programName} を動かす | run program {programName} on {target}
 function Machine.Shutdown : bool (string target)  [lunex:machine]
+    block condition | {target} の電源を切る | shut down {target}
 event Tick : Action  [lunex:machine_events]
+    block event | tick が進んだとき | when a tick passes
 event NetReceive : Action<string, int, string>  [lunex:machine_events]
+    block event | {senderIp} からポート {port} に {data} が届いたとき | when {data} arrives from {senderIp} on port {port}
 event NetworkUpdated : Action  [lunex:machine_events]
+    block event | ネットワークの構成が変わったとき | when the network changes
 event FetchRequest : Action<string, string, string, string>  [lunex:machine_events]
+    block event | {playerName} の画面から {endpoint} への要求が届いたとき | when the screen of {playerName} requests {endpoint}
 type DeviceInfo : { string Ip; string Type; string Tag; }  [lunex:net]
 namespace Net  [lunex:net]
 function Net.GetIp : string ()  [lunex:net]
+    block value | このマシンの IP アドレス | IP address of this machine
 function Net.GetSubnet : string ()  [lunex:net]
+    block value | このマシンのサブネットマスク | subnet mask of this machine
 function Net.GetGateway : string ()  [lunex:net]
+    block value | このマシンのゲートウェイ | gateway of this machine
 function Net.SetConfig : bool (string ip, string subnet, string gateway)  [lunex:net]
+    block condition | IP を {ip}、サブネットを {subnet}、ゲートウェイを {gateway} にする | set the IP to {ip}, subnet to {subnet}, gateway to {gateway}
 function Net.SetTag : bool (string tag)  [lunex:net]
+    block condition | このマシンのネットワークタグを {tag} にする | set the network tag of this machine to {tag}
 function Net.GetIPsByTag : string[] (string tag)  [lunex:net]
+    block value | タグが {tag} の機器の IP の一覧 | IPs of devices tagged {tag}
 function Net.GetIPsByType : string[] (string type)  [lunex:net]
+    block value | 種類が {type} の機器の IP の一覧 | IPs of devices of type {type}
 function Net.Resolve : string? (string domain)  [lunex:net]
+    block value | {domain} の IP アドレス | IP address of {domain}
 function Net.Scan : DeviceInfo[] ()  [lunex:net]
+    block value | ネットワークにある機器の一覧 | list of devices on the network
 function Net.Send : bool (string targetIp, int port, string data)  [lunex:net]
+    block condition | {targetIp} のポート {port} へ {data} を送る | send {data} to {targetIp} on port {port}
 namespace Printer  [lunex:printer]
 function Printer.PrintBook : bool (string target, string title, string content)  [lunex:printer]
+    block condition | {target} で題名 {title}、中身 {content} の本を印刷する | on {target}, print a book titled {title} containing {content}
 function Printer.WriteDisc : bool (string target, string scriptName, string code)  [lunex:printer]
+    block condition | {target} でディスクにプログラム {scriptName} を中身 {code} で書く | on {target}, write program {scriptName} with source {code} to a disc
 namespace Probe  [lunex:probe]
 namespace Redstone  [lunex:probe]
 function Probe.GetBlockName : string (string target, Direction face)  [lunex:probe]
+    block value | {target} の {face} 側のブロックの ID | block ID on the {face} side of {target}
 function Probe.GetFaceEnabled : bool (string target, Direction face)  [lunex:probe]
+    block condition | {target} の {face} 側がつながっている | the {face} side of {target} is connected
 function Probe.SetFaceEnabled : bool (string target, Direction face, bool enabled)  [lunex:probe]
+    block condition | {target} の {face} 側をつなぐかを {enabled} にする | set whether the {face} side of {target} is connected to {enabled}
 function Probe.GetRedstone : int (string target, Direction face)  [lunex:probe]
+    block value | {target} の {face} 側から受けるレッドストーンの強さ | redstone strength on the {face} side of {target}
 function Probe.SetRedstone : bool (string target, Direction face, int power)  [lunex:probe]
+    block condition | {target} の {face} 側へレッドストーンを強さ {power} で出す | output redstone on the {face} side of {target} at strength {power}
 function Redstone.GetRedstoneInput : bool (string target)  [lunex:probe]
+    block condition | {target} がレッドストーン信号を受けている | {target} receives a redstone signal
 function Redstone.GetAnalogRedstoneInput : int (string target)  [lunex:probe]
+    block value | {target} が受けているレッドストーンの強さ | redstone strength received by {target}
 function Redstone.SetRedstoneOutput : void (string target, int power)  [lunex:probe]
+    block statement | {target} からレッドストーンを強さ {power} で出す | output redstone from {target} at strength {power}
 event RedstoneChanged : Action<Direction, int>  [lunex:probe]
+    block event | {side} 側のレッドストーンの強さが {power} に変わったとき | when redstone on the {side} side changes to {power}
 type PacketLog : { string SrcIp; string DestIp; int Port; string Data; double Time; }  [lunex:router]
 namespace Router  [lunex:router]
 function Router.AddDNSRecord : bool (string target, string domain, string ip)  [lunex:router]
+    block condition | {target} の DNS で {domain} を {ip} に結び付ける | in the DNS of {target}, map {domain} to {ip}
 function Router.StartDNSServer : bool (string target)  [lunex:router]
+    block condition | {target} の DNS を始める | start the DNS server of {target}
 function Router.StartDHCPServer : bool (string target, string baseIp, int startOctet, int poolSize, string subnet, string gateway)  [lunex:router]
+    block condition | {target} の DHCP を {baseIp} の {startOctet} 番から {poolSize} 個、サブネット {subnet}、ゲートウェイ {gateway} で始める | start the DHCP server of {target} from {baseIp} number {startOctet} with {poolSize} addresses, subnet {subnet}, gateway {gateway}
 function Router.StopDHCPServer : bool (string target)  [lunex:router]
+    block condition | {target} の DHCP を止める | stop the DHCP server of {target}
 function Router.AddFilterRule : bool (string target, string ip, bool isBlocked)  [lunex:router]
+    block condition | {target} で {ip} からの通信を止めるかを {isBlocked} にする | on {target}, set whether traffic from {ip} is blocked to {isBlocked}
 function Router.AddReplaceRule : bool (string target, int port, string targetStr, string replaceStr)  [lunex:router]
+    block condition | {target} のポート {port} を通る {targetStr} を {replaceStr} に置き換える | on {target}, replace {targetStr} passing port {port} with {replaceStr}
 function Router.ClearReplaceRules : bool (string target)  [lunex:router]
+    block condition | {target} の置き換えの規則をすべて消す | clear every replacement rule of {target}
 function Router.SetPortForward : bool (string target, int port, string destIp)  [lunex:router]
+    block condition | {target} のポート {port} に届いたものを {destIp} へ転送する | on {target}, forward port {port} to {destIp}
 function Router.RemovePortForward : bool (string target, int port)  [lunex:router]
+    block condition | {target} のポート {port} の転送をやめる | on {target}, stop forwarding port {port}
 function Router.GetPacketLogs : PacketLog[] (string target)  [lunex:router]
+    block value | {target} の通信の記録 | packet log of {target}
 function Router.ClearPacketLogs : bool (string target)  [lunex:router]
+    block condition | {target} の通信の記録を消す | clear the packet log of {target}
 namespace Screen  [lunex:screen]
 function Screen.GetWidth : int (string target)  [lunex:screen]
+    block value | {target} の横幅 | width of {target}
 function Screen.GetHeight : int (string target)  [lunex:screen]
+    block value | {target} の高さ | height of {target}
 function Screen.Load : bool (string target, string source, string? css = null, string? script = null)  [lunex:screen]
+    block condition | {target} に {source} を表示する | show {source} on {target}
 function Screen.Reload : bool (string target)  [lunex:screen]
+    block condition | {target} を読み直す | reload {target}
 function Screen.ClearScreen : void (string target)  [lunex:screen]
+    block statement | {target} の表示を消す | clear {target}
 function Screen.SetLODColor : void (string target, int argbColor)  [lunex:screen]
+    block statement | {target} を遠くから見たときの色を {argbColor} にする | set the far-away color of {target} to {argbColor}
 function Screen.LinkSpeakers : bool (string target, string[] speakers)  [lunex:screen]
+    block condition | {target} の音を {speakers} から出す | play the sound of {target} from {speakers}
 function Screen.SendFetchResponse : void (string requestId, string responsePayload)  [lunex:screen]
+    block statement | 要求 {requestId} に {responsePayload} を返す | answer request {requestId} with {responsePayload}
 function Screen.BroadcastEvent : void (string target, string eventName, string payload)  [lunex:screen]
+    block statement | {target} を見ている全員へイベント {eventName} を中身 {payload} で送る | send event {eventName} with {payload} to everyone viewing {target}
 namespace Speaker  [lunex:speaker]
 function Speaker.PlaySound : bool (string target, string soundEventId, double pitch)  [lunex:speaker]
+    block condition | {target} から音 {soundEventId} を高さ {pitch} で鳴らす | play sound {soundEventId} from {target} at pitch {pitch}
 function Speaker.SetMaxSoundDistance : bool (string target, double maxDistance)  [lunex:speaker]
+    block condition | {target} の音が届く距離を {maxDistance} にする | set the sound range of {target} to {maxDistance}
 namespace Server  [lunex:system]
 function Server.Chat : void (string message)  [lunex:system]
     block statement | チャットに {message} と流す | say {message} in chat
 function Server.GetTime : double ()  [lunex:system]
+    block value | 今の時刻（ミリ秒） | current time in milliseconds
 function Server.IsJson : observe bool (string text)  [lunex:system]
+    block condition | {text} が JSON として正しい | {text} is valid JSON
 type Pos : { int X; int Y; int Z; }  [lunex:types]
 type Item : { string Name; int Count; }  [lunex:types]
 enum Direction : enum { Up, Down, North, South, East, West, Front, Back, Left, Right }  [lunex:types]
 constant Direction.Up : Direction  [lunex:types]
     block value | 上 | up
 constant Direction.Down : Direction  [lunex:types]
+    block value | 下 | down
 constant Direction.North : Direction  [lunex:types]
+    block value | 北 | north
 constant Direction.South : Direction  [lunex:types]
+    block value | 南 | south
 constant Direction.East : Direction  [lunex:types]
+    block value | 東 | east
 constant Direction.West : Direction  [lunex:types]
+    block value | 西 | west
 constant Direction.Front : Direction  [lunex:types]
+    block value | 前 | front
 constant Direction.Back : Direction  [lunex:types]
+    block value | 後ろ | back
 constant Direction.Left : Direction  [lunex:types]
+    block value | 左 | left
 constant Direction.Right : Direction  [lunex:types]
+    block value | 右 | right
 namespace GtAddon  [lunex_gametest:gtaddon]
 function GtAddon.Ping : string (string text)  [lunex_gametest:gtaddon]
     block value | {text} に pong: を付けた文字 | pong: followed by {text}
@@ -137,6 +237,7 @@ type Entity  [lunex:entities]
 type Player : Entity  [lunex:entities]
 type Mob : Entity  [lunex:entities]
 property Entity.Type : string  [lunex:entities]
+    block value | 種類の ID | type ID
 property Entity.Health : double  [lunex:entities]
     block value | 体力 | health
 event Mob.Hurt : Action<double, string, Entity?>  [lunex:entities]
@@ -144,17 +245,27 @@ event Mob.Hurt : Action<double, string, Entity?>  [lunex:entities]
 event Mob.Click : Action<Player>  [lunex:entities]
     block event | {player} に右クリックされたとき | when right-clicked by {player}
 function Mob.MoveTo : void (int x, int y, int z)  [lunex:mob_program]
+    block statement | X {x}、Y {y}、Z {z} へ移動する | move to X {x}, Y {y}, Z {z}
 function Mob.Stop : void ()  [lunex:mob_program]
+    block statement | 移動をやめる | stop moving
 function Mob.IsMechanical : bool ()  [lunex:mob_program]
+    block condition | グリッドの動作を使えるモブである | can use grid actions
 function Mob.Forward : Task<bool> ()  [lunex:mob_program]
     block condition await | 前へ 1 マス進む | move forward 1 block
 function Mob.Back : Task<bool> ()  [lunex:mob_program]
+    block condition await | 後ろへ 1 マス下がる | move back 1 block
 function Mob.Up : Task<bool> ()  [lunex:mob_program]
+    block condition await | 上へ 1 マス上がる | move up 1 block
 function Mob.Down : Task<bool> ()  [lunex:mob_program]
+    block condition await | 下へ 1 マス下りる | move down 1 block
 function Mob.TurnLeft : Task<bool> ()  [lunex:mob_program]
+    block condition await | 左へ 90 度回る | turn left 90 degrees
 function Mob.TurnRight : Task<bool> ()  [lunex:mob_program]
+    block condition await | 右へ 90 度回る | turn right 90 degrees
 function Mob.Dig : Task<bool> (int toolSlot, int recoverySlot, Direction direction)  [lunex:mob_program]
+    block condition await | スロット {toolSlot} の道具で {direction} を掘り、スロット {recoverySlot} にしまう | with the tool in slot {toolSlot}, dig {direction} and store drops in slot {recoverySlot}
 function Mob.Place : Task<bool> (int slot, Direction direction)  [lunex:mob_program]
+    block condition await | スロット {slot} のブロックを {direction} に置く | place the block from slot {slot} at {direction}
 function Mob.GetBlockName : string (Direction direction, int height = 0)  [lunex:mob_program]
     block value | {direction} のブロックの ID（高さ {height}） | block ID at {direction} (height {height})
 function Mob.IsBlock : bool (Direction direction, string block, int height = 0)  [lunex:mob_program]
@@ -170,40 +281,65 @@ function Mob.PushItem : Task<int> (Direction direction, int slot, int count)  [l
 function Mob.PullItem : Task<int> (Direction direction, int containerSlot, int count)  [lunex:mob_program]
     block value await | {direction} の容器のスロット {containerSlot} から {count} 個を取り出す | take {count} from slot {containerSlot} of the container at {direction}
 function Mob.GetFacing : Direction ()  [lunex:mob_program]
+    block value | 向いている方向 | facing direction
 function Mob.IsGridLocked : bool ()  [lunex:mob_program]
+    block condition | グリッドモードの間である | is in grid mode
 function Mob.ReleaseGrid : void ()  [lunex:mob_program]
+    block statement | グリッドモードを終える | leave grid mode
 function Mob.GetLastGridError : string ()  [lunex:mob_program]
+    block value | 前のグリッドの動作が失敗した理由 | why the last grid action failed
 function Mob.GetEnergy : int ()  [lunex:mob_program]
+    block value | エネルギー | energy
 function Mob.GetMaxEnergy : int ()  [lunex:mob_program]
+    block value | エネルギーの最大 | maximum energy
 function Mob.Refuel : int (int slot, int? count = null)  [lunex:mob_program]
+    block value | スロット {slot} の燃料を燃やす | burn fuel from slot {slot}
 function Mob.GetInventorySize : int ()  [lunex:mob_program]
+    block value | 持ち物のスロット数 | inventory slot count
 function Mob.GetItemCount : int (int slot)  [lunex:mob_program]
+    block value | スロット {slot} の個数 | item count in slot {slot}
 function Mob.GetItemDetail : Item? (int slot)  [lunex:mob_program]
     block value | スロット {slot} のアイテム | item in slot {slot}
 function Mob.TransferTo : int (int fromSlot, int toSlot, int count)  [lunex:mob_program]
+    block value | スロット {fromSlot} から {toSlot} へ {count} 個動かす | move {count} from slot {fromSlot} to slot {toSlot}
 function Mob.GetRunningPath : string ()  [lunex:mob_program]
+    block value | 木の実行中の枝 | running branch of the tree
 function Mob.SetAi : void (string id)  [lunex:mob_program]
+    block statement | AI {id} を載せる | run AI {id}
 function Mob.ClearAi : void ()  [lunex:mob_program]
+    block statement | 載せた AI を外す | remove the AI
 function Mob.SendCommand : void (string name)  [lunex:mob_program]
+    block statement | AI に命令 {name} を送る | send command {name} to the AI
 namespace Server  [lunex:system]
 function Server.Chat : void (string message)  [lunex:system]
     block statement | チャットに {message} と流す | say {message} in chat
 function Server.GetTime : double ()  [lunex:system]
+    block value | 今の時刻（ミリ秒） | current time in milliseconds
 function Server.IsJson : observe bool (string text)  [lunex:system]
+    block condition | {text} が JSON として正しい | {text} is valid JSON
 type Pos : { int X; int Y; int Z; }  [lunex:types]
 type Item : { string Name; int Count; }  [lunex:types]
 enum Direction : enum { Up, Down, North, South, East, West, Front, Back, Left, Right }  [lunex:types]
 constant Direction.Up : Direction  [lunex:types]
     block value | 上 | up
 constant Direction.Down : Direction  [lunex:types]
+    block value | 下 | down
 constant Direction.North : Direction  [lunex:types]
+    block value | 北 | north
 constant Direction.South : Direction  [lunex:types]
+    block value | 南 | south
 constant Direction.East : Direction  [lunex:types]
+    block value | 東 | east
 constant Direction.West : Direction  [lunex:types]
+    block value | 西 | west
 constant Direction.Front : Direction  [lunex:types]
+    block value | 前 | front
 constant Direction.Back : Direction  [lunex:types]
+    block value | 後ろ | back
 constant Direction.Left : Direction  [lunex:types]
+    block value | 左 | left
 constant Direction.Right : Direction  [lunex:types]
+    block value | 右 | right
 namespace GtAddon  [lunex_gametest:gtaddon]
 function GtAddon.Ping : string (string text)  [lunex_gametest:gtaddon]
     block value | {text} に pong: を付けた文字 | pong: followed by {text}
@@ -215,20 +351,30 @@ type Node  [lunex:ai]
 type Act  [lunex:ai]
 namespace Bt  [lunex:ai]
 function Bt.When : Node (observe Func<bool> condition, Node child)  [lunex:ai]
+    block value | {condition} の間だけ行う {child} | only while {condition} do {child}
 function Bt.Check : Node (observe Func<bool> condition)  [lunex:ai]
+    block value | {condition} なら成功する | succeed if {condition}
 function Bt.Run : Node (Func<Act> action)  [lunex:ai]
+    block value | 行動する {action} | do the action {action}
 function Bt.Chance : Node (double p)  [lunex:ai]
+    block value | 確率 {p} で成功する | succeed with probability {p}
 function Bt.Named : Node (string label, Node child)  [lunex:ai]
+    block value | {label} と名付けて行う {child} | named {label}, do {child}
 function Mob.Sense : void (string group, int? radius = null, string? filter = null, Action<Entity>? found = null, Action<Entity>? lost = null)  [lunex:ai]
     block statement | 近くの {group} を見つけたら {found}、見失ったら {lost} | on finding a nearby {group} {found}, on losing it {lost}
 function Mob.FindBlock : Act (string block, Action<Pos> found, int? radius = null, int? interval = null)  [lunex:ai]
+    block value | 近くの {block} を探し、見つけたら {found} | look for a nearby {block}, on finding it {found}
 function Mob.FindWater : Act (Action<Pos> found, int? radius = null, int? interval = null)  [lunex:ai]
+    block value | 近くの水を探し、見つけたら {found} | look for nearby water, on finding it {found}
 event Mob.Threat : Action<Entity>  [lunex:ai]
+    block event | 近くのプレイヤーの敵 {attacker} が現れたとき | when {attacker} becomes an enemy of the nearest player
 event Mob.Command : Action<string>  [lunex:ai]
+    block event | 命令 {name} を受けたとき | when command {name} arrives
 type Entity  [lunex:entities]
 type Player : Entity  [lunex:entities]
 type Mob : Entity  [lunex:entities]
 property Entity.Type : string  [lunex:entities]
+    block value | 種類の ID | type ID
 property Entity.Health : double  [lunex:entities]
     block value | 体力 | health
 event Mob.Hurt : Action<double, string, Entity?>  [lunex:entities]
@@ -241,99 +387,170 @@ enum Direction : enum { Up, Down, North, South, East, West, Front, Back, Left, R
 constant Direction.Up : Direction  [lunex:types]
     block value | 上 | up
 constant Direction.Down : Direction  [lunex:types]
+    block value | 下 | down
 constant Direction.North : Direction  [lunex:types]
+    block value | 北 | north
 constant Direction.South : Direction  [lunex:types]
+    block value | 南 | south
 constant Direction.East : Direction  [lunex:types]
+    block value | 東 | east
 constant Direction.West : Direction  [lunex:types]
+    block value | 西 | west
 constant Direction.Front : Direction  [lunex:types]
+    block value | 前 | front
 constant Direction.Back : Direction  [lunex:types]
+    block value | 後ろ | back
 constant Direction.Left : Direction  [lunex:types]
+    block value | 左 | left
 constant Direction.Right : Direction  [lunex:types]
+    block value | 右 | right
 event Mob.GtPing : Action<double>  [lunex_gametest:gtaddon_events]
     block event | GameTest の通知 {value} が届いたとき | when a GameTest ping {value} arrives
 function Mob.AttackMelee : Act (Entity target, double speed = 1.2, int cooldown = 20, int hits = 0)  [lunex:action/attack_melee]
     block value | {target} を速さ {speed} で追いかけて殴る | chase and hit {target} at speed {speed}
 function Mob.Breed : Act (Entity target)  [lunex:action/breed]
+    block value | {target} に餌をやって繁殖させる | feed {target} to breed it
 function Mob.ContainerTake : Act (Pos target, string item, int count = 1)  [lunex:action/container_take]
+    block value | {target} の容器から {item} を {count} 個取り出す | take {count} of {item} from the container at {target}
 function Mob.Craft : Act (string result, string ingredients, int count = 1)  [lunex:action/craft]
+    block value | {ingredients} から {result} を {count} 個作る | craft {count} of {result} from {ingredients}
 function Mob.Explode : Act (Entity target, double distance = 3.0, int fuse = 30, double power = 3.0)  [lunex:action/explode]
+    block value | {target} のそばで自爆する | explode next to {target}
 function Mob.Explode : Act (Pos target, double distance = 3.0, int fuse = 30, double power = 3.0)  [lunex:action/explode]
+    block value | {target} のそばで自爆する | explode next to {target}
 function Mob.Fish : Act (Pos target, int minWait = 200, int maxWait = 600)  [lunex:action/fish]
+    block value | {target} の水辺で釣りをする | fish at the water at {target}
 function Mob.FurnacePut : Act (Pos target, string item, int count = 1, string slot = "input")  [lunex:action/furnace_put]
+    block value | {target} のかまどの {slot} に {item} を {count} 個入れる | put {count} of {item} into the {slot} of the furnace at {target}
 function Mob.Interact : Act (Pos target)  [lunex:action/interact]
+    block value | {target} のブロックを右クリックする | right-click the block at {target}
 function Mob.LookAround : Act ()  [lunex:action/look_around]
+    block value | 周りを見回す | look around
 function Mob.LookAt : Act (Entity target, int ticks = 40)  [lunex:action/look_at]
+    block value | {target} を {ticks} tick の間見る | look at {target} for {ticks} ticks
 function Mob.LookAt : Act (Pos target, int ticks = 40)  [lunex:action/look_at]
+    block value | {target} を {ticks} tick の間見る | look at {target} for {ticks} ticks
 function Mob.Mine : Act (Pos target)  [lunex:action/mine]
+    block value | {target} のブロックを掘る | mine the block at {target}
 function Mob.MoveAway : Act (Entity target, double distance = 8.0, double speed = 1.5)  [lunex:action/move_away]
+    block value | {target} から {distance} マス以上離れる | move at least {distance} blocks away from {target}
 function Mob.MoveAway : Act (Pos target, double distance = 8.0, double speed = 1.5)  [lunex:action/move_away]
+    block value | {target} から {distance} マス以上離れる | move at least {distance} blocks away from {target}
 function Mob.MoveTo : Act (Entity target, double distance = 0.0, double speed = 1.0)  [lunex:action/move_to]
     block value | {target} へ移動する | move to {target}
 function Mob.MoveTo : Act (Pos target, double distance = 0.0, double speed = 1.0)  [lunex:action/move_to]
     block value | {target} へ移動する | move to {target}
 function Mob.Panic : Act (double speed = 1.25)  [lunex:action/panic]
+    block value | 走って逃げる | run away
 function Mob.PickUp : Act (Entity target)  [lunex:action/pick_up]
+    block value | {target} を拾う | pick up {target}
 function Mob.PlaceBlock : Act (Pos target, string block)  [lunex:action/place_block]
+    block value | {block} を {target} に置く | place {block} at {target}
 function Mob.PlaceTorch : Act (int light = 8)  [lunex:action/place_torch]
+    block value | 足元の明るさが {light} 未満なら松明を置く | place a torch if light at the feet is below {light}
 function Mob.Shoot : Act (Entity target, double speed = 1.0, double range = 12.0, int cooldown = 30, bool consume = false)  [lunex:action/shoot]
+    block value | {target} を {range} マス以内から矢で撃つ | shoot arrows at {target} within {range} blocks
 function Mob.Skill : Act (string id, Entity? target = null)  [lunex:action/skill]
+    block value | 技 {id} を使う | use skill {id}
 function Mob.Spin : Act (double degrees = 15.0)  [lunex_gametest:action/spin]
     block value | {degrees} 度ずつ回り続ける | keep spinning by {degrees} degrees
 function Mob.StopMoving : Act ()  [lunex:action/stop_moving]
+    block value | 移動を止める | stop moving
 function Mob.Wait : Act (int ticks = 20)  [lunex:action/wait]
+    block value | {ticks} tick 待つ（0 はずっと） | wait {ticks} ticks (0 is forever)
 function Mob.Wander : Act (double speed = 1.0, int radius = 10)  [lunex:action/wander]
+    block value | 歩き回る | wander around
 function Bt.Behavior : Node (string id)  [lunex:composite/behavior]
+    block value | ビヘイビア {id} の木を使う | use the tree of behavior {id}
 function Mob.Attacked : observe bool (int ticks = 100)  [lunex:condition/attacked]
+    block condition | {ticks} tick 以内に攻撃された | was attacked within {ticks} ticks
 function Mob.BlockNear : observe bool (string block, int radius = 0)  [lunex:condition/block_near]
+    block condition | 近くの {radius} マス以内（0 は感知範囲）に {block} がある | {block} is within {radius} blocks (0 is the sensing range)
 function Mob.Burning : observe bool ()  [lunex:condition/burning]
+    block condition | 燃えている | is burning
 function Mob.CanSee : observe bool (Entity target)  [lunex:condition/can_see]
+    block condition | {target} が見えている | {target} is in sight
 function Mob.ContainerHas : observe bool (Pos target, string item, int count = 1)  [lunex:condition/container_has]
+    block condition | {target} の容器に {item} が {count} 個以上ある | the container at {target} has at least {count} of {item}
 function Mob.Dark : observe bool (int light = 8)  [lunex:condition/dark]
+    block condition | 足元の明るさが {light} 未満 | light at the feet is below {light}
 function Mob.Daytime : observe bool ()  [lunex:condition/daytime]
+    block condition | 昼間である | it is daytime
 function Mob.HasEffect : observe bool (string effect)  [lunex:condition/has_effect]
+    block condition | 効果 {effect} を受けている | has effect {effect}
 function Mob.HasItem : observe bool (string item, int count = 1)  [lunex:condition/has_item]
+    block condition | {item} を {count} 個以上持っている | has at least {count} of {item}
 function Mob.HealthBelow : observe bool (double percent)  [lunex:condition/health_below]
     block condition | 体力が {percent} % 以下 | health is {percent}% or less
 function Mob.InWater : observe bool ()  [lunex:condition/in_water]
+    block condition | 水中にいる | is in water
 function Mob.IsType : observe bool (Entity target, string type)  [lunex:condition/is_type]
+    block condition | {target} の種類が {type} | {target} is of type {type}
 function Mob.IsType : observe bool (Pos target, string type)  [lunex:condition/is_type]
+    block condition | {target} の種類が {type} | {target} is of type {type}
 function Mob.Near : observe bool (Entity target, double distance = 0.0)  [lunex:condition/near]
+    block condition | {target} まで {distance} マス以内（0 は手の届く距離） | {target} is within {distance} blocks (0 is reach)
 function Mob.Near : observe bool (Pos target, double distance = 0.0)  [lunex:condition/near]
+    block condition | {target} まで {distance} マス以内（0 は手の届く距離） | {target} is within {distance} blocks (0 is reach)
 function Mob.OnGround : observe bool ()  [lunex:condition/on_ground]
+    block condition | 地面に足がついている | is on the ground
 function Mob.TimeBetween : observe bool (int from, int to)  [lunex:condition/time_between]
+    block condition | 時刻が {from} から {to} の間 | time is between {from} and {to}
 function Bt.Cooldown : Node (int ticks, Node child)  [lunex:decorator/cooldown]
+    block value | 終わったら {ticks} tick の間は行わない {child} | after it ends, rest {ticks} ticks {child}
 function Bt.Invert : Node (Node child)  [lunex:decorator/invert]
+    block value | 成功と失敗を入れ替える {child} | swap success and failure of {child}
 function Bt.Loop : Node (Node child)  [lunex:decorator/loop]
+    block value | くり返す（回数 {times}、0 はずっと）{child} | repeat (times {times}, 0 is forever) {child}
 function Bt.Loop : Node (int times, Node child)  [lunex:decorator/loop]
+    block value | くり返す（回数 {times}、0 はずっと）{child} | repeat (times {times}, 0 is forever) {child}
 function Bt.Parallel : Node (params Node[] children)  [lunex:composite/parallel]
+    block value | 同時に行う（成功の決め方 {policy}）{children} | do together (success policy {policy}) {children}
 function Bt.Parallel : Node (string policy, params Node[] children)  [lunex:composite/parallel]
+    block value | 同時に行う（成功の決め方 {policy}）{children} | do together (success policy {policy}) {children}
 function Bt.Priority : Node (params Node[] children)  [lunex:composite/priority]
+    block value | 上にあるものを優先して行う {children} | do by priority, the top first {children}
 function Bt.Retry : Node (Node child)  [lunex:decorator/retry]
     block value | 失敗したら合わせて {times} 回まで試す {child} | try up to {times} times {child}
 function Bt.Retry : Node (int times, Node child)  [lunex:decorator/retry]
     block value | 失敗したら合わせて {times} 回まで試す {child} | try up to {times} times {child}
 function Bt.Selector : Node (params Node[] children)  [lunex:composite/selector]
+    block value | 成功するまで上から順に試す {children} | try in order until one succeeds {children}
 function Bt.Sequence : Node (params Node[] children)  [lunex:composite/sequence]
     block value | 上から順に実行する {children} | run in order {children}
 function Bt.Succeed : Node (Node child)  [lunex:decorator/succeed]
+    block value | 失敗しても成功にする {child} | count as success even if it fails {child}
 function Bt.Timeout : Node (int ticks, Node child)  [lunex:decorator/timeout]
+    block value | {ticks} tick を超えたらやめる {child} | give up after {ticks} ticks {child}
 
 # screen (void ())
 function Fetch : Task<string> (string endpoint)  [lunex:screen_client]
+    block value await | {endpoint} に問い合わせたマシンの応答 | answer of the machine to {endpoint}
 event ScreenAction : Action<string, string>  [lunex:screen_client]
+    block event | 画面で {name} が値 {value} で操作されたとき | when {name} is used on the screen with value {value}
 event ServerEvent : Action<string, string>  [lunex:screen_client]
+    block event | マシンからイベント {name} が中身 {json} で届いたとき | when event {name} arrives from the machine with {json}
 type Pos : { int X; int Y; int Z; }  [lunex:types]
 type Item : { string Name; int Count; }  [lunex:types]
 enum Direction : enum { Up, Down, North, South, East, West, Front, Back, Left, Right }  [lunex:types]
 constant Direction.Up : Direction  [lunex:types]
     block value | 上 | up
 constant Direction.Down : Direction  [lunex:types]
+    block value | 下 | down
 constant Direction.North : Direction  [lunex:types]
+    block value | 北 | north
 constant Direction.South : Direction  [lunex:types]
+    block value | 南 | south
 constant Direction.East : Direction  [lunex:types]
+    block value | 東 | east
 constant Direction.West : Direction  [lunex:types]
+    block value | 西 | west
 constant Direction.Front : Direction  [lunex:types]
+    block value | 前 | front
 constant Direction.Back : Direction  [lunex:types]
+    block value | 後ろ | back
 constant Direction.Left : Direction  [lunex:types]
+    block value | 左 | left
 constant Direction.Right : Direction  [lunex:types]
+    block value | 右 | right
 

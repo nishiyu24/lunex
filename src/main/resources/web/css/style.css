@@ -606,6 +606,25 @@ input[type="text"]:disabled, input[type="number"]:disabled {
     font-weight: bold;
 }
 
+/* ラベルの言葉（PK-1）・省いた引数の既定値・詳しい設定 */
+.lx-word {
+    white-space: pre-wrap;
+}
+
+.lx-default {
+    padding: 0 6px;
+    border-radius: 10px;
+    border: 1px dashed rgba(255, 255, 255, 0.45);
+    opacity: 0.65;
+    cursor: help;
+}
+
+.lx-details {
+    padding: 0 5px;
+    opacity: 0.75;
+    cursor: help;
+}
+
 .lx-op, .lx-punct {
     opacity: 0.85;
 }

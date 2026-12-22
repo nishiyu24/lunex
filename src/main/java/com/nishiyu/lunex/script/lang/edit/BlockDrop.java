@@ -40,8 +40,18 @@ public final class BlockDrop {
     public sealed interface Dragged permits Code, Existing, Badge {
     }
 
-    /** パレットの項目か、写したブロック。{@code statement} は文の並びに、{@code expression} は式の欄に置く文字（置けなければ null）。 */
-    public record Code(String statement, String expression) implements Dragged {
+    /**
+     * パレットの項目か、写したブロック。{@code statement} は文の並びに、{@code expression} は式の欄に置く文字（置けなければ null）。
+     * {@code task} なら、待てる所に置くと {@code await} を付ける（{@link BlockEdit#awaiting}）。
+     */
+    public record Code(String statement, String expression, boolean task) implements Dragged {
+        public Code(String statement, String expression) {
+            this(statement, expression, false);
+        }
+
+        BlockEdit.Op placed(BlockTree tree, BlockEdit.Op op) {
+            return task ? BlockEdit.awaiting(tree, op) : op;
+        }
     }
 
     /** 面にあるブロック（文・式・根）。 */
@@ -159,7 +169,7 @@ public final class BlockDrop {
 
     private Outcome gap(Dragged what, Gap g) {
         return switch (what) {
-            case Code c when c.statement() != null -> edit(new BlockEdit.Insert(g.list(), g.index(), c.statement()));
+            case Code c when c.statement() != null -> edit(c.placed(tree, new BlockEdit.Insert(g.list(), g.index(), c.statement())));
             case Existing e when tree.node(e.node()) instanceof Stmt -> edit(new BlockEdit.Move(e.node(), g.list(), g.index()));
             default -> new Refuse(WRONG_PLACE, "statement expected");
         };
@@ -181,7 +191,7 @@ public final class BlockDrop {
         switch (what) {
             case Code c -> {
                 if (c.expression() == null) return new Refuse(WRONG_PLACE, "expression expected");
-                return fitted(new BlockEdit.Replace(s.node(), c.expression()), target);
+                return fitted(c.placed(tree, new BlockEdit.Replace(s.node(), c.expression())), target);
             }
             case Badge b -> {
                 BlockView.Var v = badges.get(b.node());
