@@ -611,6 +611,11 @@ class CSharpAgreementTest {
             "int n; @@ var t = (this.n, 1); Console.WriteLine(t.n);",
             // PH-2: 位置と名前
             "mob: @@ Pos? at = mob.Position; if (at != null) Console.WriteLine(at.X);",
+            // PH-4: 無線
+            "@@ Radio.Listen(\"a\"); if (!Radio.Send(\"a\", $\"{1 + 2}\")) Console.WriteLine(\"busy\"); Radio.StopListening(\"a\");",
+            "@@ RadioReceived += (channel, data) => { Console.WriteLine(channel.Length + data); };",
+            "mob: @@ RadioReceived += (channel, data) => { if (data == \"stop\") mob.Stop(); }; Radio.Send(data: \"x\", channel: \"a\");",
+            "mob: void OnRadio(string channel, string data) { Console.WriteLine(data); } @@ RadioReceived += OnRadio; RadioReceived -= OnRadio;",
             // PH-3: 時刻・天気・近くのプレイヤー・チャット
             "@@ int t = Server.GetDayTime(); bool night = t >= 13000 && t < 23000; Console.WriteLine(night);",
             "@@ if (Server.IsRaining() && !Server.IsThundering()) Console.WriteLine(\"rain\");",
@@ -833,6 +838,12 @@ class CSharpAgreementTest {
             "int x = 1; switch (x) { case 1 when 5: break; }",
             "enum E { A } enum F { B } @@ E e = E.A; Console.WriteLine(e is F.B);",
             "mob: @@ Console.WriteLine(mob.Position.X);",
+            // PH-4: 無線
+            "@@ Radio.Send(\"a\", 1);",
+            "@@ Radio.Send(\"a\");",
+            "@@ bool b = Radio.Listen(\"a\");",
+            "@@ RadioReceived += data => { };",
+            "mob: @@ mob.RadioReceived += (channel, data) => { };",
             // PH-3: 時刻・天気・近くのプレイヤー・チャット
             "@@ string s = Server.GetDayTime();",
             "@@ if (Server.IsRaining) Console.WriteLine(1);",

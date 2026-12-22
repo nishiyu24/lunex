@@ -52,6 +52,7 @@
         <li><a href="#machine-printer">Printer</a></li>
         <li><a href="#machine-probe">Probe</a></li>
         <li><a href="#machine-redstone">Redstone</a></li>
+        <li><a href="#machine-radio">Radio</a></li>
         <li><a href="#machine-router">Router</a></li>
         <li><a href="#machine-screen">Screen</a></li>
         <li><a href="#machine-speaker">Speaker</a></li>
@@ -62,6 +63,8 @@
         <li><a href="#mob-entity">Entity</a></li>
         <li><a href="#mob-player">Player</a></li>
         <li><a href="#mob-mob">Mob</a></li>
+        <li><a href="#mob-radio">Radio</a></li>
+        <li><a href="#mob-events">Members of the program</a></li>
         <li><a href="#mob-server">Server</a></li>
       </ul></li>
       <li><a href="#ai">Shared AI</a>
@@ -180,6 +183,7 @@
 <tr><th scope="row"><code>event NetworkUpdated()</code></th><td>Called when the network configuration changes.</td></tr>
 <tr><th scope="row"><code>event FetchRequest(string playerName, string requestId, string endpoint, string payload)</code></th><td>Called when a screen script sends a Fetch (reply with Screen.SendFetchResponse).</td></tr>
 <tr><th scope="row"><code>event RedstoneChanged(Direction side, int power)</code></th><td>The redstone signal on a probe face changed (new) Requires a <a href="machines.html#apis">Probe part</a>.</td></tr>
+<tr><th scope="row"><code>event RadioReceived(string channel, string data)</code></th><td>Called when a message arrives on a channel chosen with Radio.Listen. A program does not receive its own messages.</td></tr>
 </tbody></table></div>
 <h3 id="machine-net">Net</h3>
 <div class="scroll"><table class="api">
@@ -222,6 +226,14 @@
 <tr><th scope="row"><code>bool GetRedstoneInput(string target)</code></th><td>Returns whether this device receives a redstone signal (on/off).</td></tr>
 <tr><th scope="row"><code>int GetAnalogRedstoneInput(string target)</code></th><td>Returns the strength (0-15) of the redstone signal this device receives.</td></tr>
 <tr><th scope="row"><code>void SetRedstoneOutput(string target, int power)</code></th><td>Outputs a redstone signal (0-15) from this device.</td></tr>
+</tbody></table></div>
+<h3 id="machine-radio">Radio</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>bool Send(string channel, string data)</code></th><td>Sends data (up to 1024 characters) to the machines and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.</td></tr>
+<tr><th scope="row"><code>void Listen(string channel)</code></th><td>Starts listening to a radio channel (a shared word of up to 64 characters). Messages arrive through RadioReceived. A program can listen to 16 channels.</td></tr>
+<tr><th scope="row"><code>void StopListening(string channel)</code></th><td>Stops listening to a radio channel.</td></tr>
 </tbody></table></div>
 <h3 id="machine-router">Router</h3>
 <p>Requires a <a href="machines.html#apis">Router part</a>.</p>
@@ -333,6 +345,20 @@
 <tr><th scope="row"><code>void SetAi(string id)</code></th><td>Runs an AI (a lunex_ai ID) above the behavior trees</td></tr>
 <tr><th scope="row"><code>void ClearAi()</code></th><td>Removes the AI set with SetAi</td></tr>
 <tr><th scope="row"><code>void SendCommand(string name)</code></th><td>Sends a command to the AI (received with mob.Command += name =&gt; { ... };)</td></tr>
+</tbody></table></div>
+<h3 id="mob-radio">Radio</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>bool Send(string channel, string data)</code></th><td>Sends data (up to 1024 characters) to the machines and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.</td></tr>
+<tr><th scope="row"><code>void Listen(string channel)</code></th><td>Starts listening to a radio channel (a shared word of up to 64 characters). Messages arrive through RadioReceived. A program can listen to 16 channels.</td></tr>
+<tr><th scope="row"><code>void StopListening(string channel)</code></th><td>Stops listening to a radio channel.</td></tr>
+</tbody></table></div>
+<h3 id="mob-events">Members of the program</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>event RadioReceived(string channel, string data)</code></th><td>Called when a message arrives on a channel chosen with Radio.Listen. A program does not receive its own messages.</td></tr>
 </tbody></table></div>
 <h3 id="mob-server">Server</h3>
 <div class="scroll"><table class="api">

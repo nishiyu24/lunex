@@ -144,11 +144,17 @@ class MachineNativesTest {
         Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         while (!java.nio.file.Files.exists(root.resolve("settings.gradle"))) root = root.getParent();
         // 実際のブロックが動くことは GameTest（ServerWorldGameTests）で確かめる。ガイドの例と同じ文であることをここで確かめる
+        assertGuideSamples(root, "ServerWorldGameTests", "machines", List.of("night-light", "door", "chat"));
+        assertGuideSamples(root, "RadioGameTests", "machines", List.of("radio"));
+        assertGuideSamples(root, "RadioGameTests", "mob-programs", List.of("radio"));
+    }
+
+    private static void assertGuideSamples(Path root, String testClass, String page, List<String> ids) throws java.io.IOException {
         String tests = java.nio.file.Files.readString(root
-                .resolve("src/gametest/java/com/nishiyu/lunex/gametest/ServerWorldGameTests.java")).replaceAll("\\s+", " ");
+                .resolve("src/gametest/java/com/nishiyu/lunex/gametest/" + testClass + ".java")).replaceAll("\\s+", " ");
         String guide = java.nio.file.Files.readString(root
-                .resolve("docs/guide/machines.html")).replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
-        for (String id : List.of("night-light", "door", "chat")) {
+                .resolve("docs/guide/" + page + ".html")).replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+        for (String id : ids) {
             int at = guide.indexOf("id=\"" + id + "\"");
             assertTrue(at >= 0, id);
             int from = guide.indexOf("language-csharp\">", at) + "language-csharp\">".length();

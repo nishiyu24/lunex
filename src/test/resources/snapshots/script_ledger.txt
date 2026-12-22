@@ -152,6 +152,15 @@ function Redstone.SetRedstoneOutput : void (string target, int power)  [lunex:pr
     block statement | {target} からレッドストーンを強さ {power} で出す | output redstone from {target} at strength {power}
 event RedstoneChanged : Action<Direction, int>  [lunex:probe]
     block event | {side} 側のレッドストーンの強さが {power} に変わったとき | when redstone on the {side} side changes to {power}
+namespace Radio  [lunex:radio]
+function Radio.Send : bool (string channel, string data)  [lunex:radio]
+    block condition | 無線 {channel} へ {data} を送る | send {data} on radio channel {channel}
+function Radio.Listen : void (string channel)  [lunex:radio]
+    block statement | 無線 {channel} を聞く | listen to radio channel {channel}
+function Radio.StopListening : void (string channel)  [lunex:radio]
+    block statement | 無線 {channel} を聞くのをやめる | stop listening to radio channel {channel}
+event RadioReceived : Action<string, string>  [lunex:radio]
+    block event | 無線 {channel} に {data} が届いたとき | when {data} arrives on radio channel {channel}
 type PacketLog : { string SrcIp; string DestIp; int Port; string Data; double Time; }  [lunex:router]
 namespace Router  [lunex:router]
 function Router.AddDNSRecord : bool (string target, string domain, string ip)  [lunex:router]
@@ -324,6 +333,15 @@ function Mob.ClearAi : void ()  [lunex:mob_program]
     block statement | 載せた AI を外す | remove the AI
 function Mob.SendCommand : void (string name)  [lunex:mob_program]
     block statement | AI に命令 {name} を送る | send command {name} to the AI
+namespace Radio  [lunex:radio]
+function Radio.Send : bool (string channel, string data)  [lunex:radio]
+    block condition | 無線 {channel} へ {data} を送る | send {data} on radio channel {channel}
+function Radio.Listen : void (string channel)  [lunex:radio]
+    block statement | 無線 {channel} を聞く | listen to radio channel {channel}
+function Radio.StopListening : void (string channel)  [lunex:radio]
+    block statement | 無線 {channel} を聞くのをやめる | stop listening to radio channel {channel}
+event RadioReceived : Action<string, string>  [lunex:radio]
+    block event | 無線 {channel} に {data} が届いたとき | when {data} arrives on radio channel {channel}
 namespace Server  [lunex:system]
 function Server.Chat : void (string message)  [lunex:system]
     block statement | チャットに {message} と流す | say {message} in chat

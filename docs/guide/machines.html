@@ -41,6 +41,7 @@
         <li><a href="#door">Open a door for visitors</a></li>
         <li><a href="#chat">Listen to chat</a></li>
       </ul></li>
+      <li><a href="#radio">Talk to mobs by radio</a></li>
       <li><a href="#network">Send a network reply</a></li>
       <li><a href="#http">Read HTTP and JSON</a></li>
       <li><a href="#screens">Client screen scripts</a></li>
@@ -230,6 +231,33 @@
 }
 </code></pre>
 
+<h2 id="radio">Talk to mobs by radio</h2>
+
+<p><code>Radio</code> connects machines and <a href="mob-programs.html#radio">mob programs</a> without a router or an IP address. This machine shows what a miner reports. The <a href="mob-programs.html#radio">mob program on the next page</a> does the sending.</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    public override void Main() {
+        Radio.Listen("mine-1");
+        RadioReceived += (channel, data) =&gt; {
+            Console.WriteLine($"{channel}: {data}");
+        };
+    }
+}
+</code></pre>
+
+<p>To stop the miner, type <code>Radio.Send("mine-1", "stop")</code> in the machine’s terminal.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Rule</th><th>Details</th></tr></thead>
+<tbody>
+<tr><td>Who receives</td><td>Programs that called <code>Radio.Listen</code> with the same channel and handle <code>RadioReceived</code>, within 64 blocks in the same dimension. Upper and lower case differ. A sender never receives its own messages.</td></tr>
+<tr><td>When</td><td>On the next tick. <code>Radio.Send</code> returns <code>true</code> when the message was accepted, not when someone received it.</td></tr>
+<tr><td>Limits</td><td>1,024 characters per message, 64 per channel name and 16 channels per program. Longer text is a runtime error. Each machine or mob can send 8 messages per tick, and the whole server 512. Beyond that, <code>Radio.Send</code> returns <code>false</code>. Wait a tick and try again.</td></tr>
+<tr><td>Overload</td><td>A program receives at most 64 messages per tick, and fewer while many of its handlers are still running. The rest are dropped, and the machine’s terminal says so. For a mob, turn on <strong>DebugLog</strong> to see it.</td></tr>
+<tr><td>Privacy</td><td>There is no owner check. Anyone nearby who knows the channel can listen and send. Choose a name that is hard to guess, and do not send secrets.</td></tr>
+<tr><td>Saving</td><td>A saved program keeps its channels. Messages that had not arrived when the server stopped are lost.</td></tr>
+</tbody></table></div>
+
 <h2 id="network">Send a network reply</h2>
 
 <p>This machine listens on port 80 and replies on port 81. The receiving machine must be running a program on the same router. Send to <code>127.0.0.1</code> or the machine’s own IP for loopback. The current router does not route traffic across subnets.</p>
@@ -315,7 +343,7 @@
 <div class="scroll"><table>
 <thead><tr><th>Names</th><th>Requirement</th></tr></thead>
 <tbody>
-<tr><td><code>Server</code>, <code>Machine</code>, <code>Inventory</code>, <code>Database</code>, <code>Net</code>, <code>Printer</code>, <code>Wait</code>, the events <code>Tick</code>, <code>NetReceive</code>, <code>NetworkUpdated</code> and <code>FetchRequest</code>, and the <a href="library.html#library">standard library</a> (<code>Console</code>, <code>Json</code>, <code>Math</code>, <code>Random</code>, <code>Array</code>, <code>string</code>)</td><td>Always available</td></tr>
+<tr><td><code>Server</code>, <code>Machine</code>, <code>Inventory</code>, <code>Database</code>, <code>Net</code>, <code>Radio</code>, <code>Printer</code>, <code>Wait</code>, the events <code>Tick</code>, <code>RadioReceived</code>, <code>NetReceive</code>, <code>NetworkUpdated</code> and <code>FetchRequest</code>, and the <a href="library.html#library">standard library</a> (<code>Console</code>, <code>Json</code>, <code>Math</code>, <code>Random</code>, <code>Array</code>, <code>string</code>)</td><td>Always available</td></tr>
 <tr><td><code>Probe</code>, <code>Redstone</code>, <code>RedstoneChanged</code></td><td>Probe (<code>lunex:probe</code>)</td></tr>
 <tr><td><code>Router</code></td><td>Router (<code>lunex:router</code>)</td></tr>
 <tr><td><code>Screen</code></td><td>Screen (<code>lunex:screen</code>)</td></tr>

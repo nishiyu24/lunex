@@ -43,7 +43,7 @@ import java.util.UUID;
  *   <li><b>端末</b>: 1 行を Lunex Script の文（または式）として動かす。行ごとに別のプログラムで、変数は次の行に残らない</li>
  * </ul>
  */
-public final class MachineHost implements ScriptHost {
+public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.Radio.Station {
 
     public enum State {
         /** 動いていない。 */
@@ -438,6 +438,27 @@ public final class MachineHost implements ScriptHost {
     }
 
     // ==========================================
+    // 無線（PH-4）
+    // ==========================================
+
+    @Override
+    public Object radioWorld() {
+        return machine.isRemoved() ? null : machine.getLevel();
+    }
+
+    @Override
+    public net.minecraft.world.phys.Vec3 radioPosition() {
+        return net.minecraft.world.phys.Vec3.atCenterOf(machine.getBlockPos());
+    }
+
+    @Override
+    public void radioDropped(String channel, int count) {
+        info(t("[System] 無線 " + channel + " の受信が多すぎるので " + count + " 件を捨てました（続く間は 1 分ごとに知らせます）",
+                "[System] Too many radio messages on " + channel + "; dropped " + count + " (repeated once a minute while it continues)"));
+        changed();
+    }
+
+    // ==========================================
     // ScriptHost
     // ==========================================
 
@@ -535,6 +556,7 @@ public final class MachineHost implements ScriptHost {
         if (state == State.RUNNING && instance != null && !instance.isStopped()) {
             try {
                 tag.putByteArray("State", instance.save());
+                com.nishiyu.lunex.script.Radio.server().save(instance, tag);
                 tag.putBoolean("Running", true);
             } catch (RuntimeException e) {
                 // 保存できない値（大きすぎるなど）。読み込み後は動かさず、理由を出す
@@ -591,6 +613,7 @@ public final class MachineHost implements ScriptHost {
         }
         source = c.source();
         instance = ((Snapshot.Restored) r).instance();
+        com.nishiyu.lunex.script.Radio.server().restore(this, instance, tag);
         MachineScripts.add(this, instance);
         state = State.RUNNING;
         openScreens();

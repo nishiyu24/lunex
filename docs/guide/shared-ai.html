@@ -351,7 +351,7 @@ public class Maid : AiScript {
 <tr><td>Many mobs respond late</td><td>The limits are 10,000 instructions per call, 20,000 per mob per tick and 200,000 in total per tick. Mobs deferred by the global limit run on the next tick.</td></tr>
 <tr><td>Loading reruns <code>Main</code></td><td>The tree and variables normally resume. State saved by an older Lunex version restarts from <code>Main</code>. Keep nodes and actions out of fields because these values prevent restoration. Return the tree from <code>Main</code>.</td></tr>
 <tr><td>A script needs coordinates</td><td>Read <a href="#positions"><code>Position</code></a>. Use <code>mob.Near</code> for distance in conditions and <code>mob.FindBlock</code> for landmarks.</td></tr>
-<tr><td>Mobs need to coordinate</td><td>Variables are private to each mob and cannot be inspected externally. Use <code>/lunex ai command</code>, an individual program’s <code>mob.SendCommand</code> or an add-on’s <code>MobAi.fire</code>.</td></tr>
+<tr><td>Mobs need to coordinate</td><td>Variables are private to each mob and cannot be inspected externally. Use <code>/lunex ai command</code>, an individual program’s <code>mob.SendCommand</code> (which can relay a <a href="mob-programs.html#radio">radio message</a>) or an add-on’s <code>MobAi.fire</code>.</td></tr>
 </tbody></table></div>
 </article>
 <nav class="pager" aria-label="Previous and next page">

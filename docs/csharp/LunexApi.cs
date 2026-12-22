@@ -63,6 +63,10 @@ namespace Lunex.MachineApi
         /// <summary>プローブの面のレッドストーン信号が変わった（新設）
         /// The redstone signal on a probe face changed (new)</summary>
         public event Action<Direction, int>? RedstoneChanged;
+
+        /// <summary>Radio.Listen で聞いている channel に無線が届いたときに呼ばれます。自分が送ったものは届きません。
+        /// Called when a message arrives on a channel chosen with Radio.Listen. A program does not receive its own messages.</summary>
+        public event Action<string, string>? RadioReceived;
     }
 
     /// <summary>JSON の読み書き（Lunex の標準。dynamic の値になる）。Reads and writes JSON (Lunex standard; values are dynamic).</summary>
@@ -434,6 +438,22 @@ namespace Lunex.MachineApi
         public static void SetRedstoneOutput(string target, int power) => throw null!;
     }
 
+    public static class Radio
+    {
+
+        /// <summary>同じディメンションの 64 ブロック以内で channel を聞いているマシンとモブへ、次の tick に data（1024 文字まで）を届けます。1 tick に送れるのは 8 件までで、超えると false です。true でも、だれかに届いたとは限りません。
+        /// Sends data (up to 1024 characters) to the machines and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.</summary>
+        public static bool Send(string channel, string data) => throw null!;
+
+        /// <summary>無線の channel（合言葉。64 文字まで）を聞き始めます。届いたものは RadioReceived で受けます。16 個まで聞けます。
+        /// Starts listening to a radio channel (a shared word of up to 64 characters). Messages arrive through RadioReceived. A program can listen to 16 channels.</summary>
+        public static void Listen(string channel) => throw null!;
+
+        /// <summary>無線の channel を聞くのをやめます。
+        /// Stops listening to a radio channel.</summary>
+        public static void StopListening(string channel) => throw null!;
+    }
+
     public static class Router
     {
 
@@ -582,6 +602,10 @@ namespace Lunex.MobApi
 
         /// <summary>ticks の間待つ（20 で 1 秒）。Waits for the given ticks (20 per second).</summary>
         public Task Wait(int ticks) => throw null!;
+
+        /// <summary>Radio.Listen で聞いている channel に無線が届いたときに呼ばれます。自分が送ったものは届きません。
+        /// Called when a message arrives on a channel chosen with Radio.Listen. A program does not receive its own messages.</summary>
+        public event Action<string, string>? RadioReceived;
     }
 
     /// <summary>JSON の読み書き（Lunex の標準。dynamic の値になる）。Reads and writes JSON (Lunex standard; values are dynamic).</summary>
@@ -819,6 +843,22 @@ namespace Lunex.MobApi
     /// <summary>アイテムの ID と個数
     /// An item ID and count</summary>
     public sealed record Item(string Name, int Count);
+
+    public static class Radio
+    {
+
+        /// <summary>同じディメンションの 64 ブロック以内で channel を聞いているマシンとモブへ、次の tick に data（1024 文字まで）を届けます。1 tick に送れるのは 8 件までで、超えると false です。true でも、だれかに届いたとは限りません。
+        /// Sends data (up to 1024 characters) to the machines and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.</summary>
+        public static bool Send(string channel, string data) => throw null!;
+
+        /// <summary>無線の channel（合言葉。64 文字まで）を聞き始めます。届いたものは RadioReceived で受けます。16 個まで聞けます。
+        /// Starts listening to a radio channel (a shared word of up to 64 characters). Messages arrive through RadioReceived. A program can listen to 16 channels.</summary>
+        public static void Listen(string channel) => throw null!;
+
+        /// <summary>無線の channel を聞くのをやめます。
+        /// Stops listening to a radio channel.</summary>
+        public static void StopListening(string channel) => throw null!;
+    }
 
     public static class Server
     {

@@ -48,7 +48,7 @@ import java.util.UUID;
  *   <li><b>除去</b>: 除去・アンロードで実行状態を解放する（スレッドはない。待っているグリッドの動作の結果は捨てる）</li>
  * </ul>
  */
-public final class MobHost implements ScriptHost {
+public final class MobHost implements ScriptHost, com.nishiyu.lunex.script.Radio.Station {
 
     public enum State {
         STOPPED,
@@ -266,6 +266,26 @@ public final class MobHost implements ScriptHost {
     }
 
     // ==========================================
+    // 無線（PH-4）
+    // ==========================================
+
+    @Override
+    public Object radioWorld() {
+        return mob.isRemoved() ? null : mob.level();
+    }
+
+    @Override
+    public net.minecraft.world.phys.Vec3 radioPosition() {
+        return mob.position();
+    }
+
+    @Override
+    public void radioDropped(String channel, int count) {
+        log(t("[System] 無線 " + channel + " の受信が多すぎるので " + count + " 件を捨てました（続く間は 1 分ごとに知らせます）",
+                "[System] Too many radio messages on " + channel + "; dropped " + count + " (repeated once a minute while it continues)"));
+    }
+
+    // ==========================================
     // tick とイベント
     // ==========================================
 
@@ -440,6 +460,7 @@ public final class MobHost implements ScriptHost {
         if (state == State.RUNNING && instance != null && !instance.isStopped()) {
             try {
                 tag.putByteArray("State", instance.save());
+                com.nishiyu.lunex.script.Radio.server().save(instance, tag);
                 tag.putBoolean("Running", true);
                 saveFinished(tag);
             } catch (RuntimeException e) {
@@ -530,6 +551,7 @@ public final class MobHost implements ScriptHost {
         }
         source = c.source();
         instance = ((Snapshot.Restored) r).instance();
+        com.nishiyu.lunex.script.Radio.server().restore(this, instance, tag);
         MobScripts.add(this, instance);
         state = State.RUNNING;
         info(t("[System] " + file + " を続きから動かします", "[System] Resumed " + file));

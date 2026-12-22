@@ -133,6 +133,22 @@ class MobNativesTest {
     }
 
     @Test
+    void radioLooksTheSameInMobProgramsAndMachines() {
+        String body = """
+                        Radio.Listen("a");
+                        RadioReceived += (channel, data) => { Console.WriteLine(channel + data); };
+                        bool sent = Radio.Send(channel: "a", data: "x");
+                        Radio.StopListening("a");
+                """;
+        String mob = "public class Program : MobScript {\n    public override async Task Main(Mob mob) {\n" + body + "    }\n}\n";
+        String machine = "public class Program : MachineScript {\n    public override void Main() {\n" + body + "    }\n}\n";
+        assertTrue(MobScripts.compile(mob).ok(), MobScripts.compile(mob).errors().toString());
+        var ctx = com.nishiyu.lunex.script.machine.MachineScripts.context(java.util.Set.of(), java.util.Set.of());
+        assertTrue(com.nishiyu.lunex.script.machine.MachineScripts.compile(machine, ctx).ok(), "部品も権限も要らない");
+        assertFalse(MobScripts.compile(mob.replace("RadioReceived +=", "mob.RadioReceived +=")).ok(), "基底クラスのイベント");
+    }
+
+    @Test
     void blocksAndContainersHaveTheDeclaredTypes() {
         String ok = """
                 public class Program : MobScript {

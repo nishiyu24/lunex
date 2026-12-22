@@ -123,6 +123,27 @@ public final class ScriptModules {
                     .block("{player} がチャットで {message} と呼びかけたとき", "when {player} calls {message} in chat")
                     .build());
 
+    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> RADIO = register("radio", () ->
+            ScriptModuleSpec.builder(MACHINE, MOB)
+                    .describe("近くのマシンとモブの無線", "Radio between nearby machines and mobs")
+                    .namespace("Radio")
+                    .function("Send", "bool (string channel, string data)")
+                    .doc("同じディメンションの 64 ブロック以内で channel を聞いているマシンとモブへ、次の tick に data（1024 文字まで）を届けます。1 tick に送れるのは 8 件までで、超えると false です。true でも、だれかに届いたとは限りません。",
+                            "Sends data (up to 1024 characters) to the machines and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.")
+                    .block("無線 {channel} へ {data} を送る", "send {data} on radio channel {channel}")
+                    .function("Listen", "void (string channel)")
+                    .doc("無線の channel（合言葉。64 文字まで）を聞き始めます。届いたものは RadioReceived で受けます。16 個まで聞けます。",
+                            "Starts listening to a radio channel (a shared word of up to 64 characters). Messages arrive through RadioReceived. A program can listen to 16 channels.")
+                    .block("無線 {channel} を聞く", "listen to radio channel {channel}")
+                    .function("StopListening", "void (string channel)")
+                    .doc("無線の channel を聞くのをやめます。", "Stops listening to a radio channel.")
+                    .block("無線 {channel} を聞くのをやめる", "stop listening to radio channel {channel}")
+                    .event("RadioReceived", "string channel, string data")
+                    .doc("Radio.Listen で聞いている channel に無線が届いたときに呼ばれます。自分が送ったものは届きません。",
+                            "Called when a message arrives on a channel chosen with Radio.Listen. A program does not receive its own messages.")
+                    .block("無線 {channel} に {data} が届いたとき", "when {data} arrives on radio channel {channel}")
+                    .build());
+
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> MACHINE_API = register("machine", () ->
             ScriptModuleSpec.builder(MACHINE)
                     .describe("マシンの操作", "Operating machines")

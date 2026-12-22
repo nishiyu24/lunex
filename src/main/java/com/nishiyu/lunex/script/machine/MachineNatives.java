@@ -93,6 +93,7 @@ final class MachineNatives implements ScriptLedger.Binder {
         inventory();
         database();
         net();
+        radio();
         printer();
         probe();
         router();
@@ -829,6 +830,40 @@ final class MachineNatives implements ScriptLedger.Binder {
                 }
             }
             return false;
+        });
+    }
+
+    // ==========================================
+    // 無線（PH-4）
+    // ==========================================
+
+    private interface RadioOp {
+        Object run(com.nishiyu.lunex.script.Radio radio, MachineHost host, NativeCall c);
+    }
+
+    private void radioFn(String key, RadioOp op) {
+        fn(key, c -> {
+            try {
+                return op.run(com.nishiyu.lunex.script.Radio.server(), host(c), c);
+            } catch (IllegalArgumentException e) {
+                throw new ScriptError(RuntimeCode.HOST_ERROR, c.name(), e.getMessage());
+            }
+        });
+    }
+
+    private void radio() {
+        radioFn("Radio.Send", (radio, host, c) -> {
+            String data = c.stringArg(1);
+            c.charge(data == null ? 0 : data.length() / 32);
+            return radio.send(host, c.stringArg(0), data);
+        });
+        radioFn("Radio.Listen", (radio, host, c) -> {
+            radio.listen(host, c.instance(), c.stringArg(0));
+            return null;
+        });
+        radioFn("Radio.StopListening", (radio, host, c) -> {
+            radio.stopListening(c.instance(), c.stringArg(0));
+            return null;
         });
     }
 

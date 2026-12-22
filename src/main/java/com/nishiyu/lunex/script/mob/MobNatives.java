@@ -61,6 +61,7 @@ final class MobNatives implements ScriptLedger.Binder {
 
     MobNatives() {
         system();
+        radio();
         entities();
         movement();
         grid();
@@ -153,10 +154,53 @@ final class MobNatives implements ScriptLedger.Binder {
     }
 
     // ==========================================
+    // 無線（PH-4）
+    // ==========================================
+
+    private interface RadioOp {
+        Object run(com.nishiyu.lunex.script.Radio radio, MobHost host, NativeCall c);
+    }
+
+    private void radioFn(String key, RadioOp op) {
+        fn(key, c -> {
+            try {
+                return op.run(com.nishiyu.lunex.script.Radio.server(), host(c), c);
+            } catch (IllegalArgumentException e) {
+                throw new ScriptError(RuntimeCode.HOST_ERROR, c.name(), e.getMessage());
+            }
+        });
+    }
+
+    private void radio() {
+        radioFn("Radio.Send", (radio, host, c) -> {
+            String data = c.stringArg(1);
+            c.charge(data == null ? 0 : data.length() / 32);
+            return radio.send(host, c.stringArg(0), data);
+        });
+        radioFn("Radio.Listen", (radio, host, c) -> {
+            radio.listen(host, c.instance(), c.stringArg(0));
+            return null;
+        });
+        radioFn("Radio.StopListening", (radio, host, c) -> {
+            radio.stopListening(c.instance(), c.stringArg(0));
+            return null;
+        });
+    }
+
+    // ==========================================
     // エンティティ・イベント
     // ==========================================
 
     private void entities() {
+        // 基底クラスのイベント（RadioReceived += …）
+        fn(".on", c -> {
+            c.subscribe(c.stringArg(0), c.arg(1));
+            return null;
+        });
+        fn(".off", c -> {
+            c.unsubscribe(c.stringArg(0), c.arg(1));
+            return null;
+        });
         fn("Mob.on", c -> {
             c.subscribe(c.stringArg(0), c.arg(1));
             return null;

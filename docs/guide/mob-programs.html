@@ -36,6 +36,7 @@
       <li><a href="#blocks">Look at blocks and use chests</a></li>
       <li><a href="#fuel">Handle events and refuel</a></li>
       <li><a href="#positions">Read positions and names</a></li>
+      <li><a href="#radio">Report to a machine by radio</a></li>
       <li><a href="#commands">Direct shared AI</a></li>
       <li><a href="#recovery">Diagnose and resume</a></li>
     </ul>
@@ -71,7 +72,7 @@
   <li>Select <strong>Boot</strong>. The host compiles the file and calls <code>public override async Task Main(Mob mob)</code> once. The argument identifies the mob running this program.</li>
 </ol>
 
-<p class="note"><strong>Current limits</strong> · A mob program cannot message a machine or listen to chat. See <a href="troubleshooting.html#limits">what you cannot do yet</a> for alternatives.</p>
+<p class="note"><strong>Current limits</strong> · A mob program cannot listen to chat or search for distant blocks. See <a href="troubleshooting.html#limits">what you cannot do yet</a> for alternatives.</p>
 
 <p>When <code>Main</code> returns with no waits or subscriptions, the program ends. The grid lock and any <code>MoveTo</code> destination remain. <strong>Stop</strong> and <strong>Reboot</strong> cancel grid work, clear the destination and remove the previous program tree, while preserving the grid lock. Clearing memory also discards execution state that could not be restored.</p>
 
@@ -216,6 +217,36 @@
 <p>Every entity, including the mob itself, has a <code>Position</code>: the block at its feet, as a <code>Pos?</code>. It is <code>null</code> when the entity is dead or gone, in another dimension or in a chunk that is not loaded. Lunex never returns the last known position. Copy it into a local and check it for <code>null</code>, as above. For the mob that runs the program you can write <code>mob.Position!</code>.</p>
 
 <p><code>Name</code> belongs to <code>Player</code> only. When you have an <code>Entity</code>, test it first with <code>if (attacker is Player p)</code>. A name stays available after the player logs out if the server knows it. Otherwise it is an empty string.</p>
+
+<h2 id="radio">Report to a machine by radio</h2>
+
+<p>This miner digs forward and reports each step on the channel <code>mine-1</code>. It stops when it hears <code>stop</code>. Put a tool in slot 1. The machine that shows the reports is in <a href="machines.html#radio">Talk to mobs by radio</a>, together with the range and limits.</p>
+
+<pre><code class="language-csharp">public class Program : MobScript {
+    bool stopped = false;
+
+    public override async Task Main(Mob mob) {
+        Radio.Listen("mine-1");
+        RadioReceived += (channel, data) =&gt; {
+            if (data == "stop") {
+                stopped = true;
+            }
+        };
+        int steps = 0;
+        while (!stopped &amp;&amp; steps &lt; 16) {
+            await mob.Dig(1, 2, Direction.Front);
+            if (!await mob.Forward()) {
+                break;
+            }
+            steps++;
+            Radio.Send("mine-1", $"{steps} blocks, {mob.GetEnergy()} FE left");
+        }
+        Radio.Send("mine-1", stopped ? "stopped" : "ended: " + mob.GetLastGridError());
+    }
+}
+</code></pre>
+
+<p>The program keeps running after <code>Main</code> returns because it still handles <code>RadioReceived</code>. Mobs can also talk to each other this way.</p>
 
 <h2 id="commands">Direct shared AI</h2>
 

@@ -117,7 +117,7 @@
 <tbody>
 <tr><td>A mob program cannot search for blocks beyond the ones next to it</td><td>Use a shared AI with <code>mob.BlockNear</code> or <code>mob.FindBlock</code>.</td></tr>
 <tr><td>A shared AI cannot put items into a chest</td><td>It can take them with <code>mob.ContainerTake</code>. An individual mob program can <a href="mob-programs.html#containers">do both</a>.</td></tr>
-<tr><td>Machines and mobs cannot send messages to each other</td><td>Machines can message machines with <code>Net.Send</code>. A mob program can send commands to its own shared AI.</td></tr>
+<tr><td>A shared AI cannot use the radio</td><td>Machines and mob programs <a href="machines.html#radio">can</a>. A mob program can pass a message on to its own shared AI with <code>mob.SendCommand</code>.</td></tr>
 <tr><td>A mob program cannot listen to chat</td><td>A machine can, <a href="machines.html#chat">if the server allows it</a>.</td></tr>
 <tr><td>Programs cannot share code between files</td><td>Copy the methods into each program.</td></tr>
 <tr><td>You cannot declare your own classes</td><td>Use <a href="data-types.html#records">records</a> and <a href="data-types.html#tuples">tuples</a>, and keep changing state in fields of the program.</td></tr>
