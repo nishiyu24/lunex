@@ -46,6 +46,8 @@ final class ScriptRunner implements ScriptHost {
             .alias("Pos", "{ int X; int Y; int Z; }")
             .namespace("Http")
             .member("Http", "Get", "Task<HttpResponse> (string url)")
+            .namespace("Server")
+            .member("Server", "Wait", "Task (int ticks)")
             .opaque("Entity")
             .event(null, "RedstoneChanged", "Action<Direction, int>")
             .event(null, "Seen", "Action<Entity, int>")
@@ -97,6 +99,7 @@ final class ScriptRunner implements ScriptHost {
     ScriptRunner(Limits limits) {
         this.limits = limits;
         this.natives = Natives.standard(DECLS)
+                .function("Server", "Wait", com.nishiyu.lunex.script.lang.run.NativeCall::waitTicks)
                 .function("Http", "Get", c -> {
                     HostOp op = c.beginHostOp("http", c.stringArg(0));
                     httpOps.add(op);
@@ -127,6 +130,22 @@ final class ScriptRunner implements ScriptHost {
         r.inst.start();
         r.scheduler.add(r.inst);
         return r;
+    }
+
+    /** {@code files} の補助クラスも使って始める（PC-7）。 */
+    static ScriptRunner start(String src, List<Source> files) {
+        ScriptRunner r = new ScriptRunner(Limits.DEFAULT);
+        r.program = compile(src, files);
+        r.inst = ScriptInstance.create(r.program, r.natives, r, Limits.DEFAULT);
+        r.inst.start();
+        r.scheduler.add(r.inst);
+        return r;
+    }
+
+    static CompiledProgram compile(String src, List<Source> files) {
+        LunexScript.Analysis a = LunexScript.analyze(new Source("main.cs", src), files, src.contains("async Task Main(") ? ASYNC_DECLS : DECLS);
+        assertEquals(List.of(), a.diagnostics().stream().map(d -> d.describe(a.source())).toList(), "診断:\n" + src);
+        return com.nishiyu.lunex.script.lang.compile.Compiler.compile(a);
     }
 
     static CompiledProgram compile(String src) {

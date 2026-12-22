@@ -281,6 +281,7 @@
 <tbody>
 <tr><th scope="row"><code>void Chat(string message)</code></th><td>Sends a chat message as a system broadcast.</td></tr>
 <tr><th scope="row"><code>double GetTime()</code></th><td>Gets the current system time in milliseconds.</td></tr>
+<tr><th scope="row"><code>Task Wait(int ticks)</code></th><td>Waits for the given number of ticks (20 per second). Same as Wait, but static methods can use it too.</td></tr>
 <tr><th scope="row"><code>int GetDayTime()</code></th><td>The in-game time of day (0-23999 ticks; 0 = 6 AM, 6000 = noon, 12000 = 6 PM, 18000 = midnight).</td></tr>
 <tr><th scope="row"><code>bool IsRaining()</code></th><td>Whether it is raining in this dimension (thunderstorms included). The value is the same in snowy and dry biomes, and false in the Nether and the End.</td></tr>
 <tr><th scope="row"><code>bool IsThundering()</code></th><td>Whether there is a thunderstorm in this dimension.</td></tr>
@@ -366,6 +367,7 @@
 <tbody>
 <tr><th scope="row"><code>void Chat(string message)</code></th><td>Sends a chat message as a system broadcast.</td></tr>
 <tr><th scope="row"><code>double GetTime()</code></th><td>Gets the current system time in milliseconds.</td></tr>
+<tr><th scope="row"><code>Task Wait(int ticks)</code></th><td>Waits for the given number of ticks (20 per second). Same as Wait, but static methods can use it too.</td></tr>
 <tr><th scope="row"><code>int GetDayTime()</code></th><td>The in-game time of day (0-23999 ticks; 0 = 6 AM, 6000 = noon, 12000 = 6 PM, 18000 = midnight).</td></tr>
 <tr><th scope="row"><code>bool IsRaining()</code></th><td>Whether it is raining in this dimension (thunderstorms included). The value is the same in snowy and dry biomes, and false in the Nether and the End.</td></tr>
 <tr><th scope="row"><code>bool IsThundering()</code></th><td>Whether there is a thunderstorm in this dimension.</td></tr>

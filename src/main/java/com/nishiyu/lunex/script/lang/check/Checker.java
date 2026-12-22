@@ -37,6 +37,8 @@ import java.util.Set;
  * <ul>
  *   <li>プログラム: {@code using} の並びとクラス 1 つ（PC-1。C# の部分集合）。クラスはホストの基底を継承し、
  *       ホストが決めた形の {@code public override … Main(…)} を書く。メンバーはフィールド（個体ごとの値）とメソッド</li>
+ *   <li>補助クラス（PC-7）: ほかのファイルの {@code public static class}。ファイルごとに検査器を 1 つ作り、結果の表（{@link Shared}）を
+ *       共有する。型の名前・メンバーの型・定数を全部のファイルで決めてから、本体を調べる（ファイルが互いに使ってよい）</li>
  *   <li>メンバー: フィールドの初期値は関数を呼べず、インスタンスのメンバーを使えない（C# の CS0236）。static のメソッドは
  *       インスタンスのメンバーを使えない。static のフィールドは持てない。readonly のフィールドは初期値でしか値を入れられない</li>
  *   <li>名前: ローカル変数はブロックの範囲。宣言より前の参照、同じ範囲の重複、外側のローカルと同じ名前（C# と同じく誤り）、
@@ -117,6 +119,11 @@ public final class Checker {
     private static final Set<Modifier> CONST_MODIFIERS = java.util.EnumSet.of(
             Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE);
     private static final Set<Modifier> CLASS_MODIFIERS = java.util.EnumSet.of(Modifier.PUBLIC, Modifier.INTERNAL);
+    /** 補助クラス（C# の静的クラス。protected のメンバーは持てない。CS1057。PC-7）。 */
+    private static final Set<Modifier> LIBRARY_MODIFIERS = java.util.EnumSet.of(Modifier.PUBLIC, Modifier.INTERNAL, Modifier.STATIC);
+    private static final Set<Modifier> LIBRARY_METHOD_MODIFIERS = java.util.EnumSet.of(
+            Modifier.PUBLIC, Modifier.INTERNAL, Modifier.PRIVATE, Modifier.STATIC);
+    private static final Set<Modifier> LIBRARY_TYPE_MODIFIERS = java.util.EnumSet.of(Modifier.PUBLIC, Modifier.INTERNAL, Modifier.PRIVATE);
     /** record のメソッド（static は書けない。C# より狭い）。 */
     private static final Set<Modifier> RECORD_METHOD_MODIFIERS = CONST_MODIFIERS;
     private static final Set<Modifier> TYPE_MODIFIERS = java.util.EnumSet.of(
@@ -130,6 +137,48 @@ public final class Checker {
      */
     private static final Set<String> RECORD_RESERVED_NAMES = Set.of("Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone",
             "ReferenceEquals", "Finalize", "EqualityContract", "PrintMembers", "Deconstruct", "Clone");
+
+    /** 全部のファイルの検査器が使う表（PC-7）。 */
+    private static final class Shared {
+        final List<Diagnostic> diags = new ArrayList<>();
+        final Map<Node, Type> types = new IdentityHashMap<>();
+        final Map<Ident, Symbol> resolutions = new IdentityHashMap<>();
+        final Map<Expr, Type> runtimeChecks = new IdentityHashMap<>();
+        final Map<Pattern, Type> patternTypes = new IdentityHashMap<>();
+        final Map<Call, String> methodNames = new IdentityHashMap<>();
+        final Map<New, Type.Function> constructors = new IdentityHashMap<>();
+        final Map<FunctionDecl, Symbol> receivers = new IdentityHashMap<>();
+        final Map<Type, Access> userTypes = new LinkedHashMap<>();
+        final Map<String, RecordInfo> records = new LinkedHashMap<>();
+        final Map<Symbol, Reach> reaches = new IdentityHashMap<>();
+        final List<Map.Entry<Ident, List<Param>>> namedToParams = new ArrayList<>();
+        final Map<Expr, Object> constants = new HashMap<>();
+        /** クラスの const と、調べたか（false: 途中、true: 済み）。 */
+        final Map<Symbol, VarDecl> consts = new LinkedHashMap<>();
+        final Map<Symbol, Boolean> constState = new HashMap<>();
+        /** 補助クラスの検査器（ファイルの名前 → 検査器）。 */
+        final Map<String, Checker> libraries = new LinkedHashMap<>();
+        /** プログラムの検査器。 */
+        Checker main;
+    }
+
+    /** 型の修飾子と、それを宣言したクラスの修飾子（{@link #accessMask}）。 */
+    private record Access(List<Mod> own, List<Mod> outer) {
+    }
+
+    private final Shared shared;
+    /** 補助クラスならファイルの名前。プログラムなら null（PC-7）。 */
+    private final String library;
+    private final Program program;
+    /** 構文の誤りのある補助クラス（ないメンバーを、使う側の誤りにしない）。 */
+    private boolean broken;
+    /** クラス（なければ null）と、そのメンバーの範囲。 */
+    private ClassDecl cls;
+    private List<Stmt> members = List.of();
+    private Scope classScope;
+    /** このファイルの record（宣言の順）。 */
+    private final List<RecordInfo> ownRecords = new ArrayList<>();
+    private final List<Symbol> functions = new ArrayList<>();
 
     /** 誤りの呼び先の引数を検査している深さ（型のないラムダの引数を続きの誤りにしない）。 */
     private int unknownCallee;
@@ -148,27 +197,27 @@ public final class Checker {
     private final Map<String, Type> namedTypes;
     private TypeResolver resolver;
     /** プログラムで宣言した enum・record と、その見える範囲（{@link #checkAccessibility}）。 */
-    private final Map<Type, List<Mod>> userTypes = new LinkedHashMap<>();
-    /** プログラムで宣言した record（名前 → 宣言とメンバーの範囲。PC-6d）。 */
-    private final Map<String, RecordInfo> records = new LinkedHashMap<>();
+    private final Map<Type, Access> userTypes;
+    /** 宣言した record（型の名前 → 宣言とメンバーの範囲。PC-6d）。 */
+    private final Map<String, RecordInfo> records;
     /** record のメソッド → 受け手（{@link CheckResult#receivers}）。 */
-    private final Map<FunctionDecl, Symbol> receivers = new IdentityHashMap<>();
+    private final Map<FunctionDecl, Symbol> receivers;
     /** プログラムのクラスの修飾子（クラスがなければ空）。 */
     private List<Mod> classModifiers = List.of();
     /** 項目を読むために書いた型の名前（{@code State.Idle} の {@code State}。ここ以外で型の名前を値にすると誤り）。 */
     private Ident typeNameAllowed;
     /** {@link #typeNameAllowed} に続く項目の名前（{@code State.Idle} の Idle。PC-6d の {@link #colorColor}）。 */
     private String typeNameMember;
-    private final List<Diagnostic> diags = new ArrayList<>();
-    private final Map<Node, Type> types = new IdentityHashMap<>();
-    private final Map<Ident, Symbol> resolutions = new IdentityHashMap<>();
-    private final Map<Expr, Type> runtimeChecks = new IdentityHashMap<>();
+    private final List<Diagnostic> diags;
+    private final Map<Node, Type> types;
+    private final Map<Ident, Symbol> resolutions;
+    private final Map<Expr, Type> runtimeChecks;
     /** 型を調べるパターンと、その型（PC-6b）。 */
-    private final Map<Pattern, Type> patternTypes = new IdentityHashMap<>();
+    private final Map<Pattern, Type> patternTypes;
     /** 実行器へ渡す名前が書いた名前と違う呼び出し（LINQ。{@link CheckResult#methodNames}）。 */
-    private final Map<Call, String> methodNames = new IdentityHashMap<>();
+    private final Map<Call, String> methodNames;
     /** 例外の {@code new} で選んだ呼び方（{@link CheckResult#constructors}。PC-6g）。 */
-    private final Map<New, Type.Function> constructors = new IdentityHashMap<>();
+    private final Map<New, Type.Function> constructors;
     /** 呼び出しの呼び先の項目の名前（{@code xs.Count()} の Count。List の Count を LINQ の Count にする）。 */
     private Ident calleeProperty;
     /** 呼び出しの呼び先の名前（{@code Dist()} の Dist。record のメソッドを呼ばずに値にしていないかを見る。PC-6d）。 */
@@ -190,7 +239,7 @@ public final class Checker {
     /** フィールドの初期値を検査している深さ（中ではインスタンスのメンバーを使えない）。 */
     private int fieldInit;
     /** プログラムの外に働く処理の記録（static の初期値から届くかを {@link #checkStaticInitializers} で調べる。PC-6i）。 */
-    private final Map<Symbol, Reach> reaches = new IdentityHashMap<>();
+    private final Map<Symbol, Reach> reaches;
     /** 今の本体・初期値の記録（const の値などでは null）。 */
     private Reach reach;
     /** まだ初期化していない static のフィールド（書いた順の、今の初期値の分から後ろ）。null にならない参照の型だけ（PC-6i）。 */
@@ -208,24 +257,56 @@ public final class Checker {
     /**
      * 自分の関数・record へ渡した名前付き引数の名前と、その引数の並び（検査の終わりに引数の宣言へ結ぶ。名前の変更が呼び出しにも届く）。
      */
-    private final List<Map.Entry<Ident, List<Param>>> namedToParams = new ArrayList<>();
+    private final List<Map.Entry<Ident, List<Param>>> namedToParams;
 
-    private Checker(Source source, Declarations decls) {
+    private Checker(Source source, Declarations decls, Program program, String library, Shared shared) {
         this.source = source;
         this.decls = decls;
+        this.program = program;
+        this.library = library;
+        this.shared = shared;
+        this.diags = shared.diags;
+        this.types = shared.types;
+        this.resolutions = shared.resolutions;
+        this.runtimeChecks = shared.runtimeChecks;
+        this.patternTypes = shared.patternTypes;
+        this.methodNames = shared.methodNames;
+        this.constructors = shared.constructors;
+        this.receivers = shared.receivers;
+        this.userTypes = shared.userTypes;
+        this.records = shared.records;
+        this.reaches = shared.reaches;
+        this.namedToParams = shared.namedToParams;
+        this.constants = shared.constants;
         this.namedTypes = new LinkedHashMap<>(decls.namedTypes());
         this.resolver = newResolver();
     }
 
     private TypeResolver newResolver() {
-        return new TypeResolver(namedTypes, this::addDiagnostic).requireTextNamespace(() -> !textNamespace);
+        return new TypeResolver(namedTypes, this::addDiagnostic).requireTextNamespace(() -> !textNamespace)
+                .qualified(n -> qualifiedType(n.name, n));
     }
 
     /** 構文解析の結果を検査する。構文の診断も合わせて返す。 */
     public static CheckResult check(Parser.Result parsed, Declarations decls) {
-        Checker c = new Checker(parsed.source(), decls);
+        return check(parsed, Map.of(), parsed.source(), decls);
+    }
+
+    /**
+     * 補助クラス（ファイルの名前 → 構文解析の結果）も合わせて検査する（PC-7）。{@code source} は全部をつないだソースで、
+     * どの構文木の位置もその添字。
+     */
+    public static CheckResult check(Parser.Result parsed, Map<String, Parser.Result> libraries, Source source, Declarations decls) {
+        Shared shared = new Shared();
+        Checker c = new Checker(source, decls, parsed.program(), null, shared);
         c.diags.addAll(parsed.diagnostics());
-        c.checkProgram(parsed.program());
+        for (Map.Entry<String, Parser.Result> l : libraries.entrySet()) {
+            Checker lib = new Checker(source, decls, l.getValue().program(), l.getKey(), shared);
+            lib.broken = l.getValue().hasErrors();
+            shared.libraries.put(l.getKey(), lib);
+            c.diags.addAll(l.getValue().diagnostics());
+        }
+        c.checkProgram();
         c.linkNamedArguments();
         List<Diagnostic> sorted = new ArrayList<>(c.diags);
         sorted.sort(Comparator.comparingInt((Diagnostic d) -> d.span().start()).thenComparingInt(d -> d.span().end()));
@@ -237,9 +318,9 @@ public final class Checker {
      * 見える名前は、検査がその名前の式に届いた時点の範囲から集める。{@code a.target} なら {@code a} の型を返す。
      */
     public static Probe probe(Parser.Result parsed, Declarations decls, Ident target) {
-        Checker c = new Checker(parsed.source(), decls);
+        Checker c = new Checker(parsed.source(), decls, parsed.program(), null, new Shared());
         c.probeTarget = target;
-        c.checkProgram(parsed.program());
+        c.checkProgram();
         return c.probeResult;
     }
 
@@ -300,15 +381,47 @@ public final class Checker {
     // プログラム
     // ==================================================================
 
-    private void checkProgram(Program program) {
+    /** 補助クラスの名前（プログラムなら null。PC-7）。 */
+    String library() {
+        return library;
+    }
+
+    /** すべてのファイルを、宣言・定数・本体の順に調べる（どのファイルも、互いの型・メソッド・定数を使える）。 */
+    private void checkProgram() {
+        List<Checker> all = new ArrayList<>();
+        shared.main = this;
+        all.add(this);
+        all.addAll(shared.libraries.values());
+        for (Checker c : all) c.declareTypes();
+        for (Checker c : all) c.declareRecordFields();
+        for (Checker c : all) for (Stmt s : c.members) c.hoistMember(s, c.functions);
+        for (Checker c : all) c.collectConstants();
+        for (Symbol s : shared.consts.keySet()) if (!shared.constState.containsKey(s)) checkConstant(s);
+        for (Checker c : all) {
+            c.checkMembers(c.members);
+            c.checkAccessibility(c.members);
+        }
+        if (cls != null) checkEntry(cls);
+    }
+
+    /** ホストの名前と補助クラス、クラスの外枠、クラスの中の型の名前。 */
+    private void declareTypes() {
         Scope global = new Scope(null, true);
         for (Map.Entry<String, Type> e : decls.globals().entrySet()) {
             Symbol s = new Symbol(e.getKey(), Symbol.Kind.GLOBAL, null, null);
             s.type = e.getValue();
             s.initialized = true;
-            global.names.put(e.getKey(), s);
+            // 基底クラスから継承したメンバー（Wait・Tick など）は、補助クラスからは見えない（C# と同じ。PC-7）
+            if (library == null || !s.instanceMember()) global.names.put(e.getKey(), s);
         }
-        ClassDecl cls = null;
+        for (Map.Entry<String, Checker> l : shared.libraries.entrySet()) {
+            if (global.names.containsKey(l.getKey())) continue; // 台帳の名前と同じ（補助クラスの側で診断する）
+            Symbol s = new Symbol(l.getKey(), Symbol.Kind.TYPE, l.getValue().program.classDecl(), null);
+            s.type = new Type.TypeName(new Type.Library(l.getKey()));
+            s.initialized = true;
+            s.home = l.getValue();
+            global.names.put(l.getKey(), s);
+        }
         textNamespace = program.classDecl() == null
                 || program.body.stream().anyMatch(s -> s instanceof UsingDirective u && u.name.name.equals("System.Text"));
         for (Stmt s : program.body) {
@@ -336,16 +449,16 @@ public final class Checker {
             }
         }
         // クラスのメンバー（C# のクラスのメンバーと同じく、ローカル変数で隠してよい）
-        scope = new Scope(global, true);
-        List<Stmt> members;
+        scope = classScope = new Scope(global, true);
         if (cls != null) {
             members = cls.members;
             classModifiers = cls.modifiers;
-            checkClassHeader(cls);
-        } else {
+            if (library == null) checkClassHeader(cls);
+            else checkLibraryHeader(cls);
+        } else if (library == null) {
             // クラスのない文字（入口を求めない部品の検査。入口があれば外枠の誤り）
             if (decls.baseClass() != null) {
-                int end = source.text().length();
+                int end = program.span().end();
                 report(DiagCode.MISSING_CLASS, new Span(end, end), "public class Program : " + decls.baseClass() + " { … }");
             }
             members = new ArrayList<>();
@@ -354,9 +467,112 @@ public final class Checker {
         fn = new FnCtx(null, false, false, false, members);
         declareEnums(members, cls);
         declareRecords(members, cls);
-        checkMembers(members);
-        checkAccessibility(members);
-        if (cls != null) checkEntry(cls);
+    }
+
+    // ---- 補助クラス（PC-7） ----
+
+    /** 補助クラスの外枠: {@code public static class ファイルの名前}（internal も可。C# と同じく、省けば internal）。 */
+    private void checkLibraryHeader(ClassDecl c) {
+        checkModifiers(c.modifiers, LIBRARY_MODIFIERS);
+        if (!Ast.has(c.modifiers, Modifier.STATIC)) report(DiagCode.LIBRARY_SHAPE, c.name, library);
+        else if (c.base != null) report(DiagCode.LIBRARY_SHAPE, c.base, library);
+        String name = c.name.name;
+        if (!name.equals(library)) report(DiagCode.LIBRARY_NAME, c.name, name, library);
+        ClassDecl main = shared.main.cls;
+        if (decls.namedTypes().containsKey(library) || decls.globals().containsKey(library) || BUILTIN_TYPE_NAMES.contains(library)
+                || library.equals(decls.baseClass()) || main != null && main.name.name.equals(library)) {
+            report(DiagCode.TYPE_NAME_TAKEN, c.name, library);
+        }
+    }
+
+    /** 補助クラスに書けるメンバーか。書けないものも、続きの誤りを出さないように宣言だけはする。 */
+    private void checkLibraryMember(Stmt s) {
+        switch (s) {
+            case FunctionDecl f -> {
+                checkModifiers(f.modifiers, LIBRARY_METHOD_MODIFIERS);
+                if (f.block != null) report(DiagCode.ATTRIBUTE_PLACE, f.block);
+                if (f.property || !Ast.has(f.modifiers, Modifier.STATIC) || f.name.name.equals(Declarations.ENTRY_NAME)) {
+                    report(DiagCode.LIBRARY_MEMBER, f.name, f.name.name);
+                }
+            }
+            case VarDecl v when v.kind == VarKind.CONST -> checkModifiers(v.modifiers, LIBRARY_TYPE_MODIFIERS);
+            case VarDecl v -> report(DiagCode.LIBRARY_MEMBER, v.declarators.get(0).name, v.declarators.get(0).name.name);
+            default -> {
+            }
+        }
+    }
+
+    /** {@code Storage.Max} の {@code Storage} が補助クラスなら、その検査器。違えば null（診断しない）。 */
+    private Checker libraryOf(Expr e) {
+        if (!(e instanceof Ident id) || id.viaThis || id.parenthesized || shared.libraries.isEmpty()) return null;
+        return lookup(id) instanceof Symbol s && s.type instanceof Type.TypeName tn && tn.type() instanceof Type.Library l
+                ? shared.libraries.get(l.name()) : null;
+    }
+
+    /** {@code Storage.Max} が指すメンバー。違えば null（診断しない）。 */
+    private Symbol libraryMember(Expr e) {
+        if (!(e instanceof Member m) || m.optional) return null;
+        Checker c = libraryOf(m.object);
+        return c == null ? null : c.classScope.names.get(m.property.name);
+    }
+
+    /** 補助クラスのメンバーの記号を、見える範囲を確かめて返す。なければ診断して null（構文の誤りのあるファイルなら、続きの誤りを出さずに null）。 */
+    private Symbol resolveLibraryMember(Type.Library owner, Ident name) {
+        Checker c = shared.libraries.get(owner.name());
+        if (name == probeTarget) probeResult = new Probe(true, List.of(), null, new Type.TypeName(owner));
+        Symbol sym = c.classScope.names.get(name.name);
+        if (sym == null) {
+            if (!c.broken) report(DiagCode.UNKNOWN_PROPERTY, name, name.name, owner.name());
+            return null;
+        }
+        resolutions.put(name, sym);
+        if (c != this && !visible(sym.modifiers)) report(DiagCode.INACCESSIBLE_MEMBER, name, name.name, owner.name());
+        return sym;
+    }
+
+    /** ほかのクラスから見えるか（C# と同じく、省けば private。どのファイルも同じ組み立てなので internal も見える）。 */
+    private static boolean visible(List<Mod> mods) {
+        return Ast.has(mods, Modifier.PUBLIC) || Ast.has(mods, Modifier.INTERNAL);
+    }
+
+    /** {@code Storage.Sort} の型。 */
+    private Type libraryMemberType(Type.Library owner, Ident name) {
+        Symbol sym = resolveLibraryMember(owner, name);
+        if (sym == null) return Types.ERROR;
+        Type t = sym.type;
+        if (sym.kind == Symbol.Kind.FUNCTION) {
+            use(sym, name);
+            t = ensureFunction(sym);
+            if (sym.computed()) t = sym.valueType(); // 補助クラスの側で診断済み
+        }
+        if (t == null) t = Types.ERROR;
+        types.put(name, t);
+        return t;
+    }
+
+    /** 型の場所に書いた {@code Storage.Kind}。{@code Storage} が補助クラスでなければ null（呼び出し側で診断する）。 */
+    private Type qualifiedType(String name, Node at) {
+        int dot = name.indexOf('.');
+        String first = name.substring(0, dot);
+        String rest = name.substring(dot + 1);
+        if (classScope.names.get(first) instanceof Symbol own && own.kind == Symbol.Kind.TYPE) {
+            report(DiagCode.UNKNOWN_TYPE, at, name); // 自分の型が補助クラスを隠す（C# の CS0426）
+            return Types.ERROR;
+        }
+        Checker c = shared.libraries.get(first);
+        if (c == null) return null;
+        Symbol sym = c.classScope.names.get(rest);
+        if (sym == null || !(sym.type instanceof Type.TypeName tn)) {
+            if (!c.broken) report(DiagCode.UNKNOWN_TYPE, at, name);
+            return Types.ERROR;
+        }
+        if (c != this && !visible(sym.modifiers)) report(DiagCode.INACCESSIBLE_MEMBER, at, rest, first);
+        return tn.type();
+    }
+
+    /** 型の名前（補助クラスの中なら {@code Storage.Kind}）。 */
+    private String typeName(String name) {
+        return library == null ? name : library + "." + name;
     }
 
     // ---- enum（PC-6a） ----
@@ -379,7 +595,7 @@ public final class Checker {
         for (Stmt s : members) {
             if (!(s instanceof EnumDecl e)) continue;
             any = true;
-            checkModifiers(e.modifiers, TYPE_MODIFIERS);
+            checkModifiers(e.modifiers, library == null ? TYPE_MODIFIERS : LIBRARY_TYPE_MODIFIERS);
             String name = e.name.name;
             checkTypeName(e.name, cls);
             Map<String, Integer> values = new LinkedHashMap<>();
@@ -408,14 +624,15 @@ public final class Checker {
                 }
                 values.put(m.name.name, (int) v);
             }
-            Type.EnumType type = new Type.EnumType(name, values);
+            Type.EnumType type = new Type.EnumType(typeName(name), values);
             types.put(e, type);
             Symbol sym = declare(e.name, Symbol.Kind.TYPE, e);
             sym.member = true;
             sym.type = new Type.TypeName(type);
             sym.initialized = true;
+            sym.modifiers = e.modifiers;
             if (!namedTypes.containsKey(name)) namedTypes.put(name, type);
-            userTypes.put(type, e.modifiers);
+            userTypes.put(type, new Access(e.modifiers, classModifiers));
         }
         if (any) resolver = newResolver();
     }
@@ -436,35 +653,38 @@ public final class Checker {
     }
 
     /**
-     * クラスの中の record を先に宣言する。名前をすべて宣言してから項目とメソッドの型を決めるので、自分・ほかの record・enum を
-     * どの順でも書ける（{@code record Node(int V, Node? Next)}）。既定値とメソッドの本体は {@link #checkMembers} の終わりに調べる。
+     * クラスの中の record の名前を先に宣言する。名前をすべて宣言してから項目とメソッドの型を決める（{@link #declareRecordFields}）ので、
+     * 自分・ほかの record・enum をどの順でも書ける（{@code record Node(int V, Node? Next)}）。既定値とメソッドの本体は
+     * {@link #checkMembers} の終わりに調べる。
      */
     private void declareRecords(List<Stmt> members, ClassDecl cls) {
-        List<RecordInfo> infos = new ArrayList<>();
         for (Stmt s : members) {
             if (!(s instanceof RecordDecl r)) continue;
-            checkModifiers(r.modifiers, TYPE_MODIFIERS);
+            checkModifiers(r.modifiers, library == null ? TYPE_MODIFIERS : LIBRARY_TYPE_MODIFIERS);
             checkTypeName(r.name, cls);
             String name = r.name.name;
-            Type.Obj type = Type.Obj.declared(name);
+            Type.Obj type = Type.Obj.declared(typeName(name));
             types.put(r, type);
             Symbol sym = declare(r.name, Symbol.Kind.TYPE, r);
             sym.member = true;
             sym.type = new Type.TypeName(type);
             sym.initialized = true;
+            sym.modifiers = r.modifiers;
             RecordInfo info = new RecordInfo(r, type, new Scope(scope, true), new ArrayList<>());
-            infos.add(info);
+            ownRecords.add(info);
             if (!namedTypes.containsKey(name)) {
                 namedTypes.put(name, type);
-                records.put(name, info);
-                userTypes.put(type, r.modifiers);
+                records.put(type.name(), info);
+                userTypes.put(type, new Access(r.modifiers, classModifiers));
             }
         }
-        if (infos.isEmpty()) return;
-        resolver = newResolver();
+        if (!ownRecords.isEmpty()) resolver = newResolver();
+    }
+
+    private void declareRecordFields() {
         Scope saved = scope;
         try {
-            for (RecordInfo info : infos) {
+            for (RecordInfo info : ownRecords) {
                 scope = info.scope;
                 declareRecordMembers(info);
             }
@@ -524,7 +744,8 @@ public final class Checker {
     /** 項目の既定値（コンパイル時の定数）とメソッドの本体。 */
     private void checkRecordBodies() {
         Scope saved = scope;
-        for (RecordInfo info : records.values()) {
+        for (RecordInfo info : ownRecords) {
+            if (records.get(info.type.name()) != info) continue; // 同じ名前の 2 つ目（診断済み）
             // 既定値からは、クラスの const は見えるが、record の項目は見えない（C# と同じ）
             scope = saved;
             for (Param p : info.decl.params) {
@@ -631,7 +852,7 @@ public final class Checker {
     }
 
     /** 見える範囲（C# の accessibility domain を、自分・派生（同じ／別の組み立て）・組み立て・外の 5 つの印で表す）。 */
-    private int accessMask(List<Mod> mods) {
+    private static int accessMask(List<Mod> mods, List<Mod> classModifiers) {
         int own = 1;
         for (Mod m : mods) {
             own = switch (m.kind()) {
@@ -668,7 +889,7 @@ public final class Checker {
                 case RecordDecl r -> {
                     for (Param p : r.params) if (!accessible(r.modifiers, types.get(p.type), p.name)) break;
                     for (Stmt m : r.members) {
-                        if (!(m instanceof FunctionDecl f) || accessMask(f.modifiers) == 1) continue;
+                        if (!(m instanceof FunctionDecl f) || accessMask(f.modifiers, classModifiers) == 1) continue;
                         Symbol sym = resolutions.get(f.name);
                         if (sym == null || !(sym.type instanceof Type.Function t) || !accessible(r.modifiers, t.result(), f.name)) continue;
                         for (Type.Param p : t.params()) if (!accessible(r.modifiers, p.type(), f.name)) break;
@@ -682,11 +903,11 @@ public final class Checker {
 
     private boolean accessible(List<Mod> memberMods, Type t, Ident at) {
         if (t == null) return true;
-        int member = accessMask(memberMods);
+        int member = accessMask(memberMods, classModifiers);
         for (Type e : declaredTypesIn(t, new ArrayList<>())) {
-            List<Mod> mods = userTypes.get(e);
-            if (mods == null) continue;
-            if ((member & ~accessMask(mods)) != 0) {
+            Access type = userTypes.get(e);
+            if (type == null) continue;
+            if ((member & ~accessMask(type.own, type.outer)) != 0) {
                 report(DiagCode.INCONSISTENT_ACCESSIBILITY, at, at.name, accessText(memberMods), show(e));
                 return false;
             }
@@ -762,13 +983,9 @@ public final class Checker {
     }
 
     /**
-     * クラスのメンバー。フィールド・const・メソッドを先に宣言し（どの順でも参照できる）、フィールドの初期値を書いた順に、
-     * メソッドの本体を最後に（参照されたらその場で）検査する。
+     * クラスのメンバー（宣言と const は済んでいる）。フィールドの初期値を書いた順に、メソッドの本体を最後に（参照されたらその場で）検査する。
      */
     private void checkMembers(List<Stmt> members) {
-        List<Symbol> functions = new ArrayList<>();
-        for (Stmt s : members) hoistMember(s, functions);
-        checkConstants(members);
         for (Stmt s : members) {
             if (!(s instanceof VarDecl v) || v.kind == VarKind.CONST) continue;
             for (Declarator d : v.declarators) {
@@ -904,34 +1121,44 @@ public final class Checker {
         }
     }
 
+    private void collectConstants() {
+        for (Stmt s : members) {
+            if (s instanceof VarDecl v && v.kind == VarKind.CONST) for (Declarator d : v.declarators) shared.consts.put(resolutions.get(d.name), v);
+        }
+    }
+
     /**
      * クラスの const を、値の計算に使うほかの const の後になる順に調べる（C# と同じく、書いた順によらない）。自分に戻る計算は誤り
      * （C# の CS0110）。
      */
-    private void checkConstants(List<Stmt> members) {
-        Map<Symbol, VarDecl> consts = new LinkedHashMap<>();
-        for (Stmt s : members) {
-            if (s instanceof VarDecl v && v.kind == VarKind.CONST) for (Declarator d : v.declarators) consts.put(resolutions.get(d.name), v);
+    private void checkConstant(Symbol c) {
+        if (c.home != this) {
+            c.home.checkConstant(c); // ほかのファイルの const（PC-7）
+            return;
         }
-        Map<Symbol, Boolean> state = new HashMap<>(); // false: 調べている途中、true: 済み
-        for (Symbol c : consts.keySet()) checkConstant(c, consts, state);
-    }
-
-    private void checkConstant(Symbol c, Map<Symbol, VarDecl> consts, Map<Symbol, Boolean> state) {
+        Map<Symbol, Boolean> state = shared.constState;
         state.put(c, false);
         Declarator d = (Declarator) c.declaration;
         if (d.init != null) {
             Deque<Node> stack = new ArrayDeque<>(List.of(d.init));
             while (!stack.isEmpty()) {
                 Node n = stack.pop();
-                n.children().forEach(stack::push);
-                if (!(n instanceof Ident id) || !(lookup(id) instanceof Symbol used) || !consts.containsKey(used)) continue;
+                if (n instanceof NameOf) continue; // 名前だけで、値は使わない（const string A = nameof(A);）
+                Symbol used = null;
+                if (n instanceof Member m) {
+                    stack.push(m.object); // 項目の名前は、この範囲の名前ではない（const State Idle = State.Idle;）
+                    used = libraryMember(m);
+                } else {
+                    n.children().forEach(stack::push);
+                    if (n instanceof Ident id) used = lookup(id);
+                }
+                if (used == null || !shared.consts.containsKey(used)) continue;
                 Boolean done = state.get(used);
-                if (done == null) checkConstant(used, consts, state);
-                else if (!done) report(DiagCode.CONSTANT_CYCLE, id, id.name);
+                if (done == null) checkConstant(used);
+                else if (!done) report(DiagCode.CONSTANT_CYCLE, n, text(n));
             }
         }
-        checkMemberInitializer(consts.get(c), d);
+        checkMemberInitializer(shared.consts.get(c), d);
         state.put(c, true);
     }
 
@@ -965,21 +1192,25 @@ public final class Checker {
     }
 
     private void hoistMember(Stmt s, List<Symbol> functions) {
+        if (library != null) checkLibraryMember(s);
         if (s instanceof FunctionDecl f) {
-            checkModifiers(f.modifiers, f.property ? PROPERTY_MODIFIERS : METHOD_MODIFIERS);
-            if (f.block != null) checkBlockLabel(f);
+            if (library == null) {
+                checkModifiers(f.modifiers, f.property ? PROPERTY_MODIFIERS : METHOD_MODIFIERS);
+                if (f.block != null) checkBlockLabel(f);
+            }
             Symbol sym = declare(f.name, Symbol.Kind.FUNCTION, f);
             sym.member = true;
-            sym.isStatic = Ast.has(f.modifiers, Modifier.STATIC);
+            sym.modifiers = f.modifiers;
+            sym.isStatic = library != null || Ast.has(f.modifiers, Modifier.STATIC);
             sym.functionScope = scope;
             sym.initialized = true;
             sym.type = signature(f);
             functions.add(sym);
         } else if (s instanceof VarDecl v) {
             boolean isConst = v.kind == VarKind.CONST;
-            boolean isStatic = !isConst && Ast.has(v.modifiers, Modifier.STATIC);
-            checkModifiers(v.modifiers, isConst ? CONST_MODIFIERS : v.property() ? PROPERTY_MODIFIERS : FIELD_MODIFIERS);
-            if (isStatic && decls.shared()) {
+            boolean isStatic = !isConst && (library != null || Ast.has(v.modifiers, Modifier.STATIC));
+            if (library == null) checkModifiers(v.modifiers, isConst ? CONST_MODIFIERS : v.property() ? PROPERTY_MODIFIERS : FIELD_MODIFIERS);
+            if (isStatic && decls.shared() && library == null) {
                 for (Mod m : v.modifiers) if (m.kind() == Modifier.STATIC) report(DiagCode.STATIC_FIELD, m.span());
             }
             if (v.property()) checkAccessors(v);
@@ -993,6 +1224,7 @@ public final class Checker {
                 Symbol sym = declare(d.name, isConst ? Symbol.Kind.CONST : Symbol.Kind.LOCAL, d);
                 sym.member = true;
                 sym.isStatic = isStatic;
+                sym.modifiers = v.modifiers;
                 sym.autoProperty = d.accessors != null;
                 sym.readonlyField = !isConst && (Ast.has(v.modifiers, Modifier.READONLY)
                         || d.accessors != null && d.accessors.stream().noneMatch(Ast.Accessor::set));
@@ -1098,6 +1330,7 @@ public final class Checker {
 
     private Symbol declare(Ident name, Symbol.Kind kind, Node declaration) {
         Symbol sym = new Symbol(name.name, kind, declaration, fn);
+        sym.home = this;
         sym.reassigned = kind.assignable() && fn.assignedInBody.contains(name.name);
         if (scope.names.containsKey(name.name)) {
             report(DiagCode.DUPLICATE_DECLARATION, name, name.name);
@@ -1120,6 +1353,11 @@ public final class Checker {
 
     private void reportUndeclared(Ident id, boolean assignment) {
         if (id.viaThis) report(DiagCode.UNKNOWN_PROPERTY, id.nameSpan(), id.name, "this");
+        else if (library != null && decls.globals().containsKey(id.name)) {
+            boolean wait = id.name.equals("Wait") && decls.globals().get("Server") instanceof Type.Opaque o && o.member("Wait") != null;
+            if (wait) report(DiagCode.LIBRARY_WAIT, id);
+            else report(DiagCode.LIBRARY_INHERITED, id, id.name);
+        }
         else report(assignment ? DiagCode.ASSIGN_TO_UNDECLARED : DiagCode.UNDECLARED, id, id.name);
     }
 
@@ -1202,6 +1440,7 @@ public final class Checker {
     /** 関数宣言の型（本体がまだなら検査して、値を読むだけの関数かを決める）。 */
     private Type ensureFunction(Symbol sym) {
         if (sym.functionState != 0) return sym.type;
+        if (sym.home != this) return sym.home.ensureFunction(sym); // 補助クラスのメソッド・その record のメソッド（PC-7）
         int savedQuiet = quiet;
         int savedFieldInit = fieldInit;
         Type savedOwner = calleeOwner; // 呼び先の項目（record のメソッド）を調べる途中で、本体の中の呼び出しに書き換えられないように
@@ -1717,6 +1956,9 @@ public final class Checker {
                 Symbol sym = lookup(id);
                 yield sym != null && sym.kind == Symbol.Kind.CONST;
             }
+            case Member m when libraryMember(m) instanceof Symbol s -> s.kind == Symbol.Kind.CONST; // Storage.Max（PC-7）
+            case Member m when libraryMember(m.object) instanceof Symbol s -> // Storage.Kind.A
+                    !m.optional && !m.object.parenthesized && s.type instanceof Type.TypeName tn && tn.enumType() != null;
             case Member m -> !m.optional && m.object instanceof Ident id && !id.parenthesized
                     && lookup(id) instanceof Symbol sym
                     && (sym.type instanceof Type.TypeName || standardConstant(sym, m.property.name) != null || colorColor(sym, m.property.name) != null);
@@ -1741,6 +1983,7 @@ public final class Checker {
             case InterpolatedString t -> true;
             case ErrorExpr x -> true;
             case Ident id -> lookup(id) instanceof Symbol sym && (sym.type == null || sym.type == Types.ERROR || isString(sym.type));
+            case Member m -> libraryMember(m) instanceof Symbol sym && (sym.type == null || sym.type == Types.ERROR || isString(sym.type));
             case Binary b -> b.op.equals("+") && (isConstantString(b.left) || isConstantString(b.right));
             case Conditional c -> isConstantString(c.then) && isConstantString(c.otherwise);
             default -> false;
@@ -1976,6 +2219,10 @@ public final class Checker {
                 if (cp.value instanceof Ident id && !id.parenthesized) {
                     Type named = patternTypeName(id);
                     if (named != null) yield typeTest(cp, named, d, null, place, underOr, underNot);
+                }
+                if (libraryMember(cp.value) instanceof Symbol s && s.type instanceof Type.TypeName tn) { // e is Storage.Point（PC-7）
+                    memberLink((Member) cp.value);
+                    yield typeTest(cp, tn.type(), d, null, place, underOr, underNot);
                 }
                 Type ct = value(cp.value);
                 if (ct == Types.ERROR || d.type == Types.ERROR) yield PatternResult.failed(d);
@@ -2911,7 +3158,7 @@ public final class Checker {
     // ---- コンパイル時の定数（C# と同じく、定数の計算のあふれ・0 での割り算・範囲外の変換を誤りにする） ----
 
     /** 定数の値。int は Long（int の範囲）、double は Double、string、bool、null は {@link #NULL_CONSTANT}。 */
-    private final Map<Expr, Object> constants = new HashMap<>();
+    private final Map<Expr, Object> constants;
     private static final Object NULL_CONSTANT = new Object() {
         @Override
         public String toString() {
@@ -2932,6 +3179,7 @@ public final class Checker {
                 Symbol sym = resolutions.get(id);
                 yield sym != null && sym.kind == Symbol.Kind.CONST ? sym.constant : null;
             }
+            case Member m when resolutions.get(m.property) instanceof Symbol sym && sym.kind == Symbol.Kind.CONST -> sym.constant; // Storage.Max
             case Member m when t instanceof Type.EnumType et && types.get(m.object) instanceof Type.TypeName ->
                     new EnumConst(et, et.members().get(m.property.name));
             case Member m when m.object instanceof Ident id -> standardConstant(resolutions.get(id), m.property.name);
@@ -3240,7 +3488,14 @@ public final class Checker {
                 yield commonType(List.of(a, b), List.of(c.then, c.otherwise));
             }
             case Call c -> callLink(c).value();
-            case Member m -> memberLink(m).value();
+            case Member m -> {
+                Type t = memberLink(m).value();
+                if (t instanceof Type.TypeName) { // var k = Storage.Kind;（PC-7）
+                    report(DiagCode.TYPE_AS_VALUE, m, text(m));
+                    yield Types.ERROR;
+                }
+                yield t;
+            }
             case Index i -> indexLink(i).value();
             case New n -> checkNew(n, expected);
             case IsPattern ip -> {
@@ -3829,6 +4084,8 @@ public final class Checker {
 
     private Link memberLink(Member m) {
         Link obj = objectOf(m.object, m.optional, m.optional ? null : m.property.name);
+        boolean onType = obj.own instanceof Type.TypeName || obj.own instanceof Type.Opaque o && o.isNamespace();
+        if (m.optional && onType) report(DiagCode.TYPE_AS_VALUE, m.object, text(m.object)); // Console?.WriteLine(1)（C# の CS0119）
         Type t = memberType(obj.own, m.property);
         Link out = new Link(t, obj.shorted);
         types.put(m, out.value());
@@ -3839,6 +4096,11 @@ public final class Checker {
         if (name == probeTarget) probeResult = new Probe(true, callableMethods(owner), null, owner);
         String key = name.name;
         boolean invoked = name == calleeProperty;
+        if (owner instanceof Type.TypeName tn && tn.type() instanceof Type.Library l) {
+            Type t = libraryMemberType(l, name);
+            if (invoked) calleeOwner = null; // 自分のメソッドの呼び出しと同じに扱う
+            return t;
+        }
         if (invoked) calleeOwner = owner;
         Type t = switch (owner) {
             case Type.Opaque o -> o.member(key);
@@ -4449,6 +4711,19 @@ public final class Checker {
             report(DiagCode.NOT_CONSTRUCTIBLE, n, show(expected));
             return Types.ERROR;
         }
+        if (n.callee.name.indexOf('.') > 0) {
+            // new Storage.Point(1, 2)（PC-7）
+            Type t = qualifiedType(n.callee.name, n.callee);
+            if (t == null) report(DiagCode.UNSUPPORTED_TYPE_SYNTAX, n.callee, n.callee.name);
+            else if (t != Types.ERROR && !(t instanceof Type.Obj && n.typeArgs.isEmpty())) report(DiagCode.NOT_CONSTRUCTIBLE, n.callee, n.callee.name);
+            if (!(t instanceof Type.Obj record) || !n.typeArgs.isEmpty()) {
+                for (Expr a : n.args) check(Arguments.value(a), null);
+                return Types.ERROR;
+            }
+            types.put(n.callee, record);
+            if (records.get(record.name()) instanceof RecordInfo info) resolutions.put(n.callee, resolutions.get(info.decl.name));
+            return construct(record, n);
+        }
         if (n.callee.name.equals("StringBuilder") && n.typeArgs.isEmpty()) {
             // new StringBuilder()・new StringBuilder("最初の文字列")（C# の容量の引数は使えない。PC-6h）
             Type t = resolver.resolve(new NamedType(n.callee.span(), n.callee.name, List.of()));
@@ -4639,6 +4914,10 @@ public final class Checker {
         if (e instanceof Ast.ThisExpr) return check(e, null);
         if (!(e instanceof Member m)) return Types.ERROR; // 構文で診断済み
         Type owner = nameOwner(m.object);
+        if (owner instanceof Type.TypeName tn && tn.type() instanceof Type.Library l) {
+            Symbol sym = resolveLibraryMember(l, m.property);
+            return sym == null || sym.type == null ? Types.ERROR : sym.valueType();
+        }
         if (owner instanceof Type.TypeName tn) {
             if (tn.enumType() != null && tn.enumType().members().containsKey(m.property.name)) return tn.type();
             owner = tn.type();

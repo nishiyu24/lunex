@@ -188,16 +188,18 @@ public final class Compiler {
         if (analysis.hasErrors()) {
             throw new CompileException("program has errors: " + analysis.diagnostics());
         }
-        return new Compiler(analysis).compileProgram(analysis.syntax().program());
+        List<Program> files = new ArrayList<>(List.of(analysis.syntax().program()));
+        for (var l : analysis.libraries()) files.add(l.program()); // 名前の順（渡した順によらず同じ命令列になる。PC-7）
+        return new Compiler(analysis).compileProgram(files);
     }
 
     // ==================================================================
     // 捕捉の解析
     // ==================================================================
 
-    private void analyzeCaptures(Program program) {
+    private void analyzeCaptures(List<Program> files) {
         List<Object[]> refs = new ArrayList<>();
-        walk(program, program, refs);
+        for (Program p : files) walk(p, p, refs);
         for (Object[] r : refs) {
             Symbol s = (Symbol) r[0];
             Node owner = declaredIn.get(s);
@@ -341,11 +343,13 @@ public final class Compiler {
     /**
      * プログラム（クラス 1 つ）。フィールド・const・メソッドは個体ごとの格納場所（{@code module}）に置き、初期化の関数
      * {@code <module>} がメソッドの値を作ってからフィールドの初期値を書いた順に計算する（C# のコンストラクターに当たる）。
+     * 使う補助クラスのメンバー（const とメソッドだけ。PC-7）も同じ格納場所に続けて置くので、補助クラスの中身もプログラムの ID に入る。
      */
-    private CompiledProgram compileProgram(Program program) {
-        analyzeCaptures(program);
-        List<Stmt> members = program.members();
-        Fn init = new Fn(null, program);
+    private CompiledProgram compileProgram(List<Program> files) {
+        analyzeCaptures(files);
+        List<Stmt> members = new ArrayList<>();
+        for (Program p : files) members.addAll(p.members());
+        Fn init = new Fn(null, files.get(0));
         cur = init;
         int entry = -1;
         for (Stmt s : members) {
@@ -355,7 +359,7 @@ public final class Compiler {
             } else if (s instanceof VarDecl v) {
                 for (Declarator d : v.declarators) moduleSlot(symbol(d.name));
             } else if (s instanceof RecordDecl r) {
-                records.put(r.name.name, r);
+                records.put(((Type.Obj) typeOf(r)).name(), r);
                 for (Stmt m : r.members) if (m instanceof FunctionDecl f) moduleSlot(symbol(f.name));
             }
         }
@@ -407,7 +411,7 @@ public final class Compiler {
         List<String> contractList = new ArrayList<>();
         contract.forEach((k, v) -> contractList.add(k + ": " + v));
         return new CompiledProgram(functions, constants, names, checkTypes, slots, entry, requiredNatives, contractList, enums, recordTypes,
-                analysis.syntax().source());
+                analysis.source());
     }
 
     private void initField(Declarator d) {
@@ -532,6 +536,7 @@ public final class Compiler {
                 out().emit(Op.RETURN);
             }
             String name = f.name() != null ? f.name().name : "<lambda>";
+            if (f instanceof FunctionDecl fd && symbol(fd.name) instanceof Symbol s && s.member() && s.library() != null) name = s.library() + "." + name;
             if (self != null) name = self.type() instanceof Type.Obj o ? o.name() + "." + name : name; // 誤りの位置に Waypoint.Dist と出す
             finish(fn, name, base + params.size(), f.isAsync());
             finishedChildren.put(fn.index, fn);
@@ -1134,7 +1139,7 @@ public final class Compiler {
     /** 枠 {@code slot} の値（タプル・KeyValuePair・record）を要素ごとに読み、一時の枠に置く。 */
     private void split(Expr target, int slot, Type type, String path, Map<Expr, int[]> places, List<Part> parts) {
         if (!(target instanceof TupleExpr t)) {
-            Type to = target instanceof Ident id && symbol(id) == null ? null : targetType(target instanceof DeclExpr d ? d.name : target);
+            Type to = isDiscard(target) ? null : targetType(target instanceof DeclExpr d ? d.name : target);
             boolean dynamic = type == Types.JSON && to != null && to != Types.JSON;
             parts.add(new Part(target, places.get(target), slot, type, dynamic ? to : null, path));
             return;
@@ -1969,6 +1974,11 @@ public final class Compiler {
         switch (e) {
             case Member m -> {
                 if (enumConstant(m)) return;
+                if (libraryMember(m) instanceof Symbol s) { // Storage.Max・Storage.Sort（PC-7）
+                    out().span = m.property.span();
+                    load(s);
+                    return;
+                }
                 chainObject(m.object, end);
                 if (m.optional) out().jump(Op.JUMP_IF_NULL, end);
                 out().span = m.property.span();
@@ -2091,6 +2101,11 @@ public final class Compiler {
         throw new IllegalStateException("not in a record method");
     }
 
+    /** 補助クラスのメンバー（{@code Storage.Sort}。PC-7）なら、その記号。 */
+    private Symbol libraryMember(Member m) {
+        return typeOf(m.object) instanceof Type.TypeName tn && tn.type() instanceof Type.Library ? symbol(m.property) : null;
+    }
+
     /** 呼び先が record のメソッド（{@code w.Dist(…)}・record の中の {@code Dist(…)}）なら、その記号。 */
     private Symbol recordMethod(Expr callee) {
         Ident name = callee instanceof Ident id ? id : callee instanceof Member m ? m.property : null;
@@ -2118,7 +2133,7 @@ public final class Compiler {
             out().emit(Op.CALL_MODULE, moduleSlot(method), argc);
             return;
         }
-        if (c.callee instanceof Member m && !m.parenthesized && isMethodCall(m)) {
+        if (c.callee instanceof Member m && !m.parenthesized && libraryMember(m) == null && isMethodCall(m)) {
             chainObject(m.object, end);
             if (m.optional) out().jump(Op.JUMP_IF_NULL, end);
             requireMember(typeOf(m.object), m.property.name);

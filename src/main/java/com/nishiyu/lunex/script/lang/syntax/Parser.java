@@ -38,14 +38,20 @@ public final class Parser {
 
     /** ソースを解析し、コメントを木に付ける。 */
     public static Result parse(Source source) {
+        return parse(source, 0);
+    }
+
+    /** {@code start} から最後までを 1 つのファイルとして解析する（{@link Source#append} でつないだ補助クラス。PC-7）。位置は全体での添字。 */
+    public static Result parse(Source source, int start) {
         List<Diagnostic> diags = new ArrayList<>();
+        // 補助クラスは、つないだ全体でも同じ大きさまで
         if (source.text().length() > MAX_SOURCE_CHARS) {
-            diags.add(Diagnostic.of(DiagCode.SOURCE_TOO_LARGE, new Span(0, 0), MAX_SOURCE_CHARS));
-            return new Result(source, new Program(new Span(0, 0), List.of()), List.of(), diags);
+            diags.add(Diagnostic.of(DiagCode.SOURCE_TOO_LARGE, new Span(start, start), MAX_SOURCE_CHARS));
+            return new Result(source, new Program(new Span(start, start), List.of()), List.of(), diags);
         }
-        Lexer.Result lexed = Lexer.lex(source, diags);
+        Lexer.Result lexed = Lexer.lex(source, start, diags);
         Parser p = new Parser(source, lexed.tokens(), diags, false);
-        Program program = p.parseProgram();
+        Program program = p.parseProgram(start);
         CommentAttacher.attach(source, program, lexed.comments(), lexed.tokens());
         // 字句と構文の診断を位置の順に並べる（同じ位置なら見つけた順）
         diags.sort(java.util.Comparator.comparingInt(d -> d.span().start()));
@@ -298,8 +304,10 @@ public final class Parser {
         } else if (isTypeKeyword(t)) {
             i++;
         } else if (isIdent(t)) {
-            i++;
-            if (tokenAt(i).is("<")) {
+            int end = scanQualifiedName(i);
+            boolean qualified = end > i + 1;
+            i = end;
+            if (!qualified && tokenAt(i).is("<")) {
                 int depth = 0;
                 while (true) {
                     Token a = tokenAt(i);
@@ -310,7 +318,7 @@ public final class Parser {
                         i = scanTupleType(i, level);
                         if (i < 0) return -1;
                         continue;
-                    } else if (!(isIdent(a) || isTypeKeyword(a) || a.is(",") || a.is("?") || a.is("[") || a.is("]"))) return -1;
+                    } else if (!(isIdent(a) || isTypeKeyword(a) || a.is(",") || a.is(".") || a.is("?") || a.is("[") || a.is("]"))) return -1;
                     i++;
                     if (depth == 0) break;
                     if (depth < 0) return -1;
@@ -325,6 +333,23 @@ public final class Parser {
             else if (a.is("[") && tokenAt(i + 1).is("]")) i += 2;
             else return i;
         }
+    }
+
+    /** {@code i} の名前から、続く {@code .名前}（{@code Storage.Kind}。PC-7）まで読んだ次の位置。 */
+    private int scanQualifiedName(int i) {
+        i++;
+        while (tokenAt(i).is(".") && isIdent(tokenAt(i + 1))) i += 2;
+        return i;
+    }
+
+    /** 名前と、続く {@code .名前} を読む（{@code Storage.Kind}）。 */
+    private String parseQualifiedName() {
+        StringBuilder sb = new StringBuilder(next().text());
+        while (at(".") && isIdent(peek(1))) {
+            next();
+            sb.append('.').append(next().text());
+        }
+        return sb.toString();
     }
 
     /** {@code (} の位置 {@code i} からタプルの型（{@code (int, string s)}）として読める字句の並びの次の位置。型でなければ -1。 */
@@ -363,7 +388,7 @@ public final class Parser {
     // 文
     // ==================================================================
 
-    private Program parseProgram() {
+    private Program parseProgram(int start) {
         List<Stmt> body = new ArrayList<>();
         try {
             while (cur().kind() != Token.Kind.EOF) {
@@ -377,7 +402,7 @@ public final class Parser {
         } catch (Abort a) {
             // 上限超過: ここまでの木を返す
         }
-        return new Program(new Span(0, source.text().length()), body);
+        return new Program(new Span(start, source.text().length()), body);
     }
 
     /** if・ループの本体（C# と同じく、ブロックで囲まない宣言は書けない）。 */
@@ -1525,7 +1550,7 @@ public final class Parser {
         if (after > 0) {
             Token follow = tokenAt(after);
             boolean designation = isIdent(follow) && !follow.isIdent("and") && !follow.isIdent("or") && !follow.isIdent("when");
-            boolean complex = after > pos + 1; // List<int>・int[]
+            boolean complex = after > (typeStart ? pos + 1 : scanQualifiedName(pos)); // List<int>・int[]。State.Idle は定数か型かを検査器が決める
             if (typeStart || designation || complex) {
                 TypeNode type = parsePatternType();
                 Ident name = null;
@@ -1544,7 +1569,7 @@ public final class Parser {
         // scanType は末尾の ? も読むので、? の手前で止める
         int j = i;
         Token t = tokenAt(j);
-        j++;
+        j = isIdent(t) ? scanQualifiedName(j) : j + 1;
         if (tokenAt(j).is("<") && !isTypeKeyword(t)) {
             int depth = 0;
             while (j < end) {
@@ -1598,7 +1623,8 @@ public final class Parser {
                     case "(" -> {
                         // (int)x・(double)x。(State)1 のような名前の型は C# と同じく、閉じ括弧の次が ~ ! ( 名前 リテラル
                         // キーワード（as・is 以外）のときだけ型変換（(a)-1 は引き算。PC-6a）
-                        if ((isTypeKeyword(peek(1)) || (peek(1).kind() == Token.Kind.IDENT && castFollows(peek(3)))) && peek(2).is(")")) {
+                        int close = isIdent(peek(1)) ? scanQualifiedName(pos + 1) : pos + 2; // (Storage.Kind)1 も同じ（PC-7）
+                        if ((isTypeKeyword(peek(1)) || isIdent(peek(1)) && castFollows(tokenAt(close + 1))) && tokenAt(close).is(")")) {
                             next();
                             TypeNode type = parseType();
                             expect(")");
@@ -1783,8 +1809,9 @@ public final class Parser {
         }
         if (isTypeKeyword(cur()) || at("[")) fail(DiagCode.UNSUPPORTED_ARRAY_CREATION);
         if (!isIdent(cur())) fail(DiagCode.EXPECTED, "type name", cur().display());
-        Token nameTok = next();
-        Ident callee = fin(new Ident(nameTok.span(), nameTok.text()));
+        int nameStart = cur().start();
+        String name = parseQualifiedName();
+        Ident callee = fin(new Ident(from(nameStart), name));
         List<TypeNode> typeArgs = new ArrayList<>();
         if (eat("<")) {
             do {
@@ -2135,7 +2162,7 @@ public final class Parser {
             return fin(new TupleType(from(start), elements));
         }
         if (isIdent(t)) {
-            next();
+            String name = parseQualifiedName();
             List<TypeNode> args = new ArrayList<>();
             if (at("<")) {
                 next();
@@ -2145,7 +2172,7 @@ public final class Parser {
                 expectCloseAngle();
             }
             if (at(".")) fail(DiagCode.UNSUPPORTED_TYPE_SYNTAX, "qualified name");
-            return fin(new NamedType(from(start), t.text(), args));
+            return fin(new NamedType(from(start), name, args));
         }
         throw fail(DiagCode.EXPECTED, "type", t.display());
     }

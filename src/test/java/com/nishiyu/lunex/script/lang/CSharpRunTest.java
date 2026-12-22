@@ -901,6 +901,8 @@ class CSharpRunTest {
             grid.Add((3, 4), "c");
             Console.WriteLine(grid.Count + grid[(1, 2)] + grid.ContainsKey((3, 5)) + grid.ContainsKey((3, 4)));
             foreach (var ((x, z), v) in grid) Console.WriteLine($"{x},{z}={v}");
+            foreach (var (_, v) in grid) Console.WriteLine(v);
+            foreach (var ((x, _), _) in grid) Console.WriteLine(x);
             foreach (var k in grid.Keys) Console.WriteLine(k.X + k.Z);
             Dictionary<(string?, E, bool), int> mixed = new();
             mixed[(null, E.A, true)] = 1;
@@ -1802,6 +1804,12 @@ class CSharpRunTest {
         assertSameAsDotNet(FORMAT_CASES, "format");
     }
 
+    /** 補助クラス（PC-7a）: ファイルをまたぐ呼び出し・定数・型・再帰・待ち・例外の結果が .NET と同じ。 */
+    @Test
+    void helperClassesPrintTheSameAsDotNet() throws IOException {
+        assertSameAsDotNet(ScriptLibraryTest.RUN_CASES, "library");
+    }
+
     @Test
     void classMembersPrintTheSameAsDotNet() throws IOException {
         assertSameAsDotNet(MEMBER_CASES, "member");
@@ -1835,7 +1843,7 @@ class CSharpRunTest {
         // Lunex
         List<List<String>> lunex = new ArrayList<>();
         for (String body : cases) {
-            ScriptRunner r = ScriptRunner.start(CSharpAgreementTest.program(body));
+            ScriptRunner r = ScriptRunner.start(CSharpAgreementTest.program(body.substring(body.lastIndexOf('¦') + 1).trim()), CSharpAgreementTest.files(body));
             r.ticks(2000);
             assertEquals(List.of(), r.reported.stream().map(e -> e.describe(r.program.source())).toList(), body);
             lunex.add(List.of(String.join("\n", r.logs).split("\n", -1))); // 改行を含む 1 件は、.NET の出力と同じく行に分ける
@@ -1847,6 +1855,7 @@ class CSharpRunTest {
                     public abstract void Main();
                     protected Task Wait(int ticks) => Clock.Wait(ticks);
                 }
+                public static class Server { public static Task Wait(int ticks) => Clock.Wait(ticks); }
                 public static class Clock { // Lunex の tick。待ちは受付順に終わり、続きはその場で動く
                     static int now;
                     static readonly List<(int At, TaskCompletionSource Done)> waits = new();
@@ -1868,7 +1877,8 @@ class CSharpRunTest {
         for (int i = 0; i < cases.size(); i++) cs.append("        Console.WriteLine(\"=== ").append(i).append("\");\n        new Case").append(i).append(".Program().Main();\n        Clock.Drain();\n");
         cs.append("        Console.WriteLine(\"=== end\");\n    }\n}\n");
         for (int i = 0; i < cases.size(); i++) {
-            cs.append("namespace Case").append(i).append(" {\n").append(CSharpAgreementTest.program(cases.get(i))).append("}\n");
+            cs.append("namespace Case").append(i).append(" {\n").append(CSharpAgreementTest.classes(cases.get(i)))
+                    .append(CSharpAgreementTest.program(cases.get(i).substring(cases.get(i).lastIndexOf('¦') + 1).trim())).append("}\n");
         }
         Map<String, String> files = new LinkedHashMap<>();
         files.put("GlobalUsings.cs", "global using System;\nglobal using System.Collections.Generic;\nglobal using System.Linq;\nglobal using System.Threading.Tasks;\n");

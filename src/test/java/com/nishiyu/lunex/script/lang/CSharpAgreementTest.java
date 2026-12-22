@@ -30,11 +30,43 @@ import static org.junit.jupiter.api.Assertions.*;
  * <p>行は {@code void Main()} の本体。{@code @@} があれば、その前はクラスのメンバー（{@code enum}・フィールド・メソッド。PC-6a）、
  * さらに {@code ##} があれば、その前はクラスの外に書く。{@code mob:} で始まる行はモブの個別プログラム
  * （{@code MobScript} の {@code Task Main(Mob mob)}。{@code Entity}・{@code Player}・{@code Mob} の型のパターン。PC-6b）。
+ * {@code ¦} があれば、最後のほかは補助クラスのファイル（{@link #files}。PC-7）。
  */
 class CSharpAgreementTest {
 
     /** マシンの {@code void Main()} の本体。 */
     static final List<String> BOTH_ACCEPT = List.of(
+            // PC-7a: 補助クラス（¦ の前はほかのファイル）
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine(Lib.F(1) + Lib.F(b: 2, a: 3));",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine(Lib.Max + Lib.Tag);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ const int Max = Lib.Max; @@ Console.WriteLine(Max);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ const string S = Lib.Tag + \"x\"; const string N = nameof(Lib.F) + nameof(Lib) + nameof(Lib.Kind.A) + nameof(Lib.P.X); @@ Console.WriteLine(S + N);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib.Kind k = Lib.Kind.A; Console.WriteLine(k == Lib.Kind.B);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib.Kind field = Lib.Kind.B; Lib.Kind? Get(Lib.Kind[] a, List<Lib.Kind> b) => null; @@ Console.WriteLine(Get([field], [field]) == null);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine((Lib.Kind)1); Console.WriteLine((Lib.Kind)(-1)); Console.WriteLine((int)Lib.Kind.B);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ var p = new Lib.P(1); var q = p with { Y = 5 }; Console.WriteLine(p.Sum() + q.Sum()); Console.WriteLine(q);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib.P p = new(1, Y: 3); Console.WriteLine(p.X);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib.P? p = new Lib.P(1); if (p is Lib.P q) Console.WriteLine(q.X); Console.WriteLine(p is Lib.P);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib.Kind k = Lib.Kind.A; switch (k) { case Lib.Kind.A: break; case Lib.Kind.B: break; } Console.WriteLine(k switch { Lib.Kind.A => 1, _ => 2 });",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ int k = 1; switch (k) { case Lib.Max: Console.WriteLine(1); break; case Lib.Max + 1: break; } Console.WriteLine(k is Lib.Max or > Lib.Max);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ int[] xs = [1, 5]; Console.WriteLine(xs.Count(Lib.Low)); Func<int, bool> f = Lib.Low; Console.WriteLine(f(1));",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ int Lib = 1; Console.WriteLine(Lib + 1);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ int Lib = 1; @@ Console.WriteLine(Lib + 1);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib.Kind Kind = Lib.Kind.A; Console.WriteLine(Kind);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ bool b = true; Console.WriteLine(b ? Lib.Max : 0); bool? n = b ? Lib.Low(1) : null; Console.WriteLine(n);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ (Lib.Kind, int) t = (Lib.Kind.A, 1); Dictionary<Lib.Kind, int> d = new(); d[t.Item1] = 1; foreach (Lib.Kind k in d.Keys) Console.WriteLine(k);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine(default(Lib.Kind)); void L(Lib.P p, int m = Lib.Max) { } L(new(1));",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ static readonly int S = Lib.F(1); @@ Console.WriteLine(S);",
+            "public static class A { public static int F(int n) => n <= 0 ? 0 : B.G(n - 1) + 1; public const int X = B.Y + 1; public static B.K Get() => B.K.One; } ¦ public static class B { public static int G(int n) => n <= 0 ? 0 : A.F(n - 1) + 1; public const int Y = 2; public const int Z = A.X * 2; public enum K { One } } ¦ Console.WriteLine(A.F(5) + A.X + B.Z); Console.WriteLine(A.Get());",
+            "internal static class Lib { internal static int F() => 1; internal enum K { A } } ¦ Console.WriteLine(Lib.F()); Lib.K k = Lib.K.A;",
+            "static class Lib { public static int F() => 1; } ¦ Console.WriteLine(Lib.F());",
+            "public static class Lib { public static async Task F(int n) { await Server.Wait(n); Console.WriteLine(n); } public static void Out(string s) => Console.WriteLine(s); } ¦ async Task Go() { await Lib.F(1); Lib.Out(\"a\"); } @@ Go();",
+            "public static class Lib { public static async Task Hop(Mob mob) { await Server.Wait(1); await mob.Forward(); } } ¦ mob: await Lib.Hop(mob);",
+            "public static class Lib { public static int Twice(int n) { return Lib.Same(n) * 2; } private static int Same(int n) => n; public static Kind Get(Lib.Kind k) => k; public enum Kind { A } } ¦ Console.WriteLine(Lib.Twice(2)); Console.WriteLine(Lib.Get(Lib.Kind.A));",
+            "public static class Lib { public static List<int> Up(IEnumerable<int> xs) => xs.Where(x => x > 1).ToList(); } ¦ Console.WriteLine(Lib.Up([1, 2]).Count);",
+            "enum State { Idle } const State Idle = State.Idle; const string A = nameof(A); @@ Console.WriteLine(Idle); Console.WriteLine(A);",
+            "Server.Wait(1);",
+            "static async Task Pause() { await Server.Wait(1); } @@ Pause();",
             // PK-2: 自作ブロックの属性
             "[Block(\"あいさつする\")] void F() { } @@ F();",
             "[Block(\"add {a} and {b}\")] static int F(int a, int b = 1) => a + b; @@ Console.WriteLine(F(1));",
@@ -704,6 +736,57 @@ class CSharpAgreementTest {
             "int v; int V => v; int W => V + V; int Z { get; set; } = 3; @@ v = Z; Console.WriteLine($\"{V} {W} {Z:D2}\");");
 
     static final List<String> BOTH_REJECT = List.of(
+            // PC-7a: 補助クラス（¦ の前はほかのファイル）
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib.G();",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ List<Lib.Q> q = new(); Console.WriteLine(q.Count);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine(Lib.Z);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine(nameof(Lib.G));",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine(new Lib.P(1).H());",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib.Missing();",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib.Missing m;",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine(Lib.Kind.C);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ var x = Lib;",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ var x = Lib.Kind;",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib x;",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib?.F(1);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ (Lib).F(1);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine((Lib.Kind).A);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib.Max = 2;",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib.F(\"a\");",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Lib.F();",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ new Lib();",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ int k = Lib.Kind.A;",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ enum Kind { A } @@ Kind k = Lib.Kind.A;",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ enum Lib { Z } @@ Lib.Kind k = 0;",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ int Lib = 1; Console.WriteLine(Lib.Max);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ const int X = Lib.F(1); @@",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine(Max);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ F(1);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine(this.Lib);",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ int k = 1; switch (k) { case Lib.Max: break; case 3: break; }",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ string s = Lib.Max;",
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ const Lib.Kind K = Lib.Missing; @@",
+            "public static class Lib { int F() => 1; } ¦ Console.WriteLine(nameof(Lib));",
+            "public static class Lib { protected static int F() => 1; } ¦ Console.WriteLine(nameof(Lib));",
+            "public static class Lib { static enum K { A } public static int F() => 1; } ¦ Console.WriteLine(Lib.F());",
+            "public static class Lib { public int x; public static int F() => 1; } ¦ Console.WriteLine(Lib.F());",
+            "public static class Lib : MachineScript { public static int F() => 1; } ¦ Console.WriteLine(Lib.F());",
+            "public static class Lib { public static async Task F() { await Wait(1); } } ¦ Lib.F();",
+            "public static class Lib { public static void F() { Tick += () => { }; } } ¦ Lib.F();",
+            "public static class Lib { public static int F() => this.G(); static int G() => 1; } ¦ Lib.F();",
+            "public static class A { public const int X = B.Y; } ¦ public static class B { public const int Y = A.X; } ¦ Console.WriteLine(A.X);",
+            "public static class Lib { public static int F() => \"a\"; } ¦ Lib.F();",
+            "public static class Lib { enum K { A } public static K F() => K.A; } ¦ Lib.F();",
+            "public static class Lib { enum Lib { A } public static int F() => 1; } ¦ Lib.F();",
+            "internal static class Lib { public enum K { A } } ¦ public Lib.K Get() => Lib.K.A; @@",
+            "public static class Lib { public static int F( } ¦ Lib.F();",
+            "public static class Lib { public static override int F() => 1; } ¦ Lib.F();",
+            "enum E { A } @@ Console.WriteLine(E?.A);",
+            "Console?.WriteLine(1);",
+            "record R(Func<int, int> N); @@ var r = new R(x => x); Console.WriteLine((r.N)(3));",
+            "const int A = B; const int B = A; @@",
+            "System.Missing x;",
+            "new Missing.Thing();",
             // PK-2: 自作ブロックの属性
             "[Block] void F() { } @@",
             "[Block()] void F() { } @@",
@@ -1503,6 +1586,17 @@ class CSharpAgreementTest {
             "void F(int this) { } @@");
 
     static final List<String> SUBSET = List.of(
+            // PC-7a: 補助クラス（¦ の前はほかのファイル）
+            "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ new Lib.Kind();",
+            "public static class Lib { public static int Count; public static readonly int R = 1; } ¦ Console.WriteLine(Lib.R);",
+            "public static class Lib { public static int P => 1; } ¦ Console.WriteLine(Lib.P);",
+            "public static class Lib { [Block(\"a\")] public static void F() { } } ¦ Lib.F();",
+            "public static class Lib { public static void Main() { } public static int F() => 1; } ¦ Lib.F();",
+            "public class Lib { public static int F() => 1; } ¦ Lib.F();",
+            "Other=public static class Lib { public static int F() => 1; } ¦ Other=public static class Lib2 { } ¦ Lib.F();",
+            "const int M = 1; @@ Console.WriteLine(Program.M);",
+            "public static class Lib { public static class In { public static int F() => 1; } } ¦ Console.WriteLine(Lib.In.F());",
+            "System.Text.StringBuilder sb = new System.Text.StringBuilder();",
             // PK-2: 自作ブロックの属性（ラベルの中身は Lunex だけが調べる）
             "[BlockAttribute(\"a\")] void F() { } @@",
             "[Lunex.Block(\"a\")] void F() { } @@",
@@ -1843,13 +1937,23 @@ class CSharpAgreementTest {
         Map<String, String> each = new LinkedHashMap<>();
         List<List<String>> lunex = new ArrayList<>();
         for (int i = 0; i < all.size(); i++) {
-            String program = program(all.get(i));
-            boolean mob = all.get(i).startsWith("mob:");
+            String row = all.get(i).substring(all.get(i).lastIndexOf('¦') + 1).trim();
+            String program = program(row);
+            boolean mob = row.startsWith("mob:");
             HostKind host = mob ? HostKind.MOB : HostKind.MACHINE;
             each.put("S" + i + ".cs", "#nullable enable\nnamespace S" + i + "\n{\nusing " + CSharpStubs.namespaceOf(host) + ";\n"
-                    + program + "}\n");
+                    + classes(all.get(i)) + program + "}\n");
             List<String> codes = new ArrayList<>();
-            for (Diagnostic d : LunexScript.analyze(program, mob ? mobDecls : decls).diagnostics()) if (d.isError()) codes.add(d.code().id());
+            LunexScript.Analysis analysis = LunexScript.analyze(Source.of(program), files(all.get(i)), mob ? mobDecls : decls);
+            for (Diagnostic d : analysis.diagnostics()) if (d.isError()) codes.add(d.code().id());
+            if (codes.isEmpty()) {
+                // 検査を通ったものは、最後までコンパイルできる
+                try {
+                    com.nishiyu.lunex.script.lang.compile.Compiler.compile(analysis);
+                } catch (RuntimeException e) {
+                    codes.add("コンパイル: " + e);
+                }
+            }
             lunex.add(codes);
         }
         Map<String, Set<String>> csharp = DotNet.errorsPerFile(DotNet.workDir("agreement"), common, each);
@@ -1864,6 +1968,29 @@ class CSharpAgreementTest {
             }
         }
         assertEquals(List.of(), wrong, "Lunex と C# の判断が表と違う");
+    }
+
+    /**
+     * 行の補助クラスのファイル（{@code ¦} で区切った最後のほか。PC-7）。ファイルの名前は最初の {@code class} の名前で、{@code 名前=} を
+     * 前に書けばその名前。
+     */
+    static List<Source> files(String row) {
+        List<Source> out = new ArrayList<>();
+        String[] parts = row.split("¦");
+        for (int i = 0; i < parts.length - 1; i++) {
+            java.util.regex.Matcher named = java.util.regex.Pattern.compile("^\\s*(\\w+)=").matcher(parts[i]);
+            java.util.regex.Matcher cls = java.util.regex.Pattern.compile("\\bclass (\\w+)").matcher(parts[i]);
+            String name = named.find() ? named.group(1) : cls.find() ? cls.group(1) : "Broken";
+            out.add(new Source(name + ".cs", parts[i].replaceFirst("^\\s*\\w+=", "").trim()));
+        }
+        return out;
+    }
+
+    /** 補助クラスを C# の 1 つのファイルに入れる（どれも同じ組み立てなので、ファイルの分け方は意味を変えない）。 */
+    static String classes(String row) {
+        StringBuilder sb = new StringBuilder();
+        for (Source f : files(row)) sb.append(f.text()).append('\n');
+        return sb.toString();
     }
 
     /** 行をプログラムにする（{@code 外 ## メンバー @@ 本体}。印がなければ本体だけ）。 */

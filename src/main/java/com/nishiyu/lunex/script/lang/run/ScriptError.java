@@ -110,9 +110,9 @@ public final class ScriptError extends RuntimeException {
         return code.id() + ": " + message(Locale.ENGLISH);
     }
 
-    /** 試験・ログ用: {@code 行:列 code: 英語の文言}。 */
+    /** 試験・ログ用: {@code 行:列 code: 英語の文言}（補助クラスの中なら前にファイルの名前が付く）。 */
     public String describe(Source source) {
-        String pos = span == null || source == null || span.start() > source.text().length() ? "?" : source.position(span.start()).toString();
+        String pos = span == null || source == null || span.start() > source.text().length() ? "?" : source.locate(span.start());
         return pos + " " + getMessage();
     }
 }

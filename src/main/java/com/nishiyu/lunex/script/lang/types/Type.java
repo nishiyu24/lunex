@@ -355,13 +355,26 @@ public sealed interface Type {
 
     /**
      * 型の名前を式に書いたもの（{@code State.Idle} の {@code State}。PC-6a）。項目を読むことだけに使え、値としては渡せない
-     * （C# の CS0119）。列挙の型（{@code type} が {@link EnumType}）と、プログラムの record（{@link Obj}。読める項目はない。PC-6d）。
+     * （C# の CS0119）。列挙の型（{@code type} が {@link EnumType}）、プログラムの record（{@link Obj}。読める項目はない。PC-6d）、
+     * 補助クラス（{@link Library}。項目は検査器がそのファイルから探す。PC-7）。
      */
     record TypeName(Type type) implements Type {
         /** 列挙の型なら、その型（record なら null）。 */
         public EnumType enumType() {
             return type instanceof EnumType e ? e : null;
         }
+    }
+
+    /** 補助クラス（{@code public static class Storage}。PC-7）。値の型にはならず、{@link TypeName} の中だけに現れる。 */
+    record Library(String name) implements Type {
+    }
+
+    /**
+     * 画面と文字に出す型の短い名前。補助クラスの中の enum・record は {@code Storage.Kind} を名前にして区別するが、C# の
+     * {@code ToString()} と同じく record の文字には最後の名前だけを出す（PC-7）。
+     */
+    static String simpleName(String name) {
+        return name.substring(name.lastIndexOf('.') + 1);
     }
 
     /** 和の型。ソースでは {@code T?}（{@code T | null}）としてだけ書ける。 */

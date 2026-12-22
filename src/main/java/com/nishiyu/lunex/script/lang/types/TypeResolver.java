@@ -68,6 +68,14 @@ public final class TypeResolver {
         return this;
     }
 
+    /** 補助クラスの中の型（{@code Storage.Kind}）の探し方。見つからなければ診断して {@code ERROR}（PC-7）。 */
+    private java.util.function.Function<Ast.NamedType, Type> qualified = n -> null;
+
+    public TypeResolver qualified(java.util.function.Function<Ast.NamedType, Type> lookup) {
+        this.qualified = lookup;
+        return this;
+    }
+
     public Type resolveResult(Ast.TypeNode node) {
         return resolveResult(node, Map.of());
     }
@@ -274,6 +282,12 @@ public final class TypeResolver {
                 return Types.ERROR;
             }
             return builtin;
+        }
+        if (n.name.indexOf('.') >= 0) {
+            Type t = qualified.apply(n);
+            if (t != null) return t;
+            report.accept(Diagnostic.of(DiagCode.UNSUPPORTED_TYPE_SYNTAX, n.span(), n.name));
+            return Types.ERROR;
         }
         Type t = env.get(n.name);
         if (t == null) t = named.get(n.name);

@@ -103,7 +103,8 @@ class CSharpCompileTest {
     static List<Program> programs() throws IOException {
         List<Program> out = new ArrayList<>();
         for (ScriptTestSupport.DocExample ex : ScriptTestSupport.docExamples()) {
-            out.add(new Program(ex.toString(), LedgerDeclarations.hostOf(ex.code()), ex.code()));
+            out.add(new Program(ex.toString(), LedgerDeclarations.hostOf(ex.code()),
+                    ex.code() + ex.files().stream().map(Source::text).collect(java.util.stream.Collectors.joining())));
         }
         Path root = ScriptTestSupport.projectRoot();
         for (Path dir : List.of(root.resolve("src/main/resources/data"), root.resolve("src/gametest/resources/data"))) {

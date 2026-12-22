@@ -173,6 +173,31 @@ public class ServerWorldGameTests {
                 .thenSucceed();
     }
 
+    /** {@code Server.Wait}（PC-7a）は、マシンでもモブでも {@code Wait} と同じだけ待つ。0 は同じ誤り。 */
+    @GameTest(template = TEMPLATE, batch = "lunex_pc7_wait", timeoutTicks = 200)
+    public static void serverWaitTakesAsLongAsWait(GameTestHelper helper) {
+        String members = """
+                    int n;
+                    async Task Count() { while (true) { await Wait(1); n++; } }
+                    async Task Plain() { await Wait(12); Console.WriteLine($"plain {n}"); }
+                    async Task Static() { await Server.Wait(12); Console.WriteLine($"static {n}"); await Server.Wait(0); Console.WriteLine("not reached"); }
+                """;
+        String body = "        Count();\n        Plain();\n        Static();\n";
+        MachineHost machine = start(helper, "x", "public class Program : MachineScript {\n" + members + "    public override void Main() {\n" + body + "    }\n}\n");
+        MobHost mob = mobProgram(helper, new BlockPos(5, 2, 5),
+                "public class Program : MobScript {\n" + members + "    public override async Task Main(Mob mob) {\n" + body + "        await Wait(60);\n    }\n}\n");
+        helper.succeedWhen(() -> {
+            for (List<String> log : List.of(machine.log(), mob.log())) {
+                String plain = last(log, "plain "), other = last(log, "static ");
+                helper.assertTrue(!plain.isEmpty() && plain.substring(6).equals(other.substring(Math.min(7, other.length()))), "同じ長さ: " + log);
+                int waited = Integer.parseInt(plain.substring(6));
+                helper.assertTrue(waited == 11 || waited == 12, "12 tick: " + log);
+                helper.assertTrue(log.stream().anyMatch(l -> l.contains("5:90 ") && l.contains("(Static)")), "0 の誤り: " + log);
+                helper.assertFalse(log.contains("not reached"), "誤りの後は進まない: " + log);
+            }
+        });
+    }
+
     private static final String REPORT = """
                         while (true) {
                             Console.WriteLine($"now {Server.GetDayTime()} {Server.IsRaining()} {Server.IsThundering()}");

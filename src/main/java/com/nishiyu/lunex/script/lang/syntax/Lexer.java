@@ -61,8 +61,9 @@ public final class Lexer {
     private int pos;
     private boolean newlineBefore;
 
-    private Lexer(Source source, List<Diagnostic> diagnostics) {
+    private Lexer(Source source, int start, List<Diagnostic> diagnostics) {
         this.s = source.text();
+        this.pos = start;
         this.diagnostics = diagnostics;
     }
 
@@ -70,7 +71,12 @@ public final class Lexer {
     }
 
     public static Result lex(Source source, List<Diagnostic> diagnostics) {
-        Lexer lx = new Lexer(source, diagnostics);
+        return lex(source, 0, diagnostics);
+    }
+
+    /** {@code start} から最後まで。 */
+    static Result lex(Source source, int start, List<Diagnostic> diagnostics) {
+        Lexer lx = new Lexer(source, start, diagnostics);
         lx.run();
         return new Result(lx.tokens, lx.comments);
     }

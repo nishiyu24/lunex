@@ -181,6 +181,7 @@ public final class Types {
             case Type.Opaque o -> o.name();
             case Type.EnumType e -> e.name();
             case Type.TypeName n -> display(n.type());
+            case Type.Library l -> l.name();
         };
     }
 

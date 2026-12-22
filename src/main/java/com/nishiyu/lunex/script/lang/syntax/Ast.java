@@ -1647,6 +1647,7 @@ public final class Ast {
 
     /** {@code int}・{@code Entity}・{@code Map<string, int>}・{@code Func<Entity, bool>}・{@code void} など。 */
     public static final class NamedType extends TypeNode {
+        /** 型の名前。補助クラスの中の型は {@code Storage.Kind}（PC-7）。 */
         public final String name;
         public final List<TypeNode> args;
 

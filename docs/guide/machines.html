@@ -168,6 +168,7 @@
 <thead><tr><th>Function</th><th>Result</th></tr></thead>
 <tbody>
 <tr><td><code>Server.GetDayTime()</code></td><td>0 to 23999. 0 is 6 AM, 6000 is noon, 12000 is 6 PM and 18000 is midnight. <code>Server.GetTime</code> is the real-world clock.</td></tr>
+<tr><td><code>await Server.Wait(ticks)</code></td><td>Waits like <code>await Wait(ticks)</code>. <code>Wait</code> belongs to the program object, so a <code>static</code> method must use <code>Server.Wait</code>.</td></tr>
 <tr><td><code>Server.IsRaining()</code>, <code>Server.IsThundering()</code></td><td>The weather of the dimension. A thunderstorm counts as rain. Snowy and dry biomes give the same answer, and it is always false in the Nether and the End.</td></tr>
 <tr><td><code>Server.GetNearbyPlayers(radius)</code></td><td>Names of the players within 0 to 64 blocks of the machine or mob, nearest first. Walls do not hide players. Spectators and dead players are left out. A radius outside the range is a runtime error.</td></tr>
 </tbody></table></div>

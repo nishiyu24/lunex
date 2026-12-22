@@ -132,6 +132,30 @@ class MobNativesTest {
         assertFalse(MobScripts.compile(ok.replace("GetNearbyPlayers(8)", "GetNearbyPlayers()")).ok(), "半径は省けない");
     }
 
+    /** 補助クラス（PC-7a）は、使うプログラムのホストで検査する。待つには {@code Server.Wait}（マシンとモブにある）。 */
+    @Test
+    void helperClassesAreCheckedAgainstTheHostOfTheProgram() {
+        List<Source> files = List.of(
+                new Source("Steps.cs", "public static class Steps {\n    public static async Task Twice(Mob mob) {\n        await mob.Forward();\n        await Server.Wait(5);\n        await mob.Forward();\n    }\n}\n"),
+                new Source("Pause.cs", "public static class Pause {\n    public static async Task Long() {\n        await Server.Wait(20);\n    }\n}\n"),
+                new Source("Labels.cs", "public static class Labels {\n    public static string Mine() => Machine.GetLabel();\n}\n"));
+        String mob = "public class Program : MobScript {\n    public override async Task Main(Mob mob) {\n        LINE\n    }\n}\n";
+        String machine = "public class Program : MachineScript {\n    public override void Main() {\n        LINE\n    }\n}\n";
+        var machineDecls = com.nishiyu.lunex.script.machine.MachineScripts.declarations(
+                com.nishiyu.lunex.script.machine.MachineScripts.context(Set.of(), Set.of()));
+        java.util.function.BiFunction<String, com.nishiyu.lunex.script.lang.types.Declarations, List<String>> check = (text, decls) -> {
+            LunexScript.Analysis a = LunexScript.analyze(Source.of(text), files, decls);
+            if (!a.hasErrors()) assertNotNull(com.nishiyu.lunex.script.lang.compile.Compiler.compile(a));
+            return a.diagnostics().stream().filter(d -> d.isError()).map(d -> a.source().locate(d.span().start()) + " " + d.code().id()).toList();
+        };
+        assertEquals(List.of(), check.apply(mob.replace("LINE", "await Steps.Twice(mob); await Pause.Long();"), MobScripts.declarations()));
+        assertEquals(List.of(), check.apply(machine.replace("LINE", "Pause.Long(); Console.WriteLine(Labels.Mine());"), machineDecls));
+        List<String> onMob = check.apply(mob.replace("LINE", "Console.WriteLine(Labels.Mine());"), MobScripts.declarations());
+        assertEquals(1, onMob.size(), onMob.toString());
+        assertTrue(onMob.get(0).startsWith("Labels.cs:2:36 "), onMob.toString());
+        assertFalse(check.apply(machine.replace("LINE", "Steps.Twice(null);"), machineDecls).isEmpty(), "Mob の型はマシンにない");
+    }
+
     @Test
     void radioLooksTheSameInMobProgramsAndMachines() {
         String body = """

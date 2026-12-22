@@ -79,6 +79,13 @@ public final class NativeCall {
         return instance.timer(ticks);
     }
 
+    /** {@code Wait(ticks)}（引数は 1 つ、1 以上）。ホストの {@code Server.Wait}（補助クラスからも使える。PC-7）も同じ処理。 */
+    public ScriptTask waitTicks() {
+        int ticks = intArg(0);
+        if (ticks < 1) throw new ScriptError(RuntimeCode.WAIT_NOT_POSITIVE, ticks);
+        return timer(ticks);
+    }
+
     /** 外部の処理を始める。完了はスクリプトの tick の開始時に受け取る（{@link HostOp#complete} は他のスレッドからでもよい）。 */
     public HostOp beginHostOp(String kind, String payload) {
         HostOp op = instance.beginHostOp(kind, payload);

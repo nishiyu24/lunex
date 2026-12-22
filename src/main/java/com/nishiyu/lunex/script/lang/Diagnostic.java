@@ -34,9 +34,9 @@ public record Diagnostic(DiagCode code, Span span, List<String> args) {
         return code.format(locale, args);
     }
 
-    /** 試験・ログ用: {@code 行:列 code: 英語の文言}。 */
+    /** 試験・ログ用: {@code 行:列 code: 英語の文言}（補助クラスの中なら前にファイルの名前が付く）。 */
     public String describe(Source source) {
-        return source.position(span.start()) + " " + code.id() + ": " + message(Locale.ENGLISH);
+        return source.locate(span.start()) + " " + code.id() + ": " + message(Locale.ENGLISH);
     }
 
     @Override

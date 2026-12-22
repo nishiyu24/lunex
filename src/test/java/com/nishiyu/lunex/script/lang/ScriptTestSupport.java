@@ -32,8 +32,11 @@ final class ScriptTestSupport {
         return root;
     }
 
-    /** {@code docs/} の設計計画書と {@code docs/guide/} の HTML にある Lunex Script の例。 */
-    record DocExample(String file, int line, String code) {
+    /**
+     * {@code docs/} の設計計画書と {@code docs/guide/} の HTML にある Lunex Script の例。補助クラス（{@code static class}。PC-7）の例は、
+     * すぐ後のプログラムの例の {@code files} に入る。
+     */
+    record DocExample(String file, int line, String code, List<Source> files) {
         @Override
         public String toString() {
             return file + ":" + line;
@@ -43,18 +46,28 @@ final class ScriptTestSupport {
     static List<DocExample> docExamples() throws IOException {
         List<DocExample> out = new ArrayList<>();
         Pattern fence = Pattern.compile("^```csharp\\R(.*?)^```", Pattern.MULTILINE | Pattern.DOTALL);
+        Pattern helper = Pattern.compile("^(?:public |internal )?static class (\\w+)", Pattern.MULTILINE);
         Pattern snippet = Pattern.compile("<pre><code class=\"language-csharp\">(.*?)</code></pre>", Pattern.DOTALL);
         try (Stream<Path> s = Files.walk(projectRoot().resolve("docs"))) {
             for (Path p : s.filter(f -> f.toString().endsWith(".md") || f.toString().endsWith(".html")).sorted().toList()) {
                 String text = Files.readString(p, StandardCharsets.UTF_8).replace("\r\n", "\n");
                 boolean html = p.toString().endsWith(".html");
                 Matcher m = (html ? snippet : fence).matcher(text);
+                List<Source> files = new ArrayList<>();
                 while (m.find()) {
                     int line = (int) text.substring(0, m.start(1)).chars().filter(c -> c == '\n').count() + 1;
                     String code = m.group(1);
                     if (html) code = code.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
-                    out.add(new DocExample(p.getFileName().toString(), line, code));
+                    Matcher library = helper.matcher(code);
+                    if (library.find()) {
+                        assertEquals(code, format(code), p.getFileName() + ":" + line + " の正規形");
+                        files.add(new Source(library.group(1) + LunexScript.FILE_EXTENSION, code));
+                        continue;
+                    }
+                    out.add(new DocExample(p.getFileName().toString(), line, code, List.copyOf(files)));
+                    files.clear();
                 }
+                assertEquals(List.of(), files, p.getFileName() + ": 補助クラスの例の後に、使うプログラムの例がない");
             }
         }
         return out;

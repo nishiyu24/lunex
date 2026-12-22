@@ -192,11 +192,7 @@ final class StandardNatives {
         b.function("char", "ToLower", c -> Casing.lower((char) (Character) c.arg(0)));
 
         // 宣言から外したホスト（AI は await を使わない）では結び付けない
-        if (b.declaresGlobal("Wait")) b.global("Wait", c -> {
-            int ticks = c.intArg(0);
-            if (ticks < 1) throw new ScriptError(RuntimeCode.WAIT_NOT_POSITIVE, ticks);
-            return c.timer(ticks);
-        });
+        if (b.declaresGlobal("Wait")) b.global("Wait", NativeCall::waitTicks);
     }
 
     /** 誤りの文言に入れる文字（長ければ先頭だけ）。 */

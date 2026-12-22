@@ -50,6 +50,10 @@ public final class Symbol {
     boolean patternVariable;
     /** record の項目・メソッドなら、その record（PC-6d）。クラスのメンバーなどは null。 */
     Ast.RecordDecl record;
+    /** 宣言したファイルの検査器（ホストの名前は null。PC-7）。 */
+    Checker home;
+    /** クラスのメンバーの修飾子（ほかのファイルから見えるか。PC-7）。 */
+    java.util.List<Ast.Mod> modifiers = java.util.List.of();
 
     Symbol(String name, Kind kind, Ast.Node declaration, Checker.FnCtx owner) {
         this.name = name;
@@ -87,6 +91,11 @@ public final class Symbol {
     /** record の項目・メソッドなら、その record の宣言（PC-6d）。違えば null。 */
     public Ast.RecordDecl record() {
         return record;
+    }
+
+    /** 補助クラスの中で宣言したものなら、その補助クラスの名前（PC-7）。プログラムのものなら null。 */
+    public String library() {
+        return home == null ? null : home.library();
     }
 
     /** クラスのメンバー（フィールド・const・メソッド）。 */

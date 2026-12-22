@@ -134,7 +134,7 @@ final class Records {
     }
 
     private static void open(StringBuilder sb, Object node, Deque<Open> stack) {
-        if (node instanceof ScriptMap m) sb.append(m.record).append(" { ");
+        if (node instanceof ScriptMap m) sb.append(com.nishiyu.lunex.script.lang.types.Type.simpleName(m.record)).append(" { ");
         else sb.append(((ScriptTuple) node).pair ? '[' : '(');
         stack.push(new Open(node));
     }

@@ -129,6 +129,7 @@ final class MobNatives implements ScriptLedger.Binder {
             }
             return null;
         });
+        fn("Server.Wait", com.nishiyu.lunex.script.lang.run.NativeCall::waitTicks);
         fn("Server.GetTime", c -> (double) System.currentTimeMillis());
         fn("Server.GetDayTime", c -> com.nishiyu.lunex.script.ServerViews.dayTime(mob(c).level().getDayTime()));
         fn("Server.IsRaining", c -> mob(c).level().isRaining());

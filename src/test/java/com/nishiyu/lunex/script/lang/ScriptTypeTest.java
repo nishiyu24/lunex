@@ -54,8 +54,9 @@ class ScriptTypeTest {
         List<DocExample> examples = docExamples();
         assertFalse(examples.isEmpty());
         for (DocExample ex : examples) {
-            LunexScript.Analysis a = LunexScript.analyze(ex.code(), LedgerDeclarations.forExample(ex.code()));
-            List<String> diags = a.diagnostics().stream().map(d -> d.describe(a.syntax().source())).toList();
+            LunexScript.Analysis a = LunexScript.analyze(Source.of(ex.code()), ex.files(), LedgerDeclarations.forExample(ex.code()));
+            List<String> diags = a.diagnostics().stream().map(d -> d.describe(a.source())).toList();
+            assertEquals(ex.files().size(), a.libraries().size(), ex + " が使う補助クラス");
             assertEquals(List.of(), diags, ex + " の診断");
         }
     }

@@ -565,6 +565,10 @@ namespace Lunex.MachineApi
         /// Gets the current system time in milliseconds.</summary>
         public static double GetTime() => throw null!;
 
+        /// <summary>ticks tick（1 秒は 20 tick）待ちます。Wait と同じ働きで、static のメソッドからも使えます。
+        /// Waits for the given number of ticks (20 per second). Same as Wait, but static methods can use it too.</summary>
+        public static Task Wait(int ticks) => throw null!;
+
         /// <summary>ゲーム内の 1 日の時刻（0〜23999 の tick。0 は朝 6 時、6000 は正午、12000 は夕方 6 時、18000 は真夜中）。
         /// The in-game time of day (0-23999 ticks; 0 = 6 AM, 6000 = noon, 12000 = 6 PM, 18000 = midnight).</summary>
         public static int GetDayTime() => throw null!;
@@ -870,6 +874,10 @@ namespace Lunex.MobApi
         /// <summary>現在のシステム時刻（ミリ秒）を取得します。
         /// Gets the current system time in milliseconds.</summary>
         public static double GetTime() => throw null!;
+
+        /// <summary>ticks tick（1 秒は 20 tick）待ちます。Wait と同じ働きで、static のメソッドからも使えます。
+        /// Waits for the given number of ticks (20 per second). Same as Wait, but static methods can use it too.</summary>
+        public static Task Wait(int ticks) => throw null!;
 
         /// <summary>ゲーム内の 1 日の時刻（0〜23999 の tick。0 は朝 6 時、6000 は正午、12000 は夕方 6 時、18000 は真夜中）。
         /// The in-game time of day (0-23999 ticks; 0 = 6 AM, 6000 = noon, 12000 = 6 PM, 18000 = midnight).</summary>

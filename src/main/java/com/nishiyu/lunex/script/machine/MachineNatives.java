@@ -196,6 +196,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             }
             return null;
         });
+        fn("Server.Wait", com.nishiyu.lunex.script.lang.run.NativeCall::waitTicks);
         fn("Server.GetTime", c -> (double) System.currentTimeMillis());
         fn("Server.GetDayTime", c -> ServerViews.dayTime(level(c).getDayTime()));
         fn("Server.IsRaining", c -> level(c).isRaining());

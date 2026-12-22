@@ -214,6 +214,8 @@ function Server.Chat : void (string message)  [lunex:system]
     block statement | チャットに {message} と流す | say {message} in chat
 function Server.GetTime : double ()  [lunex:system]
     block value | 今の時刻（ミリ秒） | current time in milliseconds
+function Server.Wait : Task (int ticks)  [lunex:system]
+    block statement await | {ticks} tick 待つ（static でも可） | wait {ticks} ticks (also in static methods)
 function Server.GetDayTime : int ()  [lunex:system]
     block value | ゲーム内の時刻 | time of day
 function Server.IsRaining : bool ()  [lunex:system]
@@ -347,6 +349,8 @@ function Server.Chat : void (string message)  [lunex:system]
     block statement | チャットに {message} と流す | say {message} in chat
 function Server.GetTime : double ()  [lunex:system]
     block value | 今の時刻（ミリ秒） | current time in milliseconds
+function Server.Wait : Task (int ticks)  [lunex:system]
+    block statement await | {ticks} tick 待つ（static でも可） | wait {ticks} ticks (also in static methods)
 function Server.GetDayTime : int ()  [lunex:system]
     block value | ゲーム内の時刻 | time of day
 function Server.IsRaining : bool ()  [lunex:system]

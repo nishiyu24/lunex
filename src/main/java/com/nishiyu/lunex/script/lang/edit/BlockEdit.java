@@ -413,7 +413,8 @@ public final class BlockEdit {
                 && b.body.size() == 1 && b.body.get(0) instanceof ExprStmt es && es.expr instanceof Call c && c.args.size() == 1;
         if (!single) throw new Failed(BAD_CODE, "one expression expected");
         String s = code.strip();
-        return inOperator ? "(" + s + ")" : s;
+        // 点でつないだ名前は囲まない（どこでも 1 つの値で、(a.b)(c) は C# と同じく型変換と読まれる。PC-7）
+        return inOperator && !s.matches("\\w+(\\.\\w+)*") ? "(" + s + ")" : s;
     }
 
     /** パターン 1 つか（PC-6b）。{@code inPattern} なら括弧で囲む（前後の and・or と結び付かないように）。 */

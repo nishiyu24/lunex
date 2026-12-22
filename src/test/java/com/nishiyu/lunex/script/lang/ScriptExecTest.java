@@ -631,7 +631,7 @@ class ScriptExecTest {
     @Test
     void docExamplesCompile() throws IOException {
         for (DocExample ex : docExamples()) {
-            CompiledProgram p = LunexScript.compile(ex.code(), LedgerDeclarations.forExample(ex.code()));
+            CompiledProgram p = LunexScript.compile(Source.of(ex.code()), ex.files(), LedgerDeclarations.forExample(ex.code()));
             assertFalse(p.functions().isEmpty(), ex.toString());
             assertTrue(p.entrySlot() >= 0, ex + " の Main");
         }

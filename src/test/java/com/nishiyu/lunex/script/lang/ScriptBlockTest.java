@@ -189,7 +189,8 @@ class ScriptBlockTest {
     @Test
     void variableBadgeRangesMatchTheCheckersNameResolution() throws Exception {
         List<String> sources = new ArrayList<>();
-        for (ScriptTestSupport.DocExample ex : ScriptTestSupport.docExamples()) sources.add(ex.code());
+        // 補助クラスを使う例は、ほかのファイルの名前も解決の表に入るので除く（ブロックは 1 ファイルずつ）
+        for (ScriptTestSupport.DocExample ex : ScriptTestSupport.docExamples()) if (ex.files().isEmpty()) sources.add(ex.code());
         sources.add("""
                 public class Program : MachineScript {
                     public override void Main() {

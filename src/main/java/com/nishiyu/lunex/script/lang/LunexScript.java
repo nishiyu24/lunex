@@ -8,7 +8,9 @@ import com.nishiyu.lunex.script.lang.syntax.Formatter;
 import com.nishiyu.lunex.script.lang.syntax.Parser;
 import com.nishiyu.lunex.script.lang.types.Declarations;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Lunex Script（拡張子 {@code .cs}）の入口。構文解析・書式化・名前解決と型検査をまとめる。
@@ -26,8 +28,18 @@ public final class LunexScript {
     private LunexScript() {
     }
 
-    /** 構文と型の検査の結果。 */
-    public record Analysis(Parser.Result syntax, CheckResult check) {
+    /**
+     * 構文と型の検査の結果。
+     *
+     * @param syntax    プログラムのファイル
+     * @param libraries 使う補助クラス（名前の順。PC-7）
+     * @param source    プログラムと補助クラスをつないだソース（診断・実行時の誤りの位置。補助クラスがなければプログラムのソース）
+     */
+    public record Analysis(Parser.Result syntax, List<Parser.Result> libraries, Source source, CheckResult check) {
+        public Analysis(Parser.Result syntax, CheckResult check) {
+            this(syntax, List.of(), syntax.source(), check);
+        }
+
         /** 構文と型の診断（位置の順）。 */
         public List<Diagnostic> diagnostics() {
             return check.diagnostics();
@@ -41,6 +53,24 @@ public final class LunexScript {
     public static Analysis analyze(Source source, Declarations declarations) {
         Parser.Result syntax = Parser.parse(source);
         return new Analysis(syntax, Checker.check(syntax, declarations));
+    }
+
+    /**
+     * 補助クラス（ほかのファイルの {@code public static class}）も使えるように検査する（PC-7）。{@code files} は同じワークスペースの
+     * ファイルで、名前（{@code Storage.cs}）でプログラムが使うものだけを選ぶ。使う補助クラスの誤りも診断に入る
+     * （どのファイルかは {@link Source#fileAt}）。
+     */
+    public static Analysis analyze(Source source, List<Source> files, Declarations declarations) {
+        Parser.Result syntax = Parser.parse(source);
+        Libraries.Resolved used = Libraries.resolve(syntax, files);
+        Map<String, Parser.Result> libraries = new LinkedHashMap<>();
+        for (Libraries.Library l : used.libraries()) libraries.put(l.name(), l.syntax());
+        return new Analysis(syntax, List.copyOf(libraries.values()), used.source(), Checker.check(syntax, libraries, used.source(), declarations));
+    }
+
+    /** 補助クラスも使ってコンパイルする（{@link #analyze(Source, List, Declarations)}）。 */
+    public static CompiledProgram compile(Source source, List<Source> files, Declarations declarations) {
+        return Compiler.compile(analyze(source, files, declarations));
     }
 
     public static Analysis analyze(String text, Declarations declarations) {
