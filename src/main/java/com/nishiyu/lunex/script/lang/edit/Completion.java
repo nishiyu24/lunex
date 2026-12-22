@@ -8,6 +8,7 @@ import com.nishiyu.lunex.script.lang.check.Symbol;
 import com.nishiyu.lunex.script.lang.syntax.Ast;
 import com.nishiyu.lunex.script.lang.syntax.Lexer;
 import com.nishiyu.lunex.script.lang.syntax.Parser;
+import com.nishiyu.lunex.script.lang.syntax.Token;
 import com.nishiyu.lunex.script.lang.types.Declarations;
 import com.nishiyu.lunex.script.lang.types.StandardLibrary;
 import com.nishiyu.lunex.script.lang.types.Type;
@@ -95,6 +96,10 @@ public final class Completion {
             return Result.none(offset); // 1. のような数の小数点
         }
         Span replace = new Span(start, end);
+        // クラスのメンバーの前の [ の後は、属性の名前だけ（PK-2）
+        if (before > 0 && text.charAt(before - 1) == '[' && isAttributePlace(source, before - 1)) {
+            return new Result(replace, List.of(new Item("Block", ItemKind.TYPE, "[Block(string label)]", null, false)), false);
+        }
 
         String probed = text.substring(0, start) + PROBE + text.substring(end);
         Parser.Result parsed = Parser.parse(new Source(source.name(), probed));
@@ -105,6 +110,19 @@ public final class Completion {
         List<Item> items = member ? members(probe) : probe.receiver() instanceof Type.Obj o ? properties(o)
                 : names(probe, decls, parsed.program());
         return new Result(replace, items, member);
+    }
+
+    /** {@code offset} の {@code [} が、クラスのメンバーの頭にあるか。 */
+    private static boolean isAttributePlace(Source source, int offset) {
+        int depth = 0;
+        Token last = null;
+        for (Token t : Lexer.lex(source, new ArrayList<>()).tokens()) {
+            if (t.start() >= offset) break;
+            if (t.is("{")) depth++;
+            else if (t.is("}")) depth--;
+            last = t;
+        }
+        return depth == 1 && last != null && (last.is("{") || last.is("}") || last.is(";") || last.is("]"));
     }
 
     // ------------------------------------------------------------------

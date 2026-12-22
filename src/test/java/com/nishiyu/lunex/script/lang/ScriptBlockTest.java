@@ -463,6 +463,20 @@ class ScriptBlockTest {
         assertEquals("public class Program : MachineScript {\n    public override void Main() {\n        // 前\n        Console.WriteLine(2); // 後\n    }\n}\n", replaced);
     }
 
+    /** {@code case} の最後に足しても、行末のコメントはそれぞれの文に残る（つながって 1 つにならない）。 */
+    @Test
+    void appendingToACaseKeepsTheTrailingCommentsApart() {
+        String src = "public class Program : MachineScript {\npublic override void Main() {\nint a = 1;\nConsole.WriteLine(4); // c4\nswitch (a) {\ncase 1:\nConsole.WriteLine(23); // c23\n"
+                + "case 2:\nConsole.WriteLine(5); /* a */ // b\n// 単独\n}\n}\n}\n";
+        BlockTree t = tree(src);
+        Ast.Stmt moved = (Ast.Stmt) find(t, Ast.ExprStmt.class, 0);
+        String first = applyOk(src, x -> new BlockEdit.Move(t.id(moved), listOf(t, find(t, Ast.SwitchCase.class, 0), "body"), 1));
+        assertTrue(first.contains("Console.WriteLine(23); // c23\n                Console.WriteLine(4); // c4\n"), first);
+        String second = applyOk(src, x -> new BlockEdit.Move(t.id(moved), listOf(t, find(t, Ast.SwitchCase.class, 1), "body"), 1));
+        assertTrue(second.contains("Console.WriteLine(5); /* a */ // b\n                Console.WriteLine(4); // c4\n"), second);
+        assertEquals(1, second.split("// 単独", -1).length - 1, second);
+    }
+
     @Test
     void randomOperationSequencesAlwaysYieldCanonicalTextAndKeepComments() throws Exception {
         Random rnd = new Random(20261219);

@@ -8,6 +8,8 @@ import com.nishiyu.lunex.script.lang.syntax.Ast;
 import com.nishiyu.lunex.script.lang.syntax.Ast.*;
 import com.nishiyu.lunex.script.lang.syntax.Formatter;
 import com.nishiyu.lunex.script.lang.syntax.Parser;
+import com.nishiyu.lunex.script.lang.decl.BlockForm;
+import com.nishiyu.lunex.script.lang.decl.BlockLabel;
 import com.nishiyu.lunex.script.lang.types.Declarations;
 import com.nishiyu.lunex.script.lang.types.NumberFormat;
 import com.nishiyu.lunex.script.lang.types.Exceptions;
@@ -478,6 +480,7 @@ public final class Checker {
             switch (s) {
                 case FunctionDecl f -> {
                     checkModifiers(f.modifiers, RECORD_METHOD_MODIFIERS);
+                    if (f.block != null) report(DiagCode.ATTRIBUTE_PLACE, f.block);
                     checkRecordMemberName(f.name, r);
                     Symbol sym = declare(f.name, Symbol.Kind.FUNCTION, f);
                     sym.record = r;
@@ -824,9 +827,39 @@ public final class Checker {
         state.put(c, true);
     }
 
+    /** 自作ブロックのラベル（PK-2）。引数との過不足は台帳のラベルと同じ規則（{@link BlockLabel}）。 */
+    private void checkBlockLabel(FunctionDecl f) {
+        if (f.name.name.equals(Declarations.ENTRY_NAME)) {
+            report(DiagCode.ATTRIBUTE_PLACE, f.block);
+            return;
+        }
+        List<BlockLabel.Problem> problems = new ArrayList<>();
+        BlockForm.ofMethod(f, source.text(), problems);
+        for (BlockLabel.Problem p : problems) {
+            Span at = labelSpan(f.block.label, p);
+            String name = "{" + p.name() + "}";
+            switch (p.fault()) {
+                case SYNTAX -> report(DiagCode.BLOCK_LABEL_SYNTAX, at, p.name());
+                case CONTROL, BLANK -> report(DiagCode.BLOCK_LABEL_TEXT, at);
+                case UNKNOWN -> report(DiagCode.BLOCK_LABEL_UNKNOWN, at, name,
+                        f.params.isEmpty() ? "-" : String.join(", ", f.params.stream().map(a -> a.name.name).toList()));
+                case REPEATED -> report(DiagCode.BLOCK_LABEL_REPEATED, at, name);
+                case MISSING -> report(DiagCode.BLOCK_LABEL_MISSING, at, name);
+            }
+        }
+    }
+
+    /** ラベルの中の位置をソースの位置に直す。{@code \\} などのエスケープがあれば、文字列全体を指す。 */
+    private Span labelSpan(StringLit label, BlockLabel.Problem p) {
+        Span whole = label.span();
+        if (label.raw != null || whole.length() != label.value.length() + 2 || p.fault() == BlockLabel.Fault.MISSING) return whole;
+        return new Span(whole.start() + 1 + p.start(), whole.start() + 1 + p.end());
+    }
+
     private void hoistMember(Stmt s, List<Symbol> functions) {
         if (s instanceof FunctionDecl f) {
             checkModifiers(f.modifiers, METHOD_MODIFIERS);
+            if (f.block != null) checkBlockLabel(f);
             Symbol sym = declare(f.name, Symbol.Kind.FUNCTION, f);
             sym.member = true;
             sym.isStatic = Ast.has(f.modifiers, Modifier.STATIC);
@@ -1125,6 +1158,7 @@ public final class Checker {
     private void hoist(Stmt s, List<Symbol> functions) {
         if (s instanceof FunctionDecl f) {
             for (Mod m : f.modifiers) report(DiagCode.MODIFIER_NOT_ALLOWED, m.span(), m.kind().text());
+            if (f.block != null) report(DiagCode.ATTRIBUTE_PLACE, f.block);
             Symbol sym = declare(f.name, Symbol.Kind.FUNCTION, f);
             sym.functionScope = scope;
             sym.initialized = true;

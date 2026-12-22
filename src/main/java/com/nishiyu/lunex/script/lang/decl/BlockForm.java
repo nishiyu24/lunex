@@ -111,18 +111,47 @@ public record BlockForm(BlockLabel ja, BlockLabel en, Shape shape, String result
                 args.add(new Arg(m.name, slice(fullest, m.type.span()), kind, defaultValue, declared.contains(m.name)));
             }
         }
+        return typed(result, fullest, (shape, type, task) -> build(label, shape, type, task, args, problems));
+    }
+
+    /**
+     * 自作ブロック（属性 {@code [Block("…")]} の付いたメソッド。PK-2）の形。ラベルは書いた人の 1 つの言語で、日英とも同じものを使う。
+     *
+     * @param text     メソッドを書いたソースの文字
+     * @param problems ラベルの誤りを足す先（位置はラベルの文字の中）
+     * @return ラベルに誤りがあれば null
+     */
+    public static BlockForm ofMethod(Ast.FunctionDecl f, String text, List<BlockLabel.Problem> problems) {
+        List<Arg> args = new ArrayList<>();
+        for (Ast.Param p : f.params) {
+            String defaultValue = p.defaultValue == null ? null : slice(text, p.defaultValue.span());
+            args.add(new Arg(p.name.name, slice(text, p.type.span()), defaultValue == null ? ArgKind.REQUIRED : ArgKind.OPTIONAL, defaultValue, true));
+        }
+        int before = problems.size();
+        BlockLabel label = BlockLabel.parse(f.block.label.value, problems);
+        if (label != null) problems.addAll(label.check(args));
+        if (problems.size() > before) return null;
+        return typed(f.returnType, text, (shape, type, task) -> new BlockForm(label, label, shape, type, task, args));
+    }
+
+    private interface Typed {
+        BlockForm make(Shape shape, String result, boolean awaitable);
+    }
+
+    /** 結果の型から決まる形。 */
+    private static BlockForm typed(Ast.TypeNode result, String text, Typed out) {
         boolean task = false;
-        String type = slice(fullest, result.span());
+        String type = slice(text, result.span());
         if (result instanceof Ast.NamedType n && n.name.equals("Task")) {
             task = true;
-            type = n.args.isEmpty() ? "void" : slice(fullest, n.args.get(0).span());
+            type = n.args.isEmpty() ? "void" : slice(text, n.args.get(0).span());
         }
         Shape shape = switch (type) {
             case "void" -> Shape.STATEMENT;
             case "bool" -> Shape.CONDITION;
             default -> Shape.VALUE;
         };
-        return build(label, shape, shape == Shape.STATEMENT ? "" : type, task, args, problems);
+        return out.make(shape, shape == Shape.STATEMENT ? "" : type, task);
     }
 
     /** イベントの形。受け取る値は、ラベルに書いても書かなくてもよい。 */

@@ -214,6 +214,7 @@ public final class ScriptEditorService {
         if (a.view() == null) return;
         res.addProperty("viewKey", a.viewKey());
         res.add("blocks", BlockJson.view(a.view()));
+        res.add("own", BlockJson.palette(a.own()));
     }
 
     /** 操作の対象の文字（版と鍵を確かめる）。古い版なら null。 */

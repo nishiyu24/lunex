@@ -41,6 +41,7 @@ final class BlockCaptions {
     private final CheckResult check;
     private final Map<String, List<BlockForm>> forms;
     private final Function<Expr, View> detached;
+    private final Map<FunctionDecl, java.util.Optional<BlockForm>> own = new java.util.IdentityHashMap<>();
 
     /** {@code detached} は、{@code rows} に出ない式（受け手）のブロックを作る。 */
     BlockCaptions(BlockTree tree, CheckResult check, Map<String, List<BlockForm>> forms, Function<Expr, View> detached) {
@@ -340,6 +341,7 @@ final class BlockCaptions {
             }
             if (!f.params.isEmpty()) l.words("）", ")");
         } else {
+            if (f.block != null) l.write("ブロック {lit}", "block {lit}", at(p, "lit")).row();
             l.words(modifiers(f.modifiers) + "関数 ", modifiers(f.modifiers) + "function ").piece(name);
             for (int i = 0; i < f.params.size(); i++) {
                 Ast.Param a = f.params.get(i);
@@ -475,9 +477,14 @@ final class BlockCaptions {
         return List.of();
     }
 
-    /** ホストの一番外側の名前（{@code Wait}・{@code Tick}）のラベル。 */
+    /** 一番外側の名前のラベル: ホストの API（{@code Wait}・{@code Tick}）と、このプログラムの自作ブロック（PK-2）。 */
     private List<BlockForm> global(Ident id) {
         Symbol s = check == null ? null : check.resolutions().get(id);
+        if (s != null && s.declaration() instanceof FunctionDecl f && f.block != null && tree.parent(f) instanceof ClassDecl) {
+            BlockForm own = this.own.computeIfAbsent(f, x -> java.util.Optional.ofNullable(BlockForm.ofMethod(x, tree.source().text(), new ArrayList<>())))
+                    .orElse(null);
+            return own == null ? List.of() : List.of(own);
+        }
         return s != null && s.kind() == Symbol.Kind.GLOBAL ? forms.getOrDefault(id.name, List.of()) : List.of();
     }
 

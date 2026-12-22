@@ -204,6 +204,7 @@ public final class Formatter {
                 write(";");
             }
             case FunctionDecl f -> {
+                if (f.block != null) blockAttribute(f.block);
                 modifiers(f.modifiers);
                 if (f.async) write("async ");
                 type(f.returnType);
@@ -421,6 +422,21 @@ public final class Formatter {
             write(c.text());
             newline();
         }
+    }
+
+    /** {@code [Block("…")]} をメソッドの上の 1 行に（PK-2）。 */
+    private void blockAttribute(Ast.BlockAttribute a) {
+        leadingLines(a);
+        write("[Block(");
+        expr(a.label, P_ASSIGN);
+        write(")]");
+        for (Comment c : a.trailing()) {
+            // 同じ行の終わりのものだけ横に。ほかは 1 行ずつ（行コメントの後ろに続けると、1 つのコメントになってしまう）
+            if (c.placement() == Comment.Placement.END_OF_LINE) write(" ");
+            else newline();
+            write(c.text());
+        }
+        newline();
     }
 
     /** 修飾子を正規の順（アクセス → static → override → readonly）で。 */

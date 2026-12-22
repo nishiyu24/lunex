@@ -5,6 +5,7 @@ import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.Span;
 import com.nishiyu.lunex.script.lang.syntax.Ast;
 import com.nishiyu.lunex.script.lang.syntax.Ast.*;
+import com.nishiyu.lunex.script.lang.syntax.Comment;
 import com.nishiyu.lunex.script.lang.syntax.Formatter;
 import com.nishiyu.lunex.script.lang.syntax.Lexer;
 import com.nishiyu.lunex.script.lang.syntax.Parser;
@@ -271,7 +272,7 @@ public final class BlockEdit {
                 int p = BlockTree.fullSpan(items.get(index)).start();
                 splices.add(new Splice(p, p, code + "\n"));
             } else {
-                int p = BlockTree.fullSpan(items.get(items.size() - 1)).end();
+                int p = endOf(list);
                 splices.add(new Splice(p, p, "\n" + code));
             }
         } else {
@@ -280,6 +281,21 @@ public final class BlockEdit {
             splices.add(new Splice(p, p, prefix + code + "\n"));
         }
         if (removal != null) splices.add(removal);
+    }
+
+    /**
+     * 空でない並びの末尾に足す位置。{@code case} の最後の文の行末のコメントは、文でなく {@code case} に付く（範囲の終わりが同じなので、外側に付く）。
+     * その手前に足すと、足した文の行末のコメントとつながって 1 つになるので、同じ行のコメントの後ろに足す。
+     */
+    private int endOf(BlockTree.StmtList list) {
+        int end = BlockTree.fullSpan(list.items().get(list.items().size() - 1)).end();
+        if (list.kind() != BlockTree.ListKind.CASE) return end;
+        for (Comment c : list.owner().trailing()) {
+            if (c.span().start() < end) continue;
+            if (tree.source().newlinesBetween(end, c.span().start()) > 0) break;
+            end = c.span().end();
+        }
+        return end;
     }
 
     /** 空の並びに足す位置（ブロックなら {@code {} の直後、節なら {@code :} の直後、一番外側なら末尾）。 */

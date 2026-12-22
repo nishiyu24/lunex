@@ -440,6 +440,7 @@ public final class Parser {
                 next();
                 return fin(new Empty(t.span()));
             }
+            if (t.is("[") && isAttributeStart()) return parseAttributed();
             // タプルの型の宣言（(int, int) p = …;・(int X, int Z) F() { … }。PC-6e）。(a, b) = …; は下の式の文
             if (t.is("(") && isDeclarationStart()) {
                 TypeNode type = parseType();
@@ -575,6 +576,92 @@ public final class Parser {
         if (!isStatementExpression(e)) report(DiagCode.INVALID_EXPRESSION_STATEMENT, e.span());
         expectSemicolon();
         return fin(new ExprStmt(from(t.start()), e));
+    }
+
+    /**
+     * 文の頭の {@code [} が属性か（PK-2）。C# では文の頭の {@code [名前} はいつも属性。JavaScript の {@code [a, b] = …} のような書き間違いは、
+     * 今までどおり式として診断する。
+     */
+    private boolean isAttributeStart() {
+        if (!isIdent(peek(1))) return false;
+        int depth = 0;
+        int i = pos;
+        do {
+            Token t = tokenAt(i++);
+            if (t.kind() == Token.Kind.EOF) return true; // 入力の途中
+            if (t.is("[") || t.is("(") || t.is("{")) depth++;
+            else if (t.is("]") || t.is(")") || t.is("}")) depth--;
+        } while (depth > 0);
+        Token after = tokenAt(i);
+        return isIdent(after) || after.kind() == Token.Kind.KEYWORD || after.is("[") || after.is("(") || after.is("}")
+                || after.kind() == Token.Kind.EOF;
+    }
+
+    /**
+     * 属性の付いた文（PK-2）。付けられるのは、メソッドの {@code [Block("ラベル")]} 1 つだけ。C# と同じく {@code [A, B]}・{@code [A] [B]} の形も
+     * 読む。クラスのメソッドか、ラベルの書式が正しいかは検査で確かめる。
+     */
+    private Stmt parseAttributed() {
+        int start = cur().start();
+        boolean seen = false;
+        BlockAttribute block = null;
+        while (at("[")) {
+            int open = cur().start();
+            StringLit label = null;
+            next();
+            do {
+                int as = cur().start();
+                StringBuilder name = new StringBuilder();
+                do {
+                    if (!isIdent(cur())) fail(DiagCode.EXPECTED, "attribute name", cur().display());
+                    name.append(name.isEmpty() ? "" : ".").append(next().text());
+                } while (eat("."));
+                if (at(":")) name.append(next().text()); // [method: Block(…)]
+                Span at = from(as);
+                if (!name.toString().equals("Block")) {
+                    report(DiagCode.UNKNOWN_ATTRIBUTE, at, name);
+                    if (name.charAt(name.length() - 1) == ':') next();
+                    if (at("(")) skipParentheses();
+                } else {
+                    if (seen) report(DiagCode.ATTRIBUTE_REPEATED, at, name);
+                    StringLit read = parseBlockLabel(at);
+                    if (!seen) label = read;
+                    seen = true;
+                }
+            } while (eat(",") && !at("]"));
+            expect("]");
+            if (label != null) block = fin(new BlockAttribute(from(open), label));
+        }
+        if (at("}") || cur().kind() == Token.Kind.EOF) throw fail(DiagCode.EXPECTED, "method", cur().display());
+        Stmt s = parseStatementInner();
+        if (s instanceof FunctionDecl f) {
+            return block == null ? f : fin(new FunctionDecl(from(start), block, f.modifiers, f.async, f.returnType, f.name, f.params, f.body));
+        }
+        if (!(s instanceof ErrorStmt)) report(DiagCode.ATTRIBUTE_PLACE, new Span(start, start + 1));
+        return s;
+    }
+
+    /** {@code ("ラベル")}。文字列リテラル 1 つでなければ診断して null。 */
+    private StringLit parseBlockLabel(Span at) {
+        if (at("(") && peek(1).kind() == Token.Kind.STRING && peek(2).is(")")) {
+            next();
+            StringLit label = (StringLit) parsePrimary();
+            expect(")");
+            return label;
+        }
+        report(DiagCode.BLOCK_LABEL_LITERAL, at);
+        if (at("(")) skipParentheses();
+        return null;
+    }
+
+    private void skipParentheses() {
+        int depth = 0;
+        do {
+            if (cur().kind() == Token.Kind.EOF) fail(DiagCode.EXPECTED, "')'", cur().display());
+            Token t = next();
+            if (t.is("(")) depth++;
+            else if (t.is(")")) depth--;
+        } while (depth > 0);
     }
 
     private static boolean isStatementExpression(Expr e) {

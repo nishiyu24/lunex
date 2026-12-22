@@ -17,6 +17,7 @@ import java.util.List;
  *           | {t: "body", role, list, items: [ブロック…]} | {t: "var", v, node, kind, ty, from, to}
  * ラベル:   cap: {ja: [[見せ方…]…], en: 同じ, rc: 受け手のブロック, dt: [省いた引数 {n, ty, v}…]}（PK-1。ラベルがなければ cap はない）
  * 見せ方:   {w: 言葉} | {at: [行, 位置, …]}（rows の部品。2 組目からは欄の中のブロックの rows） | {rc: true} | {n, ty, v}（省いた引数の既定値）
+ * 自作ブロック（応答の {@code own}。PK-2）もパレットの項目と同じ形
  * パレット: {group, c, label, title: {ja, en}（ラベルがあれば）, task: true（Task を返すなら）, stmt: 文の文字|null, expr: 式の文字|null, doc: {ja, en}, sig}
  * </pre>
  */

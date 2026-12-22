@@ -141,11 +141,17 @@ public final class AstDump {
             }
             case FunctionDecl f -> {
                 open(f.async ? "async-function" : "function");
+                if (f.block != null) child(f.block);
                 mods(f.modifiers);
                 child(f.returnType);
                 child(f.name);
                 children(f.params);
                 child(f.body);
+                close();
+            }
+            case Ast.BlockAttribute b -> {
+                open("block");
+                child(b.label);
                 close();
             }
             case Param p -> {

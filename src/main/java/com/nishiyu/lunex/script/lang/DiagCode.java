@@ -323,7 +323,22 @@ public enum DiagCode {
     DEFAULT_UNAVAILABLE(ERROR, "default({0}) は使えません（null にできない型の要素を持つため）", "default({0}) cannot be used (it contains an element whose type cannot be null)"),
     SET_ELEMENT(ERROR, "HashSet の要素にできるのは int・double・bool・char・string・enum と、それらのタプルだけです（{0} 型です）",
             "HashSet elements must be int, double, bool, char, string, an enum or a tuple of them ({0} was given)"),
-    NAMESPACE_REQUIRED(ERROR, "{0} を使うには、先頭に using {1}; が要ります", "{0} needs using {1}; at the top of the program");
+    NAMESPACE_REQUIRED(ERROR, "{0} を使うには、先頭に using {1}; が要ります", "{0} needs using {1}; at the top of the program"),
+    // PK-2: 自作ブロックの属性
+    UNKNOWN_ATTRIBUTE(ERROR, "属性 {0} は使えません（使えるのは [Block(\"ラベル\")] だけです）", "The attribute {0} cannot be used (only [Block(\"label\")])"),
+    ATTRIBUTE_PLACE(ERROR, "属性 [Block] を付けられるのは、クラスのメソッドだけです（Main・中の関数・record のメソッドには付けられません）",
+            "[Block] can only be put on a method of the class (not on Main, a local function or a record method)"),
+    ATTRIBUTE_REPEATED(ERROR, "属性 {0} は 1 つのメソッドに 1 つだけ付けます", "The attribute {0} can only be applied once to a method"),
+    BLOCK_LABEL_LITERAL(ERROR, "[Block] には文字列を 1 つ、そのまま書きます（[Block(\"{target} を攻撃する\")]。連結・補間・const は使えません）",
+            "[Block] needs one string literal ([Block(\"attack {target}\")]; no concatenation, interpolation or const)"),
+    BLOCK_LABEL_SYNTAX(ERROR, "ラベルの {0} を読めません（引数は {引数の名前}、波括弧そのものは {{ と }} と書きます）",
+            "Cannot read {0} in the label (write {parameterName} for a parameter, {{ and }} for braces)"),
+    BLOCK_LABEL_TEXT(ERROR, "ラベルには、見せる文字が要ります（改行などの制御文字は書けません）",
+            "The label needs some visible text (and no line breaks or other control characters)"),
+    BLOCK_LABEL_UNKNOWN(ERROR, "ラベルの {0} は引数にありません（引数: {1}）", "{0} in the label is not a parameter (parameters: {1})"),
+    BLOCK_LABEL_MISSING(ERROR, "ラベルに引数 {0} がありません（省けない引数は、ラベルに必ず書きます）",
+            "The label does not mention the parameter {0} (required parameters must appear in the label)"),
+    BLOCK_LABEL_REPEATED(ERROR, "ラベルに {0} が 2 度あります", "{0} appears twice in the label");
 
     private final Diagnostic.Severity severity;
     private final String ja;

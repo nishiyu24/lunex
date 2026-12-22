@@ -35,6 +35,20 @@ class CSharpAgreementTest {
 
     /** マシンの {@code void Main()} の本体。 */
     static final List<String> BOTH_ACCEPT = List.of(
+            // PK-2: 自作ブロックの属性
+            "[Block(\"あいさつする\")] void F() { } @@ F();",
+            "[Block(\"add {a} and {b}\")] static int F(int a, int b = 1) => a + b; @@ Console.WriteLine(F(1));",
+            "[Block(\"待つ\")] private async Task F() { await Wait(1); } @@ F();",
+            "[Block(\"a\"),] void F() { } @@",
+            "[ Block ( \"a\" ) ]\n// 間のコメント\npublic void F() { } @@",
+            "[Block(@\"a\\b\")] void F() { } @@",
+            "[Block(\"\"\"a \"b\" c\"\"\")] void F() { } @@",
+            "[Block(\"{{a}} \\u3042 \\\"b\\\"\")] void F() { } @@",
+            "[Block(\"組\")] (int, int) F() => (1, 2); @@ Console.WriteLine(F().Item1);",
+            "[Block(\"b\")] int[] F() => [1]; @@",
+            "using Lunex; ## [Block(\"a\")] void F() { } @@",
+            "enum Block { A } [Block(\"a\")] void F() { } @@ Console.WriteLine(Block.A);",
+            "mob: [Block(\"{target} を攻撃する\")] async Task<bool> F(Mob target) { await Wait(1); return target.Health > 0; } @@ await F(mob);",
             "int z = 1; Func<int, int> h = z => z; Console.WriteLine(h(z));",
             "Console.WriteLine(Sq(2)); int Sq(int v) => v * v;",
             "var e = Direction.Up; Console.WriteLine(e == null);",
@@ -582,6 +596,34 @@ class CSharpAgreementTest {
             "char c = 'a'; dynamic d = 1; Console.WriteLine(c + 1); var l = \"ba\".ToCharArray().OrderBy(x => x).ToList(); l.Reverse(); Console.WriteLine(l[0]);");
 
     static final List<String> BOTH_REJECT = List.of(
+            // PK-2: 自作ブロックの属性
+            "[Block] void F() { } @@",
+            "[Block()] void F() { } @@",
+            "[Block(1)] void F() { } @@",
+            "[Block('a')] void F() { } @@",
+            "[Block(\"a\", \"b\")] void F() { } @@",
+            "[Block(\"a\")] [Block(\"b\")] void F() { } @@",
+            "[Block(\"a\"), Block(\"b\")] void F() { } @@",
+            "int n = 1; [Block($\"{n}\")] void F() { } @@",
+            "string S() => \"a\"; [Block(S())] void F() { } @@",
+            "[Bloc(\"a\")] void F() { } @@",
+            "[block(\"a\")] void F() { } @@",
+            "[Lunex.Bloc(\"a\")] void F() { } @@",
+            "[Block(\"a\")] int x = 0; @@",
+            "[Block(\"a\")] const int X = 0; @@",
+            "[Block(\"a\")] enum E { A } @@",
+            "[Block(\"a\")] record R(int A); @@",
+            "[Block(\"a\")] class C { } ## @@",
+            "[Block(\"a\")] int x = 1; Console.WriteLine(x);",
+            "[Block(\"a\")] Console.WriteLine(1);",
+            "[Block(\"a\")] { }",
+            "[Block(\"a\")] return;",
+            "[Block(\"a\")]",
+            "[] void F() { } @@",
+            "[Block(\"a\") void F() { } @@",
+            "void [Block(\"a\")] F() { } @@",
+            "private [Block(\"a\")] void F() { } @@",
+            "[return: Block(\"a\")] int F() => 1; @@",
             "int x = 2147483647 + 1;",
             "int x = 1 / 0;",
             "int x; Console.WriteLine(x);",
@@ -1210,6 +1252,26 @@ class CSharpAgreementTest {
             "void F(string c) { } @@ F('a');");
 
     static final List<String> SUBSET = List.of(
+            // PK-2: 自作ブロックの属性（ラベルの中身は Lunex だけが調べる）
+            "[BlockAttribute(\"a\")] void F() { } @@",
+            "[Lunex.Block(\"a\")] void F() { } @@",
+            "[method: Block(\"a\")] void F() { } @@",
+            "[Block(label: \"a\")] void F() { } @@",
+            "[Block(\"a\" + \"b\")] void F() { } @@",
+            "[Block((\"a\"))] void F() { } @@",
+            "[Block(nameof(F))] void F() { } @@",
+            "const string L = \"a\"; [Block(L)] void F() { } @@",
+            "[Obsolete] void F() { } @@",
+            "[Block(\"a\")] @@", // Main に付く
+            "[Obsolete(\"a\"), Block(\"a\")] void F() { } @@",
+            "[Block(\"a\")] void F() { } F();",
+            "record R(int A) { [Block(\"a\")] public int F() => A; } @@",
+            "[Block(\"{n}\")] void F() { } @@",
+            "[Block(\"a\")] void F(int n) { } @@",
+            "[Block(\"{n} {n}\")] void F(int n) { } @@",
+            "[Block(\"{n\")] void F(int n) { } @@",
+            "[Block(\"\")] void F() { } @@",
+            "[Block(\"a\\nb\")] void F() { } @@",
             "long l = 1; Console.WriteLine(l);",
             "Pos p = new Pos(1, 2, 3) { X = 5 };",
             "byte b = 1;",
@@ -1495,7 +1557,7 @@ class CSharpAgreementTest {
         Declarations mobDecls = ledger.declarations(ledger.full(HostKind.MOB));
         Map<String, String> common = new LinkedHashMap<>();
         common.put("GlobalUsings.cs", "global using System;\nglobal using System.Collections.Generic;\nglobal using System.Linq;\n"
-                + "global using System.Threading.Tasks;\n");
+                + "global using System.Threading.Tasks;\nglobal using Lunex;\n");
         common.put("LunexApi.cs", CSharpStubs.generate(ledger, ""));
         List<String> all = new ArrayList<>();
         all.addAll(BOTH_ACCEPT);

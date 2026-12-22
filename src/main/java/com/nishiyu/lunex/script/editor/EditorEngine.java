@@ -35,8 +35,9 @@ public final class EditorEngine {
 
     /**
      * 解析の結果。{@code tree}・{@code view} は、求めなかったか構文に誤りがあれば null。
+     * {@code own} はこのプログラムの自作ブロック（{@code [Block]} の付いたメソッド。PK-2）のパレットの項目（同じときは空）。
      */
-    public record Analyzed(Source source, LunexScript.Analysis analysis, BlockTree tree, BlockView.View view) {
+    public record Analyzed(Source source, LunexScript.Analysis analysis, BlockTree tree, BlockView.View view, List<BlockPalette.Item> own) {
         /** 表示に使った文字の鍵（ブロックの操作で送り返す。ID はこの文字でだけ意味を持つ）。 */
         public String viewKey() {
             return EditorEngine.viewKey(source.text());
@@ -74,7 +75,9 @@ public final class EditorEngine {
         Source source = new Source(path, text);
         LunexScript.Analysis a = LunexScript.analyze(source, declarations(ctx));
         BlockTree tree = blocks && !a.syntax().hasErrors() ? BlockTree.of(a.syntax()) : null;
-        return new Analyzed(source, a, tree, tree == null ? null : BlockView.build(tree, a.check(), blockForms(ctx)));
+        if (tree == null) return new Analyzed(source, a, null, null, List.of());
+        return new Analyzed(source, a, tree, BlockView.build(tree, a.check(), blockForms(ctx)),
+                BlockPalette.own(a.syntax().program(), source.text(), a.check(), declarations(ctx)));
     }
 
     /** 関数への切り出し。名前解決は表示に使った構文木そのものに対して行う（ID と参照の対応を保つ）。 */

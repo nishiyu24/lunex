@@ -81,7 +81,9 @@ final class CommentAttacher {
         }
         switch (c.placement) {
             case OWN_LINE -> {
-                if (following != null) following.addLeading(c);
+                // 属性とメソッドの間の行は、属性の後の行に残す（PK-2）
+                if (preceding instanceof Ast.BlockAttribute) preceding.addTrailing(c);
+                else if (following != null) following.addLeading(c);
                 else if (preceding != null) preceding.addTrailing(c);
                 else enclosing.addDangling(c);
             }

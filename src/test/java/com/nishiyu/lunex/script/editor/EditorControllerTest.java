@@ -218,6 +218,49 @@ class EditorControllerTest {
         assertNull(editor.document(DOC));
     }
 
+    /** 自作ブロック（PK-2）は、文書の文字と一緒にパレットに出入りし、置くとその呼び出しになる。 */
+    @Test
+    void ownBlocksFollowTheTextAndCanBePlaced() {
+        store.files.put(DOC, TWO);
+        EditorController.Document d = open();
+        assertEquals(List.of(), d.ownBlocks(), "ラベルがなければ出ない");
+        editor.edit(DOC, program("""
+                enum Side { Left, Right }
+
+                public override void Main() {
+                    Console.WriteLine("a");
+                }
+
+                [Block("{side} へ {n} 回曲がる")]
+                bool Turn(Side side, int n, string why = "x") => n > 0;
+
+                [Block("待つ")]
+                async Task Rest() {
+                    await Wait(1);
+                }
+
+                [Block("誤り {m}")]
+                void Wrong() {
+                }"""));
+        desk.advance(EditorController.ANALYZE_DELAY_MS);
+        desk.settle();
+        assertEquals(List.of("Turn", "Rest"), d.ownBlocks().stream().map(BlockPalette.Item::label).toList());
+        BlockPalette.Item turn = d.ownBlocks().get(0);
+        assertEquals("Turn(Side.Left, 0);", turn.statement());
+        assertEquals("Turn(Side.Left, 0)", turn.expression());
+        assertEquals("[side] へ [n] 回曲がる", turn.heading(true));
+        assertEquals("bool (Side side, int n, string why = \"x\")", turn.signature());
+        BlockPalette.Item rest = d.ownBlocks().get(1);
+        assertTrue(rest.task());
+        assertNull(rest.expression());
+
+        BlockTree t = tree(d);
+        BlockTree.StmtList main = t.listOf((Ast.Stmt) t.node(node(d, "Console.WriteLine(\"a\");")));
+        assertTrue(done(editor.drop(DOC, new BlockDrop.Code(turn.statement(), turn.expression(), turn.task()), new BlockDrop.Gap(main.ref(), 0))).changed());
+        assertTrue(d.text().contains("Turn(Side.Left, 0);\n        Console"), d.text());
+        assertEquals(2, d.ownBlocks().size());
+    }
+
     @Test
     void anOperationNeverOverwritesTextTypedWhileItRan() {
         store.files.put(DOC, TWO);

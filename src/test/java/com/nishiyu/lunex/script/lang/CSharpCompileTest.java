@@ -74,6 +74,7 @@ class CSharpCompileTest {
                 global using System.Collections.Generic;
                 global using System.Linq;
                 global using System.Threading.Tasks;
+                global using Lunex;
                 """);
         // 試験の環境ではゲームテストのアドオン（GtAddon）も台帳にあるので、アドオンも含めて組み立てる
         files.put("LunexApi.cs", CSharpStubs.generate(ScriptLedger.fromRegistries(), ""));

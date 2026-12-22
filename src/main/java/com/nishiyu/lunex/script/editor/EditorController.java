@@ -191,6 +191,11 @@ public final class EditorController {
             return shown == null ? null : shown.view();
         }
 
+        /** パレットに足す自作ブロック（{@link #blocks} の文字のもの。PK-2）。 */
+        public List<BlockPalette.Item> ownBlocks() {
+            return shown == null ? List.of() : shown.own();
+        }
+
         /** {@link #blocks} が今の文字のものか。違えばブロックの操作はできない。 */
         public boolean isCurrent() {
             return shown != null && shownVersion == version;

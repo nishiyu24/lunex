@@ -4,6 +4,8 @@ import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.Diagnostic;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.Source;
+import com.nishiyu.lunex.script.lang.check.CheckResult;
+import com.nishiyu.lunex.script.lang.check.Symbol;
 import com.nishiyu.lunex.script.lang.decl.BlockForm;
 import com.nishiyu.lunex.script.lang.decl.BlockLabel;
 import com.nishiyu.lunex.script.lang.decl.Doc;
@@ -15,6 +17,7 @@ import com.nishiyu.lunex.script.lang.syntax.Ast;
 import com.nishiyu.lunex.script.lang.syntax.Formatter;
 import com.nishiyu.lunex.script.lang.syntax.Parser;
 import com.nishiyu.lunex.script.lang.types.Declarations;
+import com.nishiyu.lunex.script.lang.types.Type;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -280,6 +283,43 @@ public final class BlockPalette {
     private static String[] split(String qualified) {
         int dot = qualified.lastIndexOf('.');
         return dot < 0 ? new String[]{"", qualified} : new String[]{qualified.substring(0, dot), qualified.substring(dot + 1)};
+    }
+
+    // ==========================================
+    // 自作ブロック（PK-2）
+    // ==========================================
+
+    /** このプログラムの、正しいラベル {@code [Block("…")]} の付いたメソッド（書いた順）。 */
+    static List<Item> own(Ast.Program program, String text, CheckResult check, Declarations decls) {
+        List<Item> out = new ArrayList<>();
+        if (program.classDecl() == null) return out;
+        for (Ast.Stmt s : program.classDecl().members) {
+            if (!(s instanceof Ast.FunctionDecl f) || f.block == null || f.name.name.equals(Declarations.ENTRY_NAME)) continue;
+            BlockForm form = BlockForm.ofMethod(f, text, new ArrayList<>());
+            if (form == null) continue;
+            Type.Function type = check.resolutions().get(f.name) instanceof Symbol sym && sym.type() instanceof Type.Function t ? t : null;
+            List<String> args = new ArrayList<>();
+            for (int i = 0; i < f.params.size(); i++) {
+                Ast.Param p = f.params.get(i);
+                if (p.defaultValue == null) args.add(argument(p, type == null ? null : type.params().get(i).type(), decls));
+            }
+            String call = f.name.name + "(" + String.join(", ", args) + ")";
+            String signature = text.substring(f.returnType.span().start(), f.returnType.span().end()) + " "
+                    + form.args().stream().map(a -> a.type() + " " + a.name() + (a.defaultValue() == null ? "" : " = " + a.defaultValue()))
+                    .collect(java.util.stream.Collectors.joining(", ", "(", ")"));
+            out.add(new Item("own", "call", f.name.name, call + ";", form.shape() == BlockForm.Shape.STATEMENT ? null : call, Doc.EMPTY, signature,
+                    title(form), form.awaitable()));
+        }
+        return out;
+    }
+
+    /** 自作ブロックの引数に置く値。入口と同じ型（{@code Mob}）なら入口の引数、enum なら最初の項目。 */
+    private static String argument(Ast.Param p, Type type, Declarations decls) {
+        if (type instanceof Type.EnumType e && !e.members().isEmpty()) return e.name() + "." + e.members().keySet().iterator().next();
+        if (type != null && decls.entry() != null) {
+            for (Type.Param q : decls.entry().params()) if (q.type().equals(type)) return q.name();
+        }
+        return placeholder(p.type, p.name.name);
     }
 
     /** 型に合う値。決められなければ引数の名前（未宣言の名前として診断が付く）。 */

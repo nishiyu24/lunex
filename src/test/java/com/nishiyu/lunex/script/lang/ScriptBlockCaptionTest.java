@@ -100,7 +100,7 @@ class ScriptBlockCaptionTest {
 
     /** 文書の全例と、ここの見本。 */
     private static List<String> samples() throws Exception {
-        List<String> out = new ArrayList<>(List.of(MOB, MACHINE, AI));
+        List<String> out = new ArrayList<>(List.of(MOB, MACHINE, AI, ScriptOwnBlockTest.PROGRAM));
         for (ScriptTestSupport.DocExample e : ScriptTestSupport.docExamples()) {
             assertFalse(Parser.parse(e.code()).hasErrors(), e.toString());
             out.add(e.code());

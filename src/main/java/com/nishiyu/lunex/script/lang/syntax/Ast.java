@@ -22,7 +22,7 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Node
-            permits Program, Stmt, Expr, TypeNode, Declarator, Param, SwitchCase, TypeMember, TypeParam, EnumMember, Pattern, SwitchArm, WithInit,
+            permits Program, Stmt, Expr, TypeNode, Declarator, BlockAttribute, Param, SwitchCase, TypeMember, TypeParam, EnumMember, Pattern, SwitchArm, WithInit,
             TupleElement, CatchClause {
 
         private Span span;
@@ -400,6 +400,8 @@ public final class Ast {
 
     /** {@code int add(int a, int b) { … }}・{@code async Task<int> f() { … }}・{@code int twice(int x) => x * 2;}。 */
     public static final class FunctionDecl extends Stmt implements FunctionLike {
+        /** 自作ブロックのラベル {@code [Block("…")]}（PK-2。なければ null）。実行には影響しない。 */
+        public final BlockAttribute block;
         /** 修飾子（クラスのメソッドの {@code public}・{@code static}・{@code override} など。ローカル関数では空）。 */
         public final List<Mod> modifiers;
         public final boolean async;
@@ -415,7 +417,13 @@ public final class Ast {
 
         public FunctionDecl(Span span, List<Mod> modifiers, boolean async, TypeNode returnType, Ident name, List<Param> params,
                             Node body) {
+            this(span, null, modifiers, async, returnType, name, params, body);
+        }
+
+        public FunctionDecl(Span span, BlockAttribute block, List<Mod> modifiers, boolean async, TypeNode returnType, Ident name,
+                            List<Param> params, Node body) {
             super(span);
+            this.block = block;
             this.modifiers = modifiers;
             this.async = async;
             this.returnType = returnType;
@@ -432,7 +440,22 @@ public final class Ast {
 
         @Override
         public List<Node> children() {
-            return list(returnType, name, params, body);
+            return list(block, returnType, name, params, body);
+        }
+    }
+
+    /** 属性 {@code [Block("{target} を攻撃する")]}（PK-2）。ほかの属性は構文解析が拒む。 */
+    public static final class BlockAttribute extends Node {
+        public final StringLit label;
+
+        public BlockAttribute(Span span, StringLit label) {
+            super(span);
+            this.label = label;
+        }
+
+        @Override
+        public List<Node> children() {
+            return list(label);
         }
     }
 

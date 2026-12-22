@@ -13,6 +13,16 @@ namespace Lunex
     public sealed class ObserveAttribute : System.Attribute
     {
     }
+
+    /// <summary>自作ブロックのラベル（[Block("{target} を攻撃する")]）。実行には影響しない。
+    /// The label of a custom block ([Block("attack {target}")]). It does not change how the program runs.</summary>
+    [System.AttributeUsage(System.AttributeTargets.Method)]
+    public sealed class BlockAttribute : System.Attribute
+    {
+        public BlockAttribute(string label)
+        {
+        }
+    }
 }
 
 namespace Lunex.MachineApi

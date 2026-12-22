@@ -6,6 +6,7 @@ import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.Span;
 import com.nishiyu.lunex.script.lang.check.CheckResult;
 import com.nishiyu.lunex.script.lang.check.Symbol;
+import com.nishiyu.lunex.script.lang.decl.BlockLabel;
 import com.nishiyu.lunex.script.lang.syntax.Ast;
 import com.nishiyu.lunex.script.lang.syntax.Ast.*;
 import com.nishiyu.lunex.script.lang.syntax.Formatter;
@@ -290,6 +291,11 @@ public final class Refactor {
             Span s = occurrences.get(i).span();
             sb.replace(s.start(), s.end(), name);
         }
+        // 自作ブロックの引数なら、ラベルの差し込みも変える（PK-2。属性は、引数のどの参照よりも前にある）
+        if (sym.declaration() instanceof Ast.Param p && tree.parent(p) instanceof FunctionDecl f && f.block != null) {
+            Span s = f.block.label.span();
+            sb.replace(s.start(), s.end(), relabel(f.block.label, target.name, name));
+        }
         Source source = new Source(tree.source().name(), sb.toString());
         LunexScript.Analysis after = LunexScript.analyze(source, decls);
         if (after.syntax().hasErrors()) return Result.fail("syntax", "");
@@ -305,6 +311,18 @@ public final class Refactor {
         }
         if (!codes(check.diagnostics()).equals(codes(after.diagnostics()))) return Result.fail("captured", name);
         return Result.ok(Formatter.format(after.syntax().program()));
+    }
+
+    private static String relabel(Ast.StringLit label, String from, String to) {
+        BlockLabel parsed = BlockLabel.parse(label.value, new ArrayList<>());
+        if (parsed == null) return label.raw != null ? label.raw : Formatter.quote(label.value);
+        StringBuilder sb = new StringBuilder(label.value);
+        List<BlockLabel.Slot> slots = parsed.slots();
+        for (int i = slots.size() - 1; i >= 0; i--) {
+            BlockLabel.Slot s = slots.get(i);
+            if (s.name().equals(from)) sb.replace(s.start(), s.end(), "{" + to + "}");
+        }
+        return Formatter.quote(sb.toString());
     }
 
     private static boolean sameDeclaration(BlockTree t1, Symbol a, BlockTree t2, Symbol b) {

@@ -68,7 +68,11 @@ public final class CSharpStubs {
         sb.append("    /// <summary>値を読むだけの関数（条件の中で呼べる）。Lunex の検査器だけが確かめる。\n");
         sb.append("    /// A function that only reads values (callable inside conditions). Checked by the Lunex checker only.</summary>\n");
         sb.append("    [System.AttributeUsage(System.AttributeTargets.Method)]\n");
-        sb.append("    public sealed class ObserveAttribute : System.Attribute\n    {\n    }\n}\n");
+        sb.append("    public sealed class ObserveAttribute : System.Attribute\n    {\n    }\n\n");
+        sb.append("    /// <summary>自作ブロックのラベル（[Block(\"{target} を攻撃する\")]）。実行には影響しない。\n");
+        sb.append("    /// The label of a custom block ([Block(\"attack {target}\")]). It does not change how the program runs.</summary>\n");
+        sb.append("    [System.AttributeUsage(System.AttributeTargets.Method)]\n");
+        sb.append("    public sealed class BlockAttribute : System.Attribute\n    {\n        public BlockAttribute(string label)\n        {\n        }\n    }\n}\n");
         for (HostKind host : HostKind.values()) {
             sb.append('\n');
             host(sb, ledger, ledger.full(host), source);

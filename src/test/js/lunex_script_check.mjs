@@ -440,18 +440,6 @@ test("折りたたみは道筋で覚える", () => {
     assert.ok(!session.isFolded("/0.0/0"));
 });
 
-for (const t of tests) {
-    try {
-        await t.fn();
-        console.log("ok   " + t.name);
-    } catch (e) {
-        failures++;
-        console.log("FAIL " + t.name + "\n" + (e.stack || e));
-    }
-}
-console.log(`${tests.length - failures}/${tests.length} passed`);
-process.exit(failures === 0 ? 0 : 1);
-
 test("ラベルは rows の部品を指し、見えない部品の診断は外側のブロックに出す（PK-1）", () => {
     const leaf = (id, v) => ({id, k: "Ident", c: "variable", rows: [[{t: "name", v, node: id, role: "name"}]]});
     const inner = {id: 2, k: "Call", c: "api", rows: [[{t: "name", v: "a.B", node: 3, role: "callee"}, {t: "slot", role: "arg", b: leaf(4, "x")}]]};
@@ -475,3 +463,23 @@ test("ラベルは rows の部品を指し、見えない部品の診断は外�
     assert.equal(paletteGroups([item], {place: "stmt", query: "マス", lang: "ja_jp"}).length, 1, "言葉でも検索できる");
     assert.deepEqual(Ops.insert("1:body", 0, "mob.Forward();", true), {kind: "insert", list: "1:body", index: 0, code: "mob.Forward();", task: true});
 });
+
+test("自作ブロックはパレットの先に並び、置ける所と検索に従う（PK-2）", () => {
+    const own = {group: "own", label: "Hit", stmt: "Hit(mob, 0);", expr: "Hit(mob, 0)", title: {ja: "[target] を攻撃する", en: "[target] を攻撃する"}, doc: {ja: "", en: ""}, task: true};
+    const api = {group: "Mob", label: "mob.Forward", stmt: "mob.Forward();", title: {ja: "前へ進む", en: "move forward"}, doc: {ja: "", en: ""}};
+    assert.deepEqual(paletteGroups([own, api], {place: "any", lang: "ja_jp"}).map(g => g.group), ["own", "Mob"]);
+    assert.deepEqual(paletteGroups([own, api], {place: "expr", lang: "ja_jp"}).map(g => g.items[0].label), ["Hit"]);
+    assert.deepEqual(paletteGroups([own, api], {place: "stmt", query: "攻撃", lang: "en_us"}).map(g => g.group), ["own"]);
+});
+
+for (const t of tests) {
+    try {
+        await t.fn();
+        console.log("ok   " + t.name);
+    } catch (e) {
+        failures++;
+        console.log("FAIL " + t.name + "\n" + (e.stack || e));
+    }
+}
+console.log(`${tests.length - failures}/${tests.length} passed`);
+process.exit(failures === 0 ? 0 : 1);

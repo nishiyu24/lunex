@@ -582,6 +582,33 @@ class ScriptEditorServiceTest {
         assertTrue(inserted > 200, "置いた項目の数 " + inserted);
     }
 
+    /** 自作ブロック（PK-2）は解析の応答に付く。モブの引数には、入口の {@code mob} が入る。 */
+    @Test
+    void ownBlocksComeWithTheAnalysis() {
+        EditorSession s = new EditorSession(EditorSession.Kind.ENTITY, "biomob_1", "");
+        String docId = s.workspace() + "/t.cs";
+        service.handle(s, req("script_open", "docId", docId, "host", "mob"));
+        String text = "public class Program : MobScript {\n    [Block(\"{target} を {times} 回攻撃する\")]\n    async Task<bool> Hit(Mob target, int times) {\n        await Wait(times);\n"
+                + "        return true;\n    }\n\n    public override async Task Main(Mob mob) {\n    }\n}\n";
+        JsonObject a = analyzeBlocks(s, docId, 1, text);
+        JsonArray own = a.getAsJsonArray("own");
+        assertEquals(1, own.size());
+        JsonObject hit = own.get(0).getAsJsonObject();
+        assertEquals("Hit(mob, 0);", hit.get("stmt").getAsString());
+        assertEquals("own", hit.get("group").getAsString());
+        assertTrue(hit.get("task").getAsBoolean());
+        assertEquals("[target] を [times] 回攻撃する", hit.getAsJsonObject("title").get("ja").getAsString());
+        assertEquals(hit.getAsJsonObject("title").get("ja"), hit.getAsJsonObject("title").get("en"));
+        java.util.regex.Matcher body = java.util.regex.Pattern.compile("\"list\":\"(\\d+:body)\"").matcher(a.toString());
+        String list = null;
+        while (body.find()) list = body.group(1);
+        JsonObject op = op("kind", "insert", "list", list, "index", 0, "code", hit.get("stmt").getAsString());
+        op.addProperty("task", true);
+        JsonObject placed = apply(s, docId, 2, a, text, op);
+        assertTrue(placed.get("text").getAsString().contains("        await Hit(mob, 0);"), placed.toString());
+        assertEquals(1, placed.getAsJsonArray("own").size());
+    }
+
     /** パレットの見出しは面に置いたときの言葉と同じで、日英がそろう（PK-1）。{@code Task} の API は、置く所に合わせて await が付く。 */
     @Test
     void paletteItemsAreNamedLikeTheirBlocks() {

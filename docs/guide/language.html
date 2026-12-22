@@ -139,6 +139,31 @@
 
 <p>An unknown name reports <code>unknown_parameter</code>, a repeated parameter <code>duplicate_argument</code> and a positional argument after a named one <code>named_argument_order</code>. Renaming a parameter in the editor also renames the named arguments that refer to it.</p>
 
+<h3 id="custom-blocks">Custom blocks</h3>
+
+<p>Put <code>[Block("label")]</code> above a method of the class to show its calls as a labeled block. Write <code>{name}</code> where a parameter goes, and <code>{{</code> or <code>}}</code> for a brace. Every required parameter must appear exactly once. An optional parameter may be left out of the label.</p>
+
+<pre><code class="language-csharp">public class Program : MobScript {
+    [Block("{who} patrols {times} times")]
+    async Task Patrol(Mob who, int times = 2) {
+        for (int i = 0; i &lt; times; i++) {
+            await who.Forward();
+        }
+    }
+
+    public override async Task Main(Mob mob) {
+        await Patrol(mob, times: 3);
+    }
+}
+</code></pre>
+
+<ul>
+  <li>The block editor lists the block at the top of the palette. Renaming a parameter also updates the label.</li>
+  <li>The label does not change how the program runs. A program that differs only in its labels resumes from its saved state.</li>
+  <li>The label is one string literal. <code>Main</code>, local functions, <code>record</code> methods and fields cannot have one, and report <code>attribute_place</code>. Other attributes report <code>unknown_attribute</code>.</li>
+  <li>A missing required parameter reports <code>block_label_missing</code>, and an unknown name reports <code>block_label_unknown</code>.</li>
+</ul>
+
 <h3 id="nullable">Check nullable values</h3>
 
 <p>An <code>Entity?</code> can hold <code>null</code>. Copy a mutable target into a local, then check it before use. A call or an <code>await</code> can invalidate a previous check on a captured variable or field. A member check such as <code>a.b != null</code> does not narrow later reads of <code>a.b</code>. See <a href="shared-ai.html#boss">the boss’s target check</a>.</p>

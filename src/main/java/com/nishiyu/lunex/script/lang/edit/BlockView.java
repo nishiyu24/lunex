@@ -285,6 +285,10 @@ public final class BlockView {
             }
             case FunctionDecl f -> {
                 cat = "function";
+                if (f.block != null) {
+                    r.punct("[").kw("Block").punct("(").add(new Name(slice(f.block.label), tree.id(f.block.label), "lit")).punct(")]");
+                    r.newRow();
+                }
                 modifiers(r, f.modifiers);
                 if (f.async) r.kw("async");
                 r.add(type(f.returnType));

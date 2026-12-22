@@ -64,6 +64,8 @@ export class BlockEditor {
         this.session = doc ? new BlockSession({doc, editor}) : null;
         this.selection = null;
         this.syntaxOk = true;
+        this.own = [];
+        this.renderPalette();
         this.render();
     }
 
@@ -77,6 +79,10 @@ export class BlockEditor {
         if (!this.session || !response) return;
         this.syntaxOk = response.syntaxOk !== false;
         if (this.session.accept(response, text)) this.selection = null;
+        if (response.own && JSON.stringify(response.own) !== JSON.stringify(this.own)) {
+            this.own = response.own; // 自作ブロック（PK-2）
+            this.renderPalette();
+        }
         this.render();
     }
 
@@ -131,6 +137,11 @@ export class BlockEditor {
         this.render();
     }
 
+    /** パレットの項目（自作ブロックが先）。 */
+    items() {
+        return [...this.own, ...this.palette];
+    }
+
     /** 見せ方（ラベルか・言語）。 */
     view() {
         return {labels: this.labels, lang: this.lang};
@@ -138,7 +149,7 @@ export class BlockEditor {
 
     renderPalette() {
         this.paletteList.innerHTML = "";
-        const groups = paletteGroups(this.palette, {query: this.search.value, place: "any", lang: this.lang});
+        const groups = paletteGroups(this.items(), {query: this.search.value, place: "any", lang: this.lang});
         for (const g of groups) {
             const head = el("div", "lx-palette-group", g.group);
             this.paletteList.append(head);
@@ -480,7 +491,7 @@ export class BlockEditor {
                     count++;
                 }
             }
-            for (const g of paletteGroups(this.palette, {query: input.value, place, lang: this.lang})) {
+            for (const g of paletteGroups(this.items(), {query: input.value, place, lang: this.lang})) {
                 list.append(el("div", "lx-palette-group", g.group));
                 for (const item of g.items) {
                     list.append(this.popupItem(itemHeading(item, this.view()), item.c, () => makeOp(place === "stmt" ? item.stmt : item.expr, item.task), docText(item, this.lang)));
