@@ -317,6 +317,116 @@ public class MobScriptGameTests {
     }
 
     // ==========================================
+    // 位置と名前（PH-2）
+    // ==========================================
+
+    private static String pos(BlockPos p) {
+        return "Pos { X = " + p.getX() + ", Y = " + p.getY() + ", Z = " + p.getZ() + " }";
+    }
+
+    /** 自分・ほかのエンティティの位置。倒れた・消えた相手は null（最後の位置を返さない）。 */
+    @GameTest(template = TEMPLATE, timeoutTicks = 200)
+    public static void positionsFollowEntitiesAndBecomeNullWhenTheyAreGone(GameTestHelper helper) {
+        CustomBioMobEntity mob = spawn(helper, START, Direction.NORTH, 10_000, true);
+        MobHost host = start(helper, mob, """
+                public class Program : MobScript {
+                    Entity? target;
+                    public override async Task Main(Mob mob) {
+                        mob.Hurt += (amount, source, attacker) => { target = attacker; };
+                        Console.WriteLine($"self {mob.Position}");
+                        await mob.Forward();
+                        Console.WriteLine($"moved {mob.Position}");
+                        while (true) {
+                            if (target != null) Console.WriteLine($"target {(target.Position is Pos p ? $"{p}" : "none")} {target.Type}");
+                            await Wait(1);
+                        }
+                    }
+                }
+                """);
+        net.minecraft.world.entity.monster.Husk husk = helper.spawn(net.minecraft.world.entity.EntityType.HUSK, new Vec3(1.5, 2, 1.5));
+        husk.setNoAi(true);
+        BlockPos first = husk.blockPosition();
+        BlockPos second = first.offset(2, 0, 0);
+        int[] phase = {0};
+        long[] killed = {0};
+        boolean[] stale = {false};
+        helper.succeedWhen(() -> {
+            noError(helper, mob);
+            if (phase[0] == 0) {
+                helper.assertTrue(logged(host, "moved "), "前へ進む: " + host.log());
+                helper.assertTrue(logged(host, "self " + pos(helper.absolutePos(START))), "自分の位置: " + host.log());
+                helper.assertTrue(logged(host, "moved " + pos(helper.absolutePos(START.north()))), "進んだ後の位置: " + host.log());
+                helper.assertTrue(host.isSubscribed("Hurt"), "購読");
+                mob.hurt(helper.getLevel().damageSources().mobAttack(husk), 1.0F);
+                phase[0] = 1;
+            }
+            if (phase[0] == 1) {
+                helper.assertTrue(logged(host, "target " + pos(first)), "相手の位置: " + host.log());
+                husk.setPos(second.getX() + 0.5, second.getY(), second.getZ() + 0.5);
+                phase[0] = 2;
+            }
+            if (phase[0] == 2) {
+                helper.assertTrue(logged(host, "target " + pos(second)), "動いた後の位置: " + host.log());
+                helper.assertTrue(!logged(host, "target none"), "いる間は null にならない");
+                husk.kill(); // 倒れる演出の間は、まだワールドにいる
+                helper.assertTrue(!husk.isRemoved() && !husk.isAlive(), "演出の間");
+                killed[0] = helper.getTick();
+                phase[0] = 3;
+            }
+            // 倒れた次の次の tick からは、最後の行がいつも「なし」（1 度でも位置を返したら、時間切れで落ちる）
+            if (helper.getTick() > killed[0] + 1 && host.log().get(host.log().size() - 1).contains("target Pos")) stale[0] = true;
+            helper.assertTrue(!stale[0], "倒れた後に位置を返した: " + host.log());
+            helper.assertTrue(logged(host, "target none"), "倒れたら null: " + host.log());
+            helper.assertTrue(husk.isRemoved(), "演出が終わって消えるまで見る");
+            mob.discard();
+        });
+    }
+
+    /** プレイヤーの名前と位置。別のディメンションへ移ると位置は null で、名前は読める。 */
+    @GameTest(template = TEMPLATE, timeoutTicks = 200)
+    @SuppressWarnings("removal")
+    public static void playersInAnotherDimensionHaveANameButNoPosition(GameTestHelper helper) {
+        CustomBioMobEntity mob = spawn(helper, START, Direction.NORTH, 10_000, true);
+        MobHost host = start(helper, mob, """
+                public class Program : MobScript {
+                    Player? guest;
+                    public override async Task Main(Mob mob) {
+                        mob.Click += p => { guest = p; };
+                        while (true) {
+                            if (guest != null) Console.WriteLine($"{guest.Name} {(guest.Position is Pos p ? $"{p.X},{p.Y},{p.Z}" : "none")} {guest.Health > 0}");
+                            await Wait(1);
+                        }
+                    }
+                }
+                """);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        BlockPos at = helper.absolutePos(new BlockPos(1, 2, 1));
+        net.minecraft.server.level.ServerLevel nether = helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        helper.assertTrue(nether != null, "ネザーがある");
+        String name = player.getGameProfile().getName();
+        int[] phase = {0};
+        helper.succeedWhen(() -> {
+            noError(helper, mob);
+            if (phase[0] == 0) {
+                helper.assertTrue(host.isSubscribed("Click"), "購読");
+                player.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+                player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                mob.interact(player, InteractionHand.MAIN_HAND);
+                phase[0] = 1;
+            }
+            if (phase[0] == 1) {
+                helper.assertTrue(logged(host, name + " " + at.getX() + "," + at.getY() + "," + at.getZ() + " True"), "名前と位置: " + host.log());
+                player.teleportTo(nether, 0.5, 100, 0.5, 0, 0); // ディメンションを移ったプレイヤーは同じ Entity のまま、ワールドだけが変わる
+                helper.assertTrue(player.level() == nether && !player.isRemoved(), "ネザーへ移った");
+                phase[0] = 2;
+            }
+            helper.assertTrue(logged(host, name + " none False"), "別のディメンションでは位置がない: " + host.log());
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            mob.discard();
+        });
+    }
+
+    // ==========================================
     // 保存と復元
     // ==========================================
 

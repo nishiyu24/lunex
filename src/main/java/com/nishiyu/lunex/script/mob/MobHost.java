@@ -329,7 +329,9 @@ public final class MobHost implements ScriptHost {
 
     EntityRef ref(Entity e) {
         if (e == mob) return self();
-        return new EntityRef(e instanceof Player ? "Player" : "Entity", e.getStringUUID());
+        EntityRef r = new EntityRef(e instanceof Player ? "Player" : "Entity", e.getStringUUID());
+        if (e instanceof Player p) r.name(p.getGameProfile().getName()); // ログアウトした後も名前を読める
+        return r;
     }
 
     /** 取っ手のエンティティ（このモブのワールドで探す。いなければ null）。 */

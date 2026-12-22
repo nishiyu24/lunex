@@ -28,7 +28,7 @@ import java.util.Map;
  *   <li>{@code Bt.*}（組み立て・修飾・{@code When}・{@code Check}・{@code Run}・{@code Chance}・{@code Named}）は木の形（{@link AiValues} の Node）を作るだけ</li>
  *   <li>行動の葉（{@code mob.AttackMelee(target, speed: 1.2)} など）は {@code Act} を作るだけ。始めるのは主スレッド</li>
  *   <li>条件の葉（{@code mob.HealthBelow(0.5)} など）は主スレッドが用意した観測の値を返す（{@link AiAgent#observe}）</li>
- *   <li>{@code Entity.Health}・{@code Entity.Type} は取っ手の写しを返す</li>
+ *   <li>{@code Entity.Health}・{@code Entity.Type}・{@code Entity.Position}・{@code Player.Name} は取っ手の写しを返す</li>
  *   <li>葉の引数は、必須の引数（宣言の順）→ 省ける引数（宣言の順）の位置で受け取る。省いた引数は既定値（ノードの宣言）にする（PC-3）</li>
  * </ul>
  */
@@ -119,6 +119,18 @@ final class AiNatives implements ScriptLedger.Binder {
                     EntityRef r = (EntityRef) c.receiver();
                     agent(c).touch(r);
                     return r.entityType();
+                };
+            case "Entity.Position":
+                return c -> {
+                    EntityRef r = (EntityRef) c.receiver();
+                    agent(c).touch(r);
+                    return r.present() ? AiValues.pos(r.x(), r.y(), r.z()) : null;
+                };
+            case "Player.Name":
+                return c -> {
+                    EntityRef r = (EntityRef) c.receiver();
+                    agent(c).touch(r);
+                    return r.name();
                 };
             default:
                 break;

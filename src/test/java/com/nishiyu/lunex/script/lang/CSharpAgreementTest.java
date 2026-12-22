@@ -609,6 +609,12 @@ class CSharpAgreementTest {
             "int F(int a, int b = 2) => a + b; @@ Console.WriteLine(this.F(b: 1, a: 3)); Func<int, int, int> f = this.F; Console.WriteLine(f(1, 2));",
             "int n; @@ this.n = 4; Console.WriteLine((this.n) + -this.n);",
             "int n; @@ var t = (this.n, 1); Console.WriteLine(t.n);",
+            // PH-2: 位置と名前
+            "mob: @@ Pos? at = mob.Position; if (at != null) Console.WriteLine(at.X);",
+            "mob: void F(Entity? e) { if (e?.Position is Pos p) Console.WriteLine(p.X + p.Z); } @@ F(mob);",
+            "mob: void F(Player p) { Console.WriteLine(p.Name + (p.Position?.Y ?? 0)); } @@",
+            "mob: void F(Entity e) { if (e is Player p) Console.WriteLine(p.Name.Length); } @@ F(mob);",
+            "mob: @@ Console.WriteLine(mob.Position!.X); mob.MoveTo(mob.Position!.X, 64, 0);",
             "mob:async Task<int> F() { await this.Wait(1); return 1; } @@ int v = await this.F(); Console.WriteLine(v);",
             "mob:@@ await this.Wait(1);",
             "int n; void T() { } @@ this.Tick += () => { this.n++; }; this.Tick += T; this.Tick -= this.T;",
@@ -818,6 +824,11 @@ class CSharpAgreementTest {
             "int x = 1; var r = x switch { 1 => 1, _ => null };",
             "int x = 1; switch (x) { case 1 when 5: break; }",
             "enum E { A } enum F { B } @@ E e = E.A; Console.WriteLine(e is F.B);",
+            "mob: @@ Console.WriteLine(mob.Position.X);",
+            "mob: @@ Pos at = mob.Position;",
+            "mob: @@ mob.Position = new Pos(1, 2, 3);",
+            "mob: void F(Entity e) { Console.WriteLine(e.Name); } @@ F(mob);",
+            "mob: void F(Player p) { p.Name = \"a\"; } @@",
             "mob: void F(Entity? e) { Console.WriteLine(e switch { Player => 1, Entity => 2 }); } @@ F(mob);",
             "mob: void F(Entity e) { Console.WriteLine(e switch { Entity => 1, Mob => 2 }); } @@ F(mob);",
             "mob: void F(Player p) { Console.WriteLine(p is Mob m); } @@",
@@ -1759,6 +1770,8 @@ class CSharpAgreementTest {
             "Console.Write(\"{0}\", 1);",
             "Console.Write(\"a\" + 1, 2);",
             "Console.WriteLine('a'.GetHashCode());",
+            // PH-2: 項目は絞り込まない（変数に受けてから確かめる）
+            "mob: @@ if (mob.Position != null) Console.WriteLine(mob.Position.X);",
             // PC-6i: クラスの値の this・本体のあるアクセサー・外に働く static の初期値など
             "int n = 1; @@ var me = this; Console.WriteLine(me.n);",
             "@@ Console.WriteLine(this == null);",

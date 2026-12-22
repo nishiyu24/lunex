@@ -60,6 +60,7 @@
       <li><a href="#mob">Mob programs</a>
       <ul>
         <li><a href="#mob-entity">Entity</a></li>
+        <li><a href="#mob-player">Player</a></li>
         <li><a href="#mob-mob">Mob</a></li>
         <li><a href="#mob-server">Server</a></li>
       </ul></li>
@@ -68,6 +69,7 @@
         <li><a href="#ai-bt">Bt</a></li>
         <li><a href="#ai-mob">Mob</a></li>
         <li><a href="#ai-entity">Entity</a></li>
+        <li><a href="#ai-player">Player</a></li>
       </ul></li>
       <li><a href="#screen">Screen scripts</a>
       <ul>
@@ -277,6 +279,14 @@
 <tbody>
 <tr><th scope="row"><code>string Type</code></th><td>The entity type ID (minecraft:zombie etc.)</td></tr>
 <tr><th scope="row"><code>double Health</code></th><td>Health</td></tr>
+<tr><th scope="row"><code>Pos? Position</code></th><td>The block position at the feet, or null if the entity is gone, dead, in another dimension or not loaded. In a shared AI this is a copy taken each tick, and movement alone does not re-evaluate conditions (use mob.Near for distance).</td></tr>
+</tbody></table></div>
+<h3 id="mob-player">Player</h3>
+<p>Read these from a value of type <code>Player</code>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>string Name</code></th><td>The player's name. Still available after logout if the server knows it, otherwise an empty string.</td></tr>
 </tbody></table></div>
 <h3 id="mob-mob">Mob</h3>
 <p>Call these on the <code>mob</code> argument of <code>Main</code>.</p>
@@ -417,6 +427,14 @@
 <tbody>
 <tr><th scope="row"><code>string Type</code></th><td>The entity type ID (minecraft:zombie etc.)</td></tr>
 <tr><th scope="row"><code>double Health</code></th><td>Health</td></tr>
+<tr><th scope="row"><code>Pos? Position</code></th><td>The block position at the feet, or null if the entity is gone, dead, in another dimension or not loaded. In a shared AI this is a copy taken each tick, and movement alone does not re-evaluate conditions (use mob.Near for distance).</td></tr>
+</tbody></table></div>
+<h3 id="ai-player">Player</h3>
+<p>Read these from a value of type <code>Player</code>.</p>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>string Name</code></th><td>The player's name. Still available after logout if the server knows it, otherwise an empty string.</td></tr>
 </tbody></table></div>
 <h2 id="screen">Screen scripts</h2>
 <p>Base class <code>ScreenScript</code>. See <a href="machines.html#screens">the guide</a>.</p>
@@ -442,7 +460,7 @@
 <tr><th scope="row"><code>record Pos(int X, int Y, int Z)</code></th><td>A block position (create one with new Pos(x, y, z))</td><td>All hosts</td></tr>
 <tr><th scope="row"><code>record Item(string Name, int Count)</code></th><td>An item ID and count</td><td>All hosts</td></tr>
 <tr><th scope="row"><code>enum Direction { Up, Down, North, South, East, West, Front, Back, Left, Right }</code></th><td>A direction (Direction.Up etc.). A C# enum; values start at 0 in declaration order</td><td>All hosts</td></tr>
-<tr><th scope="row"><code>Entity</code></th><td>An entity in the world (removed ones count as null)</td><td>Mob, Shared AI</td></tr>
+<tr><th scope="row"><code>Entity</code></th><td>An entity in the world</td><td>Mob, Shared AI</td></tr>
 <tr><th scope="row"><code>Player : Entity</code></th><td>A player</td><td>Mob, Shared AI</td></tr>
 <tr><th scope="row"><code>Mob : Entity</code></th><td>The mob this program runs</td><td>Mob, Shared AI</td></tr>
 <tr><th scope="row"><code>Node</code></th><td>A behavior tree node</td><td>Shared AI</td></tr>

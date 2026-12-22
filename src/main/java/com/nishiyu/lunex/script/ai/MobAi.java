@@ -297,7 +297,9 @@ public final class MobAi {
             for (Observation o : observations.values()) o.evaluate();
             pollThreat();
         }
-        return agent.needsWork() ? agent : null;
+        if (!agent.needsWork()) return null;
+        for (EntityRef r : agent.dormantHandles()) refresh(r, (ServerLevel) mob.level());
+        return agent;
     }
 
     @Nullable
@@ -312,23 +314,36 @@ public final class MobAi {
     private void refreshHandles() {
         ServerLevel level = (ServerLevel) mob.level();
         boolean changed = false;
-        for (EntityRef r : agent.liveHandles()) {
-            Entity e = r.live() instanceof Entity live && !live.isRemoved() ? live : level.getEntity(UUID.fromString(r.hostId()));
-            boolean present = e != null && e.isAlive() && !e.isRemoved();
-            // 同じエンティティの種類は変わらないので、写した文字をそのまま使う（毎 tick 全個体で文字を作らない）
-            String type = e == null || e == r.live() ? r.entityType() : BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
-            double health = e instanceof LivingEntity le ? le.getHealth() : 0;
-            changed |= r.update(e, type, health, present);
-        }
+        for (EntityRef r : agent.liveHandles()) changed |= refresh(r, level);
         if (changed) agent.markDirty();
+    }
+
+    /** 取っ手の写しを更新する。条件を計算し直す値（種類・体力・いるか）が変わったら true（位置だけの変化は false）。 */
+    private boolean refresh(EntityRef r, ServerLevel level) {
+        // ディメンションを移ったプレイヤーは同じ Entity のままなので、ワールドも確かめる
+        Entity e = r.live() instanceof Entity live && !live.isRemoved() && live.level() == level ? live : level.getEntity(UUID.fromString(r.hostId()));
+        return copy(r, e, level);
+    }
+
+    private static boolean copy(EntityRef r, @Nullable Entity e, ServerLevel level) {
+        boolean present = EntityViews.present(e, level);
+        // 同じエンティティの種類は変わらないので、写した文字をそのまま使う（毎 tick 全個体で文字を作らない）
+        String type = e == null || e == r.live() ? r.entityType() : BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
+        if (present) {
+            BlockPos p = e.blockPosition();
+            r.moveTo(p.getX(), p.getY(), p.getZ());
+        }
+        if (r.name().isEmpty() && r.hostType().equals("Player") && (e != null || !r.nameChecked())) {
+            r.name(EntityViews.playerName(level.getServer(), r.hostId(), e));
+        }
+        return r.update(e, type, e instanceof LivingEntity le ? le.getHealth() : 0, present);
     }
 
     /** エンティティの取っ手（同じエンティティには同じ取っ手。写しはすぐに更新する）。 */
     EntityRef ref(Entity e) {
         String type = e == mob ? "Mob" : e instanceof Player ? "Player" : "Entity";
         EntityRef r = agent == null ? new EntityRef(type, e.getStringUUID()) : agent.handle(e.getStringUUID(), type);
-        double health = e instanceof LivingEntity le ? le.getHealth() : 0;
-        r.update(e, BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(), health, e.isAlive() && !e.isRemoved());
+        copy(r, e, (ServerLevel) mob.level());
         return r;
     }
 
@@ -497,7 +512,7 @@ public final class MobAi {
     @Nullable
     private Object resolve(Object v) {
         if (v instanceof EntityRef r) {
-            if (r.live() instanceof Entity e && e.isAlive() && !e.isRemoved()) return e;
+            if (r.live() instanceof Entity e && EntityViews.present(e, mob.level())) return e;
             Entity e = ((ServerLevel) mob.level()).getEntity(UUID.fromString(r.hostId()));
             return e != null && e.isAlive() ? e : null;
         }

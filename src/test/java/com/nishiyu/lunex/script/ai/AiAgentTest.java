@@ -547,8 +547,206 @@ class AiAgentTest {
     }
 
     // ==========================================
+    // 位置と名前（PH-2）
+    // ==========================================
+
+    private static final String GUEST = """
+            public class Program : AiScript {
+                Player? guest;
+                int calls;
+                public override Node Main(Mob mob) {
+                    Console.WriteLine(mob.Position?.X ?? -1);
+                    mob.Click += p => { guest = p; };
+                    mob.Command += name => {
+                        calls++;
+                        Console.WriteLine($"{name} {guest?.Name} {guest?.Health} {guest?.Position}");
+                    };
+                    return Bt.Priority(
+                        Bt.When(() => guest != null && guest.Position is Pos p && p.X > 10, Bt.Run(() => {
+                            var at = guest?.Position;
+                            return at != null ? mob.MoveTo(at) : mob.LookAround();
+                        })),
+                        Bt.When(() => guest?.Position == null, Bt.Run(() => mob.LookAround())));
+                }
+            }
+            """;
+
+    private static EntityRef guest(AiAgent a) {
+        EntityRef r = a.handle("66666666-0000-0000-0000-000000000000", "Player");
+        r.name("Alex");
+        r.moveTo(1, 64, 2);
+        r.update(null, "minecraft:player", 20, true);
+        return r;
+    }
+
+    /** 主スレッドの 1 tick（取っ手の写しを更新する代わりに {@code refresh} を呼ぶ）。 */
+    private static void tick(AiAgent a, long now, java.util.function.Consumer<EntityRef> refresh) {
+        a.setNow(now);
+        a.liveHandles().stream().filter(r -> r != a.self()).forEach(refresh);
+        if (!a.needsWork()) return;
+        a.dormantHandles().forEach(refresh);
+        a.work(Limits.DEFAULT.instanceBudget());
+    }
+
+    private static boolean tracked(AiAgent a, EntityRef r) {
+        return a.liveHandles().contains(r);
+    }
+
+    @Test
+    void positionsAreReadFromTheCopyAndMovementAloneDoesNotWakeTheAgent() {
+        AiAgent a = agent(define("test:guest", GUEST), 1);
+        pass(a);
+        pass(a);
+        assertEquals(AiAgent.State.ACTIVE, a.state(), a.failure());
+        assertTrue(a.condition(1), "相手がいない");
+        EntityRef g = guest(a);
+        a.post("Click", g);
+        pass(a);
+        assertFalse(a.condition(0));
+        assertFalse(a.condition(1));
+        long passes = a.conditionPasses();
+        long inputs = a.inputs();
+        g.moveTo(12, 64, 2);
+        assertFalse(g.update(null, "minecraft:player", 20, true), "位置だけの変化は知らせない");
+        assertFalse(a.needsWork());
+        assertEquals(inputs, a.inputs());
+        assertEquals(passes, a.conditionPasses());
+        a.post("Command", "here");
+        pass(a);
+        assertTrue(a.condition(0), "ほかの入力で計算し直すときは、今の位置を読む");
+        long run = a.requestRun(0);
+        pass(a);
+        AiAgent.ActResult act = a.takeActs().get(0);
+        assertEquals(run, act.requestId());
+        assertArrayEquals(new int[]{12, 64, 2}, AiValues.posOf(act.act().target()), act.act().toString());
+        // いなくなったら null。最後の位置は返さず、条件も計算し直す
+        assertTrue(g.update(null, "minecraft:player", 20, false));
+        a.markDirty();
+        pass(a);
+        assertFalse(a.condition(0));
+        assertTrue(a.condition(1));
+        assertEquals("Alex", g.name(), "名前は、いなくなっても残る");
+    }
+
+    /** 条件が読んでいる取っ手は、値が 200 tick 以上変わらなくても写しの更新から外さない（外すと、その後の変化で条件が起きない）。 */
+    @Test
+    void handlesReadByConditionsStayTracked() {
+        AiAgent a = agent(define("test:guest", GUEST), 1);
+        pass(a);
+        pass(a);
+        EntityRef g = guest(a);
+        a.post("Click", g);
+        for (int t = 1; t <= AiAgent.HANDLE_TTL * 3; t++) tick(a, t, r -> { });
+        assertTrue(tracked(a, g));
+        assertFalse(a.condition(1));
+        tick(a, AiAgent.HANDLE_TTL * 3 + 1, r -> {
+            if (r.update(null, "minecraft:player", 0, false)) a.markDirty();
+        });
+        assertTrue(a.condition(1), "いなくなったことに気付く");
+    }
+
+    /** 更新から外した取っ手も、スクリプトが読む tick の前に更新する。古い位置・体力は読ませない。 */
+    @Test
+    void unusedHandlesAreRefreshedBeforeTheScriptRunsAgain() {
+        AiAgent a = agent(define("test:keep", """
+                public class Program : AiScript {
+                    Entity? seen;
+                    bool near;
+                    public override Node Main(Mob mob) {
+                        mob.Click += p => { seen = p; };
+                        mob.Command += name => { near = seen?.Position is Pos p && p.X == 50 && seen?.Health == 7; };
+                        return Bt.When(() => near, Bt.Run(() => mob.LookAround()));
+                    }
+                }
+                """), 1);
+        pass(a);
+        pass(a);
+        EntityRef g = guest(a);
+        a.post("Click", g);
+        pass(a);
+        int[] refreshed = {0};
+        for (int t = 1; t <= AiAgent.HANDLE_TTL * 2; t++) {
+            tick(a, t, r -> refreshed[0]++);
+        }
+        assertFalse(tracked(a, g), "使わない取っ手は毎 tick 写さない");
+        assertTrue(refreshed[0] <= AiAgent.HANDLE_TTL + 1, "" + refreshed[0]);
+        assertEquals(List.of(g), a.dormantHandles());
+        a.post("Command", "look");
+        tick(a, AiAgent.HANDLE_TTL * 2 + 1, r -> {
+            r.moveTo(50, 64, 0);
+            r.update(null, "minecraft:player", 7, true);
+        });
+        assertTrue(a.condition(0), "動かす前に写した値を読む");
+        assertTrue(tracked(a, g), "読んだので、また毎 tick 写す");
+        assertEquals(List.of(), a.dormantHandles());
+        // 外れている間に同じ相手がまた来ても、別の取っ手を作らない（片方だけが古いままにならない）
+        for (int t = 1; t <= AiAgent.HANDLE_TTL * 2; t++) tick(a, AiAgent.HANDLE_TTL * 3L + t, r -> { });
+        assertFalse(tracked(a, g));
+        assertSame(g, a.handle(g.hostId(), "Player"));
+        assertEquals(List.of(), a.dormantHandles());
+    }
+
+    /** 保存するのは型と UUID だけ。復元の直後は「いない」で、写しが届いてから位置を返す。 */
+    @Test
+    void restoredHandlesHaveNoPositionUntilTheyAreFound() {
+        AiDefinition def = define("test:guest", GUEST);
+        AiAgent a = agent(def, 1);
+        pass(a);
+        a.post("Click", guest(a));
+        pass(a);
+        AiAgent b = agent(def, 1, a.save());
+        pass(b);
+        pass(b);
+        assertTrue(b.restored(), b.restoreNote());
+        assertTrue(b.condition(1), "見つけ直すまでは null");
+        EntityRef g = b.handle("66666666-0000-0000-0000-000000000000", "Player");
+        assertFalse(g.present());
+        assertFalse(g.nameChecked());
+        g.moveTo(30, 64, 0);
+        if (g.update(null, "minecraft:player", 20, true)) b.markDirty();
+        pass(b);
+        assertTrue(b.condition(0));
+    }
+
+    // ==========================================
     // 並列
     // ==========================================
+
+    /** 並列に動かしても、位置と名前は 1 スレッドと同じ。 */
+    @Test
+    void positionsReadInParallelMatchOneThread() {
+        AiDefinition def = define("test:guest", GUEST);
+        assertEquals(walk(def, 1), walk(def, 4));
+    }
+
+    private static List<String> walk(AiDefinition def, int threads) {
+        List<AiAgent> agents = new ArrayList<>();
+        for (int i = 0; i < 200; i++) agents.add(agent(def, i));
+        List<String> log = new ArrayList<>();
+        Random rnd = new Random(20261222);
+        try (AiRunner runner = new AiRunner(threads)) {
+            for (int step = 0; step < 30; step++) {
+                for (AiAgent a : agents) {
+                    EntityRef g = guest(a);
+                    g.moveTo(rnd.nextInt(20), 64, step);
+                    if (g.update(null, "minecraft:player", 20, rnd.nextInt(5) > 0)) a.markDirty();
+                    if (step == 2) a.post("Click", g);
+                    if (rnd.nextInt(3) == 0) a.post("Command", "x");
+                    if (rnd.nextInt(3) == 0) a.requestRun(0);
+                }
+                AiRunner.Result res = runner.run(agents.stream().filter(AiAgent::needsWork).toList(), Limits.DEFAULT.withTickBudget(Long.MAX_VALUE / 4));
+                assertTrue(res.deferred().isEmpty());
+                for (AiAgent a : agents) {
+                    assertEquals(AiAgent.State.ACTIVE, a.state(), a.failure());
+                    StringBuilder sb = new StringBuilder().append(a.condition(0)).append(a.condition(1));
+                    for (AiAgent.ActResult r : a.takeActs()) sb.append(r.act().spec()).append(java.util.Arrays.toString(AiValues.posOf(r.act().target())));
+                    log.add(sb.toString());
+                }
+            }
+        }
+        assertTrue(log.stream().anyMatch(l -> l.contains("[")), "位置を使った行動がある");
+        return log;
+    }
 
     @Test
     void parallelPassesGiveTheSameResultsAsOneThread() {

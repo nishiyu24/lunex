@@ -9,6 +9,7 @@ import com.nishiyu.lunex.script.lang.run.ScriptInstance;
 import com.nishiyu.lunex.script.lang.run.Snapshot;
 
 import java.util.ArrayDeque;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -127,7 +128,10 @@ public final class AiAgent implements ScriptHost {
     private final Set<String> subscribed = new LinkedHashSet<>();
 
     // ---- 個体の状態 ----
+    /** 毎 tick 写しを更新する取っ手。 */
     private final Map<String, EntityRef> handles = new HashMap<>();
+    /** しばらく使われず更新から外したが、スクリプトがまだ持っているかもしれない取っ手（個体を動かす前にだけ更新する）。 */
+    private final Map<String, WeakReference<EntityRef>> dormant = new HashMap<>();
     private final Map<String, Obs> observations = new LinkedHashMap<>();
     private final Map<Integer, Callback> callbacks = new HashMap<>();
     private long nextCallbackId = 1;
@@ -284,17 +288,36 @@ public final class AiAgent implements ScriptHost {
     public EntityRef handle(String uuid, String hostType) {
         EntityRef r = handles.get(uuid);
         if (r == null) {
-            r = new EntityRef(hostType, uuid);
+            WeakReference<EntityRef> old = dormant.remove(uuid);
+            r = old == null ? null : old.get(); // スクリプトが持っている取っ手と別のものを作らない
+            if (r == null) r = new EntityRef(hostType, uuid);
             handles.put(uuid, r);
         }
         r.touchedAt = now;
         return r;
     }
 
-    /** 写しを更新する取っ手（使われなくなった取っ手は外す。自分は外さない）。 */
+    /** 毎 tick 写しを更新する取っ手（使われなくなった取っ手は外す。自分と、今の条件が読んでいるものは外さない）。 */
     public List<EntityRef> liveHandles() {
-        handles.values().removeIf(r -> r != self && r.touchedAt < now - HANDLE_TTL);
+        for (Iterator<EntityRef> it = handles.values().iterator(); it.hasNext(); ) {
+            EntityRef r = it.next();
+            if (r == self || r.touchedAt >= now - HANDLE_TTL || r.condPass == conditionPass) continue;
+            it.remove();
+            dormant.put(r.hostId(), new WeakReference<>(r));
+        }
         return List.copyOf(handles.values());
+    }
+
+    /** 更新から外したが、スクリプトがまだ持っている取っ手。個体を動かす tick にだけ写しを更新する（古い値を読ませない）。 */
+    public List<EntityRef> dormantHandles() {
+        if (dormant.isEmpty()) return List.of();
+        List<EntityRef> out = new ArrayList<>(dormant.size());
+        for (Iterator<WeakReference<EntityRef>> it = dormant.values().iterator(); it.hasNext(); ) {
+            EntityRef r = it.next().get();
+            if (r == null) it.remove();
+            else out.add(r);
+        }
+        return out;
     }
 
     // ==========================================
@@ -693,7 +716,8 @@ public final class AiAgent implements ScriptHost {
     /** 取っ手が読まれた（写しを更新し続ける）。 */
     void touch(EntityRef r) {
         r.touchedAt = now;
-        handles.putIfAbsent(r.hostId(), r);
+        if (evaluatingConditions) r.condPass = conditionPass;
+        if (handles.putIfAbsent(r.hostId(), r) == null) dormant.remove(r.hostId());
     }
 
     // ==========================================

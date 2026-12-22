@@ -33,7 +33,9 @@
       <ul>
         <li><a href="#grid">Grid actions</a></li>
       </ul></li>
+      <li><a href="#blocks">Look at blocks and use chests</a></li>
       <li><a href="#fuel">Handle events and refuel</a></li>
+      <li><a href="#positions">Read positions and names</a></li>
       <li><a href="#commands">Direct shared AI</a></li>
       <li><a href="#recovery">Diagnose and resume</a></li>
     </ul>
@@ -192,6 +194,28 @@
 </code></pre>
 
 <p>A <code>Click</code> subscription receives empty-hand right-clicks. Sneak and right-click to open the inventory. Only the server knows about the subscription, so the client may briefly show the held item acting. The <code>Hurt</code> event fires only when the mob takes damage.</p>
+
+<h2 id="positions">Read positions and names</h2>
+
+<p>Right-click this mob and it walks to where you stood.</p>
+
+<pre><code class="language-csharp">public class Program : MobScript {
+    public override async Task Main(Mob mob) {
+        mob.Click += player =&gt; {
+            var target = player.Position;
+            if (target == null) {
+                return;
+            }
+            Server.Chat($"Coming, {player.Name}!");
+            mob.MoveTo(target.X, target.Y, target.Z);
+        };
+    }
+}
+</code></pre>
+
+<p>Every entity, including the mob itself, has a <code>Position</code>: the block at its feet, as a <code>Pos?</code>. It is <code>null</code> when the entity is dead or gone, in another dimension or in a chunk that is not loaded. Lunex never returns the last known position. Copy it into a local and check it for <code>null</code>, as above. For the mob that runs the program you can write <code>mob.Position!</code>.</p>
+
+<p><code>Name</code> belongs to <code>Player</code> only. When you have an <code>Entity</code>, test it first with <code>if (attacker is Player p)</code>. A name stays available after the player logs out if the server knows it. Otherwise it is an empty string.</p>
 
 <h2 id="commands">Direct shared AI</h2>
 

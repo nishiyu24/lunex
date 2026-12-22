@@ -609,8 +609,8 @@ namespace Lunex.MobApi
         Right
     }
 
-    /// <summary>ワールドのエンティティ（消えたものは null として扱う）
-    /// An entity in the world (removed ones count as null)</summary>
+    /// <summary>ワールドのエンティティ
+    /// An entity in the world</summary>
     public class Entity
     {
         private protected Entity()
@@ -624,6 +624,10 @@ namespace Lunex.MobApi
         /// <summary>体力
         /// Health</summary>
         public double Health => throw null!;
+
+        /// <summary>足元のブロックの位置。消えた・死んだ・別のディメンションにいる・読み込まれていないときは null です。共有 AI では tick ごとの写しで、位置が変わっただけでは条件を計算し直しません（距離の条件は mob.Near）。
+        /// The block position at the feet, or null if the entity is gone, dead, in another dimension or not loaded. In a shared AI this is a copy taken each tick, and movement alone does not re-evaluate conditions (use mob.Near for distance).</summary>
+        public Pos? Position => throw null!;
     }
 
     /// <summary>プレイヤー
@@ -633,6 +637,10 @@ namespace Lunex.MobApi
         private protected Player()
         {
         }
+
+        /// <summary>プレイヤーの名前。ログアウトした後も分かれば返し、分からなければ空文字列です。
+        /// The player's name. Still available after logout if the server knows it, otherwise an empty string.</summary>
+        public string Name => throw null!;
     }
 
     /// <summary>このプログラムが動かすモブ
@@ -886,8 +894,8 @@ namespace Lunex.AiApi
         }
     }
 
-    /// <summary>ワールドのエンティティ（消えたものは null として扱う）
-    /// An entity in the world (removed ones count as null)</summary>
+    /// <summary>ワールドのエンティティ
+    /// An entity in the world</summary>
     public class Entity
     {
         private protected Entity()
@@ -901,6 +909,10 @@ namespace Lunex.AiApi
         /// <summary>体力
         /// Health</summary>
         public double Health => throw null!;
+
+        /// <summary>足元のブロックの位置。消えた・死んだ・別のディメンションにいる・読み込まれていないときは null です。共有 AI では tick ごとの写しで、位置が変わっただけでは条件を計算し直しません（距離の条件は mob.Near）。
+        /// The block position at the feet, or null if the entity is gone, dead, in another dimension or not loaded. In a shared AI this is a copy taken each tick, and movement alone does not re-evaluate conditions (use mob.Near for distance).</summary>
+        public Pos? Position => throw null!;
     }
 
     /// <summary>プレイヤー
@@ -910,6 +922,10 @@ namespace Lunex.AiApi
         private protected Player()
         {
         }
+
+        /// <summary>プレイヤーの名前。ログアウトした後も分かれば返し、分からなければ空文字列です。
+        /// The player's name. Still available after logout if the server knows it, otherwise an empty string.</summary>
+        public string Name => throw null!;
     }
 
     /// <summary>このプログラムが動かすモブ

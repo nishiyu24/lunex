@@ -145,6 +145,34 @@ class MobNativesTest {
         }
     }
 
+    /** {@code Position} は {@code Pos?}（PH-2）。個別プログラムと共有 AI で同じ名前・同じ型。 */
+    @Test
+    void positionsAndNamesHaveTheSameTypesInMobProgramsAndSharedAi() {
+        String mob = "public class Program : MobScript {\n    void F(Mob mob, Player p, Entity? e) {\n        LINE\n    }\n    public override async Task Main(Mob mob) { await Wait(1); }\n}\n";
+        String ai = "public class Program : AiScript {\n    void F(Mob mob, Player p, Entity? e) {\n        LINE\n    }\n    public override Node Main(Mob mob) => Bt.Run(() => mob.LookAround());\n}\n";
+        for (String ok : List.of(
+                "Pos? at = mob.Position; if (at != null) Console.WriteLine(at.X);",
+                "if (p.Position is Pos at) Console.WriteLine($\"{p.Name} {at.X} {at.Y} {at.Z}\");",
+                "Console.WriteLine(mob.Position!.X + (e?.Position?.Y ?? 0));",
+                "Console.WriteLine(p.Position == mob.Position);",
+                "string name = p.Name; if (e is Player q) name = q.Name; Console.WriteLine(name);")) {
+            for (String[] t : new String[][]{{mob, "MOB"}, {ai, "AI"}}) {
+                LunexScript.Analysis a = LunexScript.analyze(t[0].replace("LINE", ok), LEDGER.declarations(LEDGER.full(HostKind.valueOf(t[1]))));
+                assertEquals(List.of(), a.diagnostics().stream().map(d -> d.code().id()).toList(), t[1] + " " + ok);
+            }
+        }
+        for (String[] bad : new String[][]{
+                {"Pos at = mob.Position;", "possibly_null"}, // null になりうる
+                {"Console.WriteLine(mob.Position.X);", "possibly_null"},
+                {"Console.WriteLine(e!.Name);", "unknown_property"}, // 名前はプレイヤーだけ
+                {"Console.WriteLine(mob.Name);", "unknown_property"}}) {
+            for (String[] t : new String[][]{{mob, "MOB"}, {ai, "AI"}}) {
+                LunexScript.Analysis a = LunexScript.analyze(t[0].replace("LINE", bad[0]), LEDGER.declarations(LEDGER.full(HostKind.valueOf(t[1]))));
+                assertEquals(List.of(bad[1]), a.diagnostics().stream().map(d -> d.code().id()).toList(), t[1] + " " + bad[0]);
+            }
+        }
+    }
+
     @Test
     void aGridMoveThatWasWaitingWhenSavedResumesAsFalse() {
         MobHost host = new MobHost(null);

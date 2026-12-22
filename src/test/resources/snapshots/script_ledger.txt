@@ -240,6 +240,10 @@ property Entity.Type : string  [lunex:entities]
     block value | 種類の ID | type ID
 property Entity.Health : double  [lunex:entities]
     block value | 体力 | health
+property Entity.Position : Pos?  [lunex:entities]
+    block value | 位置 | position
+property Player.Name : string  [lunex:entities]
+    block value | 名前 | name
 event Mob.Hurt : Action<double, string, Entity?>  [lunex:entities]
     block event | 攻撃を受けたとき | when hurt
 event Mob.Click : Action<Player>  [lunex:entities]
@@ -377,6 +381,10 @@ property Entity.Type : string  [lunex:entities]
     block value | 種類の ID | type ID
 property Entity.Health : double  [lunex:entities]
     block value | 体力 | health
+property Entity.Position : Pos?  [lunex:entities]
+    block value | 位置 | position
+property Player.Name : string  [lunex:entities]
+    block value | 名前 | name
 event Mob.Hurt : Action<double, string, Entity?>  [lunex:entities]
     block event | 攻撃を受けたとき | when hurt
 event Mob.Click : Action<Player>  [lunex:entities]

@@ -31,7 +31,11 @@
     <ul class="toc">
       <li><a href="#assign">Assign a definition</a></li>
       <li><a href="#files">Files and reloading</a></li>
-      <li><a href="#write">Build a tree</a></li>
+      <li><a href="#write">Build a tree</a>
+        <ul>
+        <li><a href="#positions">Positions</a></li>
+        </ul>
+      </li>
       <li><a href="#boss">Boss</a></li>
       <li><a href="#npc">NPC</a></li>
       <li><a href="#maid">Maid</a></li>
@@ -106,6 +110,25 @@
 </tbody></table></div>
 
 <p>The main thread observes and changes the world. Workers evaluate script callbacks at the end of a tick using those observations. Decisions lag by about one tick. An action requested through <code>Bt.Run</code> starts on the following tick. Idle mobs skip script work until an event, action or observed value changes.</p>
+
+<h3 id="positions">Positions</h3>
+
+<p>Read <code>Position</code> on any entity and <code>Name</code> on a player, as in <a href="mob-programs.html#positions">individual programs</a>. This mob remembers where it started and walks back there after each fight.</p>
+
+<pre><code class="language-csharp">public class Sentry : AiScript {
+    public override Node Main(Mob mob) {
+        var post = mob.Position;
+        Entity? enemy = null;
+        mob.Sense("@monster", radius: 12, found: e =&gt; { enemy = e; }, lost: e =&gt; { enemy = null; });
+        return Bt.Priority(
+            Bt.When(() =&gt; enemy != null, Bt.Run(() =&gt; enemy != null ? mob.AttackMelee(enemy) : mob.LookAround())),
+            Bt.Run(() =&gt; post != null ? mob.MoveTo(post) : mob.LookAround())
+        );
+    }
+}
+</code></pre>
+
+<p>A position is a copy taken once per tick. Movement alone does not re-evaluate a condition, because that would run every mob’s script on every tick. A condition that compares positions therefore keeps its old result until something else changes. Use <code>mob.Near(target)</code> when a condition depends on distance. A position that becomes <code>null</code> does re-evaluate conditions.</p>
 
 <h2 id="boss">Boss · switch attacks at half health</h2>
 
@@ -315,7 +338,7 @@ public class Maid : AiScript {
 }
 </code></pre>
 
-<p>The three local variables replace string keys, so a typo is a compile error. The main thread checks proximity each tick and only wakes the script when the result changes. Stay holds the current position. To return to a specific place after combat, mark it with a block and use <code>mob.FindBlock</code> as in the <a href="#npc">NPC example</a>.</p>
+<p>The three local variables replace string keys, so a typo is a compile error. The main thread checks proximity each tick and only wakes the script when the result changes. Stay holds the current position. To return to a specific place after combat, <a href="#positions">remember its position</a>.</p>
 
 <h2 id="limits">Troubleshooting and limits</h2>
 
@@ -327,7 +350,7 @@ public class Maid : AiScript {
 <tr><td>The AI stops</td><td><code>/lunex ai status &lt;mob&gt;</code> reports version, status, reason and branch. Fix and save the definition or run <code>/lunex ai reset &lt;mob&gt;</code>. Runtime and synchronous budget errors affect that mob alone.</td></tr>
 <tr><td>Many mobs respond late</td><td>The limits are 10,000 instructions per call, 20,000 per mob per tick and 200,000 in total per tick. Mobs deferred by the global limit run on the next tick.</td></tr>
 <tr><td>Loading reruns <code>Main</code></td><td>The tree and variables normally resume. State saved by an older Lunex version restarts from <code>Main</code>. Keep nodes and actions out of fields because these values prevent restoration. Return the tree from <code>Main</code>.</td></tr>
-<tr><td>A script needs coordinates</td><td>Entity handles expose health and type. Use <code>mob.Near</code> for distance and <code>mob.FindBlock</code> for landmarks.</td></tr>
+<tr><td>A script needs coordinates</td><td>Read <a href="#positions"><code>Position</code></a>. Use <code>mob.Near</code> for distance in conditions and <code>mob.FindBlock</code> for landmarks.</td></tr>
 <tr><td>Mobs need to coordinate</td><td>Variables are private to each mob and cannot be inspected externally. Use <code>/lunex ai command</code>, an individual program’s <code>mob.SendCommand</code> or an add-on’s <code>MobAi.fire</code>.</td></tr>
 </tbody></table></div>
 </article>

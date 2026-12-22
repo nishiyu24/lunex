@@ -132,6 +132,101 @@ public class SharedAiGameTests {
     }
 
     // ==========================================
+    // 位置と名前（PH-2）
+    // ==========================================
+
+    private static final String GREETER = """
+            public class Program : AiScript {
+                Player? guest;
+                string state = "";
+                public override Node Main(Mob mob) {
+                    var home = mob.Position;
+                    mob.Click += p => { guest = p; state = p.Name; };
+                    return Bt.Priority(
+                        Bt.Named("lost", Bt.When(() => guest != null && guest.Position == null && guest.Name == state, Bt.Run(() => mob.Wait(ticks: 0)))),
+                        Bt.Named("met", Bt.When(() => guest?.Position is Pos p && p.Y == home?.Y, Bt.Run(() => mob.Wait(ticks: 0)))),
+                        Bt.Named("alone", Bt.When(() => home != null, Bt.Run(() => mob.Wait(ticks: 0)))));
+                }
+            }
+            """;
+
+    /** 共有 AI でも同じ名前で読める。相手が別のディメンションへ移ると、位置は null になり条件が起きる（200 tick 変化がなかった後でも）。 */
+    @GameTest(template = TEMPLATE, timeoutTicks = 400)
+    @SuppressWarnings("removal")
+    public static void sharedAiSeesPositionsAndNoticesADimensionChange(GameTestHelper helper) {
+        String id = "test:greeter_" + System.nanoTime();
+        AiDefinitions.putForTest(id, GREETER);
+        helper.assertTrue(AiDefinitions.get(id) != null, "定義: " + AiDefinitions.problem(id));
+        CustomBioMobEntity m = mob(helper, new BlockPos(3, 2, 3), id);
+        net.minecraft.server.level.ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        net.minecraft.server.level.ServerLevel nether = helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        BlockPos at = helper.absolutePos(new BlockPos(1, 2, 1));
+        long[] met = {-1};
+        int[] phase = {0};
+        helper.succeedWhen(() -> {
+            helper.assertTrue(m.ai.isRunning(), m.ai.describe());
+            if (phase[0] == 0) {
+                helper.assertTrue(inPath(m, "alone"), "自分の位置が読める: " + m.brain.runningPath());
+                player.setPos(at.getX() + 0.5, m.getBlockY(), at.getZ() + 0.5);
+                m.ai.fire("Click", player);
+                phase[0] = 1;
+            }
+            if (phase[0] == 1) {
+                helper.assertTrue(inPath(m, "met"), "相手の位置が読める: " + m.brain.runningPath());
+                if (met[0] < 0) met[0] = helper.getTick();
+                helper.assertTrue(helper.getTick() > met[0] + 220, "写しの更新が外れる長さだけ待つ");
+                player.teleportTo(nether, 0.5, 100, 0.5, 0, 0);
+                phase[0] = 2;
+            }
+            helper.assertTrue(inPath(m, "lost"), "位置が null になり、名前は残る: " + m.brain.runningPath());
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            AiDefinitions.putForTest(id, null);
+        });
+    }
+
+    /** 長く読まれず毎 tick の写しから外れた取っ手も、次に読むときは今の位置（古い位置を返さない）。 */
+    @GameTest(template = TEMPLATE, timeoutTicks = 400)
+    public static void anUnusedHandleGivesItsCurrentPositionWhenReadAgain(GameTestHelper helper) {
+        String id = "test:keeper_" + System.nanoTime();
+        AiDefinitions.putForTest(id, """
+                public class Program : AiScript {
+                    Entity? seen;
+                    string state = "wait";
+                    int first;
+                    public override Node Main(Mob mob) {
+                        mob.Hurt += (amount, source, attacker) => { seen = attacker; first = seen?.Position?.X ?? 0; };
+                        mob.Command += name => { state = seen?.Position is Pos p ? (p.X == first + 2 ? "moved" : "stale") : "none"; };
+                        return Bt.Priority(
+                            Bt.Named("moved", Bt.When(() => state == "moved", Bt.Run(() => mob.Wait(ticks: 0)))),
+                            Bt.Named("stale", Bt.When(() => state == "stale", Bt.Run(() => mob.Wait(ticks: 0)))),
+                            Bt.Named("waiting", Bt.Run(() => mob.Wait(ticks: 0))));
+                    }
+                }
+                """);
+        helper.assertTrue(AiDefinitions.get(id) != null, "定義: " + AiDefinitions.problem(id));
+        CustomBioMobEntity m = mob(helper, new BlockPos(5, 2, 5), id);
+        Husk husk = dummy(helper, new BlockPos(1, 2, 1));
+        long[] at = {-1};
+        boolean[] asked = {false};
+        helper.succeedWhen(() -> {
+            helper.assertTrue(m.ai.isRunning() && !inPath(m, "stale"), "古い位置を読まない: " + m.brain.runningPath());
+            if (at[0] < 0) {
+                m.ai.fire("Hurt", 1.0, "test", husk);
+                at[0] = helper.getTick();
+            }
+            helper.assertTrue(helper.getTick() > at[0] + 230, "外れるまで待つ");
+            if (!asked[0]) {
+                helper.assertTrue(m.ai.agent().dormantHandles().size() == 1, "毎 tick の写しから外れた");
+                husk.setPos(husk.getX() + 2, husk.getY(), husk.getZ());
+                m.ai.command("look");
+                asked[0] = true;
+            }
+            helper.assertTrue(inPath(m, "moved"), "今の位置: " + m.brain.runningPath());
+            AiDefinitions.putForTest(id, null);
+        });
+    }
+
+    // ==========================================
     // 失敗
     // ==========================================
 

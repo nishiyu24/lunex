@@ -11,7 +11,9 @@ import com.nishiyu.lunex.bio.entity.grid.GridView;
 import com.nishiyu.lunex.script.ScriptDirections;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.ai.AiDefinitions;
+import com.nishiyu.lunex.script.ai.AiValues;
 import com.nishiyu.lunex.script.ai.EntityRef;
+import com.nishiyu.lunex.script.ai.EntityViews;
 import com.nishiyu.lunex.script.lang.run.HostOp;
 import com.nishiyu.lunex.script.lang.run.NativeCall;
 import com.nishiyu.lunex.script.lang.run.Natives;
@@ -159,6 +161,17 @@ final class MobNatives implements ScriptLedger.Binder {
         fn("Entity.Health", c -> {
             Entity e = host(c).live((EntityRef) c.receiver());
             return e instanceof LivingEntity le && !e.isRemoved() ? (double) le.getHealth() : 0.0;
+        });
+        fn("Entity.Position", c -> {
+            MobHost h = host(c);
+            BlockPos p = EntityViews.position(h.live((EntityRef) c.receiver()), h.mob().level());
+            return p == null ? null : AiValues.pos(p.getX(), p.getY(), p.getZ());
+        });
+        fn("Player.Name", c -> {
+            MobHost h = host(c);
+            EntityRef r = (EntityRef) c.receiver();
+            if (r.name().isEmpty()) r.name(EntityViews.playerName(h.mob().getServer(), r.hostId(), h.live(r)));
+            return r.name();
         });
     }
 
