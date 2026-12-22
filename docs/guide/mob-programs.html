@@ -58,18 +58,18 @@
 <article>
 <p class="eyebrow">Scripting guide</p>
 <h1>Mob programs</h1>
-<p class="lead">Use Program Control to give a single BioMob a sequence of jobs. The program can dig, move, refuel and send commands to a <a href="shared-ai.html">shared AI</a>.</p>
+<p class="lead">Use Program Control to give a single BioMob a sequence of jobs. The program can dig, move, look at the blocks around it, use chests, refuel and send commands to a <a href="shared-ai.html">shared AI</a>.</p>
 
 <h2 id="setup">Choose a program</h2>
 
 <ol>
   <li>Give the BioMob the <code>mechanical</code> behavior, displayed as <strong>Program Control</strong>. Other mobs refuse to boot and report the reason in <code>LastError</code>.</li>
   <li>Open <strong>Files</strong> in the mob settings. The default workspace is <code>biomob_&lt;first 8 UUID characters&gt;</code>. You can also edit it from the browser’s entity page.</li>
-  <li>Create <code>New_File.cs</code> from the template or right-click and choose <strong>Grid Sample</strong> to create <code>grid_miner.cs</code>. Select a startup file with <code>set_startup</code>. A missing extension becomes <code>.cs</code>.</li>
+  <li>Create <code>New_File.cs</code> from the template or right-click and choose <strong>Grid Sample</strong> to create <code>grid_miner.cs</code> and <code>ore_miner.cs</code>. Select a startup file with <code>set_startup</code>. A missing extension becomes <code>.cs</code>.</li>
   <li>Select <strong>Boot</strong>. The host compiles the file and calls <code>public override async Task Main(Mob mob)</code> once. The argument identifies the mob running this program.</li>
 </ol>
 
-<p class="note"><strong>Current limits</strong> · A mob program cannot inspect blocks, use chests, read its position or message a machine. See <a href="troubleshooting.html#limits">what you cannot do yet</a> for alternatives.</p>
+<p class="note"><strong>Current limits</strong> · A mob program cannot read its position or message a machine. See <a href="troubleshooting.html#limits">what you cannot do yet</a> for alternatives.</p>
 
 <p>When <code>Main</code> returns with no waits or subscriptions, the program ends. The grid lock and any <code>MoveTo</code> destination remain. <strong>Stop</strong> and <strong>Reboot</strong> cancel grid work, clear the destination and remove the previous program tree, while preserving the grid lock. Clearing memory also discards execution state that could not be restored.</p>
 
@@ -105,6 +105,65 @@
   <li>Movement and turns take six ticks. Digging depends on block hardness. The script receives the result on its turn in the completion tick. Placement completes immediately and reports the result on the next script turn.</li>
   <li><code>mob.MoveTo(x, y, z)</code> exits grid mode and lets the mechanical behavior walk toward a destination.</li>
 </ul>
+
+<h2 id="blocks">Look at blocks and use chests</h2>
+
+<p>A mob can look at the blocks next to it and move items to and from the container beside it. This program harvests ripe wheat on the left and stores everything from slot 2 onward in a chest behind the mob.</p>
+
+<pre><code class="language-csharp">public class Program : MobScript {
+    const int LOOT = 2;
+
+    public override async Task Main(Mob mob) {
+        while (true) {
+            if (mob.GetBlockState(Direction.Left, "age") == "7") {
+                await mob.Dig(0, LOOT, Direction.Left);
+            }
+            for (int slot = LOOT; slot &lt;= mob.GetInventorySize(); slot++) {
+                if (mob.GetItemCount(slot) == 0) {
+                    continue;
+                }
+                if (await mob.PushItem(Direction.Back, slot, 64) == 0) {
+                    Console.WriteLine($"Could not store slot {slot}: {mob.GetLastGridError()}");
+                }
+            }
+            await Wait(100);
+        }
+    }
+}
+</code></pre>
+
+<h3 id="look">Blocks</h3>
+
+<ul>
+  <li><code>mob.GetBlockName(direction)</code> returns an ID such as <code>minecraft:stone</code>. Air of any kind is <code>minecraft:air</code>.</li>
+  <li><code>mob.IsBlock(direction, block)</code> accepts an ID or a tag, such as <code>#c:ores</code>. An ID that no mod registers is an error with a position. A tag that nothing uses is simply <code>false</code>.</li>
+  <li><code>mob.GetBlockState(direction, property)</code> returns values such as <code>age</code>, <code>facing</code> or <code>lit</code> as text, or <code>null</code> if the block has no such state.</li>
+  <li>The last argument, <code>height</code>, counts blocks up from the feet. <code>Dig</code> clears a column as tall as the mob, so check <code>height: 1</code> as well before digging with a mob two blocks tall.</li>
+  <li>The mob sees only the blocks it could dig. Anything else, including a height above its head or an unloaded chunk, counts as air. A wrong <code>height</code> therefore gives no error.</li>
+</ul>
+
+<h3 id="containers">Chests and other containers</h3>
+
+<ul>
+  <li><code>mob.PushItem(direction, slot, count)</code> puts items in, and <code>mob.PullItem(direction, containerSlot, count)</code> takes them out. Both return a <code>Task&lt;int&gt;</code> with the number that moved, which can be less than <code>count</code>. <code>PullItem</code> moves one stack at most.</li>
+  <li>Each transfer is one grid action. It enters grid mode, finishes on the mob’s next tick and uses no energy. A second transfer started without waiting for the first returns <code>0</code> with <code>busy</code>.</li>
+  <li>The container must be at foot height, directly above the head or directly below the feet.</li>
+  <li>The side the mob touches decides which slots it can use. For a furnace, stand above it to insert ingredients, beside it to insert fuel and below it to take results. Containers from other mods work if they support item automation.</li>
+  <li><code>mob.GetContainerSize(direction)</code> returns <code>0</code> when there is no container. Only the first 512 slots are visible. <code>mob.GetContainerItem(direction, slot)</code> returns the item in one slot.</li>
+  <li>After a <code>0</code>, <code>mob.GetLastGridError()</code> returns <code>no_container</code>, <code>container_full</code>, <code>inventory_full</code>, <code>empty_slot</code>, <code>not_extractable</code>, <code>invalid_slot</code>, <code>busy</code> or <code>aborted</code>. A container that refuses the item also reports <code>container_full</code>.</li>
+</ul>
+
+<h3 id="ore-miner">Mine only ore</h3>
+
+<p>The <code>ore_miner.cs</code> sample walks along a tunnel, digs the ore around it, returns to its chest when it runs out of space and then continues.</p>
+
+<ol>
+  <li>Stand the mob at the entrance of a tunnel that is wide enough for it. Place a chest next to the mob, on the side opposite the tunnel. The mob turns by itself until the chest is behind it.</li>
+  <li>Put a pickaxe in slot 1 and fuel, such as coal, in slot 2.</li>
+  <li>Boot <code>ore_miner.cs</code>. The mob walks up to 32 blocks, or until something other than ore blocks the way, then stores everything and stops.</li>
+</ol>
+
+<p>A mob two blocks tall digs the whole column when either block is ore, so some stone ends up in the chest. If the chest is full, the mob stops beside it and keeps the remaining items.</p>
 
 <h2 id="fuel">Handle events and refuel</h2>
 
@@ -158,7 +217,7 @@
 
 <p>The dashboard’s <code>LastError</code> shows up to five boot errors with line and column numbers. The player who booted the program also receives a notification. Enable <strong>DebugLog</strong> to send <code>Console.WriteLine</code> output and errors to players within ten blocks. A runtime error stops the affected task while other subscriptions continue.</p>
 
-<p>World saves store variables, waits and subscriptions in the mob’s <code>LunexScript</code> NBT. A valid snapshot resumes on the first tick after joining the world. An interrupted grid action returns <code>false</code>. Handle that case before assuming the mob moved.</p>
+<p>World saves store variables, waits and subscriptions in the mob’s <code>LunexScript</code> NBT. A valid snapshot resumes on the first tick after joining the world. A grid action that had finished keeps its result. One that was still running returns <code>false</code>, or <code>0</code> for a chest transfer, and <code>mob.GetLastGridError()</code> returns <code>aborted</code>. The mob is back where that action started and no items have moved, so the program can try again.</p>
 
 <p class="note">If the file changed, disappeared, contained an unsavable value or was saved by an older Lunex version, the program stays stopped. Read <code>LastError</code> before rebooting. A fresh <code>Main</code> can consume fuel or transfer items again.</p>
 

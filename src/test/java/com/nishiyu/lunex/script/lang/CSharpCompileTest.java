@@ -120,6 +120,7 @@ class CSharpCompileTest {
         while (m.find()) out.add(new Program("templates.js #" + (++n), HostKind.MACHINE, m.group(1)));
         for (HostKind h : HostKind.values()) out.add(new Program("template " + h.id(), h, ScriptEditorService.template(h)));
         out.add(new Program("MobGridController.SAMPLE_PROGRAM", HostKind.MOB, MobGridController.MobGridTemplates.SAMPLE_PROGRAM));
+        out.add(new Program("MobGridController.ORE_SAMPLE_PROGRAM", HostKind.MOB, MobGridController.MobGridTemplates.ORE_SAMPLE_PROGRAM));
         return out;
     }
 }

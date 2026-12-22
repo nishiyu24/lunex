@@ -155,6 +155,20 @@ function Mob.TurnLeft : Task<bool> ()  [lunex:mob_program]
 function Mob.TurnRight : Task<bool> ()  [lunex:mob_program]
 function Mob.Dig : Task<bool> (int toolSlot, int recoverySlot, Direction direction)  [lunex:mob_program]
 function Mob.Place : Task<bool> (int slot, Direction direction)  [lunex:mob_program]
+function Mob.GetBlockName : string (Direction direction, int height = 0)  [lunex:mob_program]
+    block value | {direction} のブロックの ID（高さ {height}） | block ID at {direction} (height {height})
+function Mob.IsBlock : bool (Direction direction, string block, int height = 0)  [lunex:mob_program]
+    block condition | {direction} のブロックが {block}（高さ {height}） | block at {direction} is {block} (height {height})
+function Mob.GetBlockState : string? (Direction direction, string property, int height = 0)  [lunex:mob_program]
+    block value | {direction} のブロックの状態 {property}（高さ {height}） | state {property} of the block at {direction} (height {height})
+function Mob.GetContainerSize : int (Direction direction)  [lunex:mob_program]
+    block value | {direction} の容器のスロット数 | slot count of the container at {direction}
+function Mob.GetContainerItem : Item? (Direction direction, int slot)  [lunex:mob_program]
+    block value | {direction} の容器のスロット {slot} のアイテム | item in slot {slot} of the container at {direction}
+function Mob.PushItem : Task<int> (Direction direction, int slot, int count)  [lunex:mob_program]
+    block value await | スロット {slot} から {count} 個を {direction} の容器に入れる | put {count} from slot {slot} into the container at {direction}
+function Mob.PullItem : Task<int> (Direction direction, int containerSlot, int count)  [lunex:mob_program]
+    block value await | {direction} の容器のスロット {containerSlot} から {count} 個を取り出す | take {count} from slot {containerSlot} of the container at {direction}
 function Mob.GetFacing : Direction ()  [lunex:mob_program]
 function Mob.IsGridLocked : bool ()  [lunex:mob_program]
 function Mob.ReleaseGrid : void ()  [lunex:mob_program]

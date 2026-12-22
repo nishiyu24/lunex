@@ -7,6 +7,7 @@ import com.nishiyu.lunex.bio.entity.bt.BehaviorTree;
 import com.nishiyu.lunex.bio.entity.grid.GridMath;
 import com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection;
 import com.nishiyu.lunex.bio.entity.grid.GridMath.GridInventory;
+import com.nishiyu.lunex.bio.entity.grid.GridView;
 import com.nishiyu.lunex.script.ScriptDirections;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.ai.AiDefinitions;
@@ -26,6 +27,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.items.IItemHandler;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -44,6 +47,8 @@ import java.util.function.Function;
  *   <li>グリッドの動作（{@code forward}・{@code back}・{@code up}・{@code down}・{@code turnLeft}・{@code turnRight}・{@code dig}・{@code place}）は
  *       外部の処理（{@link HostOp}）として始め、{@code Task<bool>} を返す。動作はモブの tick で進み、終わると次のスクリプトの tick に結果が届く。
  *       {@code place} は即時に終わるが、形をそろえて同じく {@code Task<bool>}</li>
+ *   <li>隣のブロックと容器を見る関数（PH-1）は読むだけ。見えない所は「何もない」（空気・0・{@code null}）を返し、{@code GetLastGridError} を変えない</li>
+ *   <li>容器との出し入れ（{@code pushItem}・{@code pullItem}）はグリッドの動作 1 回で、動いた数の {@code Task<int>} を返す</li>
  *   <li>スロット番号は 1 から。範囲外は失敗の値（0・{@code false}・{@code null}）。個数が負なら位置付きの誤り</li>
  *   <li>関数はホストのモブに対して働く（受け手の {@code mob} はこのモブだけ）</li>
  * </ul>
@@ -57,6 +62,8 @@ final class MobNatives implements ScriptLedger.Binder {
         entities();
         movement();
         grid();
+        blocks();
+        containers();
         inventory();
         ai();
     }
@@ -185,16 +192,30 @@ final class MobNatives implements ScriptLedger.Binder {
     /** グリッドの動作を始め、終わったら結果が届く {@code Task<bool>} を返す。 */
     private static Object await(NativeCall c, Function<CustomBioMobEntity, CompletableFuture<Boolean>> starter) {
         CustomBioMobEntity mob = mob(c);
+        MobHost host = host(c);
         HostOp op = c.beginHostOp(MobHost.GRID_OP, c.name());
         CompletableFuture<Boolean> f = mob.isRemoved() ? CompletableFuture.completedFuture(false) : starter.apply(mob);
         // 完了はモブの tick（主スレッド）。止めた・復元した後の完了は、世代が違うので捨てられる
-        f.whenComplete((v, ex) -> op.complete(ex == null && Boolean.TRUE.equals(v)));
+        f.whenComplete((v, ex) -> host.finish(op, ex == null && Boolean.TRUE.equals(v)));
         return op.task();
     }
 
     private static Object done(NativeCall c, boolean value) {
         HostOp op = c.beginHostOp(MobHost.GRID_OP, c.name());
-        op.complete(value);
+        host(c).finish(op, value);
+        return op.task();
+    }
+
+    /** 容器との出し入れを始め、動いた数が届く {@code Task<int>} を返す。 */
+    private static Object transfer(NativeCall c, boolean push) {
+        CustomBioMobEntity mob = mob(c);
+        Direction dir = direction(c, 0, mob);
+        int count = count(c, 2);
+        int slot = push ? slot(c, 1) : Math.max(-1, c.intArg(1) - 1); // 容器のスロットの上限は、動かすときに確かめる
+        HostOp op = c.beginHostOp(MobHost.TRANSFER_OP, c.name());
+        MobHost host = host(c);
+        CompletableFuture<Integer> f = mob.isRemoved() ? CompletableFuture.completedFuture(0) : mob.grid.requestTransfer(push, slot, dir, count);
+        f.whenComplete((v, ex) -> host.finish(op, ex == null && v != null ? v : 0));
         return op.task();
     }
 
@@ -247,8 +268,57 @@ final class MobNatives implements ScriptLedger.Binder {
     }
 
     // ==========================================
+    // 隣のブロックと容器（PH-1）
+    // ==========================================
+
+    private static BlockState block(NativeCall c, int heightArg) {
+        CustomBioMobEntity mob = mob(c);
+        return GridView.block(mob, direction(c, 0, mob), c.has(heightArg) ? c.intArg(heightArg) : 0);
+    }
+
+    private void blocks() {
+        fn("Mob.GetBlockName", c -> GridView.name(block(c, 1)));
+        fn("Mob.IsBlock", c -> {
+            try {
+                return GridView.matches(block(c, 2), c.stringArg(1));
+            } catch (IllegalArgumentException e) {
+                throw hostError(c, e.getMessage());
+            }
+        });
+        fn("Mob.GetBlockState", c -> GridView.property(block(c, 2), c.stringArg(1)));
+    }
+
+    private static IItemHandler container(NativeCall c) {
+        CustomBioMobEntity mob = mob(c);
+        return GridView.container(mob, direction(c, 0, mob));
+    }
+
+    private void containers() {
+        fn("Mob.GetContainerSize", c -> {
+            IItemHandler h = container(c);
+            return h == null ? 0 : GridView.slots(h);
+        });
+        fn("Mob.GetContainerItem", c -> {
+            IItemHandler h = container(c);
+            int index = h == null ? -1 : GridMath.toSlotIndex(c.intArg(1), GridView.slots(h));
+            return index < 0 ? null : item(h.getStackInSlot(index));
+        });
+        fn("Mob.PushItem", c -> transfer(c, true));
+        fn("Mob.PullItem", c -> transfer(c, false));
+    }
+
+    // ==========================================
     // インベントリ
     // ==========================================
+
+    /** {@code Item} の値（空なら null）。 */
+    private static Object item(ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("Name", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        item.put("Count", stack.getCount());
+        return Values.fromJava(item);
+    }
 
     private void inventory() {
         fn("Mob.GetInventorySize", c -> mob(c).inventory.getContainerSize());
@@ -258,13 +328,7 @@ final class MobNatives implements ScriptLedger.Binder {
         });
         fn("Mob.GetItemDetail", c -> {
             int index = slot(c, 0);
-            if (index < 0) return null;
-            ItemStack stack = mob(c).inventory.getItem(index);
-            if (stack.isEmpty()) return null;
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("Name", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-            item.put("Count", stack.getCount());
-            return Values.fromJava(item);
+            return index < 0 ? null : item(mob(c).inventory.getItem(index));
         });
         fn("Mob.TransferTo", c -> {
             int max = count(c, 2);

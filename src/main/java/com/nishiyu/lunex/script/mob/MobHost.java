@@ -6,6 +6,7 @@ import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.script.ai.EntityRef;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.Source;
+import com.nishiyu.lunex.script.lang.run.HostOp;
 import com.nishiyu.lunex.script.lang.run.HostValue;
 import com.nishiyu.lunex.script.lang.run.Limits;
 import com.nishiyu.lunex.script.lang.run.ScriptError;
@@ -25,9 +26,13 @@ import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -39,7 +44,7 @@ import java.util.UUID;
  *   <li><b>実行</b>: スクリプトはサーバーの tick の終わりに主スレッドで進む（{@link MobScripts}）。ホストの関数はその場でモブを読み書きする。
  *       グリッドの動作は {@code Task<bool>} を返し、モブの tick で動作が終わると結果が届く</li>
  *   <li><b>保存</b>: ワールドの保存で実行状態をエンティティの NBT に書き、読み込み後に続きから動かす（{@code Main} をやり直さない）。戻せないときは
- *       止めたままにし、理由を {@code LastError} に書く。グリッドの動作の待ちは {@code false} で返す</li>
+ *       止めたままにし、理由を {@code LastError} に書く。途中だったグリッドの動作は {@code false}（出し入れは 0）で返す</li>
  *   <li><b>除去</b>: 除去・アンロードで実行状態を解放する（スレッドはない。待っているグリッドの動作の結果は捨てる）</li>
  * </ul>
  */
@@ -55,6 +60,8 @@ public final class MobHost implements ScriptHost {
     public static final String TAG = "LunexScript";
     /** グリッドの動作の外部の処理の種類。 */
     static final String GRID_OP = "grid";
+    /** 容器との出し入れの外部の処理の種類（結果は動いた数。PH-1）。 */
+    static final String TRANSFER_OP = "grid_transfer";
 
     private final CustomBioMobEntity mob;
     private State state = State.STOPPED;
@@ -69,6 +76,10 @@ public final class MobHost implements ScriptHost {
     /** 戻せなかった実行状態（次に起動するまで NBT に残す）。 */
     private CompoundTag rejected;
     private boolean disposed;
+    /** 終わったが、まだスクリプトに届いていない動作の結果。保存に含め、「動いたのに失敗」と返さない。 */
+    private final Map<HostOp, Object> finished = new LinkedHashMap<>();
+    /** 復元している間だけ、保存の時点で終わっていた動作の結果（外部の処理の ID → 値）。 */
+    private Map<Long, Integer> restoredResults = Map.of();
 
     public MobHost(CustomBioMobEntity mob) {
         this.mob = mob;
@@ -201,6 +212,7 @@ public final class MobHost implements ScriptHost {
         source = c.source();
         // 前のプログラムの動作（グリッドの動作・目的地・木）を消す。グリッドのロックは残す
         mob.resetForProgram();
+        mob.grid.clearFailure();
         mob.getPersistentData().remove("LastError");
         instance.start(self());
         MobScripts.add(this, instance);
@@ -216,6 +228,7 @@ public final class MobHost implements ScriptHost {
             MobScripts.remove(instance);
             instance.stop();
             instance = null;
+            finished.clear();
         }
         state = State.STOPPED;
         if (was) {
@@ -246,6 +259,7 @@ public final class MobHost implements ScriptHost {
             MobScripts.remove(instance);
             instance.stop();
             instance = null;
+            finished.clear();
         }
         state = State.STOPPED;
         MobScripts.forget(this);
@@ -261,13 +275,21 @@ public final class MobHost implements ScriptHost {
         if (pendingRestore != null) restore();
     }
 
+    /** グリッドの動作が終わった。結果は次のスクリプトの tick に届く。 */
+    void finish(HostOp op, Object value) {
+        if (instance != null) finished.put(op, value); // 止めたときの中断は、誰も受け取らない
+        op.complete(value);
+    }
+
     /** スクリプトの tick の後（{@link MobScripts#tick}）。終わったプログラムを外す。 */
     void afterTick() {
+        finished.keySet().removeIf(op -> op.task().isDone());
         if (state == State.RUNNING && instance != null && (instance.isStopped() || idle(instance))) {
             // main が終わり、購読・待ちも残っていない（グリッドのロックと目的地は残す）
             MobScripts.remove(instance);
             instance.stop();
             instance = null;
+            finished.clear();
             state = State.STOPPED;
             info(t("[System] " + program + " が終わりました", "[System] " + program + " finished"));
         }
@@ -352,11 +374,18 @@ public final class MobHost implements ScriptHost {
         return null;
     }
 
-    /** 保存の時点で待っていたグリッドの動作は、動作が中断されたので {@code false} で返す。ほかは中断（既定）。 */
+    /**
+     * 保存の時点で待っていたグリッドの動作。終わっていたものはその結果で、途中のものは中断として {@code false}（出し入れは 0）で返す。
+     * ほかは中断（既定）。
+     */
     @Override
     public Pending restorePending(RestoredOp op) {
-        if (GRID_OP.equals(op.kind())) return new Complete(false);
-        return new Interrupt();
+        boolean transfer = TRANSFER_OP.equals(op.kind());
+        if (!transfer && !GRID_OP.equals(op.kind())) return new Interrupt();
+        Integer done = op.op() == null ? null : restoredResults.get(op.op().opId());
+        if (done == null && mob != null) mob.grid.noteInterrupted();
+        int value = done == null ? 0 : done;
+        return new Complete(transfer ? (Object) value : (Object) (value != 0));
     }
 
     private void info(String text) {
@@ -410,6 +439,7 @@ public final class MobHost implements ScriptHost {
             try {
                 tag.putByteArray("State", instance.save());
                 tag.putBoolean("Running", true);
+                saveFinished(tag);
             } catch (RuntimeException e) {
                 tag.putBoolean("Running", true);
                 tag.putString("SaveError", String.valueOf(e.getMessage()));
@@ -419,6 +449,29 @@ public final class MobHost implements ScriptHost {
         }
         if (rejected != null) tag.put("Rejected", rejected.copy());
         out.put(TAG, tag);
+    }
+
+    /** 終わったが届いていない動作の結果（{@code State} の中では、待っている途中として書かれる）。 */
+    private void saveFinished(CompoundTag tag) {
+        long[] ops = new long[finished.size()];
+        int[] values = new int[finished.size()];
+        int n = 0;
+        for (Map.Entry<HostOp, Object> e : finished.entrySet()) {
+            if (e.getKey().task().isDone()) continue;
+            ops[n] = e.getKey().opId();
+            values[n++] = e.getValue() instanceof Integer i ? i : Boolean.TRUE.equals(e.getValue()) ? 1 : 0;
+        }
+        if (n == 0) return;
+        tag.putLongArray("FinishedOps", Arrays.copyOf(ops, n));
+        tag.putIntArray("FinishedValues", Arrays.copyOf(values, n));
+    }
+
+    private static Map<Long, Integer> loadFinished(CompoundTag tag) {
+        long[] ops = tag.getLongArray("FinishedOps");
+        int[] values = tag.getIntArray("FinishedValues");
+        Map<Long, Integer> out = new HashMap<>();
+        for (int i = 0; i < Math.min(ops.length, values.length); i++) out.put(ops[i], values[i]);
+        return out;
     }
 
     /**
@@ -460,11 +513,14 @@ public final class MobHost implements ScriptHost {
             return;
         }
         Snapshot.Result r;
+        restoredResults = loadFinished(tag);
         try {
             r = ScriptInstance.restore(c.program(), MobScripts.natives(), this, Limits.DEFAULT, tag.getByteArray("State"));
         } catch (ScriptInstance.LinkException e) {
             reject(tag, "LINK", String.valueOf(e.missing()));
             return;
+        } finally {
+            restoredResults = Map.of();
         }
         if (r instanceof Snapshot.Rejected rej) {
             reject(tag, rej.reason().name(), rej.detail());

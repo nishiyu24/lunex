@@ -6,10 +6,10 @@
 
 | 判断したいこと | 参照先 |
 | --- | --- |
-| 次に何を実装するか | PE・PL・PC-1〜3・PC-5（前倒し）と PC-6a（`enum`）・PC-6b（パターンと `switch` 式）・PC-6c（LINQ の基本）・PC-6d（自分で書く `record`）・PC-6e（タプルと辞書の `foreach`）・PC-6f（書式と数の読み取り）・PC-6g（`try`/`catch`）・PC-6h（`char`・範囲・集まりなどの小物）、[PK-0（ブロックのラベルの書式）](#pk0-rules)まで実装済み。次は [PH-1（個別モブの観測と出し入れ）](#ph-plan)、PI-0、[PC-6i](#pc6-plan) の順（2026-12-22 決定。[理由](#plan-next)）。[PC-4〜6 の完了条件](#pc-plan) |
+| 次に何を実装するか | PE・PL・PC-1〜3・PC-5（前倒し）と PC-6a（`enum`）・PC-6b（パターンと `switch` 式）・PC-6c（LINQ の基本）・PC-6d（自分で書く `record`）・PC-6e（タプルと辞書の `foreach`）・PC-6f（書式と数の読み取り）・PC-6g（`try`/`catch`）・PC-6h（`char`・範囲・集まりなどの小物）、[PK-0（ブロックのラベルの書式）](#pk0-rules)、[PH-1（個別モブの観測と出し入れ）](#ph1-rules)まで実装済み（PH-1 は[実機のクライアントでの確認](#ph1-results)が残る）。次は PI-0、[PK-1〜2](#pk-plan)、[PC-6i](#pc6-plan) の順（2026-12-22 決定。[理由](#plan-next)）。[PC-4〜6 の完了条件](#pc-plan) |
 | 並行して進められる作業は何か | [PI-0](#pi-plan) ではゲーム内 IDE の編集の層を、Enderframe を待たずに作れる。[PG-0](#pg-plan) では Lunex Script のブラウザ実行を検証できる。[P2 の Basic](#p2) は[保存・復旧方式](#pipeline)の決定後に着手できる。 |
 | これから何が変わるか | [ゲーム側の API（PH）](#ph-plan)、[ブロックのラベルと自作ブロック（PK）](#pk-plan)、[補助クラス（PC-7）](#pc7-plan)、[これから足す言語仕様（案）](#next-language-rules) |
-| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)、[PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)、[PC-3 の台帳の API・名前付き引数・イベント](#pc3-rules)、[PC-3 の是正（C# との照合・record・定数）](#pc3-csharp-rules)、[PC-6a の `enum`](#pc6a-rules)、[PC-6b のパターンと `switch` 式](#pc6b-rules)、[PC-6c の LINQ](#pc6c-rules)、[PC-6d の `record` と `with`](#pc6d-rules)、[PC-6e のタプルと分解](#pc6e-rules)、[PC-6f の書式と数の読み取り](#pc6f-rules)、[PC-6g の例外](#pc6g-rules)、[PC-6h の小物（`char`・範囲・集まりなど）](#pc6h-rules)。ブロックのラベルは [PK-0 の書式](#pk0-rules)。拡張子は `.cs`。API の C# のクラスは [`docs/csharp/LunexApi.cs`](csharp/LunexApi.cs) |
+| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)、[PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)、[PC-3 の台帳の API・名前付き引数・イベント](#pc3-rules)、[PC-3 の是正（C# との照合・record・定数）](#pc3-csharp-rules)、[PC-6a の `enum`](#pc6a-rules)、[PC-6b のパターンと `switch` 式](#pc6b-rules)、[PC-6c の LINQ](#pc6c-rules)、[PC-6d の `record` と `with`](#pc6d-rules)、[PC-6e のタプルと分解](#pc6e-rules)、[PC-6f の書式と数の読み取り](#pc6f-rules)、[PC-6g の例外](#pc6g-rules)、[PC-6h の小物（`char`・範囲・集まりなど）](#pc6h-rules)。ブロックのラベルは [PK-0 の書式](#pk0-rules)、隣のブロックと容器は [PH-1 の規則](#ph1-rules)。拡張子は `.cs`。API の C# のクラスは [`docs/csharp/LunexApi.cs`](csharp/LunexApi.cs) |
 | 何を確認してから完了にするか | [実機・ブラウザ・計測の残件](#plan-status) ・ [共通の試験](#plan-gates) ・ [運用ルール](#plan-rules) |
 
 <a id="contents"></a>
@@ -22,9 +22,9 @@
   - [各段の終了条件](#plan-phases) ・ [PE](#pe) ・ [PL](#pl) ・ [P2](#p2) ・ [P3](#p3) ・ [P4](#p4) ・ [P5](#p5)
 - **B　[Lunex Script と実行環境](#script)**（SCRIPT_LANGUAGE）
   - [監査](#audit) ・ [設計判断](#decisions) ・ [C# への移行](#pc-plan) ・ [Lunex Playground](#pg-plan) ・ [ゲーム内 IDE](#pi-plan) ・ [ゲーム側の API](#ph-plan) ・ [自作ブロック](#pk-plan) ・ [補助クラス](#pc7-plan) ・ [例](#examples) ・ [構文と型](#language) ・ [標準ライブラリ](#pc2-rules)
-  - [実行](#runtime) ・ [共有 AI](#pe5-rules) ・ [マシン](#pl6-rules) ・ [個別プログラム](#pl6b-rules) ・ [画面](#pl6c-rules)
+  - [実行](#runtime) ・ [共有 AI](#pe5-rules) ・ [マシン](#pl6-rules) ・ [個別プログラム](#pl6b-rules) ・ [隣のブロックと容器](#ph1-rules) ・ [画面](#pl6c-rules)
   - [保存](#persistence) ・ [API](#catalog) ・ [エディタ](#editor) ・ [互換性](#migration) ・ [段別の検証](#phases) ・ [事前判断](#open)
-- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history) ・ [PC-3 の変更点とアドオンの移行](#pc3-history) ・ [PC-6a の変更点とアドオンの移行](#pc6a-history) ・ [PC-6b の変更点とアドオンの移行](#pc6b-history) ・ [PC-6c の変更点とアドオンの移行](#pc6c-history) ・ [PC-6d の変更点とアドオンの移行](#pc6d-history) ・ [PC-6e の変更点とアドオンの移行](#pc6e-history) ・ [PC-6f の変更点とアドオンの移行](#pc6f-history) ・ [PC-6g の変更点とアドオンの移行](#pc6g-history) ・ [PC-6h の変更点とアドオンの移行](#pc6h-history) ・ [PK-0 の変更点とアドオンの移行](#pk0-history)
+- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history) ・ [PC-3 の変更点とアドオンの移行](#pc3-history) ・ [PC-6a の変更点とアドオンの移行](#pc6a-history) ・ [PC-6b の変更点とアドオンの移行](#pc6b-history) ・ [PC-6c の変更点とアドオンの移行](#pc6c-history) ・ [PC-6d の変更点とアドオンの移行](#pc6d-history) ・ [PC-6e の変更点とアドオンの移行](#pc6e-history) ・ [PC-6f の変更点とアドオンの移行](#pc6f-history) ・ [PC-6g の変更点とアドオンの移行](#pc6g-history) ・ [PC-6h の変更点とアドオンの移行](#pc6h-history) ・ [PK-0 の変更点とアドオンの移行](#pk0-history) ・ [PH-1 の変更点](#ph1-history)
 
 ### 読み方
 
@@ -185,6 +185,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 - PL-2 の記録時、`runGameTestServer` を 3 回動かして 1 回だけ `BehaviorScenarioGameTests` の歩き回り（移動距離 0.0）が失敗した。PL-2 はゲームから呼ばれないので別の不安定さとして残す（原因は未調査）。PL-6a の記録時も、最後のコードで 3 回動かして 1 回、同じ試験が同じ形（移動距離 0.0）で失敗した。マシンのスクリプトは BioMob の木に触らないので、同じ不安定さとして残す。
 - PL-6b のモブの個別プログラムは GameTest と単体試験だけで確かめた。設定画面（Boot / Stop・ファイルの作成・Grid Sample・LastError の表示）、右クリックの見た目、ブラウザのエンティティのページで `.lx` を書いて動かす流れは、実機で確かめていない。PL-6b の記録時の `runGameTestServer` は、最初に新しい試験の誤り（燃料が満タンで石炭を使わない）で 1 件落ちた。直した後は 4 回（最後のコードで 3 回）動かし、すべて 126 件合格した（既知の不安定な歩き回りも落ちなかった）。
 - PL-6c は単体試験と GameTest だけで確かめた。画面のスクリプトは読み込む所（Enderframe の連携）がないので、ゲームの中では一度も動かしていない（`ScreenScriptsTest` は送信と出力を差し替えた純粋な部分）。端末の `/edit` と全体画面の「Edit」でブラウザが開く流れ、マシンのページの補完が機能・権限で絞られること、メインフレームの画面の名前空間と権限の表示、ブラウザのひな形と新しいファイル、マルチプレイでの読み書きの拒否は、実機とブラウザで確かめていない。GameTest の偽のプレイヤーには MOD のパケットを送れないので、画面を開く・応答を送る部分は試験で通していない。`runGameTestServer` は最初に 4 件落ちた（偽のプレイヤーへの送信 3 件、拡張子を期待する既存の試験 1 件）。直した後は 5 回動かし、すべて 130 件合格した（最後の 1 回は、全体画面の「Edit」ボタンを足した後の最終のコード。既知の不安定な歩き回りも落ちなかった）。
+- PH-1 の観測と出し入れは GameTest と単体試験だけで確かめた。終了条件の「見本 `ore_miner.cs` が実機のクライアントで動く」は未確認（[B10.25](#ph1-results) の残件）。
 - PL-6a のマシンは GameTest と単体試験だけで確かめた。メインフレームの画面（端末の表示・補完・Start / Stop）、プリンターへの書き出し、ブラウザのマシンのページ、スクリーン・スピーカー・ルーターを組み込んだメインフレームでの動作、HTTP の実際の通信は、実機で確かめていない。
 - PL-7 は単体試験と GameTest、ブラウザの JS の構文の確認だけで確かめた。ブラウザのマシン・エンティティのページ（部品を外した後の表示、`.lx` 以外のファイルを色分けなしで開く流れ、動作中の誤りの印）、依存を外した jar を実機のクライアント・専用サーバーで起動すること、以前の版で保存したワールドを読み込んだときの様子は確かめていない。
 - PC-1 は単体試験と GameTest、ブラウザの JS の試験（Node）だけで確かめた。ブラウザの Monaco の色分け（新しい予約語）、クラスのブロックの描画と操作、ひな形、マシン・モブ・共有 AI を `.cs` で書いて動かす流れは、ブラウザと実機で確かめていない。PC-1 より前のワールドの `.lx` を手で直す手順（[B4.5](#pc1-rules)）も、実際のワールドでは試していない。
@@ -219,7 +220,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 #### A10.2 完了した段の記録
 
-PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5・PE-6・PL-6a・PL-6b・PL-6c・PL-7・PC-1・PC-2・PC-3 は 2026-12-19、PC-6a・PC-6b・PC-6c は 2026-12-20、PC-6d・PC-6e・PC-6f・PC-6g・PC-6h・PK-0 は 2026-12-22 の記録。件数は各段の当時の結果であり、累計ではない。GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する。PE-4 で 12 件、PE-6 で 21 件）を含まない。破壊的変更・実測条件は[付録](#history)に残した。
+PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5・PE-6・PL-6a・PL-6b・PL-6c・PL-7・PC-1・PC-2・PC-3 は 2026-12-19、PC-6a・PC-6b・PC-6c は 2026-12-20、PC-6d・PC-6e・PC-6f・PC-6g・PC-6h・PK-0・PH-1 は 2026-12-22 の記録。件数は各段の当時の結果であり、累計ではない。GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する。PE-4 で 12 件、PE-6 で 21 件）を含まない。破壊的変更・実測条件は[付録](#history)に残した。
 
 | 段 | 到達点 | 単体 ／ GameTest |
 | --- | --- | ---: |
@@ -253,6 +254,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | [PC-6g](#pc6g-results) | `try`・`catch`・`when`・`finally`・`throw`・`throw` 式、例外の型 19 種、`e.Message`・`e.InnerException`。実行時の誤りを .NET の例外の型に対応させた。`await` をまたぐ `try`・`finally` も保存・復元できる。受ける側のない失敗の通知は、その tick の実行の終わりになった。命令 94 個、言語・コンパイラ・命令形式の版 10、保存形式 8（[破壊的変更](#pc6g-history)）。ブラウザと実機での確認は未実施 | 508 ／ 124 |
 | [PC-6h](#pc6h-results) | `char` と `s[i]`、`^1` と範囲、`default`、`nameof`、`!`、逐語的文字列と生文字列、`HashSet`・`Queue`・`Stack`、`StringBuilder`、`Console.Write`。命令 102 個、言語・コンパイラ・命令形式の版 11、保存形式 9（[破壊的変更](#pc6h-history)）。ブラウザと実機での確認は未実施 | 527 ／ 124 |
 | [PK-0](#pk0-results) | ブロックのラベルの書式と検査（`BlockLabel`・`BlockForm`）。台帳の関数・項目・イベント・enum の項目と BT のノードに `.block(ja, en)` を付けられる。代表の 14 個に付けた。表示は PK-1（[破壊的変更](#pk0-history)）。言語・命令・保存形式は変えていない | 540 ／ 124 |
+| [PH-1](#ph1-results) | 個別プログラムのモブが、隣のブロックを調べ（`GetBlockName`・`IsBlock`・`GetBlockState`）、隣の容器とアイテムを出し入れする（`GetContainerSize`・`GetContainerItem`・`PushItem`・`PullItem`）。見本 `ore_miner.cs`。保存と復元で、終わった動作の結果を失わず、途中の動作を始める前に戻すようにした（[変更点](#ph1-history)）。**実機のクライアントでの確認は未実施** | 549 ／ 135 |
 
 <a id="plan-roadmap"></a>
 
@@ -272,7 +274,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | 8 | [PC-0〜1](#pc-plan) | PL-7、利用者の判断（2026-12-19） | C# の部分集合へ移す設計と、外枠（`.cs`・クラス・`Main`・フィールド） | 完了（2026-12-19。[実装結果](#pc1-results)。ブラウザと実機での確認は残件） |
 | 9 | [PC-2〜5](#pc-plan) | PC-1、各段は順次 | 標準ライブラリと台帳の API を C# の名前と書き方へ（PC-2・3。`json` は `dynamic`、`Math` は C# と同じ丸め、オプションは名前付き引数、イベントは `+=`。[PC-2 の判断](#pc2-decisions)・[PC-3 の判断](#pc3-decisions)）、エディタ・見本・ガイドの追従と実機確認（PC-4）、C# のスタブと Roslyn での照合（PC-5） | PC-2 完了（2026-12-19。[実装結果](#pc2-results)。ブラウザと実機での確認は残件）。PC-3 完了（2026-12-19。[実装結果](#pc3-results)。判断は [B2.5](#pc3-decisions)。ブラウザと実機での確認は残件）。PC-3 の是正と PC-5 の前倒し完了（2026-12-19。[実装結果](#pc3-csharp-results)。判断は [B2.6](#pc3-csharp-decisions)）。次は PC-4 |
 | 10 | [PC-6](#pc6-plan) | PC-5、各小段は順次。PC-4 より先に進める（[B11](#open)。2026-12-20 決定）。PC-6i は PK-0・PH-1・PI-0 の後（2026-12-22 決定） | よく使う C# を足す（`enum`・パターンと `switch` 式・LINQ・自分で書く `record`・タプルと辞書の `foreach`・書式と数の読み取り・`try`/`catch`・小物・クラスのメンバー）。各小段を C# のコンパイラーと .NET 10 で照合する | 設計済み（2026-12-19。[B2.7](#pc6-plan)）。PC-6a 完了（2026-12-20。[実装結果](#pc6a-results)。規則は [B4.9](#pc6a-rules)）。PC-6b 完了（2026-12-20。[実装結果](#pc6b-results)。規則は [B4.10](#pc6b-rules)）。PC-6c 完了（2026-12-20。[実装結果](#pc6c-results)。規則は [B4.11](#pc6c-rules)）。PC-6d 完了（2026-12-22。[実装結果](#pc6d-results)。規則は [B4.12](#pc6d-rules)）。PC-6e 完了（2026-12-22。[実装結果](#pc6e-results)。規則は [B4.13](#pc6e-rules)）。PC-6f 完了（2026-12-22。[実装結果](#pc6f-results)。規則は [B4.14](#pc6f-rules)）。PC-6g 完了（2026-12-22。[実装結果](#pc6g-results)。規則は [B4.15](#pc6g-rules)）。PC-6h 完了（2026-12-22。[実装結果](#pc6h-results)。規則は [B4.16](#pc6h-rules)）。ブラウザと実機での確認は残件。残りは PC-6i（[PK-0・PH-1・PI-0 の後](#plan-next)） |
-| 11 | [PH-1〜4](#ph-plan) | PH-1 は PK-0。ほかは順次 | 個別モブの観測とチェストの出し入れ、エンティティの位置と名前、マシンの時刻・天気・プレイヤー、マシンとモブの通信 | 計画に入れた（2026-12-22。[B2.10](#ph-plan)。API の名前・上限は案）。未着手 |
+| 11 | [PH-1〜4](#ph-plan) | PH-1 は PK-0。ほかは順次 | 個別モブの観測とチェストの出し入れ、エンティティの位置と名前、マシンの時刻・天気・プレイヤー、マシンとモブの通信 | PH-1 は実装済み（2026-12-22。[実装結果](#ph1-results)。規則は [B5.10](#ph1-rules)）。終了条件のうち、実機のクライアントでの確認が残る。PH-2〜4 は未着手（[B2.10](#ph-plan)。名前・上限は案） |
 | 12 | [PK-0〜4](#pk-plan) | PK-0（完了）。PK-4 は PI-2 | 台帳の API と自作のメソッドに付けるブロックのラベル、「ブロックにする」操作、作成の画面 | PK-0 完了（2026-12-22。[実装結果](#pk0-results)。規則は [B8.5](#pk0-rules)）。PK-1 以降は未着手（[B2.11](#pk-plan)。細部は案） |
 | 13 | [PC-7](#pc7-plan) | PC-6i。PC-7c は PK-2 | 補助クラス（複数ファイル）と自作ブロックの共有 | 案（2026-12-22。[B2.12](#pc7-plan)）。未着手 |
 | 14 | [PG-0〜5](#pg-plan) | PC-3 の是正・PC-5（完了）。PG-0 は PC-4・6 と並行できる | 本体の言語処理系をブラウザで動かす検証、構文・型検査、実行、編集支援、ガイドとの連携、仮想ホスト | 提案（2026-12-19）。未着手 |
@@ -287,7 +289,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 **当面の順番**（2026-12-22 決定）　番号は依存関係のまとまりで、着手は次の順にする。
 
 1. **PK-0** ラベルの書式。API を足すたびに付けるので、後にするほど付け直しが増える。完了（2026-12-22。[実装結果](#pk0-results)）。
-2. **PH-1** 個別モブの観測と出し入れ。実機での確認まで行い、PC-1 以降の変更をゲームの中で初めて通しで確かめる。
+2. **PH-1** 個別モブの観測と出し入れ。実機での確認まで行い、PC-1 以降の変更をゲームの中で初めて通しで確かめる。実装と自動試験は完了（2026-12-22。[実装結果](#ph1-results)）。実機での確認は残っている。
 3. **PI-0**・**PK-1〜2** 画面によらない編集の層と、ラベルの表示。
 4. **PC-6i**、**PH-2〜4**。
 5. **PI-1〜2**、**PK-3〜4** ゲームの中のブロックの画面。`maid.cs` をブロックだけで組めるかで、両立できたかを判定する。
@@ -696,6 +698,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 | 共有 AI | `AiAgentTest`（ワールドなしで共有・隔離・再計算・観測・失敗・予算・保存・並列の一致・外からの入力の数え方）、`AiNodesTest`、`SharedAiGameTests`（データパックの定義、AI 段、感知と命令、読み込みの失敗、予算超過、世代交代、保存と読み込み、除去、失敗した行動の再試行）。見本は `AiSamplesTest`（型検査・ブロックの往復・ガイドとの一致・ワールドなしの筋書き）と `AiSamplesGameTests`（段階変更・予定・作業復帰・評価の回数・BioPrinter）。性能は `BrainBenchGameTests` の `ai_` の場面 |
 | 文書と編集 | `BehaviorTreeDocTest`（命令セットの表を台帳から作って比べる）、`ApiReferenceDocTest`（[API の一覧](guide/api.html)を台帳から作って比べる。目次との一致も確かめる）。`docs/` の `lunex` 例は下の Lunex Script の行 |
 | エディタとの接続 | `ScriptEditTest`（補完・説明・位置）、`ScriptEditorServiceTest`（`script_*`、版、競合、セッション、名前）、`EditorConnectionTest`（WebSocket のフレームと接続元、実際のソケット、旧来のファイルの編集の要求の回帰）、`LunexScriptJsTest`（`src/test/js/lunex_script_check.mjs` を Node で。Node がなければ飛ばす）、`ProgramSyncGameTests`（サーバーの保存）。ブロック表示は `ScriptBlockTest`（表示・往復・札の範囲・操作・乱数の操作列）、`ScriptRefactorTest`（切り出しと名前の変更。偽のホストで実行の結果が元と同じこと）、`ScriptEditorServiceTest`（`script_apply`・`script_refactor`、すべてのホストのパレット）、`LunexScriptJsTest`（Java の実際の応答をブラウザの `lunex-blocks-model.js` で読む）。Monaco とブロックの画面はブラウザで目視する（PL-4・PL-5 は未実施。PL-5 はヘッドレスのブラウザでの描画だけ） |
+| 隣のブロックと容器 | `GridTransferTest`（数・失敗の理由・見える範囲）、`MobContainerGameTests`（面、満杯、途中の除去、読み込み直しでの総数、見本 `ore_miner.cs`） |
 | ブロックのラベル | `BlockLabelTest`（書式・過不足・形・省ける引数の出し方）、`ScriptLedgerTest`（台帳のラベルの誤り、導いた呼び方、プログラムの ID に入らないこと、スナップショット）、`LedgerAddonGameTests#addonJoinsTheScriptLedger`（拡張 MOD のラベル） |
 | Lunex Script | `ScriptSyntaxTest`、`ScriptTypeTest`、`ScriptExecTest`、`ScriptTaskTest`、`ScriptConcurrencyTest`。`docs/` の `lunex` 例はすべて、正規形のまま書き、台帳の宣言（PL-3 から。`LedgerDeclarations`）で診断 0 件にし、コンパイルできることを確かめる。実行は偽の時刻とホストで試す。単価は `LUNEX_BENCH=true` の `ScriptBenchTest`。`PackageLayoutTest` で `script/lang/` が JDK 以外に依存しないことを確認 |
 | マシン | `MachineNativesTest`（台帳のマシンの名前と実装の過不足、権限、隔離、HTTP の宛先）、`MachineScriptGameTests`（起動・イベント・インベントリ・赤石・誤り・権限・保存と復元・停止と再起動・公平さ・端末・除去）。文書の例は [マシンガイド](guide/machines.html) も対象 |
@@ -1068,13 +1071,13 @@ PL-5 の「配置注記を持たず、ソースの順に縦に並べる」（[B8
 
 | できないこと | 今の代わり | 段 |
 | --- | --- | --- |
-| 個別プログラムのモブが、前のブロックを調べる | 共有 AI の `BlockNear`・`FindBlock`、マシンの `Probe.GetBlockName` | PH-1 |
-| 個別プログラムのモブが、チェストに入れる・取り出す | 共有 AI の `ContainerTake`（取り出すだけ） | PH-1 |
+| 個別プログラムのモブが、前のブロックを調べる | できるようになった（[B5.10](#ph1-rules)） | PH-1（実装済み） |
+| 個別プログラムのモブが、チェストに入れる・取り出す | できるようになった（[B5.10](#ph1-rules)） | PH-1（実装済み） |
 | モブ・エンティティの位置とプレイヤーの名前を読む（`Entity` は `Type` と `Health` だけ） | 共有 AI の `Near` | PH-2 |
 | マシンが、ゲーム内の時刻・天気・近くのプレイヤー・チャットを知る（`Server.GetTime` は現実の時刻） | 共有 AI の `TimeBetween`・`Daytime` | PH-3 |
 | マシンとモブがやり取りする（`Net` はマシンだけ） | なし（個別プログラムから自分の共有 AI への `SendCommand` だけ） | PH-4 |
 
-**足す API（案）**
+**足す API（案）**　PH-1 は案の名前のまま実装した。確定した規則は [B5.10](#ph1-rules)。
 
 ```text
 PH-1  個別プログラムの Mob
@@ -2197,7 +2200,7 @@ AI の評価は、個体別の上限に相当する予算が全体に残る場�
 | スロットと個数 | スロットは 1 から。範囲外は失敗の値（`0`・`false`・`null`）。`refuel` の個数は省ける（上限なし）。`transferTo` の個数は省けない。負の個数は位置付きの誤り | PE-0 の回帰（数値の個数で変換の誤り）は型で起きない |
 | 止める | 止める・起動し直すと、`resetForProgram`（進行中のグリッドの動作・目的地・SCRIPT 段の木・記憶を消す。グリッドのロックは残す）。`main` が終わって止まったときは消さない | |
 | 除去 | 除去・アンロードで実行状態を放し、実行の順番から外す。待っていたグリッドの動作は解放し、後から届く完了は世代が違うので捨てる | スレッドがないので、止まらないスレッドの問題は起きない |
-| 保存と復元 | モブの NBT `LunexScript` に実行状態（形式版 2）を書き、ワールドに参加した最初の tick に戻す。待っていたグリッドの動作は `false` で返す（`restorePending` が `Complete(false)`）。ほかの外部の処理は中断 | 動作は保存されないので続けられない。誤りにすると、動作の失敗を `if` で扱う普通の書き方が壊れる |
+| 保存と復元 | モブの NBT `LunexScript` に実行状態（形式版 2）を書き、ワールドに参加した最初の tick に戻す。待っていたグリッドの動作は `false` で返す（PH-1 から、終わっていた動作はその結果。[B5.10](#ph1-rules)）（`restorePending` が `Complete(false)`）。ほかの外部の処理は中断 | 動作は保存されないので続けられない。誤りにすると、動作の失敗を `if` で扱う普通の書き方が壊れる |
 | 誤りの出し先 | モブの `LastError`（設定画面のダッシュボード）、起動した人へのトースト、DebugLog なら 10 ブロック以内のチャット、ブラウザのエンティティのページ（`vm_error`）。`console.log` はログと DebugLog のチャット | |
 | イベント | `hurt(double amount, string source, Entity? attacker)`（実際にダメージが入ったときだけ。`source` は損傷の種類の ID）、`click(Player player)`（素手・スニークでない右クリック。購読していればクリックを使う）、拡張 MOD のイベント（`MobHost.fire`）。購読していないイベントは積まない | 共有 AI と同じ値 |
 | 共有 AI | `setAi(id)` は定義があるときだけ載せ（なければ位置付きの誤り）、グリッドモードを抜ける。BioPrinter・`/lunex ai set` と同じ枠で、プログラムを止めても外れない。`clearAi` で外す。`command(name)` は AI の `mob.on("command")` へ（AI が動いて購読しているときだけ。届かなければ捨てる） | SCRIPT 段（`MobBrain.setScriptTree`）は Java の入口で、スクリプトからは載せない（[B5.9](#pl7-rules)） |
@@ -2221,6 +2224,29 @@ AI の評価は、個体別の上限に相当する予算が全体に残る場�
 | エディタとマシンの結び付け | 端末の `/edit [file]`（組み立てたメインフレームは全体画面の「Edit」ボタン。端末がないため）で、サーバーがワークスペースを決めて（なければマシンの ID）記録し、機能と権限を付けてクライアントへ `open_editor` を送る。クライアントはマシンのページを結び付けて（`setActiveVm`）ブラウザで開く。補完と検査はその機能・権限で行う（`EditorSession.setCapabilities`。`provisional` が偽になる）。エンティティのページは機能・権限なし（モブと AI） | 以前はマシンのページを結び付ける所がなく、全部の機能・権限を仮に持っていた。画面を開いただけでは結び付けない（エディタの対象が勝手に変わらないように） |
 | WAN | `net_wan_receive` と `router.getWanIp` を宣言から外した。`net.send` の別のサブネットの宛先は `false` | WAN の IP を割り当てる処理も届け先の登録もなく、届いたことがない。作るなら WAN の IP の配り方から設計が要る |
 | 画面の表示 | メインフレームの全体画面は、使える Lunex Script の名前空間（機能と権限で絞る）と権限を出す。部品の説明は、その部品の機能で増える名前空間。端末の補完は Lunex Script の標準と端末の命令、サーバーが送るこのマシンの関数。エラーのトーストの見出しは `[Lunex]` | 一覧も宣言台帳から作る |
+
+<a id="ph1-rules"></a>
+
+#### B5.10 PH-1 で確定した、隣のブロックと容器の規則（2026-12-22）
+
+実装は `bio/entity/grid/` の `GridView`（見る）・`GridTransfer`（動かす）・`MobGridController.requestTransfer`（グリッドの動作）と、`script/mob/MobNatives`。使い方は [個別プログラムガイド](guide/mob-programs.html#blocks)。
+
+| 項目 | 規則 | 理由と代償 |
+| --- | --- | --- |
+| 見える範囲 | `Dig` が掘るセルと同じ。水平は身長分の縦 1 列（`height` は足元から 0・1・…）、上は頭上、下は足元の真下（`height` は 0 だけ） | 掘る前に、掘るものをすべて調べられる |
+| 範囲の外 | 範囲の外の `height`・読み込んでいないチャンク・ワールドの高さの外は「何もない」（`minecraft:air`・`false`・`null`・0）。チャンクは読み込まない | どの大きさのモブでも同じプログラムが動く。代償は、`height` の書き間違いが誤りにならず、空気に見えること |
+| 空気 | 洞窟の空気なども `minecraft:air` にそろえる | 比べる文字列を 1 つにする。`Probe.GetBlockName` は種類をそのまま返すので、そこだけ違う |
+| `IsBlock` | ID（名前空間を省くと `minecraft`）か `#` で始まるタグ。書式の誤りと、登録のないブロックの ID は位置付きの誤り。登録のないタグは `false` | ID の書き間違いに気付ける。代償は、入れていない MOD のブロックを ID で書くと止まること（タグで書けば止まらない） |
+| 状態 | 見るだけの関数は、グリッドモードに入らず、`GetLastGridError` も変えない | 調べても動作の失敗の理由が消えない |
+| 容器の場所 | `Place` が置くセルと同じ（水平は足元の高さの 1 マス）。`height` は持たない | 1 つの方向に容器は 1 つと決まる |
+| 容器の種類 | NeoForge のアイテムの capability。モブに触れている面から見たもの。エンティティの容器（チェスト付きトロッコ）は対象外 | かまどは上から材料、横から燃料、下から完成品。ほかの MOD の容器も、自動化に対応していれば使える |
+| 出し入れ | グリッドの動作 1 回。グリッドモードに入り、モブの次の tick に 1 度で動かす。電力なし。終わる前に別の動作を始めると `busy` で 0 | 1 体が 1 tick に動かすのは 1 回だけ。代償は、移動（6 tick）よりずっと速く、釣り合いを後で見直しうること |
+| 数 | 個数は省けない。負は位置付きの誤り、0 は何もせず 0（理由は空）。`PullItem` は 1 スタックまでで、モブに入る数だけ取り出す | 入らない分を地面に落とさない |
+| 作業量 | 容器の先頭から 512 スロットまでを見る・使う（`GridView.MAX_CONTAINER_SLOTS`） | [B5.3](#runtime) の上限。代償は、それより大きな倉庫の後ろのほうを使えないこと |
+| 失敗の理由 | `no_container`・`container_full`（受け付けない場合も）・`inventory_full`・`empty_slot`・`not_extractable`・`invalid_slot`・`busy`・`aborted` | 容器の capability からは、満杯と拒否を区別できない |
+| 途中の停止・除去 | まだ動かしていないので、何も動かずに 0（`aborted`） | アイテムの総数が変わらない |
+| 保存と復元 | 終わったがスクリプトに届いていない動作は、結果もモブの NBT（`LunexScript` の `FinishedOps`・`FinishedValues`）に書き、復元でその値を返す。途中の動作は `false`・0 で返し、理由は `aborted`。途中の移動・旋回は始める前の位置と向きに戻す | ワールドの保存は、モブの tick とスクリプトの tick の間に入る。以前は「動いたのに失敗」と返ることがあった。すべてのグリッドの動作に効く |
+| 起動 | プログラムを起動すると `GetLastGridError` は空から始まる | 以前は、何も動かしていなくても `aborted` だった |
 
 <a id="pl7-rules"></a>
 
@@ -3261,7 +3287,47 @@ LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#
 
 - ラベルは画面のどこにも出ていない。表示とパレット、残りの API のラベルは PK-1、`[Block]` は PK-2 で作る。見た目での確認もそこで行う。
 - 標準ライブラリ（`Console.WriteLine`・`Wait` など）は台帳の外にあり、`.block` を付ける所がない。PK-1 で置き場所を決める。
-- 次は [PH-1](#ph-plan)。着手の前に、[B11](#open) の `height` と出し入れの数え方を決める。
+- 次は [PH-1](#ph-plan)。着手の前に、[B11](#open) の `height` と出し入れの数え方を決める（済み。[B10.25](#ph1-results)）。
+
+<a id="ph1-results"></a>
+
+#### B10.25 PH-1 の実装結果（2026-12-22）
+
+個別プログラムのモブが、隣のブロックを調べ、隣の容器とアイテムを出し入れできるようにした。API は [B2.10](#ph-plan) の案の 7 つで、名前も引数も変えていない。規則は [B5.10](#ph1-rules)、変更点は [付録](#ph1-history)。
+
+| 部分 | 変えたこと |
+| --- | --- |
+| 見る | `GridView`（新規）。セルの範囲、ブロックの ID・タグ・状態、触れている面の容器。読み込んでいないチャンクは `getChunkNow` で避ける |
+| 動かす | `GridTransfer`（新規。ワールドに依存しない）と `GridInventory.space`。`MobGridController` に出し入れの動作 |
+| ホスト | `MobNatives` に 7 つ。`MobHost` が、届いていない動作の結果を保存・復元する |
+| 台帳 | `mob_program` に 7 つ。説明とラベルを日英で付けた（`LunexApi.cs`・[API の一覧](guide/api.html)・スナップショットも更新） |
+| 見本 | `ore_miner.cs`。設定画面の「Grid Sample」が `grid_miner.cs` と一緒に作る |
+
+言語・コンパイラ・命令形式の版（11）と保存形式（9）は変えていない。
+
+**見つけて直した不具合**　どれも PH-1 より前からあった。初めの 2 つは設計のときにコードを読んで、3 つ目は GameTest で見つけた。
+
+- 終わった動作の結果が、保存に入らなかった。その時点から復元すると、進んだのに `false` が返った。
+- 途中の移動を保存すると、移動先に着いたものとして保存しながら、プログラムには `false` を返した。数えた歩数と位置がずれる。
+- 起動の片付けが、動いていないモブの `GetLastGridError` を `aborted` にしていた。
+
+| 試験（件数） | 確認したこと |
+| --- | --- |
+| `GridTransferTest`（8 件、新規） | 入れる順、満杯・拒否・取り出せない容器、入る数だけの取り出し、行儀の悪い容器でも失わないこと、乱数の 9,000 回の出し入れで総数が変わらないこと、見える範囲、ID・タグ・状態 |
+| `MobNativesTest`（1 件を足し、2 件を書き足し） | 宣言の型（`await` 忘れ・`null`・省けない個数）、見本が誤りなしで正規形、途中の出し入れは復元で 0 |
+| `CSharpCompileTest`（対象を足した） | 見本 `ore_miner.cs` とガイドの例が C# のコンパイラーを通る |
+| `MobContainerGameTests`（11 件、新規） | 隣のブロックと `height`、読み込んでいないチャンクを読み込まないこと、チェストとの出し入れと失敗の理由、満杯、かまどの面とラージチェスト、途中の停止・除去、3 tick ごとの読み込み直しで総数も数えた数も合うこと、移動中の読み込み直しで歩数と位置が合うこと。見本は、途中で満杯になって倉庫にしまい続きを掘ること、23 tick ごとの読み込み直し、倉庫が足りないとき |
+
+復元の 2 つの直しをわざと外すと、`MobContainerGameTests` の 3 件が落ちることも確かめた。
+
+**件数**　単体試験は 549 件（計測用の 2 件は既定で飛ばす。照合の試験は .NET 10 SDK のある環境で動いた）。`./gradlew runGameTestServer` は 135 件すべて合格した。`./gradlew assemble`・`./gradlew runData`（生成物に差分なし）・`node --test src/test/js/lunex_script_check.mjs` も通った。
+
+**残件**
+
+- **終了条件の「見本が実機のクライアントで動く」は満たしていない。** GameTest サーバーで動かしただけ。確かめる手順は [個別プログラムガイド](guide/mob-programs.html#ore-miner)。設定画面の「Grid Sample」が 2 つのファイルを作ること、Boot、読み直しの後に続きから動くこと、モブが容器に触れる見た目を見る。
+- 見本は身長 2 のモブでは、鉱石と同じ列の石も掘る（`Dig` が列をまとめて掘るため）。1 マスだけ掘る API は作っていない。
+- `Dig` に範囲外のスロットを渡したときは、`false` は返るが理由が更新されない（以前から）。
+- 出し入れの速さ（1 tick）は、遊びの釣り合いで決めたものではない。
 
 <a id="open"></a>
 
@@ -3290,7 +3356,7 @@ LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#
 | PI 前 | ブロックの置き方、座標の置き場所、文字の編集の水準、Enderframe を変えるか、M6f を待つか、Web エディタを消す時期 | 決定済み（2026-12-20、[B2.9](#pi-plan)）。自由配置で親子関係で管理し、つながっていないブロックは捨てる。座標はクライアントの手元だけ（保存では送らず、取り直したら自動で並べる）。C2 から C1。Enderframe は変えず、M6f を待つ。PI-4 で消す |
 | 決定済み | [着手の順番](#plan-next)を改めるか（PK-0・PH-1 を PC-6i より先にする） | **改める**（2026-12-22 決定）。2026-12-20 の「PC-6 を PC-4 より先に進める」のうち、PC-6i を後にし、PH-1 で実機の確認を始める |
 | PK-0 中 | ラベルの書式（[B2.11](#pk-plan) の表）。省ける引数と受け手の見せ方 | 案をもとに実装で決めた（2026-12-22、[B8.5](#pk0-rules)。利用者には確かめていない）。代表の 14 個を日英で書いて確かめた。案に足したのは、差し込む引数を日英でそろえること、`params` を必ず書くこと、イベントの値を隠さないこと、省いた多重定義で同じラベルを使うこと。標準の API のラベルをすべてこの書式で書くので、変えるなら PK-1 の前がよい |
-| PH-1 前 | `height` を持つか。出し入れをグリッドの動作 1 回として数えるか、電力を使うか | 未決（案あり）。`Dig` と同じ縦 1 列を調べられるようにし、出し入れは動作 1 回・電力なしから始める案 |
+| PH-1 前 | `height` を持つか。出し入れをグリッドの動作 1 回として数えるか、電力を使うか | 決定済み（2026-12-22、[B5.10](#ph1-rules)）。案のとおり、`Dig` と同じ縦 1 列を調べられる `height` を持ち、出し入れは動作 1 回・電力なし。範囲外の扱い、かかる時間（1 tick）、スロットの上限（512）は実装で決めた（利用者には確かめていない） |
 | PH-2 前 | 消えたエンティティの `Position` | 未決。`Pos?` を推奨する（検査器が確認を求める。ブロックでは [PK](#pk-plan) の初心者向けのブロックで隠す）。`Health` が 0 を返す今の規則とは揃わない |
 | PH-3 前 | チャットを受ける範囲と許可 | 未決。サーバーの設定で許し（既定は無効）、範囲の中の人の、決まった記号で始まる発言だけを渡す案を推奨する |
 | PH-4 前 | `Radio` の範囲と上限、合言葉のほかに相手を絞るか | 未決。マシンとモブの持ち主を記録していないので、持ち主では絞れない。必要なら持ち主の記録から設計する |
@@ -3316,7 +3382,7 @@ LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#
 
 [目次に戻る](#contents) ・ [移行台帳](#plan-retire) ・ [工程表](#plan-roadmap)
 
-[P0](#p0) ・ [P1](#p1) ・ [PB](#pb) ・ [PX](#px) ・ [PT](#pt) ・ [PE-0〜4](#pe-history) ・ [PL-0〜1](#pl-history) ・ [PL-3](#pl3-history) ・ [PL-4](#pl4-history) ・ [PL-5](#pl5-history) ・ [PE-5](#pe5-history) ・ [PE-6](#pe6-history) ・ [PL-6a](#pl6-history) ・ [PL-6b](#pl6b-history) ・ [PL-6c](#pl6c-history) ・ [PL-7](#pl7-history) ・ [PC-1](#pc1-history) ・ [PK-0](#pk0-history)
+[P0](#p0) ・ [P1](#p1) ・ [PB](#pb) ・ [PX](#px) ・ [PT](#pt) ・ [PE-0〜4](#pe-history) ・ [PL-0〜1](#pl-history) ・ [PL-3](#pl3-history) ・ [PL-4](#pl4-history) ・ [PL-5](#pl5-history) ・ [PE-5](#pe5-history) ・ [PE-6](#pe6-history) ・ [PL-6a](#pl6-history) ・ [PL-6b](#pl6b-history) ・ [PL-6c](#pl6c-history) ・ [PL-7](#pl7-history) ・ [PC-1](#pc1-history) ・ [PK-0](#pk0-history) ・ [PH-1](#ph1-history)
 
 この付録は、PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4〜7 と PE-5・PE-6 は 2026-12-19 時点の破壊的変更・試験記録を抜粋したもの。各段の実装には後続の段で置き換えたものがある。以後の作業は[移行台帳](#plan-retire)を参照する。旧稿の調査メモと段別の全作業記録は `git show df59db6:docs/COMPILATION_SPEC.md` で参照できる。
 
@@ -4011,3 +4077,19 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 
 1. 再ビルドする。上の record を直接作るか、分解して読むコードは、引数を 1 つ足す。`ScriptModuleSpec.builder`・`BtNodeSpec` の組み立てだけを使っていれば、書き換えは要らない。
 2. ラベルは付けなくてもよい。付けるなら `.doc(…)`・`.describe(…)` の隣に `.block("{target} をなでる", "pet {target}")` と書く。BT のノードでは、差し込む名前を Lunex Script の引数の名前にする（`max_wait` は `{maxWait}`、記憶のキーは `{target}`）。
+
+<a id="ph1-history"></a>
+
+### PH-1　隣のブロックと容器
+
+結果は [B10.25](#ph1-results)、規則は [B5.10](#ph1-rules)。API を足しただけで、今あるプログラムは書き換えなくてよい。保存した実行状態も使える。次の動きは変わる。
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| 保存の時点で終わっていたグリッドの動作も、復元で `false` になることがあった | その動作の結果を返す |
+| 途中の移動・旋回は、移動先・旋回後として保存し、`false` を返した | 始める前の位置・向きに戻し、`false` を返す。使ったエネルギーは戻らない |
+| 復元で中断した動作の理由は空だった | `GetLastGridError()` は `aborted` |
+| 起動した直後の `GetLastGridError()` は `aborted` か、前のプログラムの理由 | 空 |
+| 「Grid Sample」は `grid_miner.cs` を作る | `ore_miner.cs` も作る（同じ名前のファイルがあれば触らない） |
+
+**移行の手順**　`await mob.Forward()` が `false` のときに「進んだかもしれない」と考えて直していたプログラムは、その処理を外す。`aborted` なら、同じ動作をやり直してよい。

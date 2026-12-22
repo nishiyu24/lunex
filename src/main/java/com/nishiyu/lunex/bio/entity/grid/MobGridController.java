@@ -28,6 +28,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.items.IItemHandler;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,7 +37,7 @@ import java.util.concurrent.CompletableFuture;
 /**
  * mechanical の BioMob のグリッドスナップ動作（旧タートル機能の移植先）。
  * <p>
- * <b>AI との調停規約</b>: グリッド命令（移動・旋回・採掘・設置）を受けるとモブは「グリッドロック」状態になり、
+ * <b>AI との調停規約</b>: グリッド命令（移動・旋回・採掘・設置・出し入れ）を受けるとモブは「グリッドロック」状態になり、
  * 現在のブロック中心へアンカーされる。ロック中は重力・ナビゲーション・AI ゴール（{@code MachineMove} を含む）が停止し、
  * {@link #release()}（個別プログラムの {@code mob.ReleaseGrid()} / {@code mob.MoveTo()} / {@code mob.SetAi()}、
  * または UI の Release ボタン）で通常 AI へ戻る。最後に使った API 系統が優先される。
@@ -48,6 +49,8 @@ public class MobGridController {
 
     public static final int MOVE_TICKS = 6;
     public static final int TURN_TICKS = 6;
+    /** 中断した動作の理由（止めた・解除した・保存から戻した）。 */
+    public static final String ABORTED = "aborted";
 
     private final CustomBioMobEntity mob;
 
@@ -59,6 +62,7 @@ public class MobGridController {
     private GridMotion motion;
     private Direction motionFacing;
     private DigTask dig;
+    private TransferTask transfer;
     private CompletableFuture<Boolean> pending;
     private String lastFailure = "";
 
@@ -75,7 +79,7 @@ public class MobGridController {
     }
 
     public boolean isBusy() {
-        return this.motion != null || this.dig != null;
+        return this.motion != null || this.dig != null || this.transfer != null;
     }
 
     public Direction getFacing() {
@@ -116,14 +120,25 @@ public class MobGridController {
         this.mob.onGridStateChanged();
     }
 
-    /** 進行中の移動・旋回・採掘を中断し、待っているプログラムへ失敗を返す。ロック状態は維持する。 */
+    /** 進行中の移動・旋回・採掘・出し入れを中断し、待っているプログラムへ失敗を返す。ロック状態は維持する。 */
     public void abortActions() {
         cancelDig();
         if (this.motion != null) {
             this.motion = null;
             if (this.locked) hold(); // 移動元セルへ戻す
         }
-        completePending(false, "aborted");
+        if (this.transfer != null) completeTransfer(0, ABORTED); // まだ動かしていない
+        completePending(false, ABORTED);
+    }
+
+    /** 前のプログラムの失敗の理由を消す（個別プログラムの起動）。 */
+    public void clearFailure() {
+        this.lastFailure = "";
+    }
+
+    /** 保存の時点で終わっていなかった動作を、中断として扱う（個別プログラムの復元。{@code script/mob/MobHost}）。 */
+    public void noteInterrupted() {
+        this.lastFailure = ABORTED;
     }
 
     /** グリッドモードを解除して通常 AI へ戻す。進行中の動作は失敗として完了する。 */
@@ -232,6 +247,24 @@ public class MobGridController {
     }
 
     /**
+     * 隣の容器へアイテムを入れる（{@code push}）か、取り出す。次のモブの tick に 1 度で動かす（それまでに中断すれば何も動かない）ので、
+     * 1 体が 1 tick に動かすのは 1 回だけ。エネルギーは使わない。
+     *
+     * @param slot  入れるときはモブの、取り出すときは容器のスロット（0 始まり）
+     * @param count 最大の個数（0 なら何もせずに終わる）
+     * @return 実際に動いた数
+     */
+    public CompletableFuture<Integer> requestTransfer(boolean push, int slot, Direction dir, int count) {
+        if (isBusy()) return failedTransfer("busy");
+        if (slot < 0 || push && slot >= this.mob.inventory.getContainerSize()) return failedTransfer("invalid_slot");
+        lock();
+        if (count <= 0) return failedTransfer("");
+        this.lastFailure = "";
+        this.transfer = new TransferTask(push, slot, dir, count, new CompletableFuture<>());
+        return this.transfer.done();
+    }
+
+    /**
      * 指定スロットの燃料を燃やしてエネルギーへ変換する。
      *
      * @return 得たエネルギー量（燃料でない・満タンなら 0）
@@ -286,6 +319,9 @@ public class MobGridController {
         } else if (this.dig != null) {
             hold();
             tickDig();
+        } else if (this.transfer != null) {
+            hold();
+            tickTransfer();
         } else {
             hold();
         }
@@ -312,6 +348,21 @@ public class MobGridController {
                 completePending(task.brokeAny, task.brokeAny ? "" : "dig_failed");
             }
         }
+    }
+
+    private void tickTransfer() {
+        TransferTask t = this.transfer;
+        IItemHandler container = GridView.container(this.mob, t.dir());
+        if (container == null) {
+            completeTransfer(0, "no_container");
+            return;
+        }
+        GridTransfer.Result r = t.push()
+                ? GridTransfer.push(this.mob.inventory, t.slot(), container, t.count())
+                : GridTransfer.pull(container, t.slot(), this.mob.inventory, t.count());
+        if (!r.spilled().isEmpty()) this.mob.spawnAtLocation(r.spilled());
+        if (r.moved() > 0) this.mob.swing(InteractionHand.MAIN_HAND, true);
+        completeTransfer(r.moved(), r.failure());
     }
 
     private boolean breakBlock(BlockPos pos, int toolSlot, int recoverySlot) {
@@ -417,10 +468,23 @@ public class MobGridController {
     }
 
     private void completePending(boolean result, String failure) {
-        if (!result && !failure.isEmpty()) this.lastFailure = failure;
         CompletableFuture<Boolean> p = this.pending;
         this.pending = null;
-        if (p != null) p.complete(result);
+        if (p == null) return; // 中断する動作がなければ、前の理由を残す
+        if (!result && !failure.isEmpty()) this.lastFailure = failure;
+        p.complete(result);
+    }
+
+    private void completeTransfer(int moved, String failure) {
+        TransferTask t = this.transfer;
+        this.transfer = null;
+        this.lastFailure = failure;
+        t.done().complete(moved);
+    }
+
+    private CompletableFuture<Integer> failedTransfer(String reason) {
+        this.lastFailure = reason;
+        return CompletableFuture.completedFuture(0);
     }
 
     private CompletableFuture<Boolean> failed(String reason) {
@@ -439,19 +503,21 @@ public class MobGridController {
 
     public void save(CompoundTag tag) {
         tag.putBoolean("GridLocked", this.locked);
+        tag.putString("GridFailure", this.lastFailure);
         if (!this.locked) return;
-        // 移動途中で保存された場合は検証済みの移動先セルを保存する（ロード時に壁へ埋まらないように）
-        Vec3 a = this.motion != null ? this.motion.target() : this.anchor;
-        tag.putDouble("GridAnchorX", a.x);
-        tag.putDouble("GridAnchorY", a.y);
-        tag.putDouble("GridAnchorZ", a.z);
-        tag.putString("GridFacing", (this.motion != null ? this.motionFacing : this.facing).getName());
+        // 途中の移動・旋回は、中断（abortActions）と同じく始める前に戻す。待っていたプログラムには失敗が返るので、位置と向きもそれに合わせる
+        tag.putDouble("GridAnchorX", this.anchor.x);
+        tag.putDouble("GridAnchorY", this.anchor.y);
+        tag.putDouble("GridAnchorZ", this.anchor.z);
+        tag.putString("GridFacing", this.facing.getName());
         tag.putBoolean("GridPrevNoGravity", this.previousNoGravity);
     }
 
     public void load(CompoundTag tag) {
         this.motion = null;
         this.dig = null;
+        this.transfer = null;
+        this.lastFailure = tag.getString("GridFailure");
         this.locked = tag.getBoolean("GridLocked");
         if (this.locked) {
             this.anchor = new Vec3(tag.getDouble("GridAnchorX"), tag.getDouble("GridAnchorY"), tag.getDouble("GridAnchorZ"));
@@ -465,6 +531,10 @@ public class MobGridController {
     }
 
     // ==========================================
+
+    /** 次の tick に行う出し入れ。 */
+    private record TransferTask(boolean push, int slot, Direction dir, int count, CompletableFuture<Integer> done) {
+    }
 
     private static final class DigTask {
         final List<BlockPos> targets;
@@ -538,6 +608,125 @@ public class MobGridController {
                     }
                 }
                 """;
+
+        public static final String ORE_SAMPLE_FILE_NAME = "ore_miner.cs";
+
+        /** 隣のブロックを調べて鉱石だけを掘り、いっぱいになったらチェストにしまって続ける見本（PH-1）。 */
+        public static final String ORE_SAMPLE_PROGRAM = """
+                // ore_miner.cs: 通路を進みながら鉱石だけを掘り、いっぱいになったらチェストにしまって続ける見本
+                // モブを通路の入口に置き、通路と反対側の隣（足元の高さ）にチェストを置く。向きは自分で合わせる。
+                // 1 番にツルハシ、2 番に燃料を入れておく。掘ったものは 3 番から先に入る。
+                public class OreMiner : MobScript {
+                    const int TOOL = 1;
+                    const int FUEL = 2;
+                    const int LOOT = 3;
+                    const int LENGTH = 32;
+
+                    int steps = 0;
+
+                    public override async Task Main(Mob mob) {
+                        AddFuel(mob);
+                        for (int i = 0; i < 8 && mob.GetContainerSize(Direction.Back) == 0; i++) {
+                            await mob.TurnRight();
+                        }
+                        if (mob.GetContainerSize(Direction.Back) == 0) {
+                            Console.WriteLine("put a chest next to the mob: " + mob.GetLastGridError());
+                            return;
+                        }
+                        bool stored = await MineAround(mob);
+                        while (stored && steps < LENGTH && await Step(mob, true)) {
+                            steps++;
+                            stored = await MineAround(mob);
+                        }
+                        if (stored) {
+                            await Store(mob);
+                        }
+                        Console.WriteLine("finished: " + mob.GetLastGridError());
+                    }
+
+                    // まわりの鉱石を掘る。水平は身長分の縦 1 列をまとめて掘る。しまえなくなったら false
+                    async Task<bool> MineAround(Mob mob) {
+                        Direction[] sides = [Direction.Front, Direction.Left, Direction.Right, Direction.Up, Direction.Down];
+                        foreach (Direction side in sides) {
+                            while (HasOre(mob, side)) {
+                                if (EmptySlots(mob) < 2 && !await Store(mob)) {
+                                    return false;
+                                }
+                                if (!await mob.Dig(TOOL, LOOT, side) && mob.GetLastGridError() != "aborted") {
+                                    break; // このツールでは掘れない
+                                }
+                            }
+                        }
+                        return true;
+                    }
+
+                    // 身長より上は空気として返るので、モブの大きさを気にせず調べられる
+                    bool HasOre(Mob mob, Direction side) {
+                        for (int height = 0; height < 4; height++) {
+                            if (mob.IsBlock(side, "#c:ores", height)) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    }
+
+                    int EmptySlots(Mob mob) {
+                        int empty = 0;
+                        for (int slot = LOOT; slot <= mob.GetInventorySize(); slot++) {
+                            if (mob.GetItemCount(slot) == 0) {
+                                empty++;
+                            }
+                        }
+                        return empty;
+                    }
+
+                    // 入口へ戻ってチェストにしまい、元の場所へ進む。チェストがいっぱいか、戻れなければ false
+                    async Task<bool> Store(Mob mob) {
+                        for (int i = 0; i < steps; i++) {
+                            if (!await Step(mob, false)) {
+                                return false;
+                            }
+                        }
+                        for (int slot = LOOT; slot <= mob.GetInventorySize(); slot++) {
+                            while (mob.GetItemCount(slot) > 0) {
+                                if (await mob.PushItem(Direction.Back, slot, 64) == 0 && mob.GetLastGridError() != "aborted") {
+                                    return false;
+                                }
+                            }
+                        }
+                        for (int i = 0; i < steps; i++) {
+                            if (!await Step(mob, true)) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    }
+
+                    void AddFuel(Mob mob) {
+                        if (mob.GetEnergy() < 1000) {
+                            mob.Refuel(FUEL, 1);
+                        }
+                    }
+
+                    // 1 マス動く。ワールドを読み込み直して中断した動作は、やり直す
+                    async Task<bool> Step(Mob mob, bool forward) {
+                        while (true) {
+                            AddFuel(mob);
+                            bool moved = forward ? await mob.Forward() : await mob.Back();
+                            if (moved) {
+                                return true;
+                            }
+                            if (mob.GetLastGridError() != "aborted") {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                """;
+
+        /** Files タブの「Grid Sample」が作るファイル（名前 → 内容）。 */
+        public static final java.util.Map<String, String> SAMPLES = java.util.Map.of(
+                SAMPLE_FILE_NAME, SAMPLE_PROGRAM, ORE_SAMPLE_FILE_NAME, ORE_SAMPLE_PROGRAM);
 
         private MobGridTemplates() {
         }

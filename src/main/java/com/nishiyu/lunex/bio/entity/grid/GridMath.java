@@ -218,6 +218,22 @@ public final class GridMath {
             return remaining;
         }
 
+        /** {@code stack} と同じアイテムが、あと何個入るか（{@link #insert} で入る数と同じ）。 */
+        public static int space(Container container, ItemStack stack) {
+            if (stack.isEmpty()) return 0;
+            int limit = Math.min(stack.getMaxStackSize(), container.getMaxStackSize());
+            long space = 0;
+            for (int i = 0; i < container.getContainerSize(); i++) {
+                ItemStack existing = container.getItem(i);
+                if (existing.isEmpty()) {
+                    if (container.canPlaceItem(i, stack)) space += limit;
+                } else if (ItemStack.isSameItemSameComponents(existing, stack)) {
+                    space += Math.max(0, limit - existing.getCount());
+                }
+            }
+            return (int) Math.min(Integer.MAX_VALUE, space);
+        }
+
         /**
          * スロット間でアイテムを移動する。
          *

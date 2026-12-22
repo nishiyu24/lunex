@@ -62,12 +62,12 @@ class MobNativesTest {
 
     @Test
     void theGridSampleAndTheTemplateCompileAgainstTheMobDeclarations() {
-        for (String text : List.of(MobGridController.MobGridTemplates.SAMPLE_PROGRAM, ScriptEditorService.template(HostKind.MOB))) {
+        for (String text : List.of(MobGridController.MobGridTemplates.SAMPLE_PROGRAM, MobGridController.MobGridTemplates.ORE_SAMPLE_PROGRAM, ScriptEditorService.template(HostKind.MOB))) {
             MobScripts.Compiled c = MobScripts.compile(text);
             assertTrue(c.ok(), c.errors() + "\n" + text);
             assertEquals(text, LunexScript.format(Source.of(text)), "正規形");
         }
-        assertTrue(MobGridController.MobGridTemplates.SAMPLE_FILE_NAME.endsWith(LunexScript.FILE_EXTENSION));
+        for (String name : MobGridController.MobGridTemplates.SAMPLES.keySet()) assertTrue(name.endsWith(LunexScript.FILE_EXTENSION), name);
     }
 
     @Test
@@ -117,11 +117,42 @@ class MobNativesTest {
     }
 
     @Test
+    void blocksAndContainersHaveTheDeclaredTypes() {
+        String ok = """
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        string name = mob.GetBlockName(Direction.Front) + mob.GetBlockName(Direction.Front, 1);
+                        bool ore = mob.IsBlock(Direction.Front, "#c:ores") || mob.IsBlock(Direction.Front, "#c:ores", height: 1);
+                        string age = mob.GetBlockState(Direction.Down, "age") ?? "none";
+                        int size = mob.GetContainerSize(Direction.Back);
+                        Item? item = mob.GetContainerItem(Direction.Back, 1);
+                        int put = await mob.PushItem(Direction.Back, 3, 64);
+                        int got = await mob.PullItem(Direction.Back, 1, 16);
+                        Console.WriteLine($"{name} {ore} {age} {size} {item?.Name} {put} {got}");
+                    }
+                }
+                """;
+        assertTrue(MobScripts.compile(ok).ok(), MobScripts.compile(ok).errors().toString());
+        for (String line : List.of(
+                "int put = mob.PushItem(Direction.Back, 3, 64);", // await を忘れた
+                "int put = await mob.PushItem(Direction.Back, 3);", // 個数は省けない
+                "string age = mob.GetBlockState(Direction.Down, \"age\");", // null になりうる
+                "string name = mob.GetContainerItem(Direction.Back, 1).Name;")) {
+            String text = "public class Program : MobScript {\n    public override async Task Main(Mob mob) {\n        " + line + "\n    }\n}\n";
+            MobScripts.Compiled c = MobScripts.compile(text);
+            assertFalse(c.ok(), line);
+            assertTrue(c.errors().get(0).startsWith("3:"), c.errors().get(0));
+        }
+    }
+
+    @Test
     void aGridMoveThatWasWaitingWhenSavedResumesAsFalse() {
         MobHost host = new MobHost(null);
         HostOp op = null;
         ScriptHost.Pending grid = host.restorePending(new ScriptHost.RestoredOp(MobHost.GRID_OP, "Mob.forward", op));
         assertEquals(new ScriptHost.Complete(false), grid, "中断した動作は失敗（false）として返す。誤りにしない");
+        ScriptHost.Pending transfer = host.restorePending(new ScriptHost.RestoredOp(MobHost.TRANSFER_OP, "Mob.PushItem", op));
+        assertEquals(new ScriptHost.Complete(0), transfer, "中断した出し入れは 0 個（Task<int> の値）");
         assertInstanceOf(ScriptHost.Interrupt.class, host.restorePending(new ScriptHost.RestoredOp("other", "", op)));
     }
 }

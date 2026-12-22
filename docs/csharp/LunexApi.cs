@@ -685,6 +685,34 @@ namespace Lunex.MobApi
         /// Places the block from the given slot in the given direction.</summary>
         public Task<bool> Place(int slot, Direction direction) => throw null!;
 
+        /// <summary>隣のブロックの ID を返します（空気は minecraft:air）。height は足元から何段上かで、モブの身長の範囲だけです。上下は height 0 だけです。見えない所は空気として返します。
+        /// Returns the ID of the neighboring block (minecraft:air for air). height counts up from the feet, within the mob's own height; up and down only have height 0. Places the mob cannot see count as air.</summary>
+        public string GetBlockName(Direction direction, int height = 0) => throw null!;
+
+        /// <summary>隣のブロックが block かどうかを返します。block は minecraft:stone のような ID か、#c:ores のようなタグです。登録のないブロックの ID は誤りです。
+        /// Returns whether the neighboring block is block, an ID such as minecraft:stone or a tag such as #c:ores. An unknown block ID is an error.</summary>
+        public bool IsBlock(Direction direction, string block, int height = 0) => throw null!;
+
+        /// <summary>隣のブロックの状態（age・facing・lit など）の値を文字で返します。その状態がなければ null です。
+        /// Returns a state value of the neighboring block (age, facing, lit etc.) as text, or null if the block has no such state.</summary>
+        public string? GetBlockState(Direction direction, string property, int height = 0) => throw null!;
+
+        /// <summary>隣の容器（チェスト・かまどなど）の、モブに触れている面から使えるスロット数を返します。容器がなければ 0、最大 512 です。水平は足元の高さの 1 マスです。
+        /// Returns how many slots of the neighboring container (chest, furnace etc.) are usable from the side touching the mob: 0 if there is no container, at most 512. Horizontally it looks at foot height.</summary>
+        public int GetContainerSize(Direction direction) => throw null!;
+
+        /// <summary>隣の容器のスロット（1 から）のアイテム情報（Name と Count）を返します。空か、容器がなければ null です。
+        /// Returns the item (Name and Count) in a slot (from 1) of the neighboring container, or null if it is empty or there is no container.</summary>
+        public Item? GetContainerItem(Direction direction, int slot) => throw null!;
+
+        /// <summary>モブのスロットから隣の容器へ、最大 count 個を入れ、実際に動いた数を返します。グリッドの動作 1 回で、エネルギーは使いません。0 なら理由は GetLastGridError()（no_container / container_full / empty_slot 等）です。
+        /// Puts up to count items from the mob's slot into the neighboring container and returns how many moved. It is one grid action and uses no energy. On 0, GetLastGridError() has the reason (no_container / container_full / empty_slot ...).</summary>
+        public Task<int> PushItem(Direction direction, int slot, int count) => throw null!;
+
+        /// <summary>隣の容器のスロット（1 から）からモブへ、最大 count 個（1 スタックまで）を取り出し、実際に動いた数を返します。グリッドの動作 1 回で、エネルギーは使いません。0 なら理由は GetLastGridError()（no_container / inventory_full / not_extractable 等）です。
+        /// Takes up to count items (one stack at most) from a slot (from 1) of the neighboring container and returns how many moved. It is one grid action and uses no energy. On 0, GetLastGridError() has the reason (no_container / inventory_full / not_extractable ...).</summary>
+        public Task<int> PullItem(Direction direction, int containerSlot, int count) => throw null!;
+
         /// <summary>現在のグリッド向き（Direction.North など）を返します。
         /// Returns the current grid facing (Direction.North etc.).</summary>
         public Direction GetFacing() => throw null!;
@@ -697,8 +725,8 @@ namespace Lunex.MobApi
         /// Leaves grid mode and returns to normal AI and gravity.</summary>
         public void ReleaseGrid() => throw null!;
 
-        /// <summary>直前に失敗したグリッド動作の理由（blocked / no_energy / busy / invalid_slot / nothing_to_dig 等）を返します。
-        /// Returns the reason the last grid action failed (blocked / no_energy / busy / invalid_slot / nothing_to_dig ...).</summary>
+        /// <summary>直前のグリッド動作が失敗した理由（blocked / no_energy / busy / invalid_slot / nothing_to_dig / no_container / container_full / aborted 等）を返します。成功すると空になります。
+        /// Returns the reason the last grid action failed (blocked / no_energy / busy / invalid_slot / nothing_to_dig / no_container / container_full / aborted ...), or an empty string after a success.</summary>
         public string GetLastGridError() => throw null!;
 
         /// <summary>現在の稼働エネルギー(FE)を返します。

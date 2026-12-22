@@ -310,10 +310,11 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     break;
                 case "create_grid_sample":
                     if (bioMob.isMechanical()) {
-                        String samplePath = dat + com.nishiyu.lunex.bio.entity.grid.MobGridController.MobGridTemplates.SAMPLE_FILE_NAME;
-                        if (isHiddenFile(samplePath)) break;
                         ServerProgramData.load(wsId);
-                        ServerProgramData.getPrograms(wsId).putIfAbsent(samplePath, com.nishiyu.lunex.bio.entity.grid.MobGridController.MobGridTemplates.SAMPLE_PROGRAM);
+                        for (var sample : com.nishiyu.lunex.bio.entity.grid.MobGridController.MobGridTemplates.SAMPLES.entrySet()) {
+                            String samplePath = dat + sample.getKey();
+                            if (!isHiddenFile(samplePath)) ServerProgramData.getPrograms(wsId).putIfAbsent(samplePath, sample.getValue());
+                        }
                         ServerProgramData.save(wsId);
                     }
                     break;
