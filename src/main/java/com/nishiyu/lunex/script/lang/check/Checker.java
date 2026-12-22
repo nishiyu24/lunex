@@ -510,7 +510,7 @@ public final class Checker {
         switch (s) {
             case FunctionDecl f -> {
                 checkModifiers(f.modifiers, LIBRARY_METHOD_MODIFIERS);
-                if (f.block != null) report(DiagCode.ATTRIBUTE_PLACE, f.block);
+                if (f.block != null && !f.name.name.equals(Declarations.ENTRY_NAME)) checkBlockLabel(f); // PC-7c（Main は下で 1 つだけ知らせる）
                 if (f.property || !Ast.has(f.modifiers, Modifier.STATIC) || f.name.name.equals(Declarations.ENTRY_NAME)) {
                     report(DiagCode.LIBRARY_MEMBER, f.name, f.name.name);
                 }

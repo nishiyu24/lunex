@@ -480,6 +480,10 @@ test("自作ブロックはパレットの先に並び、置ける所と検索�
     assert.deepEqual(paletteGroups([own, api], {place: "any", lang: "ja_jp"}).map(g => g.group), ["own", "Mob"]);
     assert.deepEqual(paletteGroups([own, api], {place: "expr", lang: "ja_jp"}).map(g => g.items[0].label), ["Hit"]);
     assert.deepEqual(paletteGroups([own, api], {place: "stmt", query: "攻撃", lang: "en_us"}).map(g => g.group), ["own"]);
+    // 補助クラスのものは、クラスの名前の見出しで続く。ファイルの名前でも探せる（PC-7c）
+    const walk = {...own, group: "Walk", label: "Walk.Go", stmt: "Walk.Go(mob);", expr: null, title: {ja: "歩く", en: "歩く"}, doc: {ja: "補助クラス Walk（lib/Walk.cs）", en: "Helper class Walk (lib/Walk.cs)"}};
+    assert.deepEqual(paletteGroups([own, walk, api], {place: "any", lang: "ja_jp"}).map(g => g.group), ["own", "Walk", "Mob"]);
+    assert.deepEqual(paletteGroups([own, walk, api], {place: "any", query: "lib/walk", lang: "en_us"}).map(g => g.group), ["Walk"]);
 });
 
 for (const t of tests) {

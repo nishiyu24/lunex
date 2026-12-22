@@ -357,8 +357,8 @@ public enum DiagCode {
     NAMESPACE_REQUIRED(ERROR, "{0} を使うには、先頭に using {1}; が要ります", "{0} needs using {1}; at the top of the program"),
     // PK-2: 自作ブロックの属性
     UNKNOWN_ATTRIBUTE(ERROR, "属性 {0} は使えません（使えるのは [Block(\"ラベル\")] だけです）", "The attribute {0} cannot be used (only [Block(\"label\")])"),
-    ATTRIBUTE_PLACE(ERROR, "属性 [Block] を付けられるのは、プログラムのクラスのメソッドだけです（Main・中の関数・record と補助クラスのメソッドには付けられません）",
-            "[Block] can only be put on a method of the program class (not on Main, a local function, or a method of a record or helper class)"),
+    ATTRIBUTE_PLACE(ERROR, "属性 [Block] を付けられるのは、プログラムか補助クラスのメソッドだけです（Main・中の関数・record のメソッドには付けられません）",
+            "[Block] can only be put on a method of the program or a helper class (not on Main, a local function or a record method)"),
     ATTRIBUTE_REPEATED(ERROR, "属性 {0} は 1 つのメソッドに 1 つだけ付けます", "The attribute {0} can only be applied once to a method"),
     BLOCK_LABEL_LITERAL(ERROR, "[Block] には文字列を 1 つ、そのまま書きます（[Block(\"{target} を攻撃する\")]。連結・補間・const は使えません）",
             "[Block] needs one string literal ([Block(\"attack {target}\")]; no concatenation, interpolation or const)"),

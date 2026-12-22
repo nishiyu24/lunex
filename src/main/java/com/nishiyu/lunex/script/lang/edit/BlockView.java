@@ -77,11 +77,11 @@ public final class BlockView {
     /** ブロックにならないノード（型・宣言の名前・名前だけの式の途中など）のコメント → 最も近い外側のブロックの ID。 */
     private final java.util.Map<Integer, List<String>> forwarded = new java.util.HashMap<>();
 
-    private BlockView(BlockTree tree, CheckResult check, Map<String, List<BlockForm>> forms) {
+    private BlockView(BlockTree tree, CheckResult check, Map<String, List<BlockForm>> forms, String all) {
         this.tree = tree;
         this.check = check;
         this.text = tree.source().text();
-        this.captions = new BlockCaptions(tree, check, forms, e -> {
+        this.captions = new BlockCaptions(tree, check, forms, all, e -> {
             detached++;
             try {
                 return expr(e);
@@ -101,9 +101,14 @@ public final class BlockView {
 
     /** {@code forms} は API のラベル（{@code 入れ物.名前} → 呼び方ごとの形）。 */
     public static View build(BlockTree tree, CheckResult check, Map<String, List<BlockForm>> forms) {
-        BlockView first = new BlockView(tree, check, forms);
+        return build(tree, check, forms, tree.source().text());
+    }
+
+    /** {@code all} は、使う補助クラスのファイルもつないだ文字（補助クラスの自作ブロックのラベルを読む。PC-7c）。 */
+    public static View build(BlockTree tree, CheckResult check, Map<String, List<BlockForm>> forms, String all) {
+        BlockView first = new BlockView(tree, check, forms, all);
         first.program(tree.program());
-        BlockView second = new BlockView(tree, check, forms);
+        BlockView second = new BlockView(tree, check, forms, all);
         for (int i = 0; i < tree.size(); i++) {
             Node n = tree.node(i);
             if (!n.hasComments() || first.viewIds.contains(i)) continue;

@@ -467,16 +467,23 @@ public final class Refactor {
 
     /** {@code declared} を指す名前をすべて変えた文字（1 つもなければ null）。 */
     private static String replaced(View view, String declared, String name) {
-        Map<Integer, Span> places = new java.util.TreeMap<>(java.util.Comparator.reverseOrder());
+        Map<Integer, Map.Entry<Span, String>> places = new java.util.TreeMap<>(java.util.Comparator.reverseOrder());
         BlockTree tree = view.own;
         for (int i = 0; i < tree.size(); i++) {
             if (!(tree.node(i) instanceof Ident id)) continue;
             Symbol s = view.analysis.check().resolutions().get(id);
-            if (s != null && s.declaration() != null && view.where(s).equals(declared)) places.put(id.nameSpan().start(), id.nameSpan());
+            if (s != null && s.declaration() != null && view.where(s).equals(declared)) {
+                places.put(id.nameSpan().start(), Map.entry(id.nameSpan(), name));
+                // 自作ブロックの引数なら、ラベルの差し込みも変える（PC-7c）
+                if (tree.parent(id) instanceof Ast.Param p && p.name == id && tree.parent(p) instanceof FunctionDecl f && f.block != null) {
+                    Span label = f.block.label.span();
+                    places.put(label.start(), Map.entry(label, relabel(f.block.label, id.name, name)));
+                }
+            }
         }
         if (places.isEmpty()) return null;
         StringBuilder sb = new StringBuilder(tree.source().text());
-        for (Span s : places.values()) sb.replace(s.start(), s.end(), name);
+        places.values().forEach(e -> sb.replace(e.getKey().start(), e.getKey().end(), e.getValue()));
         return sb.toString();
     }
 

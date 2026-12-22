@@ -178,6 +178,12 @@ public class HelperClassGameTests {
         restoreAfter(helper, "// 注\n" + TEXT.replace("return a[i];", "return a[i]; // 注"), true);
     }
 
+    /** 自作ブロックのラベル（PC-7c）は実行に影響しないので、付けても続きから動く。 */
+    @GameTest(template = TEMPLATE, timeoutTicks = 60)
+    public static void aBlockLabelInAHelperKeepsTheSavedState(GameTestHelper helper) {
+        restoreAfter(helper, TEXT.replace("    public static string Loud", "    [Block(\"{s} を叫ぶ\")]\n    public static string Loud"), true);
+    }
+
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void screenScriptsAreSentWithTheirHelpers(GameTestHelper helper) {
         String ws = workspace();

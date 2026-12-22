@@ -22,6 +22,7 @@ import com.nishiyu.lunex.script.lang.types.Declarations;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,6 +38,7 @@ public final class EditorEngine {
 
     /** 受け付ける文字の長さ（構文解析の上限と同じ）。 */
     public static final int MAX_TEXT_LENGTH = 512 * 1024;
+    private static final int MAX_SHARED = 8;
 
     /**
      * 調べるファイル。{@code files} は同じワークスペースのほかのファイル（保存されている内容。{@link #usable} を通したもの。このファイル自身が
@@ -58,7 +60,8 @@ public final class EditorEngine {
 
     /**
      * 解析の結果。{@code tree}・{@code view} は、求めなかったか構文に誤りがあれば null。
-     * {@code own} はこのプログラムの自作ブロック（{@code [Block]} の付いたメソッド。PK-2）のパレットの項目（同じときは空）。
+     * {@code own} は自作ブロック（{@code [Block]} の付いたメソッド。PK-2）のパレットの項目で、このファイルのもの（分類 {@code own}）の後に、
+     * 同じワークスペースの補助クラスのもの（分類はクラスの名前。PC-7c）が続く（同じときは空）。
      */
     public record Analyzed(Source source, LunexScript.Analysis analysis, BlockTree tree, BlockView.View view, List<BlockPalette.Item> own) {
         /** このファイルの診断（使う補助クラスの中の誤りは、使っている所に 1 つ）。 */
@@ -86,6 +89,13 @@ public final class EditorEngine {
     private final Map<ScriptLedger.Context, Map<String, Doc>> docs = new ConcurrentHashMap<>();
     private final Map<ScriptLedger.Context, Map<String, List<BlockForm>>> blockForms = new ConcurrentHashMap<>();
     private final Map<ScriptLedger.Context, List<BlockPalette.Item>> palettes = new ConcurrentHashMap<>();
+    /** {@link #sharedBlocks} の結果（最近使った {@link #MAX_SHARED} 個）。 */
+    private final Map<SharedKey, Map<String, List<BlockPalette.Item>>> shared = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<SharedKey, Map<String, List<BlockPalette.Item>>> eldest) {
+            return size() > MAX_SHARED;
+        }
+    };
 
     public EditorEngine(Supplier<ScriptLedger> ledger) {
         this.ledgerSupplier = ledger;
@@ -124,8 +134,37 @@ public final class EditorEngine {
         LunexScript.Analysis a = analysis(t, text);
         BlockTree tree = blocks && !a.syntax().hasErrors() ? BlockTree.of(a.syntax()) : null;
         if (tree == null) return new Analyzed(source, a, null, null, List.of());
-        return new Analyzed(source, a, tree, BlockView.build(tree, a.check(), blockForms(ctx)),
-                BlockPalette.own(a.syntax().program(), source.text(), a.check(), declarations(ctx)));
+        List<BlockPalette.Item> own = new ArrayList<>(BlockPalette.own(a.syntax().program(), source.text(), a.check(), declarations(ctx)));
+        sharedBlocks(ctx, t.files()).forEach((path, items) -> {
+            if (!path.equals(t.path())) own.addAll(items);
+        });
+        return new Analyzed(source, a, tree, BlockView.build(tree, a.check(), blockForms(ctx), a.source().text()), List.copyOf(own));
+    }
+
+    /**
+     * 補助クラスのファイル → その自作ブロック（クラスの名前の順。PC-7c）。文字を打つたびに解析するので、保存されているファイルの一覧が
+     * 同じ間は覚えておく（{@link Source} は同じものかで比べる）。
+     */
+    private Map<String, List<BlockPalette.Item>> sharedBlocks(ScriptLedger.Context ctx, List<Source> files) {
+        SharedKey key = new SharedKey(ctx, files);
+        synchronized (shared) {
+            Map<String, List<BlockPalette.Item>> known = shared.get(key);
+            if (known != null) return known;
+        }
+        Map<String, List<BlockPalette.Item>> found = new LinkedHashMap<>();
+        for (Source f : files) {
+            List<BlockPalette.Item> items = BlockPalette.shared(f, files, declarations(ctx));
+            if (!items.isEmpty()) found.put(f.name(), items);
+        }
+        Map<String, List<BlockPalette.Item>> out = new LinkedHashMap<>();
+        found.entrySet().stream().sorted(Comparator.comparing(e -> e.getValue().get(0).group())).forEach(e -> out.put(e.getKey(), e.getValue()));
+        synchronized (shared) {
+            shared.put(key, out);
+        }
+        return out;
+    }
+
+    private record SharedKey(ScriptLedger.Context ctx, List<Source> files) {
     }
 
     /** 関数への切り出し。名前解決は表示に使った構文木そのものに対して行う（ID と参照の対応を保つ）。 */

@@ -9,6 +9,7 @@ import com.nishiyu.lunex.script.lang.edit.BlockView;
 import com.nishiyu.lunex.script.lang.edit.Completion;
 import com.nishiyu.lunex.script.lang.edit.Refactor;
 import com.nishiyu.lunex.script.lang.syntax.Ast;
+import com.nishiyu.lunex.script.lang.syntax.Parser;
 import com.nishiyu.lunex.script.lang.types.Declarations;
 import com.nishiyu.lunex.script.lang.compile.CompiledProgram;
 import com.nishiyu.lunex.script.lang.run.Snapshot;
@@ -176,9 +177,13 @@ class ScriptOwnBlockTest {
 
     private record Page(String text, BlockTree tree, LunexScript.Analysis analysis, BlockView.View view) {
         static Page of(String text) {
-            LunexScript.Analysis a = LunexScript.analyze(text, MACHINE);
+            return of(new Source("startup.cs", text));
+        }
+
+        static Page of(Source file, Source... helpers) {
+            LunexScript.Analysis a = LunexScript.analyzeFile(Parser.parse(file), List.of(helpers), MACHINE);
             BlockTree t = BlockTree.of(a.syntax());
-            return new Page(text, t, a, BlockView.build(t, a.check(), LEDGER.blockForms(LEDGER.full(HostKind.MACHINE))));
+            return new Page(file.text(), t, a, BlockView.build(t, a.check(), LEDGER.blockForms(LEDGER.full(HostKind.MACHINE)), a.source().text()));
         }
 
         /** {@code fragment} と書いたブロックの見出しの行（部品はコードの文字、欄は [ ]）。 */
@@ -235,6 +240,90 @@ class ScriptOwnBlockTest {
         assertEquals("block \"{n} の 2 倍\"", p.lines("[Block(\"{n} の 2 倍", false).get(0));
         // ラベルに誤りがあれば、呼び出しはコードの形
         assertEquals(List.of(), Page.of(PROGRAM.replace("{n} の 2 倍", "2 倍")).lines("Twice(3)", true));
+    }
+
+    // ==========================================
+    // 補助クラス（PC-7c）
+    // ==========================================
+
+    private static final Source TOOLS = new Source("lib/Tools.cs", """
+            public static class Tools {
+                public enum Side { Left, Right }
+
+                [Block("{side} へ {n} 回鳴らす")]
+                public static void Ring(Side side, int n = 1) {
+                    Beep(n);
+                }
+
+                [Block("内側 {n}")]
+                private static void Beep(int n) {
+                    Console.WriteLine(n);
+                }
+
+                [Block("少し待つ")]
+                public static async Task Pause() {
+                    await Server.Wait(1);
+                }
+
+                [Block("{n} は多い")]
+                public static bool Many(int n) => n > 9;
+
+                public static int Plain(int n) => n;
+            }
+            """);
+
+    private static Source user(String body) {
+        return new Source("startup.cs", "public class Program : MachineScript {\n    public override void Main() {\n" + body.indent(8) + "    }\n}\n");
+    }
+
+    @Test
+    void callsToHelperClassesShowTheLabelToo() {
+        // 前のファイルが長くても短くても、ラベルと引数の文字は補助クラスのファイルから読む
+        for (String pad : List.of("", "// " + "長い".repeat(500) + "\n")) {
+            Source file = user(pad + "Tools.Ring(Tools.Side.Left, n: 3);\nTools.Ring(Tools.Side.Right);\nTools.Pause();\nbool b = Tools.Many(2);\nint p = Tools.Plain(1);\nFunc<int, bool> f = Tools.Many;");
+            Page p = Page.of(file, new Source("lib/A.cs", "public static class A { }"), TOOLS);
+            assertEquals(List.of(), p.analysis().diagnostics());
+            for (boolean ja : new boolean[]{true, false}) {
+                assertEquals(List.of("[Tools.Side.Left] へ [3] 回鳴らす"), p.lines("Tools.Ring(Tools.Side.Left", ja), "クラスの名前は見せない");
+                assertEquals(List.of("[2] は多い"), p.lines("Tools.Many(2)", ja));
+            }
+            assertEquals(List.of("[Tools.Side.Right] へ (1) 回鳴らす"), p.lines("Tools.Ring(Tools.Side.Right", true));
+            assertEquals(List.of("少し待つ（待たずに始める）"), p.lines("Tools.Pause()", true));
+            assertEquals(List.of("少し待つ"), Page.of(user("async Task F() {\n    await Tools.Pause();\n}\nF();"), TOOLS).lines("Tools.Pause()", true));
+            assertEquals(List.of(), p.lines("Tools.Plain(1)", true), "ラベルがなければコードの形");
+            assertEquals(List.of(), p.lines("Tools.Many;", true), "呼び出さずに渡すときはコードの形");
+        }
+        // 補助クラスを開いたとき
+        Page own = Page.of(TOOLS);
+        assertEquals(List.of(), own.analysis().diagnostics());
+        assertEquals(List.of("内側 [n]"), own.lines("Beep(n)", true));
+        assertEquals("ブロック \"内側 {n}\"", own.lines("[Block(\"内側", true).get(0));
+        // ラベルに誤りがあれば、使う側はコードの形で、使っている所に誤りが付く
+        Page broken = Page.of(user("Tools.Ring(Tools.Side.Left);"), new Source("lib/Tools.cs", TOOLS.text().replace("{side} へ", "へ")));
+        assertEquals(List.of(), broken.lines("Tools.Ring(", true));
+        assertEquals(List.of("library_errors"), broken.analysis().ownDiagnostics().stream().map(d -> d.code().id()).toList());
+    }
+
+    /** ラベルの誤りの位置は、補助クラスのファイルの行と列。 */
+    @Test
+    void labelMistakesInAHelperPointIntoTheHelper() {
+        Source bad = new Source("lib/Tools.cs", "public static class Tools {\n    [Block(\"a {m} b\")]\n    public static void F() { }\n}\n");
+        LunexScript.Analysis own = LunexScript.analyzeFile(Parser.parse(bad), List.of(), MACHINE);
+        assertEquals(List.of("block_label_unknown"), own.diagnostics().stream().map(d -> d.code().id()).toList());
+        assertEquals("{m}", own.source().slice(own.diagnostics().get(0).span()));
+        LunexScript.Analysis used = LunexScript.analyze(user("Tools.F();"), List.of(bad), MACHINE);
+        assertEquals(List.of("lib/Tools.cs:2:15"), used.diagnostics().stream().map(d -> used.source().locate(d.span().start())).toList());
+        assertEquals("{m}", used.source().slice(used.diagnostics().get(0).span()));
+    }
+
+    @Test
+    void changingOnlyALabelOfAHelperKeepsTheSavedState() {
+        String main = "public class Program : MachineScript {\n    public override async Task Main() {\n        int n = 0;\n        while (true) {\n            await Tools.Pause();\n            n++;\n            Console.WriteLine(n);\n        }\n    }\n}\n";
+        CompiledProgram before = LunexScript.compile(Source.of(main), List.of(TOOLS), ScriptRunner.ASYNC_DECLS);
+        for (String next : List.of(TOOLS.text().replace("少し待つ", "a moment"), TOOLS.text().replaceAll("(?m)^ *\\[Block\\(.*\\)]\n", ""))) {
+            assertNotEquals(TOOLS.text(), next);
+            assertEquals(before.id(), LunexScript.compile(Source.of(main), List.of(new Source("lib/Tools.cs", next)), ScriptRunner.ASYNC_DECLS).id());
+        }
     }
 
     @Test

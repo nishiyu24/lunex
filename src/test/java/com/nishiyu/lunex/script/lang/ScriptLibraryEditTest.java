@@ -236,6 +236,35 @@ class ScriptLibraryEditTest {
         assertEquals("not_renamable", rename(a, "Storage", 0, "Store", STORAGE).reason());
     }
 
+    /** 自作ブロックの引数（PC-7c）: ラベルの差し込みと、ほかのファイルの名前付き引数が一緒に変わる。 */
+    @Test
+    void renamingABlockParameterAlsoChangesItsLabel() {
+        Source lib = new Source("Log.cs", """
+                public static class Log {
+                    [Block("{text} を {times} 回書く")]
+                    public static void Say(string text, int times = 1) {
+                        for (int i = 0; i < times; i++) Console.WriteLine(text);
+                    }
+
+                    [Block("{times} 回休む")]
+                    public static void Rest(int times) {
+                    }
+                }
+                """);
+        Source a = program("a.cs", "Log.Say(\"times\", times: 2);\nLog.Rest(times: 3);");
+        String wanted = LunexScript.format(new Source("Log.cs", lib.text().replace("{times} 回書く", "{count} 回書く").replace("int times = 1", "int count = 1").replace("i < times", "i < count")));
+        Refactor.Everywhere r = rename(lib, "times", 0, "count", a);
+        assertTrue(r.ok(), r.reason() + " " + r.detail());
+        assertEquals(wanted, r.texts().get("Log.cs"), "もう 1 つのブロックの同じ名前は変えない");
+        assertEquals(a.text().replace("Say(\"times\", times:", "Say(\"times\", count:"), r.texts().get("a.cs"));
+        // 使う側の名前付き引数から始めても、本体の中の参照から始めても同じ
+        Refactor.Everywhere from = rename(a, "times", 0, "count", lib);
+        assertTrue(from.ok(), from.reason() + " " + from.detail());
+        assertEquals(r.texts().get("a.cs"), from.texts().get("a.cs"));
+        assertEquals(wanted, LunexScript.format(new Source("Log.cs", from.texts().get("Log.cs"))));
+        assertEquals(wanted, rename(lib, "times", 1, "count", a).texts().get("Log.cs"));
+    }
+
     @Test
     void renamesThatWouldChangeMeaningAreRefusedAsAWhole() {
         Source a = program("a.cs", "Console.WriteLine(Storage.Half(2));");

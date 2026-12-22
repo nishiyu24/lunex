@@ -36,6 +36,10 @@ class CSharpAgreementTest {
 
     /** マシンの {@code void Main()} の本体。 */
     static final List<String> BOTH_ACCEPT = List.of(
+            // PC-7c: 補助クラスの自作ブロック
+            "public static class Lib { [Block(\"a\")] public static void F() { } } ¦ Lib.F();",
+            "public static class Lib { [Block(\"add {a} and {b}\")] public static int F(int a, int b = 1) => a + b; [Block(\"b\")] private static int G() => 1; [Block(\"c\")] internal static async Task H() { await Server.Wait(G()); } } ¦ Console.WriteLine(Lib.F(1, b: 2));",
+            "public static class Lib { [Block(\"{m} を待たせる\")] public static async Task<bool> F(Mob m) { await Server.Wait(1); return m.Health > 0; } } ¦ mob: await Lib.F(mob);",
             // PC-7a: 補助クラス（¦ の前はほかのファイル）
             "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine(Lib.F(1) + Lib.F(b: 2, a: 3));",
             "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ Console.WriteLine(Lib.Max + Lib.Tag);",
@@ -1590,7 +1594,8 @@ class CSharpAgreementTest {
             "public static class Lib { public enum Kind { A, B } public record P(int X, int Y = 2) { public int Sum() => X + Y; private int H() => 1; } public const int Max = 3; public const string Tag = \"t\"; public static int F(int a, int b = 1) => a + b; private static int G() => 1; private enum Q { A } private const int Z = 1; public static bool Low(int x) => x < Max; } ¦ new Lib.Kind();",
             "public static class Lib { public static int Count; public static readonly int R = 1; } ¦ Console.WriteLine(Lib.R);",
             "public static class Lib { public static int P => 1; } ¦ Console.WriteLine(Lib.P);",
-            "public static class Lib { [Block(\"a\")] public static void F() { } } ¦ Lib.F();",
+            "public static class Lib { [Block(\"{m}\")] public static void F() { } } ¦ Lib.F();",
+            "public static class Lib { [Block(\"a\")] public static void F(int n) { } } ¦ Lib.F(1);",
             "public static class Lib { public static void Main() { } public static int F() => 1; } ¦ Lib.F();",
             "public class Lib { public static int F() => 1; } ¦ Lib.F();",
             "Other=public static class Lib { public static int F() => 1; } ¦ Other=public static class Lib2 { } ¦ Lib.F();",

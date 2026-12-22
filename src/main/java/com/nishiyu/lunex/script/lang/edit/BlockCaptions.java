@@ -40,14 +40,17 @@ final class BlockCaptions {
     private final BlockTree tree;
     private final CheckResult check;
     private final Map<String, List<BlockForm>> forms;
+    /** このファイルと、使う補助クラスのファイルをつないだ文字（{@link Span} の添字の先）。 */
+    private final String all;
     private final Function<Expr, View> detached;
     private final Map<FunctionDecl, java.util.Optional<BlockForm>> own = new java.util.IdentityHashMap<>();
 
     /** {@code detached} は、{@code rows} に出ない式（受け手）のブロックを作る。 */
-    BlockCaptions(BlockTree tree, CheckResult check, Map<String, List<BlockForm>> forms, Function<Expr, View> detached) {
+    BlockCaptions(BlockTree tree, CheckResult check, Map<String, List<BlockForm>> forms, String all, Function<Expr, View> detached) {
         this.tree = tree;
         this.check = check;
         this.forms = forms;
+        this.all = all;
         this.detached = detached;
     }
 
@@ -479,7 +482,11 @@ final class BlockCaptions {
     }
 
     /** 台帳の項目のラベル（親の型の項目も探す。なければ空）。 */
-    private List<BlockForm> lookup(Expr object, String name) {
+    private List<BlockForm> lookup(Expr object, Ident property) {
+        // 補助クラスの自作ブロック（Walk.Turn(…)。PC-7c）
+        Symbol s = check == null ? null : check.resolutions().get(property);
+        if (s != null && s.library() != null && s.member() && s.declaration() instanceof FunctionDecl f) return own(f);
+        String name = property.name;
         Type t = typeOfReceiver(object);
         if (t instanceof Type.TypeName n && n.enumType() != null) return forms.getOrDefault(n.enumType().name() + "." + name, List.of());
         for (Type.Opaque o = t instanceof Type.Opaque x ? x : null; o != null; o = o.supertype()) {
@@ -492,12 +499,14 @@ final class BlockCaptions {
     /** 一番外側の名前のラベル: ホストの API（{@code Wait}・{@code Tick}）と、このプログラムの自作ブロック（PK-2）。 */
     private List<BlockForm> global(Ident id) {
         Symbol s = check == null ? null : check.resolutions().get(id);
-        if (s != null && s.declaration() instanceof FunctionDecl f && f.block != null && tree.parent(f) instanceof ClassDecl) {
-            BlockForm own = this.own.computeIfAbsent(f, x -> java.util.Optional.ofNullable(BlockForm.ofMethod(x, tree.source().text(), new ArrayList<>())))
-                    .orElse(null);
-            return own == null ? List.of() : List.of(own);
-        }
+        if (s != null && s.declaration() instanceof FunctionDecl f && f.block != null && tree.parent(f) instanceof ClassDecl) return own(f);
         return s != null && s.kind() == Symbol.Kind.GLOBAL ? forms.getOrDefault(id.name, List.of()) : List.of();
+    }
+
+    /** 自作のメソッドの形（ラベルがないか、誤りがあれば空）。 */
+    private List<BlockForm> own(FunctionDecl f) {
+        if (f.block == null) return List.of();
+        return own.computeIfAbsent(f, x -> java.util.Optional.ofNullable(BlockForm.ofMethod(x, all, new ArrayList<>()))).stream().toList();
     }
 
     /** 受け手を見せないか: 入れ物（{@code Server}）・型の名前・入口の引数（{@code mob}）・{@code Random.Shared}。 */
@@ -528,7 +537,7 @@ final class BlockCaptions {
 
     private BlockCaption member(Member m, Parts p) {
         if (m.optional) return null;
-        List<BlockForm> found = lookup(m.object, m.property.name);
+        List<BlockForm> found = lookup(m.object, m.property);
         if (found.isEmpty() || !found.get(0).args().isEmpty() || type(m) instanceof Type.Event || type(m) instanceof Type.Function
                 || type(m) instanceof Type.Overloads) return null;
         Lines l = new Lines();
@@ -546,7 +555,7 @@ final class BlockCaptions {
     private BlockCaption call(Call c, Parts p) {
         if (c.optional) return null;
         Member m = c.callee instanceof Member x ? x : null;
-        List<BlockForm> found = c.callee instanceof Ident id ? global(id) : m != null && !m.optional && !m.parenthesized ? lookup(m.object, m.property.name) : List.of();
+        List<BlockForm> found = c.callee instanceof Ident id ? global(id) : m != null && !m.optional && !m.parenthesized ? lookup(m.object, m.property) : List.of();
         BlockForm form = null;
         Map<String, List<Integer>> given = null;
         for (BlockForm f : found) {
@@ -647,7 +656,7 @@ final class BlockCaptions {
     /** {@code mob.Hurt += (amount, source, attacker) => { … }}。受け取る値と中の文を、ラムダの箱なしで見せる。 */
     private BlockCaption event(Assign a, Parts p) {
         List<BlockForm> found = a.target instanceof Ident id ? global(id)
-                : a.target instanceof Member m && !m.optional ? lookup(m.object, m.property.name) : List.of();
+                : a.target instanceof Member m && !m.optional ? lookup(m.object, m.property) : List.of();
         if (found.isEmpty() || found.get(0).shape() != BlockForm.Shape.EVENT) return null;
         BlockForm form = found.get(0);
         Ref target = p.take("target");

@@ -6,6 +6,7 @@ import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
+import com.nishiyu.lunex.script.lang.edit.BlockDrop;
 import com.nishiyu.lunex.script.lang.edit.BlockTree;
 import com.nishiyu.lunex.script.lang.edit.RootLayout;
 import com.nishiyu.lunex.script.lang.syntax.Ast;
@@ -275,6 +276,108 @@ class EditorLibraryTest {
     }
 
     // ==========================================
+    // 補助クラスの自作ブロック（PC-7c）
+    // ==========================================
+
+    private static final String WALK = """
+            public static class Walk {
+                public enum Side { Left, Right }
+
+                [Block("{who} が {times} 歩進む")]
+                public static async Task<bool> Go(Mob who, int times) {
+                    for (int i = 0; i < times; i++) {
+                        await who.Forward();
+                    }
+                    return true;
+                }
+
+                [Block("{side} を向く")]
+                internal static void Face(Side side) {
+                }
+
+                [Block("内側")]
+                private static void Inner() {
+                }
+
+                public static void NoLabel() {
+                }
+            }
+            """;
+
+    private static List<String> labels(List<BlockPalette.Item> items) {
+        return items.stream().map(i -> i.group() + ":" + i.label()).toList();
+    }
+
+    private static List<String> shared(HostKind host, String path, String text, Source... files) {
+        return labels(ENGINE.analyze(target("ws1", host, path, files), text, true).own());
+    }
+
+    @Test
+    void helperBlocksAreOfferedWhereTheyWork() {
+        String bot = program("MobScript", "Console.WriteLine(1);");
+        Source walk = new Source("lib/Walk.cs", WALK);
+        Source tools = new Source("Tools.cs", "public static class Tools {\n    [Block(\"鳴らす\")]\n    public static void Ring() {\n        Console.WriteLine(\"a\");\n    }\n}\n");
+        assertEquals(List.of("Tools:Tools.Ring", "Walk:Walk.Go", "Walk:Walk.Face"), shared(HostKind.MOB, "bot.cs", bot, walk, tools), "まだ使っていない補助クラスも。private とラベルのないものは出さない");
+        assertEquals(List.of("Tools:Tools.Ring"), shared(HostKind.MACHINE, "m.cs", OTHER, walk, tools), "モブの API を使う補助クラスは、マシンでは動かない");
+        assertEquals(List.of("Tools:Tools.Ring"), shared(HostKind.MOB, "bot.cs", bot, new Source("lib/Walk.cs", WALK.replace("return true", "return 1")), tools), "誤りのある補助クラス");
+        assertEquals(List.of("Tools:Tools.Ring"), shared(HostKind.MOB, "bot.cs", bot, walk, tools, new Source("Walk.cs", WALK)), "2 つある補助クラス");
+        assertEquals(List.of("own:Go", "own:Face", "own:Inner", "Tools:Tools.Ring"), shared(HostKind.MOB, "lib/Walk.cs", WALK, walk, tools), "補助クラスを開いたとき、自分のものは 1 度だけ");
+        // 使う補助クラスが壊れていれば、それを使うブロックも出さない
+        Source via = new Source("Via.cs", "public static class Via {\n    [Block(\"a\")]\n    public static int F() => Bad.G();\n}\n");
+        assertEquals(List.of("Via:Via.F"), shared(HostKind.MACHINE, "m.cs", OTHER, via, new Source("Bad.cs", "public static class Bad {\n    public static int G() => 1;\n}\n")));
+        assertEquals(List.of(), shared(HostKind.MACHINE, "m.cs", OTHER, via, new Source("Bad.cs", "public static class Bad {\n    public static int G() => \"\";\n}\n")));
+
+        List<BlockPalette.Item> own = ENGINE.analyze(target("ws1", HostKind.MOB, "bot.cs", walk), bot, true).own();
+        assertEquals("Walk.Go(mob, 0);", own.get(0).statement(), "入口の引数を入れる");
+        assertEquals("[who] が [times] 歩進む", own.get(0).heading(true));
+        assertTrue(own.get(0).task());
+        assertTrue(own.get(0).doc().ja().contains("lib/Walk.cs"), "どのファイルのものか");
+        assertEquals("Walk.Face(Walk.Side.Left);", own.get(1).statement());
+        assertNull(own.get(1).expression());
+    }
+
+    @Test
+    void sharedAiBlocksComeFromTheLibraryFolder() {
+        String rules = "public static class TargetRules {\n    [Block(\"{d} は近い\")]\n    public static bool Near(double d) => d < 8;\n}\n";
+        String guard = "public class Program : AiScript {\n    public override Node Main(Mob mob) {\n        return Bt.Run(() => mob.LookAround());\n    }\n}\n";
+        assertEquals(List.of("TargetRules:TargetRules.Near"), labels(ENGINE.analyze(target("lunex_ai", HostKind.AI, "guard.cs", new Source("lib/target_rules.cs", rules)), guard, true).own()));
+        assertEquals(List.of(), labels(ENGINE.analyze(target("lunex_ai", HostKind.AI, "guard.cs", new Source("target_rules.cs", rules)), guard, true).own()), "lib/ の外");
+    }
+
+    /** 終了条件: 1 つのワークスペースで作ったブロックを、別のプログラムで組み立てて保存する。 */
+    @Test
+    void aBlockMadeInOneFileBuildsAnotherProgram() {
+        EditorController.Document user = open("ws1/a.cs");
+        assertEquals(List.of(), user.ownBlocks());
+        EditorController.Document lib = open("ws1/lib/Storage.cs");
+        editor.edit("ws1/lib/Storage.cs", STORAGE.replace("    public static int Half", "    [Block(\"{n} の半分\")]\n    public static int Half"));
+        settle();
+        assertEquals(List.of("own:Half"), labels(lib.ownBlocks()));
+        assertEquals(List.of(), user.ownBlocks(), "保存するまでは出ない");
+        EditorController.SaveResult r = done(editor.save("ws1/lib/Storage.cs"));
+        assertTrue(r.ok(), r.reason());
+        assertEquals(List.of(), r.affected(), "ラベルだけなら実行状態は戻せる");
+        assertEquals(List.of("Storage:Storage.Half"), labels(user.ownBlocks()), "開いているプログラムのパレットに出る");
+
+        EditorController.Document other = open("ws1/other.cs");
+        BlockPalette.Item half = other.ownBlocks().get(0);
+        BlockTree t = EditorEngine.tree("other.cs", other.text());
+        int one = -1;
+        for (int i = 0; i < t.size(); i++) if (t.node(i) instanceof Ast.NumberLit) one = i;
+        EditorController.Edited e = done(editor.drop("ws1/other.cs", new BlockDrop.Code(half.statement(), half.expression(), half.task()), new BlockDrop.Slot(one)));
+        assertTrue(e.changed(), e.reason() + e.detail());
+        assertTrue(other.text().contains("Console.WriteLine(Storage.Half(0));"), other.text());
+        assertEquals(List.of(), other.diagnostics());
+        assertTrue(done(editor.save("ws1/other.cs")).ok());
+        LunexScript.Analysis a = ENGINE.analyze(target("ws1", HostKind.MACHINE, "other.cs", new Source("lib/Storage.cs", store.files.get("ws1/lib/Storage.cs"))), store.files.get("ws1/other.cs"), false).analysis();
+        assertFalse(a.hasErrors());
+
+        editor.delete("ws1/lib/Storage.cs");
+        settle();
+        assertEquals(List.of(), user.ownBlocks(), "消すとパレットからも消える");
+    }
+
+    // ==========================================
     // ブラウザとのやり取り
     // ==========================================
 
@@ -309,6 +412,15 @@ class EditorLibraryTest {
         JsonObject saved = ask(service, s, "script_save", "docId", lib, "baseRevision", ProgramFiles.revision(STORAGE), "text", next);
         assertEquals("script_saved", saved.get("type").getAsString(), saved.toString());
         assertEquals("[{\"name\":\"a.cs\"},{\"name\":\"panel.cs\"}]", saved.get("affected").toString(), "使うプログラムの名前");
+
+        // 補助クラスの自作ブロックは、解析の応答の own に、クラスの名前の分類で付く（PC-7c）
+        String labeled = next.replace("    public static int Half", "    [Block(\"{n} の半分\")]\n    public static int Half");
+        JsonObject block = ask(service, s, "script_save", "docId", lib, "baseRevision", ProgramFiles.revision(next), "text", labeled);
+        assertFalse(block.has("affected") && !block.getAsJsonArray("affected").isEmpty(), block.toString());
+        JsonObject own = ask(service, s, "script_analyze", "docId", "ws1/a.cs", "version", 2, "text", USER, "blocks", true).getAsJsonArray("own").get(0).getAsJsonObject();
+        assertEquals("Storage", own.get("group").getAsString());
+        assertEquals("Storage.Half(0)", own.get("expr").getAsString());
+        assertEquals("script_saved", ask(service, s, "script_save", "docId", lib, "baseRevision", ProgramFiles.revision(labeled), "text", next).get("type").getAsString());
 
         int half = ident(next, "Half", 0);
         JsonObject refused = ask(service, s, "script_refactor", "docId", lib, "version", 1, "text", next, "kind", "rename", "node", half, "name", "HalfOf");

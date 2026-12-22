@@ -183,7 +183,7 @@
 
 <h3 id="custom-blocks">Custom blocks</h3>
 
-<p>Put <code>[Block("label")]</code> above a method of the class to show its calls as a labeled block. Write <code>{name}</code> where a parameter goes, and <code>{{</code> or <code>}}</code> for a brace. Every required parameter must appear exactly once. An optional parameter may be left out of the label.</p>
+<p>Put <code>[Block("label")]</code> above a method of the program or a <a href="#helpers">helper class</a> to show its calls as a labeled block. Write <code>{name}</code> where a parameter goes, and <code>{{</code> or <code>}}</code> for a brace. Every required parameter must appear exactly once. An optional parameter may be left out of the label.</p>
 
 <pre><code class="language-csharp">public class Program : MobScript {
     [Block("{who} patrols {times} times")]
@@ -213,6 +213,7 @@
 <pre><code class="language-csharp">public static class Storage {
     public const int Max = 64;
 
+    [Block("{name} is ore")]
     public static bool IsOre(string name) =&gt; name.EndsWith("_ore");
 
     public static async Task Pause() {
@@ -241,7 +242,8 @@
 
 <ul>
   <li>Name the file after the class. Upper and lower case, <code>_</code> and <code>-</code> do not matter, so <code>target_rules.cs</code> can hold <code>TargetRules</code>.</li>
-  <li>A helper class holds static methods, <code>const</code>, <code>enum</code> and <code>record</code>. It cannot hold fields, properties, <code>Main</code> or <code>[Block]</code>. Mark members <code>public</code> to use them from other files.</li>
+  <li>A helper class holds static methods, <code>const</code>, <code>enum</code> and <code>record</code>. It cannot hold fields, properties or <code>Main</code>. Mark members <code>public</code> to use them from other files.</li>
+  <li>Methods with <a href="#custom-blocks"><code>[Block]</code></a> appear in the palette of every program in the workspace, under the name of the class, once you save the helper class. The placed block shows only the label. The palette leaves out private methods and helper classes that do not compile for the current host, so keep machine and mob methods in separate files.</li>
   <li>Members that a program inherits, such as <code>Tick</code> and <code>Wait</code>, are not available. Pass <code>mob</code> as an argument. Wait with <code>Server.Wait(ticks)</code>, which machines and mob programs have. Shared AI and screen scripts do not have it.</li>
   <li>The rules of the calling program apply. A helper that uses <code>Redstone</code> works only from a machine with a probe.</li>
   <li>An error in a helper class stops only the programs that use it.</li>

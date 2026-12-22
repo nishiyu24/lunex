@@ -301,10 +301,34 @@ public final class BlockPalette {
 
     /** このプログラムの、正しいラベル {@code [Block("…")]} の付いたメソッド（書いた順）。 */
     static List<Item> own(Ast.Program program, String text, CheckResult check, Declarations decls) {
+        return methods(program.classDecl(), text, check, decls, "own", null, Doc.EMPTY);
+    }
+
+    /**
+     * 補助クラスのファイル {@code file} の自作ブロックのうち、ほかのファイルから使えるもの（PC-7c）。見出しの分類はクラスの名前。
+     * このホストで検査して誤りのある補助クラスは、使うとプログラムが動かなくなるので出さない。
+     *
+     * @param files 同じワークスペースのファイル（{@code file} が使う補助クラスを探す）
+     */
+    static List<Item> shared(Source file, List<Source> files, Declarations decls) {
+        if (!file.text().contains("[")) return List.of();
+        Parser.Result parsed = Parser.parse(file);
+        Ast.ClassDecl c = parsed.program().classDecl();
+        if (parsed.hasErrors() || !LunexScript.isLibrary(parsed) || c.members.stream().noneMatch(s -> s instanceof Ast.FunctionDecl f && f.block != null)) return List.of();
+        LunexScript.Analysis a = LunexScript.analyzeFile(parsed, true, files, decls);
+        if (a.hasErrors()) return List.of();
+        String name = c.name.name;
+        return List.copyOf(methods(c, file.text(), a.check(), decls, name, name,
+                Doc.of("補助クラス " + name + "（" + file.name() + "）", "Helper class " + name + " (" + file.name() + ")")));
+    }
+
+    /** {@code library} は補助クラスの名前（開いているファイルのものなら null）。補助クラスなら、ほかのファイルから見えるものだけ。 */
+    private static List<Item> methods(Ast.ClassDecl c, String text, CheckResult check, Declarations decls, String group, String library, Doc doc) {
         List<Item> out = new ArrayList<>();
-        if (program.classDecl() == null) return out;
-        for (Ast.Stmt s : program.classDecl().members) {
+        if (c == null) return out;
+        for (Ast.Stmt s : c.members) {
             if (!(s instanceof Ast.FunctionDecl f) || f.block == null || f.name.name.equals(Declarations.ENTRY_NAME)) continue;
+            if (library != null && !Ast.has(f.modifiers, Ast.Modifier.PUBLIC) && !Ast.has(f.modifiers, Ast.Modifier.INTERNAL)) continue;
             BlockForm form = BlockForm.ofMethod(f, text, new ArrayList<>());
             if (form == null) continue;
             Type.Function type = check.resolutions().get(f.name) instanceof Symbol sym && sym.type() instanceof Type.Function t ? t : null;
@@ -313,11 +337,12 @@ public final class BlockPalette {
                 Ast.Param p = f.params.get(i);
                 if (p.defaultValue == null) args.add(argument(p, type == null ? null : type.params().get(i).type(), decls));
             }
-            String call = f.name.name + "(" + String.join(", ", args) + ")";
+            String name = library == null ? f.name.name : library + "." + f.name.name;
+            String call = name + "(" + String.join(", ", args) + ")";
             String signature = text.substring(f.returnType.span().start(), f.returnType.span().end()) + " "
                     + form.args().stream().map(a -> a.type() + " " + a.name() + (a.defaultValue() == null ? "" : " = " + a.defaultValue()))
                     .collect(java.util.stream.Collectors.joining(", ", "(", ")"));
-            out.add(new Item("own", "call", f.name.name, call + ";", form.shape() == BlockForm.Shape.STATEMENT ? null : call, Doc.EMPTY, signature,
+            out.add(new Item(group, "call", name, call + ";", form.shape() == BlockForm.Shape.STATEMENT ? null : call, doc, signature,
                     title(form), form.awaitable()));
         }
         return out;
