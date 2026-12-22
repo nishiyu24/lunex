@@ -74,6 +74,10 @@ public final class BlockTree {
         return nodes.size();
     }
 
+    public boolean contains(Node n) {
+        return ids.containsKey(n);
+    }
+
     public int id(Node n) {
         Integer i = ids.get(n);
         if (i == null) throw new IllegalArgumentException("not in tree: " + n);

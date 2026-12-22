@@ -1,6 +1,7 @@
 package com.nishiyu.lunex.script.machine;
 
 import com.nishiyu.lunex.common.Config;
+import com.nishiyu.lunex.script.ScriptErrors;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.Diagnostic;
 import com.nishiyu.lunex.script.lang.LunexScript;
@@ -150,18 +151,14 @@ public final class MachineScripts {
 
     /** 検査してコンパイルする。 */
     public static Compiled compile(String text, ScriptLedger.Context ctx) {
-        Source source = Source.of(text);
-        LunexScript.Analysis a = LunexScript.analyze(source, declarations(ctx));
-        List<String> errors = new ArrayList<>();
-        for (Diagnostic d : a.diagnostics()) {
-            if (!d.isError()) continue;
-            if (errors.size() == 5) {
-                errors.add("...");
-                break;
-            }
-            errors.add(source.position(d.span().start()) + " " + d.message(MachineHost.locale()));
-        }
-        if (a.hasErrors()) return new Compiled(null, source, a.diagnostics(), errors);
+        return compile(text, List.of(), ctx);
+    }
+
+    /** {@code files} は同じワークスペースのファイル。使う補助クラスだけを合わせてコンパイルする（PC-7b）。 */
+    public static Compiled compile(String text, List<Source> files, ScriptLedger.Context ctx) {
+        LunexScript.Analysis a = LunexScript.analyze(Source.of(text), files, declarations(ctx));
+        Source source = a.source();
+        if (a.hasErrors()) return new Compiled(null, source, a.diagnostics(), ScriptErrors.of(a, MachineHost.locale()));
         try {
             return new Compiled(Compiler.compile(a), source, a.diagnostics(), List.of());
         } catch (Compiler.CompileException e) {

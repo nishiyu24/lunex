@@ -65,7 +65,7 @@
 <tr><td>A machine does not start</td><td>Read the terminal. It shows up to five errors with their line and column. See <a href="machines.html#boot">Boot a machine</a>.</td></tr>
 <tr><td>A mob does not start</td><td>Read <code>LastError</code> in the mob settings and check that the mob has <strong>Program Control</strong>. See <a href="mob-programs.html#setup">Choose a program</a>.</td></tr>
 <tr><td>A shared AI does nothing</td><td>Run <code>/lunex ai status &lt;mob&gt;</code>, then check the <a href="shared-ai.html#limits">shared AI table</a>.</td></tr>
-<tr><td>A program stays stopped after loading a world</td><td>The file changed or the saved state could not be restored. See recovery for <a href="machines.html#save">machines</a> or <a href="mob-programs.html#recovery">mobs</a> before you restart it.</td></tr>
+<tr><td>A program stays stopped after loading a world</td><td>The file or a helper class it uses changed, or the saved state could not be restored. See recovery for <a href="machines.html#save">machines</a> or <a href="mob-programs.html#recovery">mobs</a> before you restart it.</td></tr>
 <tr><td>A name from the API is not found</td><td>The part or permission is missing. The <a href="api.html">API reference</a> states what each name needs.</td></tr>
 <tr><td>The program ends at once</td><td><code>Main</code> returned with no waits or event subscriptions. Subscribe to an event or start an <code>async</code> loop. See <a href="language.html#tasks">Events and tasks</a>.</td></tr>
 </tbody></table></div>
@@ -77,7 +77,11 @@
 <div class="scroll"><table class="lookup">
 <thead><tr><th>Error</th><th>What to do</th></tr></thead>
 <tbody>
-<tr><td><code>missing_class</code> or <code>multiple_classes</code></td><td>Keep one class in the file.</td></tr>
+<tr><td><code>missing_class</code> or <code>multiple_classes</code></td><td>Keep one class in the file. Put shared methods in a <a href="language.html#helpers">helper class</a> in its own file.</td></tr>
+<tr><td><code>library_errors</code></td><td>Open the helper class named in the message and fix it there.</td></tr>
+<tr><td><code>library_name</code> or <code>library_duplicate</code></td><td>Name the file after its class, and keep one file for each helper class.</td></tr>
+<tr><td><code>library_shape</code> or <code>library_member</code></td><td>Write <code>public static class</code> without a base class. Keep only static methods, <code>const</code>, <code>enum</code> and <code>record</code> in it.</td></tr>
+<tr><td><code>library_inherited</code> or <code>library_wait</code></td><td>Pass the value as an argument. Wait with <code>Server.Wait</code>.</td></tr>
 <tr><td><code>wrong_base</code> or <code>main_signature</code></td><td>Compare the base class and parameter list with the <a href="language.html#hosts">host table</a>.</td></tr>
 <tr><td><code>main_modifiers</code></td><td>Use <code>public override</code> and remove <code>static</code> from <code>Main</code>.</td></tr>
 <tr><td><code>field_needs_initializer</code></td><td>Provide an initial value for the field.</td></tr>
@@ -119,7 +123,7 @@
 <tr><td>A shared AI cannot put items into a chest</td><td>It can take them with <code>mob.ContainerTake</code>. An individual mob program can <a href="mob-programs.html#containers">do both</a>.</td></tr>
 <tr><td>A shared AI cannot use the radio</td><td>Machines and mob programs <a href="machines.html#radio">can</a>. A mob program can pass a message on to its own shared AI with <code>mob.SendCommand</code>.</td></tr>
 <tr><td>A mob program cannot listen to chat</td><td>A machine can, <a href="machines.html#chat">if the server allows it</a>.</td></tr>
-<tr><td>Programs cannot share code between files</td><td>Copy the methods into each program.</td></tr>
+<tr><td>Helper classes cannot add blocks to the palette</td><td>Put <code>[Block]</code> on a method of the program that calls the helper.</td></tr>
 <tr><td>You cannot declare your own classes</td><td>Use <a href="data-types.html#records">records</a> and <a href="data-types.html#tuples">tuples</a>, and keep changing state in fields of the program.</td></tr>
 <tr><td>Screen scripts do not run in this build</td><td>See <a href="machines.html#screens">Client screen scripts</a>.</td></tr>
 </tbody></table></div>

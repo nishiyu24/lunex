@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.script.ScriptLedger;
+import com.nishiyu.lunex.script.ai.AiDefinition;
 import com.nishiyu.lunex.script.lang.Diagnostic;
 import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.decl.Doc;
@@ -42,7 +43,7 @@ import java.util.function.Supplier;
  *   <tr><td>{@code script_analyze}</td><td>{@code docId}、{@code version}、{@code text}</td><td>{@code script_diagnostics}（古い版なら {@code stale}）</td></tr>
  *   <tr><td>{@code script_complete}</td><td>同上と {@code line}・{@code column}</td><td>{@code script_completions}</td></tr>
  *   <tr><td>{@code script_hover}</td><td>同上</td><td>{@code script_hover}</td></tr>
- *   <tr><td>{@code script_save}</td><td>{@code docId}、{@code baseRevision}、{@code text}</td><td>{@code script_saved}（書式化した文字と新しい版）か {@code script_save_rejected}</td></tr>
+ *   <tr><td>{@code script_save}</td><td>{@code docId}、{@code baseRevision}、{@code text}</td><td>{@code script_saved}（書式化した文字と新しい版、影響を受けるプログラム {@code affected}）か {@code script_save_rejected}</td></tr>
  *   <tr><td>{@code script_close}</td><td>{@code docId}</td><td>{@code script_closed}</td></tr>
  *   <tr><td>{@code script_apply}</td><td>{@code docId}、{@code version}、{@code text}、{@code viewKey}、{@code op}</td>
  *       <td>{@code script_applied}（書式化した文字・診断・ブロック）か {@code script_apply_rejected}（PL-5）</td></tr>
@@ -69,6 +70,16 @@ public final class ScriptEditorService {
          * 保存されている内容の版が {@code baseRevision} と同じときだけ書き込む（比較と書き込みは保存先で 1 度に行う）。
          */
         CompletableFuture<Saved> save(String workspace, String path, String text, String baseRevision);
+
+        /** ワークスペースの {@code .cs} のファイルすべて（保存されている内容。補助クラスを探すのに使う。PC-7b）。 */
+        CompletableFuture<List<Source>> sources(String workspace);
+
+        /** まとめて保存する。すべての版が基準と同じときだけ、すべてを書く（ファイルをまたぐ名前の変更。PC-7b）。 */
+        CompletableFuture<Saved> saveAll(String workspace, List<FileChange> changes);
+    }
+
+    /** まとめて保存するファイル 1 つ。 */
+    public record FileChange(String path, String text, String baseRevision) {
     }
 
     public record Loaded(String text, String revision) {
@@ -162,6 +173,8 @@ public final class ScriptEditorService {
         Loaded loaded;
         try {
             loaded = store.load(target[0], target[1]).get(timeoutMs, TimeUnit.MILLISECONDS);
+            List<Source> files = store.sources(target[0]).get(timeoutMs, TimeUnit.MILLISECONDS);
+            session.files = EditorEngine.usable(target[0], files);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             loaded = null;
@@ -182,7 +195,7 @@ public final class ScriptEditorService {
         res.addProperty("host", host.id());
         res.addProperty("text", loaded.text());
         res.addProperty("revision", loaded.revision());
-        res.addProperty("template", template(host));
+        res.addProperty("template", template(host, target[1]));
         res.addProperty("epoch", session.epoch());
         return res;
     }
@@ -194,7 +207,7 @@ public final class ScriptEditorService {
         res.addProperty("version", version);
         if (!accept(doc, version)) return stale(res);
         boolean blocks = req.has("blocks") && req.get("blocks").isJsonPrimitive() && req.get("blocks").getAsBoolean();
-        EditorEngine.Analyzed a = engine.analyze(context(session, doc.host), doc.path, text(req, doc.docId), blocks);
+        EditorEngine.Analyzed a = engine.analyze(target(session, doc), text(req, doc.docId), blocks);
         res.addProperty("stale", false);
         addAnalysis(res, a, locale(req));
         return res;
@@ -210,7 +223,7 @@ public final class ScriptEditorService {
 
     private static void addAnalysis(JsonObject res, EditorEngine.Analyzed a, Locale locale) {
         res.addProperty("syntaxOk", !a.analysis().syntax().hasErrors());
-        res.add("diagnostics", diagnostics(a.source(), a.analysis().diagnostics(), locale, a.tree()));
+        res.add("diagnostics", diagnostics(a.source(), a.diagnostics(), locale, a.tree()));
         if (a.view() == null) return;
         res.addProperty("viewKey", a.viewKey());
         res.add("blocks", BlockJson.view(a.view()));
@@ -259,11 +272,10 @@ public final class ScriptEditorService {
         JsonObject res = response("script_refactored", doc.docId);
         BlockTree tree = target(doc, req, res);
         if (tree == null) return stale(res);
-        ScriptLedger.Context ctx = context(session, doc.host);
         Refactor.Result r = switch (str(req, "kind")) {
-            case "extract" -> engine.extract(ctx, tree, str(req, "list"), integer(req, "from", doc.docId),
+            case "extract" -> engine.extract(target(session, doc), tree, str(req, "list"), integer(req, "from", doc.docId),
                     integer(req, "to", doc.docId), str(req, "name"));
-            case "rename" -> engine.rename(ctx, tree, integer(req, "node", doc.docId), str(req, "name"));
+            case "rename" -> rename(session, doc, tree, integer(req, "node", doc.docId), str(req, "name"), str(req, "everywhere").equals("true"), res);
             default -> throw new EditorRefusal(doc.docId, "bad_request", "kind");
         };
         if (!r.ok()) {
@@ -276,11 +288,54 @@ public final class ScriptEditorService {
         return edited(session, doc, req, res, r.text());
     }
 
+    /**
+     * 名前の変更。ほかのファイルも変わるなら {@code other_files}（{@code detail} はその名前）で拒み、{@code everywhere: true} を付けた要求で、
+     * すべてのファイルをまとめて保存する（PC-7b）。このファイルに未保存の変更があれば {@code unsaved}。応答には、このファイルの新しい版
+     * （{@code revision}）と変えたファイル（{@code files}）が付く。
+     */
+    private Refactor.Result rename(EditorSession session, EditorSession.Doc doc, BlockTree tree, int node, String name, boolean everywhere, JsonObject res) {
+        refresh(session, doc);
+        Refactor.Everywhere e = engine.rename(target(session, doc), tree, node, name);
+        if (!e.ok()) return Refactor.Result.fail(e.reason(), e.detail());
+        List<String> others = e.others(doc.path);
+        if (others.isEmpty()) return Refactor.Result.ok(e.texts().get(doc.path));
+        if (!everywhere) return Refactor.Result.fail("other_files", String.join(", ", others));
+        if (!session.lockedFile().isEmpty()) return Refactor.Result.fail("locked", session.lockedFile());
+        if (session.files.stream().noneMatch(f -> f.name().equals(doc.path) && f.text().equals(tree.source().text()))) return Refactor.Result.fail("unsaved", doc.path);
+        List<FileChange> changes = changes(e, session.files);
+        Saved saved = await(store.saveAll(doc.workspace, changes));
+        if (saved == null || !saved.saved()) return Refactor.Result.fail(saved == null ? "unknown" : saved.reason(), "");
+        for (FileChange c : changes) session.files = EditorEngine.with(session.files, c.path(), c.text());
+        String text = e.texts().getOrDefault(doc.path, tree.source().text());
+        res.addProperty("revision", ProgramFiles.revision(text));
+        JsonArray files = new JsonArray();
+        changes.forEach(c -> files.add(c.path()));
+        res.add("files", files);
+        return Refactor.Result.ok(text);
+    }
+
+    /** 書き換えるファイルと、その基準の版（{@code files} は読んだときの内容）。 */
+    static List<FileChange> changes(Refactor.Everywhere e, List<Source> files) {
+        return files.stream().filter(f -> e.texts().containsKey(f.name()))
+                .map(f -> new FileChange(f.name(), e.texts().get(f.name()), ProgramFiles.revision(f.text()))).toList();
+    }
+
+    /** ワークスペースのファイルを読み直す（読めなければ {@code load_failed}）。 */
+    private void refresh(EditorSession session, EditorSession.Doc doc) {
+        List<Source> files = await(store.sources(doc.workspace));
+        if (files == null) throw new EditorRefusal(doc.docId, "load_failed", "files");
+        session.files = EditorEngine.usable(doc.workspace, files);
+    }
+
+    private EditorEngine.Target target(EditorSession session, EditorSession.Doc doc) {
+        return new EditorEngine.Target(context(session, doc.host), doc.workspace, doc.path, session.files);
+    }
+
     /** 書き換えた文字の診断とブロックを返す。 */
     private JsonObject edited(EditorSession session, EditorSession.Doc doc, JsonObject req, JsonObject res, String text) {
         res.addProperty("stale", false);
         res.addProperty("text", text);
-        addAnalysis(res, engine.analyze(context(session, doc.host), doc.path, text, true), locale(req));
+        addAnalysis(res, engine.analyze(target(session, doc), text, true), locale(req));
         return res;
     }
 
@@ -318,7 +373,7 @@ public final class ScriptEditorService {
         Source source = new Source(doc.path, text(req, doc.docId));
         int offset = offset(source, req, doc.docId);
         ScriptLedger.Context ctx = context(session, doc.host);
-        Completion.Result r = engine.complete(ctx, source, offset);
+        Completion.Result r = engine.complete(target(session, doc), source, offset);
         Map<String, Doc> docsByName = engine.docs(ctx);
         Locale locale = locale(req);
         res.addProperty("stale", false);
@@ -350,7 +405,7 @@ public final class ScriptEditorService {
         Source source = new Source(doc.path, text(req, doc.docId));
         int offset = offset(source, req, doc.docId);
         ScriptLedger.Context ctx = context(session, doc.host);
-        Hover.Info info = engine.hover(ctx, source, offset);
+        Hover.Info info = engine.hover(target(session, doc), source, offset);
         res.addProperty("stale", false);
         res.addProperty("found", info != null);
         if (info != null) {
@@ -369,15 +424,17 @@ public final class ScriptEditorService {
         EditorSession.Doc doc = doc(session, req);
         String base = str(req, "baseRevision");
         if (base.isEmpty()) throw new EditorRefusal(doc.docId, "bad_request", "baseRevision is required");
-        EditorEngine.Checked checked = engine.check(context(session, doc.host), doc.path, text(req, doc.docId));
+        refresh(session, doc);
+        EditorEngine.Checked checked = engine.check(target(session, doc), text(req, doc.docId));
         if (checked.formatted() == null) {
             // 誤りのある版は保存しない（保存先は実行する版。下書きはブラウザが持つ。§8.1）
             JsonObject res = response("script_save_rejected", doc.docId);
             res.addProperty("reason", checked.reason());
-            res.add("diagnostics", diagnostics(checked.analysis().syntax().source(), checked.analysis().diagnostics(), locale(req), null));
+            res.add("diagnostics", diagnostics(checked.analysis().syntax().source(), checked.analysis().ownDiagnostics(), locale(req), null));
             return res;
         }
         String formatted = checked.formatted();
+        List<EditorEngine.Affected> affected = engine.affected(target(session, doc), formatted);
         Saved saved = await(store.save(doc.workspace, doc.path, formatted, base));
         if (saved == null || !saved.saved()) {
             JsonObject res = response("script_save_rejected", doc.docId);
@@ -388,6 +445,15 @@ public final class ScriptEditorService {
         JsonObject res = response("script_saved", doc.docId);
         res.addProperty("revision", saved.revision());
         res.addProperty("text", formatted);
+        session.files = EditorEngine.with(session.files, doc.path, formatted);
+        JsonArray list = new JsonArray();
+        for (EditorEngine.Affected a : affected) {
+            JsonObject o = new JsonObject();
+            o.addProperty("name", a.path());
+            if (a.error() != null) o.addProperty("error", a.at() + " " + a.error().message(locale(req)));
+            list.add(o);
+        }
+        res.add("affected", list);
         return res;
     }
 
@@ -505,6 +571,18 @@ public final class ScriptEditorService {
         o.addProperty("version", ProgramFiles.revision(fingerprint.toString()).substring(0, 16));
         o.add("palette", BlockJson.palette(engine.palette(ctx)));
         return o;
+    }
+
+    /** 新しいファイルのひな形。{@code lib/} の中なら補助クラス（PC-7b。名前はファイルの名前から決める）。 */
+    public static String template(HostKind host, String path) {
+        if (!path.startsWith(AiDefinition.LIBRARY_FOLDER)) return template(host);
+        String file = path.substring(path.lastIndexOf('/') + 1);
+        StringBuilder name = new StringBuilder();
+        for (String word : file.substring(0, file.length() - ProgramFiles.DEFAULT_EXTENSION.length()).split("[^A-Za-z0-9]+")) {
+            if (!word.isEmpty()) name.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+        }
+        if (name.isEmpty() || Character.isDigit(name.charAt(0))) name.insert(0, "Helper");
+        return "public static class " + name + " {\n    public static int Twice(int n) {\n        return n * 2;\n    }\n}\n";
     }
 
     /** 新しいファイルのひな形（ホストのクラスと入口の形。台帳の宣言で診断 0 件・正規形になることを試験で確かめる）。 */

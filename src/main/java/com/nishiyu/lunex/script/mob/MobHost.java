@@ -3,6 +3,7 @@ package com.nishiyu.lunex.script.mob;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.network.ProgramSync;
+import com.nishiyu.lunex.script.ScriptErrors;
 import com.nishiyu.lunex.script.ai.EntityRef;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.Source;
@@ -195,7 +196,7 @@ public final class MobHost implements ScriptHost, com.nishiyu.lunex.script.Radio
                     "Program " + file + " not found (workspace " + workspace() + ")"));
             return false;
         }
-        MobScripts.Compiled c = MobScripts.compile(text);
+        MobScripts.Compiled c = MobScripts.compile(text, ProgramSync.sources(workspace()));
         if (!c.ok()) {
             error(t(file + " に誤りがあるので起動しません:", file + " has errors and was not started:") + "\n  " + String.join("\n  ", c.errors()));
             return false;
@@ -382,8 +383,7 @@ public final class MobHost implements ScriptHost, com.nishiyu.lunex.script.Radio
     @Override
     public void reportError(ScriptError error) {
         String where = error.function() == null ? "" : " (" + error.function() + ")";
-        String pos = error.span() != null && source != null && error.span().start() <= source.text().length()
-                ? source.position(error.span().start()) + " " : "";
+        String pos = ScriptErrors.position(error, source);
         error(program + " " + pos + error.message(locale()) + where);
     }
 
@@ -530,7 +530,7 @@ public final class MobHost implements ScriptHost, com.nishiyu.lunex.script.Radio
             reject(tag, "PROGRAM_MISSING", file);
             return;
         }
-        MobScripts.Compiled c = MobScripts.compile(text);
+        MobScripts.Compiled c = MobScripts.compile(text, ProgramSync.sources(workspace()));
         if (!c.ok()) {
             reject(tag, "PROGRAM_CHANGED", String.join("; ", c.errors()));
             return;

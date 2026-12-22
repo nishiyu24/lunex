@@ -41,6 +41,7 @@
         <li><a href="#members">Class members</a></li>
         <li><a href="#constants">Constants</a></li>
         <li><a href="#arguments">Named arguments</a></li>
+        <li><a href="#helpers">Share code with helper classes</a></li>
         <li><a href="#nullable">Check nullable values</a></li>
       </ul></li>
       <li><a href="#tasks">Events and tasks</a></li>
@@ -203,6 +204,49 @@
   <li>The label does not change how the program runs. A program that differs only in its labels resumes from its saved state.</li>
   <li>The label is one string literal. <code>Main</code>, local functions, <code>record</code> methods and fields cannot have one, and report <code>attribute_place</code>. Other attributes report <code>unknown_attribute</code>.</li>
   <li>A missing required parameter reports <code>block_label_missing</code>, and an unknown name reports <code>block_label_unknown</code>.</li>
+</ul>
+
+<h3 id="helpers">Share code with helper classes</h3>
+
+<p>Put methods that several programs use in a <code>public static class</code> in its own file. Programs call them by the class name. No import is needed. Save this as <code>Storage.cs</code>:</p>
+
+<pre><code class="language-csharp">public static class Storage {
+    public const int Max = 64;
+
+    public static bool IsOre(string name) =&gt; name.EndsWith("_ore");
+
+    public static async Task Pause() {
+        await Server.Wait(20);
+    }
+}
+</code></pre>
+
+<p>Then use it from any program in the same workspace:</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    public override void Main() {
+        Console.WriteLine(Storage.IsOre("iron_ore"));
+        Console.WriteLine(Storage.Max);
+    }
+}
+</code></pre>
+
+<div class="scroll"><table>
+<thead><tr><th>Program</th><th>Where helper classes go</th></tr></thead>
+<tbody>
+<tr><td>Machine or mob program</td><td>Any folder of the same workspace</td></tr>
+<tr><td>Screen script</td><td>The workspace of the machine that calls <code>Screen.Load</code></td></tr>
+<tr><td>Shared AI</td><td><code>lunex_ai/lib/</code> of the same namespace. See <a href="shared-ai.html#files">Files and reloading</a>.</td></tr>
+</tbody></table></div>
+
+<ul>
+  <li>Name the file after the class. Upper and lower case, <code>_</code> and <code>-</code> do not matter, so <code>target_rules.cs</code> can hold <code>TargetRules</code>.</li>
+  <li>A helper class holds static methods, <code>const</code>, <code>enum</code> and <code>record</code>. It cannot hold fields, properties, <code>Main</code> or <code>[Block]</code>. Mark members <code>public</code> to use them from other files.</li>
+  <li>Members that a program inherits, such as <code>Tick</code> and <code>Wait</code>, are not available. Pass <code>mob</code> as an argument. Wait with <code>Server.Wait(ticks)</code>, which machines and mob programs have. Shared AI and screen scripts do not have it.</li>
+  <li>The rules of the calling program apply. A helper that uses <code>Redstone</code> works only from a machine with a probe.</li>
+  <li>An error in a helper class stops only the programs that use it.</li>
+  <li>Changing a helper class, other than its comments and spacing, discards the saved state of every program that uses it. After you save one, the editor lists those programs and any that no longer compile.</li>
+  <li>Renaming a method or constant of a helper class can change other files. The editor names them and asks first, then saves all of them together. Save your other open files before you rename. Undo restores only the open file.</li>
 </ul>
 
 <h3 id="nullable">Check nullable values</h3>

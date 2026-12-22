@@ -3,11 +3,16 @@ package com.nishiyu.lunex.network;
 import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
 import com.nishiyu.lunex.network.ServerProgramData;
+import com.nishiyu.lunex.script.lang.Source;
 import net.minecraft.server.MinecraftServer;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * サーバー側のワークスペースのプログラムの読み書き（エディタの {@code editor_request_program}・{@code sync_program}・
@@ -53,6 +58,46 @@ public final class ProgramSync {
         } catch (IOException e) {
             return "";
         }
+    }
+
+    /** ワークスペースの {@code .cs} のファイル（名前の順。保存されている今の内容）。補助クラスを探すのに使う（PC-7b）。 */
+    public static List<Source> sources(String workspace) {
+        if (!ProgramFiles.isValidWorkspace(workspace)) return List.of();
+        ServerProgramData.load(workspace);
+        return ServerProgramData.getPrograms(workspace).entrySet().stream()
+                .filter(e -> ProgramFiles.isLunexScript(e.getKey()) && ProgramFiles.isValidProgram(e.getKey()))
+                .sorted(Map.Entry.comparingByKey()).map(e -> new Source(e.getKey(), e.getValue())).toList();
+    }
+
+    /** まとめて保存するファイル 1 つ。 */
+    public record Change(String name, String code, String baseRevision) {
+    }
+
+    /**
+     * 複数のファイルをまとめて保存する（ファイルをまたぐ名前の変更。PC-7b）。すべての版が基準と同じときだけ、すべてを書く。1 つでも違えば
+     * どれも書かない（{@code conflict} の {@code reason} は {@code conflict:ファイル}）。
+     */
+    public static SaveResult saveAll(MinecraftServer server, String workspace, List<Change> changes) {
+        for (Change c : changes) {
+            String n = normalize(workspace, c.name());
+            if (n == null || !n.equals(c.name()) || !ProgramFiles.isLunexScript(n)) return new SaveResult(Status.REJECTED, "", "bad_name");
+        }
+        Map<String, String> before = new LinkedHashMap<>();
+        for (Change c : changes) {
+            String now = read(server, workspace, c.name());
+            String current = ProgramFiles.revision(now);
+            if (!current.equals(c.baseRevision())) return new SaveResult(Status.CONFLICT, current, "conflict:" + c.name());
+            before.put(c.name(), now);
+        }
+        List<Change> written = new ArrayList<>();
+        for (Change c : changes) {
+            written.add(c);
+            SaveResult r = save(server, workspace, c.name(), c.code(), null);
+            if (r.status() == Status.SAVED) continue;
+            for (Change w : written) save(server, workspace, w.name(), before.get(w.name()), null); // 途中で書けなかった: 元に戻す
+            return r;
+        }
+        return new SaveResult(Status.SAVED, "", "");
     }
 
     /** 保存する。{@code baseRevision} が null なら版を比べない。 */

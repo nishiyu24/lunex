@@ -1,5 +1,6 @@
 package com.nishiyu.lunex.script.editor;
 
+import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.Diagnostic;
 import com.nishiyu.lunex.script.lang.Source;
@@ -14,6 +15,7 @@ import com.nishiyu.lunex.script.lang.edit.Hover;
 import com.nishiyu.lunex.script.lang.edit.Refactor;
 import com.nishiyu.lunex.script.lang.edit.RootLayout;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -101,11 +103,12 @@ public final class EditorController {
 
     /**
      * 保存の結果。拒んだなら {@code reason}（{@code syntax}・{@code errors}・{@code conflict}・{@code unknown}・{@code permission} など）。
-     * {@code revision} は保存した版か、{@code conflict} なら保存先の今の版。
+     * {@code revision} は保存した版か、{@code conflict} なら保存先の今の版。{@code affected} は、保存した補助クラスを使っていて、保存した
+     * 実行状態を戻せなくなるプログラム（PC-7b）。
      */
-    public record SaveResult(boolean ok, String reason, String revision, List<Diagnostic> diagnostics) {
+    public record SaveResult(boolean ok, String reason, String revision, List<Diagnostic> diagnostics, List<EditorEngine.Affected> affected) {
         static SaveResult refused(String reason) {
-            return new SaveResult(false, reason, "", List.of());
+            return new SaveResult(false, reason, "", List.of(), List.of());
         }
     }
 
@@ -174,7 +177,7 @@ public final class EditorController {
 
         /** 最後の解析の診断（まだなければ空）。位置は {@link #diagnosedText} の文字でのもの。 */
         public List<Diagnostic> diagnostics() {
-            return analyzed == null ? List.of() : analyzed.analysis().diagnostics();
+            return analyzed == null ? List.of() : analyzed.diagnostics();
         }
 
         public String diagnosedText() {
@@ -255,6 +258,8 @@ public final class EditorController {
     /** 開いている途中の要求の番号（後の要求が来たら、前の応答を捨てる）。 */
     private final Map<String, Long> opening = new HashMap<>();
     private long tickets;
+    /** ワークスペースのファイル（保存されている内容。開いたとき・保存するときに読み直す。PC-7b）。 */
+    private volatile List<Source> files = List.of();
     private Listener listener = (doc, change) -> {
     };
 
@@ -311,10 +316,13 @@ public final class EditorController {
         int epoch = session.epoch();
         long ticket = ++tickets;
         opening.put(docId, ticket);
-        return bounded(() -> services.store.load(target[0], target[1])).handleAsync((loaded, error) -> {
+        CompletableFuture<List<Source>> sources = bounded(() -> services.store.sources(target[0]));
+        return bounded(() -> services.store.load(target[0], target[1])).thenCombine(sources, Map::entry).handleAsync((both, error) -> {
+            ScriptEditorService.Loaded loaded = both == null ? null : both.getKey();
             if (session.isClosed() || session.epoch() != epoch || opening.getOrDefault(docId, 0L) != ticket) return Opened.failed("stale");
             opening.remove(docId);
             if (error != null || loaded == null) return Opened.failed(isPermission(error) ? "permission" : "load_failed");
+            setFiles(EditorEngine.usable(target[0], both.getValue()), docId);
             return opened(docId, target, host, loaded, keepDraft);
         }, services.ui);
     }
@@ -325,7 +333,7 @@ public final class EditorController {
         boolean restored = draft != null && !draft.text().equals(loaded.text());
         if (!restored) services.drafts.remove(scope, docId);
         boolean isNew = !restored && loaded.text().isEmpty();
-        String text = restored ? draft.text() : isNew ? ScriptEditorService.template(host) : loaded.text();
+        String text = restored ? draft.text() : isNew ? ScriptEditorService.template(host, target[1]) : loaded.text();
         String base = restored ? draft.baseRevision() : loaded.revision();
         Document doc = new Document(docId, target, host, text, loaded.text(), base, restored ? draft.layout() : RootLayout.EMPTY);
         documents.put(docId, doc);
@@ -348,6 +356,7 @@ public final class EditorController {
     /** 編集対象を切り替える。開いている文書はすべて閉じる（下書きは残る）。 */
     public void retarget(String workspace, String lockedFile) {
         closeAll();
+        files = List.of();
         session.retarget(workspace, lockedFile);
     }
 
@@ -367,7 +376,24 @@ public final class EditorController {
         if (!services.files.delete(docId)) return false;
         close(docId);
         services.drafts.remove(scope, docId);
+        String prefix = session.workspace() + "/";
+        if (docId.startsWith(prefix)) setFiles(EditorEngine.with(files, docId.substring(prefix.length()), null), docId);
         return true;
+    }
+
+    /** ワークスペースの内容を入れ替え、変わっていれば、開いているほかの文書（{@code except} 以外）を調べ直す。 */
+    private void setFiles(List<Source> next, String except) {
+        boolean same = files.size() == next.size();
+        for (int i = 0; same && i < next.size(); i++) {
+            same = files.get(i).name().equals(next.get(i).name()) && files.get(i).text().equals(next.get(i).text());
+        }
+        files = next;
+        if (same) return;
+        for (Document d : List.copyOf(documents.values())) if (!d.id.equals(except)) analyze(d);
+    }
+
+    private EditorEngine.Target target(Document doc) {
+        return new EditorEngine.Target(context(doc), doc.workspace, doc.path, files);
     }
 
     // ==========================================
@@ -418,7 +444,7 @@ public final class EditorController {
             EditorEngine.Analyzed a = null;
             String error = null;
             try {
-                a = services.engine.analyze(context(doc), doc.path, text, true);
+                a = services.engine.analyze(target(doc), text, true);
             } catch (RuntimeException e) {
                 error = e.toString();
             }
@@ -461,12 +487,12 @@ public final class EditorController {
 
     /** 補完（待つ間に文字が変わったか、閉じたなら null）。 */
     public CompletableFuture<Completion.Result> complete(String docId, int offset) {
-        return query(docId, (doc, source) -> services.engine.complete(context(doc), source, offset));
+        return query(docId, (doc, source) -> services.engine.complete(target(doc), source, offset));
     }
 
     /** 説明（名前の上でないか、待つ間に文字が変わったなら null）。 */
     public CompletableFuture<Hover.Info> hover(String docId, int offset) {
-        return query(docId, (doc, source) -> services.engine.hover(context(doc), source, offset));
+        return query(docId, (doc, source) -> services.engine.hover(target(doc), source, offset));
     }
 
     private <T> CompletableFuture<T> query(String docId, java.util.function.BiFunction<Document, Source, T> ask) {
@@ -492,15 +518,113 @@ public final class EditorController {
         });
     }
 
-    /** 名前の変更。根の名前なら、座標を新しい鍵へ引き継ぐ。 */
+    /**
+     * 名前の変更。根の名前なら、座標を新しい鍵へ引き継ぐ。補助クラスの名前で、ほかのファイルも変わるなら {@code other_files}
+     * （{@code detail} はその名前）で拒む。利用者に確かめてから {@link #renameEverywhere} を呼ぶ。
+     */
     public CompletableFuture<Edited> rename(String docId, int node, String name) {
-        return run(docId, (doc, a) -> refactored(services.engine.rename(context(doc), a.tree(), node, name),
-                after -> BlockRoots.renamed(a.tree(), after)));
+        return run(docId, (doc, a) -> {
+            Refactor.Everywhere e = services.engine.rename(target(doc), a.tree(), node, name);
+            if (!e.ok()) return Plan.refuse(e.reason(), e.detail());
+            List<String> others = e.others(doc.path);
+            if (!others.isEmpty()) return Plan.refuse("other_files", String.join(", ", others));
+            return Plan.edit(e.texts().get(doc.path), after -> BlockRoots.renamed(a.tree(), after), null);
+        });
+    }
+
+    /** 名前を変えて保存した文書の、新しい文字と根の対応（作業のスレッドで作る）。 */
+    private record Renamed(Document doc, String text, Map<String, String> roots) {
+    }
+
+    /**
+     * 補助クラスの名前を、使っているすべてのファイルで変えて、まとめて保存する（PC-7b）。変えるファイルに未保存の変更があれば {@code unsaved}
+     * （{@code detail} はその名前）で拒む。版が 1 つでも違えば（{@code conflict:ファイル}）、どのファイルも変わらない。元に戻す操作は、
+     * 開いている文書の文字だけを戻す。
+     */
+    public CompletableFuture<Edited> renameEverywhere(String docId, int node, String name) {
+        Document doc = documents.get(docId);
+        if (doc == null) return CompletableFuture.completedFuture(Edited.refused("unknown_document", docId));
+        if (!doc.isCurrent()) return CompletableFuture.completedFuture(Edited.refused("stale_view", ""));
+        if (!session.lockedFile().isEmpty()) return CompletableFuture.completedFuture(Edited.refused("locked", session.lockedFile()));
+        for (Document d : documents.values()) if (d.busy || d.saving) return CompletableFuture.completedFuture(Edited.refused("busy", d.path));
+        BlockTree tree = doc.shown.tree();
+        List<Document> open = List.copyOf(documents.values());
+        Map<Document, String> texts = new HashMap<>();
+        for (Document d : open) {
+            texts.put(d, d.text);
+            d.saving = true;
+        }
+        CompletableFuture<Edited> out = new CompletableFuture<>();
+        Consumer<Supplier<Edited>> reply = r -> services.ui.execute(() -> {
+            open.forEach(d -> d.saving = false);
+            out.complete(r.get());
+        });
+        bounded(() -> services.store.sources(doc.workspace)).whenCompleteAsync((sources, error) -> {
+            if (error != null) {
+                reply.accept(() -> Edited.refused("load_failed", ""));
+                return;
+            }
+            try {
+                List<Source> now = EditorEngine.usable(doc.workspace, sources);
+                Refactor.Everywhere e = services.engine.rename(new EditorEngine.Target(context(doc), doc.workspace, doc.path, now), tree, node, name);
+                if (!e.ok()) {
+                    reply.accept(() -> Edited.refused(e.reason(), e.detail()));
+                    return;
+                }
+                List<Renamed> renamed = new ArrayList<>();
+                for (Document d : open) {
+                    String text = e.texts().get(d.path);
+                    if (text == null) continue;
+                    if (now.stream().noneMatch(f -> f.name().equals(d.path) && f.text().equals(texts.get(d)))) {
+                        reply.accept(() -> Edited.refused("unsaved", d.path));
+                        return;
+                    }
+                    BlockTree before = EditorEngine.tree(d.path, texts.get(d));
+                    renamed.add(new Renamed(d, text, BlockRoots.renamed(before, EditorEngine.tree(d.path, text)).match()));
+                }
+                List<ScriptEditorService.FileChange> changes = ScriptEditorService.changes(e, now);
+                bounded(() -> services.store.saveAll(doc.workspace, changes)).whenComplete((saved, failure) -> reply.accept(() -> {
+                    if (failure != null || saved == null) return Edited.refused("unknown", "");
+                    if (!saved.saved()) return Edited.refused(saved.reason(), "");
+                    List<Source> next = now;
+                    for (ScriptEditorService.FileChange c : changes) next = EditorEngine.with(next, c.path(), c.text());
+                    setFiles(next, "");
+                    for (Renamed r : renamed) renamed(r, texts.get(r.doc()));
+                    return Edited.done(true);
+                }));
+            } catch (RuntimeException e) {
+                reply.accept(() -> Edited.refused("internal", e.toString()));
+            }
+        }, services.worker);
+        return out;
+    }
+
+    private void renamed(Renamed r, String sent) {
+        Document doc = r.doc();
+        String base = doc.baseRevision;
+        String revision = ProgramFiles.revision(r.text());
+        if (!isOpen(doc)) {
+            services.drafts.saved(scope, doc.id, sent, base, revision);
+            return;
+        }
+        doc.savedText = r.text();
+        doc.baseRevision = revision;
+        if (doc.text.equals(sent)) {
+            RootLayout layout = doc.latestLayout();
+            doc.history.operation(sent, r.text(), layout, r.roots());
+            doc.nextLayout = layout.rekey(r.roots());
+            setText(doc, r.text());
+            listener.changed(doc, Change.TEXT);
+            analyze(doc);
+        } else {
+            remember(doc); // 待つ間に入力があった: 入力を残す（未保存のまま）
+        }
+        listener.changed(doc, Change.SAVED);
     }
 
     /** 関数への切り出し（並び {@code list} の {@code from}〜{@code to} 番目）。 */
     public CompletableFuture<Edited> extract(String docId, String list, int from, int to, String name) {
-        return run(docId, (doc, a) -> refactored(services.engine.extract(context(doc), a.tree(), list, from, to, name),
+        return run(docId, (doc, a) -> refactored(services.engine.extract(target(doc), a.tree(), list, from, to, name),
                 after -> BlockRoots.extracted(a.tree(), after, list)));
     }
 
@@ -548,7 +672,7 @@ public final class EditorController {
     private BlockDrop judge(Document doc, EditorEngine.Analyzed a) {
         Drops d = doc.drops;
         if (d == null || d.of() != a) {
-            d = new Drops(a, new BlockDrop(a.tree(), a.analysis().check(), a.view(), services.engine.declarations(context(doc))));
+            d = new Drops(a, new BlockDrop(a.tree(), a.analysis().check(), a.view(), files, services.engine.declarations(context(doc))));
             doc.drops = d;
         }
         return d.judge();
@@ -583,7 +707,7 @@ public final class EditorController {
             try {
                 planned = work.apply(doc, before);
                 if (planned.text() != null) {
-                    analyzed = services.engine.analyze(context(doc), doc.path, planned.text(), true);
+                    analyzed = services.engine.analyze(target(doc), planned.text(), true);
                     change = planned.change().apply(analyzed.tree());
                 }
             } catch (RuntimeException e) {
@@ -663,25 +787,35 @@ public final class EditorController {
             doc.saving = false;
             out.complete(r.get());
         });
-        services.worker.execute(() -> {
+        bounded(() -> services.store.sources(doc.workspace)).whenCompleteAsync((sources, failed) -> {
+            if (failed != null) {
+                reply.accept(() -> SaveResult.refused("load_failed"));
+                return;
+            }
             EditorEngine.Checked checked;
+            List<EditorEngine.Affected> affected;
+            List<Source> now;
             try {
-                checked = services.engine.check(context(doc), doc.path, text);
+                now = EditorEngine.usable(doc.workspace, sources);
+                EditorEngine.Target target = new EditorEngine.Target(context(doc), doc.workspace, doc.path, now);
+                checked = services.engine.check(target, text);
+                affected = checked.formatted() == null ? List.of() : services.engine.affected(target, checked.formatted());
             } catch (RuntimeException e) {
                 reply.accept(() -> SaveResult.refused("internal"));
                 return;
             }
             if (checked.formatted() == null) {
-                reply.accept(() -> new SaveResult(false, checked.reason(), "", checked.analysis().diagnostics()));
+                reply.accept(() -> new SaveResult(false, checked.reason(), "", checked.analysis().ownDiagnostics(), List.of()));
                 return;
             }
             bounded(() -> services.store.save(doc.workspace, doc.path, checked.formatted(), base)).whenComplete((saved, error) -> reply.accept(() -> {
                 if (error != null || saved == null) return SaveResult.refused("unknown");
-                if (!saved.saved()) return new SaveResult(false, saved.reason(), saved.revision(), List.of());
+                if (!saved.saved()) return new SaveResult(false, saved.reason(), saved.revision(), List.of(), List.of());
+                setFiles(EditorEngine.with(now, doc.path, checked.formatted()), ""); // この文書も、読み直した補助クラスで調べ直す
                 saved(doc, text, checked.formatted(), base, saved.revision());
-                return new SaveResult(true, "", saved.revision(), List.of());
+                return new SaveResult(true, "", saved.revision(), List.of(), affected);
             }));
-        });
+        }, services.worker);
         return out;
     }
 
@@ -711,6 +845,17 @@ public final class EditorController {
             listener.changed(doc, Change.TEXT);
             analyze(doc);
         }
+    }
+
+    /**
+     * 今の文字を保存すると影響を受けるプログラム（保存の画面に出す。PC-7b）。補助クラスでないか、保存できない誤りがあれば空。待つ間に
+     * 文字が変わったなら null。
+     */
+    public CompletableFuture<List<EditorEngine.Affected>> affected(String docId) {
+        return query(docId, (doc, source) -> {
+            EditorEngine.Checked checked = services.engine.check(target(doc), source.text());
+            return checked.formatted() == null ? List.of() : services.engine.affected(target(doc), checked.formatted());
+        });
     }
 
     /** 競合したとき、相手の保存を上書きすると利用者が決めた（次の {@link #save} の基準を今の版にする）。 */

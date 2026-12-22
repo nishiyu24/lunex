@@ -131,18 +131,28 @@ test("保存すると Java の正規形と新しい版を受け取り、下書�
     const storage = new MemoryStorage();
     const srv = fakeServer((a, p) => {
         if (a === "script_open") return opened("old", "r0");
-        if (a === "script_save") return {type: "script_saved", revision: "r1", text: "formatted\n"};
+        if (a === "script_save") return {type: "script_saved", revision: "r1", text: "formatted\n", affected: [{name: "b.cs"}]};
+        if (a === "script_refactor") return p.everywhere ? {type: "script_refactored", version: p.version, text: "renamed\n", revision: "r2", files: ["a.cs", "b.cs"]}
+            : {type: "script_refactor_rejected", reason: "other_files", detail: "b.cs"};
     });
     const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs", storage});
     await doc.open();
     doc.noteEdit("new text");
     assert.ok(storage.getItem(draftKey("ws/a.cs")));
     const r = await doc.save("new text");
-    assert.deepEqual(r, {ok: true, text: "formatted\n", revision: "r1"});
+    assert.deepEqual(r, {ok: true, text: "formatted\n", revision: "r1", affected: [{name: "b.cs"}]});
     assert.equal(srv.calls.at(-1).baseRevision, "r0", "開いたときの版を基準に送る");
     assert.equal(storage.getItem(draftKey("ws/a.cs")), null);
     await doc.save("again");
     assert.equal(srv.calls.at(-1).baseRevision, "r1", "次の保存は新しい版が基準");
+
+    // 補助クラスの名前の変更（PC-7b）: 確かめるまでは何も変わらず、まとめて保存したら基準の版が進む
+    const refused = await doc.refactor("formatted\n", 9, "k", {kind: "rename", node: 1, name: "N", everywhere: false});
+    assert.deepEqual([refused.ok, refused.reason, refused.detail], [false, "other_files", "b.cs"]);
+    assert.equal(doc.baseRevision, "r1");
+    const renamed = await doc.refactor("formatted\n", 9, "k", {kind: "rename", node: 1, name: "N", everywhere: true});
+    assert.equal(renamed.text, "renamed\n");
+    assert.equal(doc.baseRevision, "r2");
 });
 
 test("競合なら今の版を返し、上書きを選ぶまで基準の版を変えない", async () => {

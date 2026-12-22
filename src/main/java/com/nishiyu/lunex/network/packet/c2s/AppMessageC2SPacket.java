@@ -75,6 +75,12 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             case "sync_program":
                 handleSyncProgram(player, payload);
                 break;
+            case "editor_request_sources":
+                PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "file_sources", sourcesReply(player, payload)));
+                break;
+            case "sync_programs":
+                PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "save_result", saveAllReply(player, payload)));
+                break;
             case "delete_program":
                 handleDeleteProgram(player, payload);
                 break;
@@ -487,6 +493,49 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         else if (!allowed) replyTag.putString("error", "permission");
         if (tag.contains("requestId")) replyTag.putString("requestId", tag.getString("requestId"));
         PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", responseAction, replyTag));
+    }
+
+    /** ワークスペースの {@code .cs} のファイル（エディタが補助クラスを探す。PC-7b）。読んでよい人は 1 つのファイルを読むときと同じ。 */
+    public static CompoundTag sourcesReply(ServerPlayer player, CompoundTag tag) {
+        String ws = tag.getString("workspace");
+        boolean ai = com.nishiyu.lunex.script.ai.AiDefinitions.FOLDER.equals(ws);
+        CompoundTag reply;
+        if (!ai && !com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, ws)) {
+            reply = new CompoundTag();
+            reply.putString("error", "permission");
+        } else {
+            reply = com.nishiyu.lunex.network.ProgramPackets.sources(ai ? com.nishiyu.lunex.script.ai.AiDefinitions.worldSources(player.getServer()) : ProgramSync.sources(ws), tag.getInt("from"));
+        }
+        reply.putString("requestId", tag.getString("requestId"));
+        return reply;
+    }
+
+    /** まとめて保存する（ファイルをまたぐ名前の変更。PC-7b）。書いてよい人は 1 つのファイルを保存するときと同じ。 */
+    public static CompoundTag saveAllReply(ServerPlayer player, CompoundTag tag) {
+        String ws = tag.getString("workspace");
+        java.util.List<ProgramSync.Change> changes = com.nishiyu.lunex.network.ProgramPackets.readChanges(tag);
+        String status = "rejected";
+        String revision = "";
+        String reason = "permission";
+        if (com.nishiyu.lunex.script.ai.AiDefinitions.FOLDER.equals(ws)) {
+            if (player.hasPermissions(2)) {
+                com.nishiyu.lunex.script.ai.AiDefinitions.SaveResult r = com.nishiyu.lunex.script.ai.AiDefinitions.saveWorldFiles(player.getServer(), changes);
+                status = r.status();
+                revision = r.revision();
+                reason = r.reason();
+            }
+        } else if (com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, ws)) {
+            ProgramSync.SaveResult r = ProgramSync.saveAll(player.getServer(), ws, changes);
+            status = r.status().name().toLowerCase(java.util.Locale.ROOT);
+            revision = r.revision();
+            reason = r.reason();
+        }
+        CompoundTag reply = new CompoundTag();
+        reply.putString("requestId", tag.getString("requestId"));
+        reply.putString("status", status);
+        reply.putString("revision", revision);
+        reply.putString("reason", reason);
+        return reply;
     }
 
     private void handleSyncProgram(ServerPlayer player, CompoundTag tag) {

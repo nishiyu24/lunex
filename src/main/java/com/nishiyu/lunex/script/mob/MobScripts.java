@@ -1,5 +1,6 @@
 package com.nishiyu.lunex.script.mob;
 
+import com.nishiyu.lunex.script.ScriptErrors;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.Diagnostic;
 import com.nishiyu.lunex.script.lang.LunexScript;
@@ -92,18 +93,14 @@ public final class MobScripts {
 
     /** 検査してコンパイルする。 */
     public static Compiled compile(String text) {
-        Source source = Source.of(text);
-        LunexScript.Analysis a = LunexScript.analyze(source, declarations());
-        List<String> errors = new ArrayList<>();
-        for (Diagnostic d : a.diagnostics()) {
-            if (!d.isError()) continue;
-            if (errors.size() == 5) {
-                errors.add("...");
-                break;
-            }
-            errors.add(source.position(d.span().start()) + " " + d.message(MobHost.locale()));
-        }
-        if (a.hasErrors()) return new Compiled(null, source, a.diagnostics(), errors);
+        return compile(text, List.of());
+    }
+
+    /** {@code files} は同じワークスペースのファイル。使う補助クラスだけを合わせてコンパイルする（PC-7b）。 */
+    public static Compiled compile(String text, List<Source> files) {
+        LunexScript.Analysis a = LunexScript.analyze(Source.of(text), files, declarations());
+        Source source = a.source();
+        if (a.hasErrors()) return new Compiled(null, source, a.diagnostics(), ScriptErrors.of(a, MobHost.locale()));
         try {
             return new Compiled(Compiler.compile(a), source, a.diagnostics(), List.of());
         } catch (Compiler.CompileException e) {

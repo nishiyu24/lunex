@@ -8,6 +8,7 @@ import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.compile.Compiler;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.run.Natives;
+import com.nishiyu.lunex.script.lang.syntax.Parser;
 import com.nishiyu.lunex.script.lang.types.Declarations;
 import net.minecraft.resources.ResourceLocation;
 
@@ -62,6 +63,22 @@ public final class AiLibrary {
         }
     }
 
+    /** ソースと、それが使う補助クラスの中身。 */
+    static String key(String text, List<Source> libraries) {
+        if (libraries.isEmpty()) return text;
+        StringBuilder sb = new StringBuilder(text);
+        for (Source f : LunexScript.usedFiles(Parser.parse(Source.of(text)), libraries)) {
+            sb.append('\0').append(f.name()).append('\0').append(f.text());
+        }
+        return sb.toString();
+    }
+
+    /** 補助クラスのファイル自身の誤りの要約（なければ空。使う補助クラスの誤りは含めない）。 */
+    String libraryProblem(Source file, List<Source> libraries) {
+        LunexScript.Analysis a = LunexScript.analyzeFile(Parser.parse(file), true, libraries, declarations);
+        return summary(a.source(), a.diagnostics().stream().filter(a::isOwn).toList());
+    }
+
     /** 誤りの要約（ログ用。最初の 5 件。{@code 行:列 code: 文言}）。 */
     private static String summary(Source source, List<Diagnostic> diagnostics) {
         StringBuilder sb = new StringBuilder();
@@ -80,11 +97,15 @@ public final class AiLibrary {
 
     /** 検査してコンパイルする（純粋な計算。どのスレッドからでもよい）。 */
     public Compiled compile(String id, String origin, String text, long version) {
-        Source source = Source.of(text);
-        LunexScript.Analysis a = LunexScript.analyze(source, declarations);
-        if (a.hasErrors()) return new Compiled(null, a.diagnostics(), summary(source, a.diagnostics()));
+        return compile(id, origin, text, List.of(), version);
+    }
+
+    /** {@code libraries} は同じ名前空間の補助クラスのファイル（{@code lib/}。PC-7b）。使うものだけを合わせてコンパイルする。 */
+    public Compiled compile(String id, String origin, String text, List<Source> libraries, long version) {
+        LunexScript.Analysis a = LunexScript.analyze(Source.of(text), libraries, declarations);
+        if (a.hasErrors()) return new Compiled(null, a.diagnostics(), summary(a.source(), a.diagnostics()));
         try {
-            return new Compiled(new AiDefinition(id, origin, text, Compiler.compile(a), natives, version), a.diagnostics(), "");
+            return new Compiled(new AiDefinition(id, origin, text, key(text, libraries), Compiler.compile(a), natives, version), a.diagnostics(), "");
         } catch (Compiler.CompileException e) {
             return new Compiled(null, a.diagnostics(), e.getMessage());
         }

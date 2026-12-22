@@ -1,7 +1,8 @@
 package com.nishiyu.lunex.script.screen;
 
+import com.nishiyu.lunex.script.ScriptBundle;
+import com.nishiyu.lunex.script.ScriptErrors;
 import com.nishiyu.lunex.script.ScriptLedger;
-import com.nishiyu.lunex.script.lang.Diagnostic;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.compile.CompiledProgram;
@@ -18,7 +19,6 @@ import com.nishiyu.lunex.script.lang.run.ScriptInstance;
 import com.nishiyu.lunex.script.lang.run.ScriptScheduler;
 import com.nishiyu.lunex.script.lang.types.Declarations;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -130,27 +130,20 @@ public final class ScreenScripts {
     // ==========================================
 
     /**
-     * セッションのプログラムを入れ替える（前のプログラムは止める）。空の内容なら止めるだけ。
+     * セッションのプログラムを入れ替える（前のプログラムは止める）。空の内容なら止めるだけ。使う補助クラスは {@link ScriptBundle} で
+     * 一緒に届く（PC-7b）。
      *
      * @return 動き始めたら true（誤りは {@link Bridge#log} に位置付きで出す）
      */
     public boolean load(String sessionId, String text) {
         clear(sessionId);
         if (text == null || text.isBlank()) return false;
-        Source source = Source.of(text);
-        LunexScript.Analysis a = LunexScript.analyze(source, declarations());
+        ScriptBundle.Unpacked files = ScriptBundle.unpack(text);
+        LunexScript.Analysis a = LunexScript.analyze(Source.of(files.program()), files.files(), declarations());
+        Source source = a.source();
         if (a.hasErrors()) {
-            List<String> errors = new ArrayList<>();
-            for (Diagnostic d : a.diagnostics()) {
-                if (!d.isError()) continue;
-                if (errors.size() == 5) {
-                    errors.add("...");
-                    break;
-                }
-                errors.add(source.position(d.span().start()) + " " + d.message(locale()));
-            }
             bridge.log(sessionId, t("[System] 画面のスクリプトに誤りがあるので動かしません:", "[System] The screen script has errors and was not started:")
-                    + "\n  " + String.join("\n  ", errors));
+                    + "\n  " + String.join("\n  ", ScriptErrors.of(a, locale())));
             return false;
         }
         CompiledProgram program;
@@ -288,7 +281,7 @@ public final class ScreenScripts {
         @Override
         public void reportError(ScriptError error) {
             String where = error.function() == null ? "" : " (" + error.function() + ")";
-            String pos = error.span() != null && error.span().start() <= source.text().length() ? source.position(error.span().start()) + " " : "";
+            String pos = ScriptErrors.position(error, source);
             bridge.log(id, "[Error] " + pos + error.message(locale()) + where);
         }
     }

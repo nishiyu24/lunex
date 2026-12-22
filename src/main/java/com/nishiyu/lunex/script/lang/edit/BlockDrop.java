@@ -1,9 +1,10 @@
 package com.nishiyu.lunex.script.lang.edit;
 
 import com.nishiyu.lunex.script.lang.Diagnostic;
+import com.nishiyu.lunex.script.lang.LunexScript;
+import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.Span;
 import com.nishiyu.lunex.script.lang.check.CheckResult;
-import com.nishiyu.lunex.script.lang.check.Checker;
 import com.nishiyu.lunex.script.lang.syntax.Ast.*;
 import com.nishiyu.lunex.script.lang.syntax.Parser;
 import com.nishiyu.lunex.script.lang.types.Declarations;
@@ -119,11 +120,18 @@ public final class BlockDrop {
     private final BlockTree tree;
     private final CheckResult check;
     private final Declarations decls;
+    private final List<Source> files;
     private final Map<Integer, String> roots = new HashMap<>();
     private final Map<Integer, BlockView.Var> badges = new HashMap<>();
 
     /** {@code view} は {@code tree} の表示用データ、{@code check} は {@code tree} の型検査の結果。 */
     public BlockDrop(BlockTree tree, CheckResult check, BlockView.View view, Declarations decls) {
+        this(tree, check, view, List.of(), decls);
+    }
+
+    /** {@code files} は同じワークスペースのファイル（補助クラスを使う式も調べる。PC-7b）。 */
+    public BlockDrop(BlockTree tree, CheckResult check, BlockView.View view, List<Source> files, Declarations decls) {
+        this.files = files;
         this.tree = tree;
         this.check = check;
         this.decls = decls;
@@ -239,14 +247,15 @@ public final class BlockDrop {
         // 演算の途中に置いた式は括弧で囲んである。誤りの範囲は括弧の中でも外でも、置いた式そのもの
         Span inner = trim(text, placed);
         BlockTree after = BlockTree.of(a.parsed());
-        List<Diagnostic> found = Checker.check(a.parsed(), decls).diagnostics();
+        LunexScript.Analysis now = LunexScript.analyzeFile(a.parsed(), files, decls);
+        List<Diagnostic> found = now.diagnostics().stream().filter(now::isOwn).toList();
         for (Diagnostic d : found) if (d.isError() && placed.contains(d.span()) && d.span().contains(inner)) return d;
 
         // 同じ文に前からある誤り（置き換える式の中の誤りは除く）と比べて、増えた誤りを探す。中の文の誤りは数えない
         Node statement = statement(tree, target);
         Map<String, Integer> allowed = new HashMap<>();
         for (Diagnostic d : check.diagnostics()) {
-            if (d.isError() && !target.span().contains(d.span()) && statement(tree, tree.node(BlockView.nodeOf(tree, d))) == statement) {
+            if (d.isError() && d.span().start() <= tree.source().text().length() && !target.span().contains(d.span()) && statement(tree, tree.node(BlockView.nodeOf(tree, d))) == statement) {
                 allowed.merge(d.code().id(), 1, Integer::sum);
             }
         }

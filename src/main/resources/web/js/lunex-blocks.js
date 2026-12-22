@@ -18,7 +18,7 @@ import {BlockSession, Ops, canDropVar, captionLines, docText, itemHeading, palet
 const T = {
     en: {
         search: "Search blocks…", trash: "Drop here to delete", extract: "Extract function", undo: "Undo", redo: "Redo",
-        extractName: "Name of the new function:", renameTo: "Rename to:", waiting: "Waiting for analysis…",
+        extractName: "Name of the new function:", renameTo: "Rename to:", renameOthers: "Other files use this name. Rename it there too and save them all?", waiting: "Waiting for analysis…",
         syntax: "The text has a syntax error. Fix it in the text view; blocks show the last valid version.",
         selectHint: "Shift/Ctrl+click statements to select a range", insertHere: "Add here", slotMenu: "Choose a value",
         variables: "Variables here", blocks: "blocks", noMatch: "No matching blocks",
@@ -26,7 +26,7 @@ const T = {
     },
     ja: {
         search: "ブロックを検索…", trash: "ここへ運ぶと削除", extract: "関数に切り出す", undo: "元に戻す", redo: "やり直す",
-        extractName: "新しい関数の名前:", renameTo: "新しい名前:", waiting: "解析を待っています…",
+        extractName: "新しい関数の名前:", renameTo: "新しい名前:", renameOthers: "ほかのファイルでも使っている名前です。そこでも変えて、すべて保存しますか?", waiting: "解析を待っています…",
         syntax: "文字に構文の誤りがあります。文字の表示で直してください（ブロックは最後に正しかった版です）。",
         selectHint: "Shift／Ctrl を押しながら文をクリックで範囲を選ぶ", insertHere: "ここに追加", slotMenu: "値を選ぶ",
         variables: "ここで使える変数", blocks: "個のブロック", noMatch: "見つかりません",
@@ -367,7 +367,7 @@ export class BlockEditor {
                 v.addEventListener("dblclick", e => {
                     e.stopPropagation();
                     const name = window.prompt(this.t.renameTo, part.v);
-                    if (name && name !== part.v) this.run(this.session.rename(part.node, name.trim()));
+                    if (name && name !== part.v) this.run(this.rename(part.node, name.trim()));
                 });
                 return v;
             }
@@ -557,6 +557,13 @@ export class BlockEditor {
     }
 
     // ---------- 結果 ----------
+
+    /** 名前の変更。ほかのファイルも変わるなら、確かめてからまとめて保存する（PC-7b）。 */
+    async rename(node, name) {
+        const r = await this.session.rename(node, name);
+        if (!r || r.ok || r.reason !== "other_files" || !window.confirm(this.t.renameOthers + "\n" + r.detail)) return r;
+        return this.session.rename(node, name, true);
+    }
 
     async run(promise) {
         let r;

@@ -337,6 +337,8 @@
 
 <p>The host checks the script first. Output and errors go to the client log. Scripts run at the end of the client tick on the main thread. Reopening a screen starts fresh.</p>
 
+<p>A screen script can use <a href="language.html#helpers">helper classes</a> from the machine’s workspace. The machine sends the version it read when it booted. Reboot it after you change one.</p>
+
 <h2 id="apis">APIs and permissions</h2>
 
 <p>The <a href="api.html#machine">API reference</a> describes every function. The mainframe overview lists <strong>Script APIs</strong> and <strong>Permissions</strong>. Each part’s description lists the namespaces it enables. Reboot after changing parts to refresh the program’s declarations. Boot rejects unavailable names.</p>
@@ -361,13 +363,13 @@
 
 <p>World saves store the program’s fields, variables, waits and subscriptions in machine NBT. Loading resumes execution. An outstanding HTTP request returns an <code>Interrupt</code> failure.</p>
 
-<p>If the file changed, disappeared, held a value that could not be saved or was saved by an older Lunex version, the machine stays stopped. Check the terminal for the reason. The saved data remains in NBT until the next boot. A manual restart runs <code>Main</code> again and may repeat item transfers.</p>
+<p>If the file or a <a href="language.html#helpers">helper class</a> it uses changed, or if the file disappeared, held a value that could not be saved or was saved by an older Lunex version, the machine stays stopped. Check the terminal for the reason. The saved data remains in NBT until the next boot. A manual restart runs <code>Main</code> again and may repeat item transfers.</p>
 
 <ul>
   <li>Each tick allows 200,000 instructions across machines, 20,000 per machine and 5,000 per task. A task that exhausts its share continues next tick. Heavy work can delay other tasks on the same machine.</li>
   <li>A runtime error stops the affected task. The terminal reports the location and the last player to interact receives a notification. Other subscriptions remain active.</li>
   <li>Use <code>await Wait(n)</code> in an async method for a delay. Time is measured in game ticks, which can take longer under server load.</li>
-  <li><code>Machine.Shutdown</code>, <code>Machine.Reboot</code> and <code>Machine.RunRemoteProgram</code> take effect after the tick’s scripts finish. Pass a workspace filename to <code>Machine.RunRemoteProgram(target, "name")</code>. A program cannot import another file or execute a string of source code.</li>
+  <li><code>Machine.Shutdown</code>, <code>Machine.Reboot</code> and <code>Machine.RunRemoteProgram</code> take effect after the tick’s scripts finish. Pass a workspace filename to <code>Machine.RunRemoteProgram(target, "name")</code>. A program cannot execute a string of source code. To share methods between files, use <a href="language.html#helpers">helper classes</a>.</li>
 </ul>
 </article>
 <nav class="pager" aria-label="Previous and next page">

@@ -166,6 +166,13 @@ async function saveLunex(programName) {
         LunexEditor.replaceText(result.text);
         sessionStorage.setItem("currentFilePath", programName);
         showToast(`Saved as "${programName}"!`, "success");
+        if (result.affected.length) {
+            // 補助クラスを使うプログラム（PC-7b）。誤りの文にはソースの < > が入るので、文字として出す
+            const lines = result.affected.map(a => a.error ? `${a.name}: ${a.error}` : a.name).join("\n")
+                .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+            showToast(`Programs that use this helper class (saved state is lost; they start from Main):\n${lines}`,
+                result.affected.some(a => a.error) ? "error" : "warning");
+        }
         const overlay = document.getElementById('file-explorer-overlay');
         if (overlay && !overlay.classList.contains('hidden')) openExplorer();
         return;

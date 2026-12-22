@@ -60,7 +60,7 @@ public final class S2CPackets {
                             payload.getString("workspaceId"), "", payload.getString("file"),
                             new com.nishiyu.lunex.network.web.LocalWebSocketServer.Capabilities(features, perms));
                     com.nishiyu.lunex.common.client.ClientUtil.launchEditor("machine.html");
-                } else if (("file_content".equals(action) || "save_result".equals(action))
+                } else if (("file_content".equals(action) || "save_result".equals(action) || "file_sources".equals(action))
                         && com.nishiyu.lunex.network.web.LocalWebSocketServer.handleServerReply(payload)) {
                     // Lunex Script のエディタの要求（要求 ID 付き）への応答（PL-4）
                 } else if ("file_content".equals(action)) {

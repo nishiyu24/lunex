@@ -1,6 +1,7 @@
 package com.nishiyu.lunex.script.editor;
 
 import com.nishiyu.lunex.common.util.ProgramFiles;
+import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.decl.Permission;
 
@@ -68,6 +69,8 @@ public final class EditorSession {
     private volatile Set<Permission> permissions = EnumSet.allOf(Permission.class);
     private volatile boolean provisional = true;
     final Map<String, Doc> docs = new ConcurrentHashMap<>();
+    /** ワークスペースのファイル（文書を開いたとき・保存するときに読んだ内容。PC-7b）。 */
+    volatile List<Source> files = List.of();
 
     public EditorSession(Kind kind, String workspace, String lockedFile) {
         this.kind = kind;
@@ -135,6 +138,7 @@ public final class EditorSession {
         this.lockedFile = lockedFile == null ? "" : lockedFile;
         epoch++;
         docs.clear();
+        files = List.of();
     }
 
     /** 閉じる（{@code replaced}: 新しい接続に置き換えられた、{@code disconnected}: 切断）。以後の要求は拒む。 */

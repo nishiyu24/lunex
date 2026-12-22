@@ -62,6 +62,27 @@ class ScriptEditorServiceTest {
             saves.add(key);
             return CompletableFuture.completedFuture(ScriptEditorService.Saved.ok(ProgramFiles.revision(text)));
         }
+
+        @Override
+        public CompletableFuture<List<com.nishiyu.lunex.script.lang.Source>> sources(String workspace) {
+            return CompletableFuture.completedFuture(files.entrySet().stream().filter(e -> e.getKey().startsWith(workspace + "/")).sorted(Map.Entry.comparingByKey())
+                    .map(e -> new com.nishiyu.lunex.script.lang.Source(e.getKey().substring(workspace.length() + 1), e.getValue())).toList());
+        }
+
+        @Override
+        public synchronized CompletableFuture<ScriptEditorService.Saved> saveAll(String workspace, List<ScriptEditorService.FileChange> changes) {
+            if (hang) return new CompletableFuture<>();
+            for (ScriptEditorService.FileChange c : changes) {
+                if (!ProgramFiles.revision(files.getOrDefault(workspace + "/" + c.path(), "")).equals(c.baseRevision())) {
+                    return CompletableFuture.completedFuture(ScriptEditorService.Saved.rejected("conflict:" + c.path()));
+                }
+            }
+            for (ScriptEditorService.FileChange c : changes) {
+                files.put(workspace + "/" + c.path(), c.text());
+                saves.add(workspace + "/" + c.path());
+            }
+            return CompletableFuture.completedFuture(ScriptEditorService.Saved.ok(""));
+        }
     }
 
     private final MemoryStore store = new MemoryStore();

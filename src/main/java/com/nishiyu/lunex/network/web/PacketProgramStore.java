@@ -1,11 +1,16 @@
 package com.nishiyu.lunex.network.web;
 
 import com.nishiyu.lunex.common.util.ProgramFiles;
+import com.nishiyu.lunex.network.ProgramPackets;
+import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
 import com.nishiyu.lunex.script.editor.ScriptEditorService;
+import com.nishiyu.lunex.script.lang.Source;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -68,5 +73,31 @@ final class PacketProgramStore implements ScriptEditorService.ProgramStore {
             case "conflict" -> ScriptEditorService.Saved.conflict(reply.getString("revision"));
             default -> ScriptEditorService.Saved.rejected(reply.getString("reason"));
         });
+    }
+
+    /** ファイルが多ければ、サーバーが何回かに分けて返す（{@code next} が次の番号）。 */
+    @Override
+    public CompletableFuture<List<Source>> sources(String workspace) {
+        return sources(workspace, 0, new ArrayList<>());
+    }
+
+    private static CompletableFuture<List<Source>> sources(String workspace, int from, List<Source> found) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("workspace", workspace);
+        tag.putInt("from", from);
+        return send("editor_request_sources", tag).thenCompose(reply -> {
+            if (reply.contains("error")) throw new IllegalStateException(reply.getString("error"));
+            found.addAll(ProgramPackets.readSources(reply));
+            int next = reply.getInt("next");
+            return next > from ? sources(workspace, next, found) : CompletableFuture.completedFuture(List.copyOf(found));
+        });
+    }
+
+    @Override
+    public CompletableFuture<ScriptEditorService.Saved> saveAll(String workspace, List<ScriptEditorService.FileChange> changes) {
+        CompoundTag tag = ProgramPackets.changes(workspace, changes.stream().map(c -> new ProgramSync.Change(c.path(), c.text(), c.baseRevision())).toList());
+        if (tag == null) return CompletableFuture.completedFuture(ScriptEditorService.Saved.rejected("too_large"));
+        return send("sync_programs", tag).thenApply(reply -> reply.getString("status").equals("saved") ? ScriptEditorService.Saved.ok(reply.getString("revision"))
+                : ScriptEditorService.Saved.rejected(reply.getString("reason")));
     }
 }

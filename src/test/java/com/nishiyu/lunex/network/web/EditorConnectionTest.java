@@ -408,6 +408,16 @@ class EditorConnectionTest {
             public CompletableFuture<ScriptEditorService.Saved> save(String w, String p, String t, String b) {
                 return new CompletableFuture<>();
             }
+
+            @Override
+            public CompletableFuture<java.util.List<com.nishiyu.lunex.script.lang.Source>> sources(String w) {
+                return new CompletableFuture<>();
+            }
+
+            @Override
+            public CompletableFuture<ScriptEditorService.Saved> saveAll(String w, java.util.List<ScriptEditorService.FileChange> c) {
+                return new CompletableFuture<>();
+            }
         }, 100);
         EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "");
         JsonObject r = svc.handle(s, json("{\"action\":\"script_open\",\"docId\":\"ws1/a.cs\"}"));

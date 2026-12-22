@@ -92,6 +92,8 @@
 
 <p>Reload checks and compiles all candidates before replacing definitions together. If one fails, its previous version stays active. Inspect <code>/lunex ai list</code> for errors. A changed definition takes effect next tick. Formatting, comment and local variable name changes preserve state. A change to the program itself reruns <code>Main</code>.</p>
 
+<p>Files under <code>lunex_ai/lib/</code> are <a href="language.html#helpers">helper classes</a>, not definitions. Every definition in the same namespace can use them, so <code>data/mymod/lunex_ai/lib/target_rules.cs</code> holds <code>public static class TargetRules</code> for <code>mymod</code>. World definitions use <code>&lt;world&gt;/lunex_ai/lib/</code>. Changing a helper class reloads only the definitions that use it. If one no longer compiles, its previous version stays active.</p>
+
 <h2 id="write">Build a tree</h2>
 
 <p>Write one <code>AiScript</code> class. Its <code>public override Node Main(Mob mob)</code> runs once at initialization and returns the tree. Store per-mob state in <a href="language.html#types">fields or captured locals</a>. Conditions, actions and event handlers then operate on that state.</p>

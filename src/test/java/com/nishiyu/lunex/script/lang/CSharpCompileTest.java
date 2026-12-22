@@ -5,6 +5,7 @@ import com.nishiyu.lunex.script.CSharpStubs;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.editor.ScriptEditorService;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
+import com.nishiyu.lunex.script.lang.syntax.Parser;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
@@ -110,10 +111,24 @@ class CSharpCompileTest {
         for (Path dir : List.of(root.resolve("src/main/resources/data"), root.resolve("src/gametest/resources/data"))) {
             if (!Files.isDirectory(dir)) continue;
             try (Stream<Path> s = Files.walk(dir)) {
+                // 共有 AI の補助クラス（lib/。PC-7b）は、どのホストの API を使うかが単体では決まらないので、使うプログラムと一緒に渡す
+                List<Source> helpers = new ArrayList<>();
+                List<Source> programs = new ArrayList<>();
                 for (Path p : s.filter(f -> f.toString().endsWith(".cs")).sorted().toList()) {
-                    String code = Files.readString(p, StandardCharsets.UTF_8).replace("\r\n", "\n");
-                    out.add(new Program(root.relativize(p).toString(), LedgerDeclarations.hostOf(code), code));
+                    String name = root.relativize(p).toString().replace('\\', '/');
+                    (name.contains("/lunex_ai/lib/") ? helpers : programs).add(new Source(name, Files.readString(p, StandardCharsets.UTF_8).replace("\r\n", "\n")));
                 }
+                java.util.Set<String> used = new java.util.HashSet<>();
+                for (Source p : programs) {
+                    String lib = p.name().substring(0, p.name().indexOf("/lunex_ai/")) + "/lunex_ai/lib/";
+                    StringBuilder code = new StringBuilder(p.text());
+                    for (Source f : LunexScript.usedFiles(Parser.parse(p), helpers.stream().filter(f -> f.name().startsWith(lib)).toList())) {
+                        code.append('\n').append(f.text());
+                        used.add(f.name());
+                    }
+                    out.add(new Program(p.name(), LedgerDeclarations.hostOf(p.text()), code.toString()));
+                }
+                for (Source f : helpers) assertTrue(used.contains(f.name()), "使うプログラムのない補助クラスは C# で確かめられない: " + f.name());
             }
         }
         String js = Files.readString(root.resolve("src/main/resources/web/js/templates.js"), StandardCharsets.UTF_8).replace("\r\n", "\n");

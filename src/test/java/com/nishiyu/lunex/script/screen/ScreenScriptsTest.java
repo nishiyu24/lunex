@@ -196,4 +196,23 @@ class ScreenScriptsTest {
         String template = ScriptEditorService.template(HostKind.SCREEN);
         assertEquals(template, LunexScript.format(com.nishiyu.lunex.script.lang.Source.of(template)));
     }
+
+    /** 補助クラスは {@code Screen.Load} が一緒に送る（PC-7b）。誤りの位置にはファイルの名前が付く。 */
+    @Test
+    void helperClassesArriveWithTheScript() {
+        com.nishiyu.lunex.script.lang.Source helper = new com.nishiyu.lunex.script.lang.Source("lib/Text.cs",
+                "public static class Text {\n    public static string Loud(string s) => s.ToUpper();\n\n    public static int At(int[] a) => a[5];\n}\n");
+        String text = "public class Program : ScreenScript {\n    public override void Main() {\n        Console.WriteLine(Text.Loud(\"hi\"));\n        Console.WriteLine(Text.At([1]));\n    }\n}\n";
+        assertFalse(scripts.load("s", text), "一緒に送らなければ使えない");
+        log.clear();
+        assertTrue(scripts.load("s", com.nishiyu.lunex.script.ScriptBundle.pack(text, List.of(helper))), log.toString());
+        ticks(2);
+        assertTrue(logged("s: HI"), log.toString());
+        assertTrue(log.stream().anyMatch(l -> l.contains("[Error] lib/Text.cs:4:")), "実行時の誤り: " + log);
+
+        log.clear();
+        com.nishiyu.lunex.script.lang.Source bad = new com.nishiyu.lunex.script.lang.Source("lib/Text.cs", helper.text().replace("s.ToUpper()", "1"));
+        assertFalse(scripts.load("s", com.nishiyu.lunex.script.ScriptBundle.pack(text, List.of(bad))));
+        assertTrue(logged("lib/Text.cs:2:"), log.toString());
+    }
 }

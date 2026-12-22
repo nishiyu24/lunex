@@ -5,11 +5,13 @@ import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.Span;
 import com.nishiyu.lunex.script.lang.check.Symbol;
 import com.nishiyu.lunex.script.lang.syntax.Ast;
+import com.nishiyu.lunex.script.lang.syntax.Parser;
 import com.nishiyu.lunex.script.lang.types.Declarations;
 import com.nishiyu.lunex.script.lang.types.Type;
 import com.nishiyu.lunex.script.lang.types.Types;
 
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -30,7 +32,12 @@ public final class Hover {
 
     /** {@code offset} の文字を含む名前の説明。名前でなければ null。 */
     public static Info at(Source source, int offset, Declarations decls) {
-        LunexScript.Analysis a = LunexScript.analyze(source, decls);
+        return at(source, offset, List.of(), decls);
+    }
+
+    /** {@code files} は同じワークスペースのファイル（PC-7b）。 */
+    public static Info at(Source source, int offset, List<Source> files, Declarations decls) {
+        LunexScript.Analysis a = LunexScript.analyzeFile(Parser.parse(source), files, decls);
         Map<Ast.Node, Ast.Node> parents = new IdentityHashMap<>();
         Ast.Ident[] hit = new Ast.Ident[1];
         Completion.walk(a.syntax().program(), n -> {
@@ -47,7 +54,7 @@ public final class Hover {
             if (Types.nonNull(owner) instanceof Type.Opaque o) {
                 Type.Opaque declaring = o.declaringType(id.name);
                 qualified = (declaring == null ? o.name() : declaring.name()) + "." + id.name;
-            } else if (owner instanceof Type.TypeName n) {
+            } else if (owner instanceof Type.TypeName n && !(n.type() instanceof Type.Library)) {
                 qualified = Types.display(n) + "." + id.name; // enum の項目（Direction.Up。PC-6a）
             }
             return new Info(id.span(), id.name, "MEMBER", Types.display(t), qualified);

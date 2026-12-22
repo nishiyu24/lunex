@@ -289,23 +289,18 @@ public final class Checker {
 
     /** 構文解析の結果を検査する。構文の診断も合わせて返す。 */
     public static CheckResult check(Parser.Result parsed, Declarations decls) {
-        return check(parsed, Map.of(), parsed.source(), decls);
+        return check(parsed, null, Map.of(), parsed.source(), List.of(), decls);
     }
 
     /**
      * 補助クラス（ファイルの名前 → 構文解析の結果）も合わせて検査する（PC-7）。{@code source} は全部をつないだソースで、
-     * どの構文木の位置もその添字。
+     * どの構文木の位置もその添字。{@code self} は、{@code parsed} 自身が補助クラスのときの名前（プログラムなら null）。{@code found} は、
+     * ファイルを集めたときの診断。
      */
-    public static CheckResult check(Parser.Result parsed, Map<String, Parser.Result> libraries, Source source, Declarations decls) {
-        Shared shared = new Shared();
-        Checker c = new Checker(source, decls, parsed.program(), null, shared);
-        c.diags.addAll(parsed.diagnostics());
-        for (Map.Entry<String, Parser.Result> l : libraries.entrySet()) {
-            Checker lib = new Checker(source, decls, l.getValue().program(), l.getKey(), shared);
-            lib.broken = l.getValue().hasErrors();
-            shared.libraries.put(l.getKey(), lib);
-            c.diags.addAll(l.getValue().diagnostics());
-        }
+    public static CheckResult check(Parser.Result parsed, String self, Map<String, Parser.Result> libraries, Source source,
+                                    List<Diagnostic> found, Declarations decls) {
+        Checker c = create(parsed, self, libraries, source, decls);
+        c.diags.addAll(found);
         c.checkProgram();
         c.linkNamedArguments();
         List<Diagnostic> sorted = new ArrayList<>(c.diags);
@@ -317,11 +312,36 @@ public final class Checker {
      * 検査して、{@code target}（構文木の中の名前 1 つ）に届いたときの様子を返す（PL-4。エディタの補完）。
      * 見える名前は、検査がその名前の式に届いた時点の範囲から集める。{@code a.target} なら {@code a} の型を返す。
      */
-    public static Probe probe(Parser.Result parsed, Declarations decls, Ident target) {
-        Checker c = new Checker(parsed.source(), decls, parsed.program(), null, new Shared());
+    public static Probe probe(Parser.Result parsed, String self, Map<String, Parser.Result> libraries, Source source, Declarations decls, Ident target) {
+        Checker c = create(parsed, self, libraries, source, decls);
         c.probeTarget = target;
         c.checkProgram();
         return c.probeResult;
+    }
+
+    private static Checker create(Parser.Result parsed, String self, Map<String, Parser.Result> libraries, Source source, Declarations decls) {
+        Shared shared = new Shared();
+        Checker c = new Checker(source, decls, parsed.program(), self, shared);
+        c.broken = parsed.hasErrors();
+        if (self != null) shared.libraries.put(self, c);
+        c.diags.addAll(parsed.diagnostics());
+        for (Map.Entry<String, Parser.Result> l : libraries.entrySet()) {
+            Checker lib = new Checker(source, decls, l.getValue().program(), l.getKey(), shared);
+            lib.broken = l.getValue().hasErrors();
+            shared.libraries.put(l.getKey(), lib);
+            c.diags.addAll(l.getValue().diagnostics());
+        }
+        return c;
+    }
+
+    /** {@code Storage.} の後に書ける名前（補完。PC-7b）。 */
+    private List<Probe.Visible> libraryMembers(Checker c) {
+        List<Probe.Visible> out = new ArrayList<>();
+        for (Symbol s : c.classScope.names.values()) {
+            if (s.type == null || c != this && !visible(s.modifiers)) continue;
+            out.add(new Probe.Visible(s.name, s.kind, s.valueType(), false));
+        }
+        return out;
     }
 
     private void captureProbe(Type expected) {
@@ -391,7 +411,7 @@ public final class Checker {
         List<Checker> all = new ArrayList<>();
         shared.main = this;
         all.add(this);
-        all.addAll(shared.libraries.values());
+        for (Checker l : shared.libraries.values()) if (l != this) all.add(l);
         for (Checker c : all) c.declareTypes();
         for (Checker c : all) c.declareRecordFields();
         for (Checker c : all) for (Stmt s : c.members) c.hoistMember(s, c.functions);
@@ -401,7 +421,7 @@ public final class Checker {
             c.checkMembers(c.members);
             c.checkAccessibility(c.members);
         }
-        if (cls != null) checkEntry(cls);
+        if (cls != null && library == null) checkEntry(cls);
     }
 
     /** ホストの名前と補助クラス、クラスの外枠、クラスの中の型の名前。 */
@@ -478,7 +498,7 @@ public final class Checker {
         else if (c.base != null) report(DiagCode.LIBRARY_SHAPE, c.base, library);
         String name = c.name.name;
         if (!name.equals(library)) report(DiagCode.LIBRARY_NAME, c.name, name, library);
-        ClassDecl main = shared.main.cls;
+        ClassDecl main = shared.main.library == null ? shared.main.cls : null;
         if (decls.namedTypes().containsKey(library) || decls.globals().containsKey(library) || BUILTIN_TYPE_NAMES.contains(library)
                 || library.equals(decls.baseClass()) || main != null && main.name.name.equals(library)) {
             report(DiagCode.TYPE_NAME_TAKEN, c.name, library);
@@ -519,7 +539,7 @@ public final class Checker {
     /** 補助クラスのメンバーの記号を、見える範囲を確かめて返す。なければ診断して null（構文の誤りのあるファイルなら、続きの誤りを出さずに null）。 */
     private Symbol resolveLibraryMember(Type.Library owner, Ident name) {
         Checker c = shared.libraries.get(owner.name());
-        if (name == probeTarget) probeResult = new Probe(true, List.of(), null, new Type.TypeName(owner));
+        if (name == probeTarget) probeResult = new Probe(true, libraryMembers(c), null, new Type.TypeName(owner));
         Symbol sym = c.classScope.names.get(name.name);
         if (sym == null) {
             if (!c.broken) report(DiagCode.UNKNOWN_PROPERTY, name, name.name, owner.name());

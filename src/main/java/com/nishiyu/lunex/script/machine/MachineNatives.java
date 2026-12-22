@@ -1132,6 +1132,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             if (source == null || source.trim().isEmpty()) throw new ScriptError(RuntimeCode.HOST_ERROR, "Screen.Load", "source が空です");
             String css = c.has(2) ? c.stringArg(2) : null;
             String script = c.has(3) ? c.stringArg(3) : null;
+            if (script != null) script = host(c).withHelpers(script);
             List<ScreenSession> s = host(c).screens().resolveSessions(c.stringArg(0));
             if (s.isEmpty()) return false;
             for (ScreenSession session : s) session.load(source, css, script);

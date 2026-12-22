@@ -187,10 +187,15 @@ export class ScriptDocument {
         return this.editResult(res, "script_applied", version);
     }
 
-    /** 書き換え（kind: extract は list・from・to・name、rename は node・name）。 */
+    /** 書き換え（kind: extract は list・from・to・name、rename は node・name・everywhere）。 */
     async refactor(text, version, viewKey, payload) {
         this.latestVersion = Math.max(this.latestVersion, version);
         const res = await this.call("script_refactor", {version, text, viewKey, ...payload});
+        if (res.type === "script_refactored" && res.revision) { // ほかのファイルと一緒に保存した（PC-7b）
+            this.baseRevision = res.revision;
+            this.savedText = res.text;
+            this.storage.removeItem(draftKey(this.docId));
+        }
         return this.editResult(res, "script_refactored", version);
     }
 
@@ -242,7 +247,7 @@ export class ScriptDocument {
             this.baseRevision = res.revision;
             this.savedText = res.text;
             this.storage.removeItem(draftKey(this.docId));
-            return {ok: true, text: res.text, revision: res.revision};
+            return {ok: true, text: res.text, revision: res.revision, affected: res.affected || []};
         }
         return {
             ok: false,

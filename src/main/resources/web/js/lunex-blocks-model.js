@@ -191,8 +191,9 @@ export class BlockSession {
         return this.send(version => this.doc.refactor(this.text, version, this.viewKey, {kind: "extract", list, from, to, name}));
     }
 
-    async rename(node, name) {
-        return this.send(version => this.doc.refactor(this.text, version, this.viewKey, {kind: "rename", node, name}));
+    /** 名前の変更。everywhere なら、補助クラスを使うほかのファイルも変えて保存する（なければ other_files で拒まれる）。 */
+    async rename(node, name, everywhere = false) {
+        return this.send(version => this.doc.refactor(this.text, version, this.viewKey, {kind: "rename", node, name, everywhere}));
     }
 
     async send(request) {
@@ -251,6 +252,9 @@ export function reasonText(reason, lang) {
         name_in_use: ["その名前はもう使われています", "That name is already used"],
         bad_name: ["名前に使えない文字です", "That is not a valid name"],
         captured: ["別の名前を隠す（隠される）ので変えられません", "Renaming would capture or shadow another name"],
+        other_files: ["ほかのファイルでも使っている名前です", "Other files use this name too"],
+        other_file_syntax: ["ほかのファイルに構文の誤りがあるので変えられません", "Another file has a syntax error; fix it first"],
+        unsaved: ["先にこのファイルを保存してください", "Save this file first"],
         not_renamable: ["この名前は変えられません", "This name cannot be renamed"],
     };
     const t = m[reason];

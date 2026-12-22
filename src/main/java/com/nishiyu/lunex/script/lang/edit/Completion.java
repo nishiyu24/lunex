@@ -1,8 +1,8 @@
 package com.nishiyu.lunex.script.lang.edit;
 
+import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.Span;
-import com.nishiyu.lunex.script.lang.check.Checker;
 import com.nishiyu.lunex.script.lang.check.Probe;
 import com.nishiyu.lunex.script.lang.check.Symbol;
 import com.nishiyu.lunex.script.lang.syntax.Ast;
@@ -83,6 +83,11 @@ public final class Completion {
     }
 
     public static Result complete(Source source, int offset, Declarations decls) {
+        return complete(source, offset, List.of(), decls);
+    }
+
+    /** {@code files} は同じワークスペースのファイル（補助クラスの名前とメンバーも出す。PC-7b）。 */
+    public static Result complete(Source source, int offset, List<Source> files, Declarations decls) {
         String text = source.text();
         if (offset < 0 || offset > text.length()) throw new IndexOutOfBoundsException(offset);
         if (insideLiteralOrComment(source, offset)) return Result.none(offset);
@@ -106,11 +111,13 @@ public final class Completion {
         String probed = text.substring(0, start) + PROBE + text.substring(end);
         Parser.Result parsed = Parser.parse(new Source(source.name(), probed));
         Ast.Ident target = findProbe(parsed.program(), start);
-        Probe probe = target == null ? Probe.NONE : Checker.probe(parsed, decls, target);
+        Probe probe = target == null ? Probe.NONE : LunexScript.probe(parsed, files, decls, target);
 
         // w with { | } は、その record の項目だけ（PC-6d）
         List<Item> items = target != null && target.viaThis ? thisMembers(probe) : member ? members(probe) : probe.receiver() instanceof Type.Obj o ? properties(o)
-                : names(probe, decls, parsed.program());
+                : names(probe, decls, parsed.program(), LunexScript.libraryNames(files));
+        // new Storage.| のように、式でない所の Storage. の後は、補助クラスの型だけ
+        if (member && target == null) items = libraryTypes(source, before - 1, files, decls);
         return new Result(replace, items, member);
     }
 
@@ -125,6 +132,20 @@ public final class Completion {
             last = t;
         }
         return depth == 1 && last != null && (last.is("{") || last.is("}") || last.is(";") || last.is("]"));
+    }
+
+    /** {@code dot} の {@code .} の前が補助クラスの名前なら、その中の型。 */
+    private static List<Item> libraryTypes(Source source, int dot, List<Source> files, Declarations decls) {
+        String text = source.text();
+        int from = dot;
+        while (from > 0 && isIdentPart(text.charAt(from - 1))) from--;
+        String name = text.substring(from, dot);
+        if (!LunexScript.libraryNames(files).contains(name)) return List.of();
+        String asked = "void __f() { " + name + "." + PROBE + "; }";
+        Parser.Result parsed = Parser.parse(new Source("<probe>", asked));
+        Ast.Ident target = findProbe(parsed.program(), asked.indexOf(PROBE));
+        if (target == null) return List.of();
+        return members(LunexScript.probe(parsed, files, decls.withoutEntry(), target)).stream().filter(i -> i.kind() == ItemKind.TYPE).toList();
     }
 
     // ------------------------------------------------------------------
@@ -158,6 +179,9 @@ public final class Completion {
                     out.add(new Item(name, ItemKind.METHOD, Types.display(StandardLibrary.member(obj, name)), null, false));
                 }
             }
+            case Type.TypeName n when n.type() instanceof Type.Library -> {
+                for (Probe.Visible v : probe.visible()) out.add(new Item(v.name(), kindOf(v), Types.display(v.type()), null, false));
+            }
             case Type.TypeName n -> {
                 // enum の項目は宣言の順（State.Idle・State.Walking …）
                 String owner = Types.display(n);
@@ -183,7 +207,7 @@ public final class Completion {
         return out;
     }
 
-    private static List<Item> names(Probe probe, Declarations decls, Ast.Program program) {
+    private static List<Item> names(Probe probe, Declarations decls, Ast.Program program, Set<String> libraries) {
         Map<String, Item> out = new LinkedHashMap<>();
         Type expected = usableExpected(probe.expected());
         if (probe.reached()) {
@@ -205,6 +229,7 @@ public final class Completion {
             String name = s instanceof Ast.EnumDecl e ? e.name.name : s instanceof Ast.RecordDecl r ? r.name.name : PROBE;
             if (!name.equals(PROBE)) typeNames.add(name);
         }
+        typeNames.addAll(libraries);
         for (String t : typeNames) out.putIfAbsent(t, new Item(t, ItemKind.TYPE, "", null, false));
         for (String k : KEYWORDS) {
             boolean exp = expected != null && (k.equals("true") || k.equals("false")) && matches(Types.BOOL, expected)

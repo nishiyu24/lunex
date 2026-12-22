@@ -3,6 +3,8 @@ package com.nishiyu.lunex.script.machine;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.network.ProgramSync;
+import com.nishiyu.lunex.script.ScriptBundle;
+import com.nishiyu.lunex.script.ScriptErrors;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
@@ -62,6 +64,8 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     private State state = State.STOPPED;
     private ScriptInstance instance;
     private Source source;
+    /** 起動・復元・端末の行で最後に読んだワークスペースのファイル。 */
+    private List<Source> files = List.of();
     private String program = "";
     private ScriptLedger.Context context;
     private final List<ScriptInstance> console = new ArrayList<>();
@@ -185,6 +189,18 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         return ProgramSync.read(server(), ws, file);
     }
 
+    /** ワークスペースのファイルを読み直す（補助クラス。PC-7b）。画面のスクリプトの補助クラスも、ここで読んだものを送る。 */
+    private List<Source> readFiles() {
+        String ws = workspace();
+        files = ws == null || ws.isEmpty() ? List.of() : ProgramSync.sources(ws);
+        return files;
+    }
+
+    /** 画面のスクリプトに、使う補助クラスを付ける（{@code Screen.Load}。起動したときに読んだ内容を使う）。 */
+    public String withHelpers(String screenScript) {
+        return ScriptBundle.pack(screenScript, files);
+    }
+
     /**
      * プログラムを始める（動いていれば止めてから）。{@code name} が空なら設定した起動プログラム（なければ {@code startup}）。
      *
@@ -203,7 +219,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
             return false;
         }
         context = currentContext();
-        MachineScripts.Compiled c = MachineScripts.compile(text, context);
+        MachineScripts.Compiled c = MachineScripts.compile(text, readFiles(), context);
         if (!c.ok()) {
             error(t(file + " に誤りがあるので起動しません:", file + " has errors and was not started:"));
             for (String e : c.errors()) error("  " + e);
@@ -356,20 +372,21 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
             return false;
         }
         ScriptLedger.Context ctx = currentContext();
+        List<Source> helpers = readFiles();
         String expr = body.endsWith(";") ? body.substring(0, body.length() - 1) : body;
         String kept = "Console.WriteLine(" + expr + ");";
-        MachineScripts.Compiled c = MachineScripts.compile(wrapLine(kept), ctx);
+        MachineScripts.Compiled c = MachineScripts.compile(wrapLine(kept), helpers, ctx);
         String statement = body.endsWith(";") || body.endsWith("}") ? body : body + ";";
         if (!c.ok()) {
             String json = "Console.WriteLine(Json.Stringify(" + expr + "));";
-            MachineScripts.Compiled j = MachineScripts.compile(wrapLine(json), ctx);
+            MachineScripts.Compiled j = MachineScripts.compile(wrapLine(json), helpers, ctx);
             if (j.ok()) {
                 c = j;
                 kept = json;
             }
         }
         if (!c.ok()) {
-            c = MachineScripts.compile(wrapLine(statement), ctx);
+            c = MachineScripts.compile(wrapLine(statement), helpers, ctx);
             kept = statement;
         }
         if (!c.ok()) {
@@ -471,8 +488,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     @Override
     public void reportError(ScriptError error) {
         String where = error.function() == null ? "" : " (" + error.function() + ")";
-        String pos = error.span() != null && source != null && error.span().start() <= source.text().length()
-                ? source.position(error.span().start()) + " " : "";
+        String pos = ScriptErrors.position(error, source);
         String msg = pos + error.message(locale()) + where;
         error(msg);
         Lunex.LOGGER.debug("[Lunex Script] {} {}: {}", machine.getBlockPos(), program, msg);
@@ -595,7 +611,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
             return;
         }
         context = currentContext();
-        MachineScripts.Compiled c = MachineScripts.compile(text, context);
+        MachineScripts.Compiled c = MachineScripts.compile(text, readFiles(), context);
         if (!c.ok()) {
             reject(tag, "PROGRAM_CHANGED", String.join("; ", c.errors()));
             return;

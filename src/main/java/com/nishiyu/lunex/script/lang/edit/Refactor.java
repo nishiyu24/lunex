@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
@@ -59,11 +60,11 @@ public final class Refactor {
             return text != null;
         }
 
-        static Result ok(String text) {
+        public static Result ok(String text) {
             return new Result(text, null, null);
         }
 
-        static Result fail(String reason, String detail) {
+        public static Result fail(String reason, String detail) {
             return new Result(null, reason, detail);
         }
     }
@@ -79,6 +80,11 @@ public final class Refactor {
 
     /** 並び {@code listRef} の {@code from}〜{@code to} 番目（両端を含む）の文を関数 {@code name} に切り出す。 */
     public static Result extract(BlockTree tree, CheckResult check, Declarations decls, String listRef, int from, int to, String name) {
+        return extract(tree, check, List.of(), decls, listRef, from, to, name);
+    }
+
+    /** {@code files} は同じワークスペースのファイル（補助クラスを使う文も切り出せる。PC-7b）。 */
+    public static Result extract(BlockTree tree, CheckResult check, List<Source> files, Declarations decls, String listRef, int from, int to, String name) {
         BlockTree.StmtList list = tree.list(listRef);
         if (list == null) return Result.fail(BlockEdit.UNKNOWN_LIST, listRef);
         if (from < 0 || to < from || to >= list.items().size()) return Result.fail(BlockEdit.BAD_INDEX, from + ".." + to);
@@ -152,7 +158,7 @@ public final class Refactor {
             StringBuilder sb = new StringBuilder(text);
             sb.insert(topSpan.end(), "\n\n" + fn);
             sb.replace(region.start(), region.end(), call);
-            Result r = verify(sb.toString(), tree.source().name(), decls);
+            Result r = verify(sb.toString(), tree.source().name(), files, decls);
             if (r.ok()) return r;
             if (first == null) first = r;
         }
@@ -166,15 +172,15 @@ public final class Refactor {
         return null;
     }
 
-    private static Result verify(String attempted, String sourceName, Declarations decls) {
+    private static Result verify(String attempted, String sourceName, List<Source> files, Declarations decls) {
         Source source = new Source(sourceName, attempted);
         Parser.Result parsed = Parser.parse(source);
         if (parsed.hasErrors()) return Result.fail("syntax", parsed.diagnostics().get(0).describe(source));
         String formatted = Formatter.format(parsed.program());
-        LunexScript.Analysis a = LunexScript.analyze(new Source(sourceName, formatted), decls);
+        LunexScript.Analysis a = LunexScript.analyzeFile(Parser.parse(new Source(sourceName, formatted)), files, decls);
         if (a.hasErrors()) {
             Diagnostic d = a.diagnostics().stream().filter(Diagnostic::isError).findFirst().orElseThrow();
-            return Result.fail("type_changed", d.describe(a.syntax().source()));
+            return Result.fail("type_changed", d.describe(a.source()));
         }
         return Result.ok(formatted);
     }
@@ -270,6 +276,11 @@ public final class Refactor {
 
     /** 名前（宣言か参照）{@code nodeId} の宣言と参照をすべて {@code name} に変える。 */
     public static Result rename(BlockTree tree, CheckResult check, Declarations decls, int nodeId, String name) {
+        return rename(tree, check, List.of(), decls, nodeId, name);
+    }
+
+    /** {@code files} は同じワークスペースのファイル。ほかのファイルの宣言は {@code other_files}（{@link #renameAll}）。 */
+    public static Result rename(BlockTree tree, CheckResult check, List<Source> files, Declarations decls, int nodeId, String name) {
         if (!(tree.node(nodeId) instanceof Ident target)) return Result.fail(BlockEdit.UNKNOWN_NODE, String.valueOf(nodeId));
         Symbol sym = check.resolutions().get(target);
         if (sym == null || sym.declaration() == null) return Result.fail("not_renamable", target.name);
@@ -278,6 +289,7 @@ public final class Refactor {
         if (name == null || !IDENT.matcher(name).matches() || Lexer.KEYWORDS.contains(name) || Parser.TYPE_KEYWORDS.contains(name)) {
             return Result.fail("bad_name", String.valueOf(name));
         }
+        if (!tree.contains(sym.declaration())) return Result.fail("other_files", "");
         if (name.equals(target.name)) return Result.ok(Formatter.format(tree.program()));
         if (sym.declaration() instanceof FunctionDecl f && f.name.name.equals(Declarations.ENTRY_NAME) && sym.topLevel()) {
             return Result.fail("not_renamable", Declarations.ENTRY_NAME);
@@ -298,7 +310,7 @@ public final class Refactor {
             sb.replace(s.start(), s.end(), relabel(f.block.label, target.name, name));
         }
         Source source = new Source(tree.source().name(), sb.toString());
-        LunexScript.Analysis after = LunexScript.analyze(source, decls);
+        LunexScript.Analysis after = LunexScript.analyzeFile(Parser.parse(source), files, decls);
         if (after.syntax().hasErrors()) return Result.fail("syntax", "");
         BlockTree newTree = BlockTree.of(after.syntax());
         if (newTree.size() != tree.size()) return Result.fail("captured", name);
@@ -331,7 +343,141 @@ public final class Refactor {
         if (a.declaration() == null || b.declaration() == null) {
             return a.declaration() == null && b.declaration() == null && a.name().equals(b.name());
         }
+        if (!t1.contains(a.declaration()) || !t2.contains(b.declaration())) {
+            // ほかのファイル（補助クラス）の宣言。中身は変わらないので、名前と種類で比べる
+            return t1.contains(a.declaration()) == t2.contains(b.declaration()) && a.kind() == b.kind() && a.name().equals(b.name());
+        }
         return t1.id(a.declaration()) == t2.id(b.declaration());
+    }
+
+    // ------------------------------------------------------------------
+    // ファイルをまたぐ名前の変更（PC-7b）
+    // ------------------------------------------------------------------
+
+    /**
+     * 変わるファイル（名前 → 新しい文字）。開いているファイルは正規形で、ほかのファイルは名前の所だけを変える。できなければ
+     * {@code texts} が空で {@code reason}。
+     */
+    public record Everywhere(Map<String, String> texts, String reason, String detail) {
+        public boolean ok() {
+            return reason == null;
+        }
+
+        /** {@code path} のほかに変わるファイル。 */
+        public List<String> others(String path) {
+            return texts.keySet().stream().filter(p -> !p.equals(path)).sorted().toList();
+        }
+
+        static Everywhere fail(String reason, String detail) {
+            return new Everywhere(Map.of(), reason, detail);
+        }
+    }
+
+    /** 1 つのファイルから見た検査の結果と、その中のファイルごとの構文木。 */
+    private record View(LunexScript.Analysis analysis, BlockTree own, Map<String, BlockTree> trees) {
+        static View of(Parser.Result parsed, List<Source> files, Declarations decls) {
+            LunexScript.Analysis a = LunexScript.analyzeFile(parsed, files, decls);
+            BlockTree own = BlockTree.of(a.syntax());
+            Map<String, BlockTree> trees = new LinkedHashMap<>();
+            trees.put(parsed.source().name(), own);
+            for (Parser.Result l : a.libraries()) trees.put(a.source().fileAt(l.program().span().start()).name(), BlockTree.of(l));
+            return new View(a, own, trees);
+        }
+
+        /** 記号の宣言の場所（{@code ファイル#構文木の中の番号}。ホストの名前なら {@code #名前}）。名前を変えても変わらない。 */
+        String where(Symbol s) {
+            if (s == null) return "";
+            if (s.declaration() == null) return "#" + s.name();
+            for (Map.Entry<String, BlockTree> t : trees.entrySet()) {
+                if (t.getValue().contains(s.declaration())) return t.getKey() + "#" + t.getValue().id(s.declaration());
+            }
+            return "?" + s.name();
+        }
+
+        /** このファイルの名前（出てくる順）が、それぞれ何を指すか。 */
+        List<String> references() {
+            List<String> out = new ArrayList<>();
+            for (int i = 0; i < own.size(); i++) if (own.node(i) instanceof Ident id) out.add(where(analysis.check().resolutions().get(id)));
+            return out;
+        }
+    }
+
+    /**
+     * 名前（宣言か参照）{@code nodeId} を、同じワークスペースのすべてのファイルで変える。変えた後に、名前の出てくるどのファイルでも、すべての
+     * 参照が同じ宣言を指し、診断が変わらないことを確かめる。1 つでも確かめられなければ何も変えない。
+     *
+     * @param files 開いているファイルのほかのファイル
+     * @param decls ファイルの宣言（ファイルごとにホストが違う）
+     */
+    public static Everywhere renameAll(BlockTree tree, List<Source> files, Function<Parser.Result, Declarations> decls, int nodeId, String name) {
+        String path = tree.source().name();
+        List<Source> others = files.stream().filter(f -> !f.name().equals(path)).toList();
+        Declarations own = decls.apply(tree.parsed());
+        if (!(tree.node(nodeId) instanceof Ident target)) return Everywhere.fail(BlockEdit.UNKNOWN_NODE, String.valueOf(nodeId));
+        View first = View.of(tree.parsed(), others, own);
+        Symbol sym = first.analysis.check().resolutions().get(target);
+        if (sym != null && sym.declaration() != null && tree.contains(sym.declaration()) && !LunexScript.isLibrary(tree.parsed())) {
+            // プログラムの中の名前は、ほかのファイルから使えない
+            Result r = rename(tree, first.analysis.check(), others, own, nodeId, name);
+            return r.ok() ? new Everywhere(Map.of(path, r.text()), null, null) : Everywhere.fail(r.reason(), r.detail());
+        }
+        if (sym == null || sym.declaration() == null || sym.kind() == Symbol.Kind.TYPE) return Everywhere.fail("not_renamable", target.name);
+        if (name == null || !IDENT.matcher(name).matches() || Lexer.KEYWORDS.contains(name) || Parser.TYPE_KEYWORDS.contains(name)) {
+            return Everywhere.fail("bad_name", String.valueOf(name));
+        }
+        if (name.equals(target.name)) return new Everywhere(Map.of(path, Formatter.format(tree.program())), null, null);
+        String declared = first.where(sym);
+
+        // 古い名前か新しい名前が出てくるファイルだけが関係する
+        Pattern word = Pattern.compile("\\b(" + Pattern.quote(target.name) + "|" + Pattern.quote(name) + ")\\b");
+        Map<String, View> before = new LinkedHashMap<>();
+        before.put(path, first);
+        for (Source f : others) {
+            if (!word.matcher(f.text()).find()) continue;
+            Parser.Result parsed = Parser.parse(f);
+            if (parsed.hasErrors()) return Everywhere.fail("other_file_syntax", f.name());
+            List<Source> rest = new ArrayList<>(others);
+            rest.remove(f);
+            rest.add(tree.source());
+            before.put(f.name(), View.of(parsed, rest, decls.apply(parsed)));
+        }
+        Map<String, String> changed = new LinkedHashMap<>();
+        for (Map.Entry<String, View> e : before.entrySet()) {
+            String text = replaced(e.getValue(), declared, name);
+            if (text != null) changed.put(e.getKey(), text);
+        }
+
+        List<Source> after = new ArrayList<>();
+        after.add(new Source(path, changed.getOrDefault(path, tree.source().text())));
+        for (Source f : others) after.add(new Source(f.name(), changed.getOrDefault(f.name(), f.text())));
+        for (Source f : after) {
+            View old = before.get(f.name());
+            if (old == null) continue;
+            Parser.Result parsed = Parser.parse(f);
+            if (parsed.hasErrors()) return Everywhere.fail("syntax", f.name());
+            View now = View.of(parsed, after, decls.apply(parsed));
+            if (now.own.size() != old.own.size() || !now.references().equals(old.references())
+                    || !codes(now.analysis.diagnostics()).equals(codes(old.analysis.diagnostics()))) {
+                return Everywhere.fail("captured", f.name());
+            }
+        }
+        if (changed.containsKey(path)) changed.put(path, LunexScript.format(new Source(path, changed.get(path))));
+        return new Everywhere(changed, null, null);
+    }
+
+    /** {@code declared} を指す名前をすべて変えた文字（1 つもなければ null）。 */
+    private static String replaced(View view, String declared, String name) {
+        Map<Integer, Span> places = new java.util.TreeMap<>(java.util.Comparator.reverseOrder());
+        BlockTree tree = view.own;
+        for (int i = 0; i < tree.size(); i++) {
+            if (!(tree.node(i) instanceof Ident id)) continue;
+            Symbol s = view.analysis.check().resolutions().get(id);
+            if (s != null && s.declaration() != null && view.where(s).equals(declared)) places.put(id.nameSpan().start(), id.nameSpan());
+        }
+        if (places.isEmpty()) return null;
+        StringBuilder sb = new StringBuilder(tree.source().text());
+        for (Span s : places.values()) sb.replace(s.start(), s.end(), name);
+        return sb.toString();
     }
 
     private static List<String> codes(List<Diagnostic> diags) {
