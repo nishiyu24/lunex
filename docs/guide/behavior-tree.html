@@ -330,7 +330,7 @@
 
 <h2 id="addons">Java add-ons</h2>
 
-<p>Register specifications through the mod registries. The following excerpt assumes your mod has defined <code>MODID</code>, <code>BEHAVIORS</code> and Japanese localization strings <code>spinNameJa</code> and <code>spinDescriptionJa</code>. See <a href="https://github.com/nishiyu24/lunex/blob/master/src/gametest/java/com/nishiyu/lunex/gametest/addon/GameTestAddon.java">GameTestAddon.java</a> for a complete registration example.</p>
+<p>Register specifications through the mod registries. The following excerpt assumes your mod has defined <code>MODID</code>, <code>BEHAVIORS</code> and Japanese localization strings <code>spinNameJa</code>, <code>spinDescriptionJa</code> and <code>spinLabelJa</code>. See <a href="https://github.com/nishiyu24/lunex/blob/master/src/gametest/java/com/nishiyu/lunex/gametest/addon/GameTestAddon.java">GameTestAddon.java</a> for a complete registration example.</p>
 
 <pre><code class="language-java">private static final DeferredRegister&lt;BtNodeSpec&gt; NODES = DeferredRegister.create(ModRegistries.BT_NODE_KEY, MODID);
 
@@ -338,6 +338,7 @@
 public static final BtNodeSpec.Ref SPIN = BtNodeSpec.register(NODES, BtNodeSpec.action("spin")
         .param("degrees", Param.DOUBLE, 15.0)           // Omit the default for a required argument.
         .describe(spinDescriptionJa, "Keeps spinning in place")
+        .block(spinLabelJa, "keep spinning by {degrees} degrees")  // Optional block label.
         .create((p, children) -&gt; {
             float degrees = (float) p.num("degrees");
             return new BtNode() {
@@ -364,6 +365,7 @@ public static final DeferredHolder&lt;BehaviorSpec, BehaviorSpec&gt; IDLE_SPIN =
   <li>Declare parameters with <code>Param.STRING</code>, <code>INT</code>, <code>DOUBLE</code> or <code>BOOL</code> from <code>script.lang.decl.Param</code>. Counts, ticks and radii use integers. Distances, speeds and percentages use doubles. Declare blackboard access with <code>.reads(param, type)</code> and <code>.writes(param, type)</code>. Set child limits with <code>.children(min, max)</code>.</li>
   <li><code>ScriptLedger</code> derives C# calls from the snake_case name: <code>spin</code> becomes <code>mob.Spin</code> and <code>move_to</code> becomes <code>mob.MoveTo</code>. Required parameters come first. Optional parameters follow with the node defaults, so scripts pass them by name (<code>mob.Spin(degrees: 30.0)</code>). Composites and decorators become <code>Bt.*</code> methods. For a leaf that writes memory, register a <code>ScriptModuleSpec</code> under <code>ModRegistries.SCRIPT_MODULE_KEY</code> and include the node in <code>coversNodes</code>. Otherwise startup warns and scripts cannot call it.</li>
   <li>Names in a <code>ScriptModuleSpec</code> follow C# conventions: PascalCase namespaces, types, members, events and record fields, and camelCase parameters. Declare records with <code>.alias("Spot", "{ int X; int Z; }")</code> instead of inline <code>{ … }</code> types. Startup validation rejects other names and suggests the PascalCase form. A record value returned from Java should list its fields in declaration order. Values that do not pass through a declared type, such as pinned values, need <code>Values.record("Spot", fields)</code> to become a record. Lunex no longer points old names to new ones, so scripts that use an old name get an ordinary C# error.</li>
+  <li>Add a block label with <code>.block(ja, en)</code> on a node, or after <code>.doc(ja, en)</code> on a <code>ScriptModuleSpec</code> function, property, event or enum member. Write <code>{name}</code> where an argument goes and <code>{{</code> or <code>}}</code> for a brace. Include every required and <code>params</code> argument exactly once. Optional arguments and event values may be left out. Both languages must use the same arguments, in any order. On a node, use the C# argument names: camelCase, <code>target</code> for a memory key, and <code>child</code> or <code>children</code>. Labels are optional, but startup validation rejects malformed ones. The block editor does not show labels yet.</li>
   <li>Claim movement or mining when starting, for example <code>ctx.claim(Resource.MOVE, this)</code>. Clean up in <code>stop</code> only when <code>ctx.release(…)</code> succeeds. Request a path through <code>PathBudget.request(mob, this, …)</code> to respect the shared budget.</li>
   <li><code>DeclarationLedger</code> checks duplicate names, reserved names (<code>cond</code>, <code>action</code>, <code>named</code>) and all behavior trees at startup. Invalid declarations stop development builds.</li>
 </ul>

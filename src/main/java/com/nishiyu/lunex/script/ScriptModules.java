@@ -46,6 +46,7 @@ public final class ScriptModules {
                     .enumType("Direction", "方向（Direction.Up など）。C# の enum で、値は宣言の順に 0 から",
                             "A direction (Direction.Up etc.). A C# enum; values start at 0 in declaration order")
                     .constant("Up").doc("上（+Y）", "Up (+Y)")
+                    .block("上", "up")
                     .constant("Down").doc("下（-Y）", "Down (-Y)")
                     .constant("North").doc("北（-Z）", "North (-Z)")
                     .constant("South").doc("南（+Z）", "South (+Z)")
@@ -68,6 +69,7 @@ public final class ScriptModules {
                     .describe("チャットと時刻", "Chat and time")
                     .namespace("Server")
                     .function("Chat", "void (string message)").doc("システムメッセージとしてチャットを送信します。", "Sends a chat message as a system broadcast.")
+                    .block("チャットに {message} と流す", "say {message} in chat")
                     .function("GetTime", "double ()").doc("現在のシステム時刻（ミリ秒）を取得します。", "Gets the current system time in milliseconds.")
                     .function("IsJson", "observe bool (string text)").doc("文字列が有効なJSONフォーマットかどうかを判定します。", "Determines whether a string is in a valid JSON format.")
                     .build());
@@ -252,6 +254,7 @@ public final class ScriptModules {
                     .function("Request", "Task<HttpResponse> (string url, string method = \"GET\", string? body = null, Dictionary<string, string>? headers = null)")
                     .doc("メソッド・本文・ヘッダーを指定して送り、応答を待てる Task を返す",
                             "Sends a request with a method, body and headers and returns a task for the response")
+                    .block("{url} へ {method} で送る", "send {method} to {url}")
                     .build());
 
 
@@ -267,10 +270,13 @@ public final class ScriptModules {
                     .opaque("Mob", "Entity", "このプログラムが動かすモブ", "The mob this program runs")
                     .member("Entity", "Type", "string").doc("エンティティの種類の ID（minecraft:zombie など）", "The entity type ID (minecraft:zombie etc.)")
                     .member("Entity", "Health", "double").doc("体力", "Health")
+                    .block("体力", "health")
                     .event("Mob", "Hurt", "double amount, string source, Entity? attacker")
                     .doc("攻撃を受けた（attacker は攻撃した相手。いなければ null）", "Was hurt (attacker is who hurt it, or null)")
+                    .block("攻撃を受けたとき", "when hurt")
                     .event("Mob", "Click", "Player player")
                     .doc("プレイヤーに右クリックされた", "Was right-clicked by a player")
+                    .block("{player} に右クリックされたとき", "when right-clicked by {player}")
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> MOB_PROGRAM = register("mob_program", () ->
@@ -281,6 +287,7 @@ public final class ScriptModules {
                     .member("Mob", "Stop", "void ()").doc("移動を停止します。", "Stops movement.")
                     .member("Mob", "IsMechanical", "bool ()").doc("このモブが mechanical（個別プログラムで動く）でグリッド動作 API を使えるか判定します。", "Returns whether this mob is mechanical (runs an individual program) and can use the grid API.")
                     .member("Mob", "Forward", "Task<bool> ()").doc("向いている方向へ1マス前進します（グリッドモードへ入ります）。", "Moves forward by 1 block in the facing direction (enters grid mode).")
+                    .block("前へ 1 マス進む", "move forward 1 block")
                     .member("Mob", "Back", "Task<bool> ()").doc("1マス後退します（向きは変わりません）。", "Moves backward by 1 block (keeps facing).")
                     .member("Mob", "Up", "Task<bool> ()").doc("1マス上昇します。", "Moves up by 1 block.")
                     .member("Mob", "Down", "Task<bool> ()").doc("1マス下降します。", "Moves down by 1 block.")
@@ -298,6 +305,7 @@ public final class ScriptModules {
                     .member("Mob", "GetInventorySize", "int ()").doc("インベントリのスロット数を返します。", "Returns the number of inventory slots.")
                     .member("Mob", "GetItemCount", "int (int slot)").doc("指定スロットのアイテム数を返します。", "Returns the item count in the given slot.")
                     .member("Mob", "GetItemDetail", "Item? (int slot)").doc("指定スロットのアイテム情報（Name と Count）を返します。空なら null です。", "Returns the item (Name and Count) in the given slot, or null if empty.")
+                    .block("スロット {slot} のアイテム", "item in slot {slot}")
                     .member("Mob", "TransferTo", "int (int fromSlot, int toSlot, int count)").doc("スロット間でアイテムを移動し、移動した個数を返します。count 省略時はスタック全体です。", "Moves items between slots and returns the moved amount. Omit count to move the whole stack.")
                     .member("Mob", "GetRunningPath", "string ()").doc("木の実行中の枝を返します（例: \"root > COMBAT > fighter > engage > attack_melee\"。何もしていなければ空文字列）。", "Returns the running branch of the tree (e.g. \"root > COMBAT > fighter > engage > attack_melee\"; empty when idle).")
                     .member("Mob", "SetAi", "void (string id)")
@@ -328,6 +336,7 @@ public final class ScriptModules {
                     .member("Mob", "Sense", "void (string group, int? radius = null, string? filter = null, Action<Entity>? found = null, Action<Entity>? lost = null)")
                     .doc("radius 以内の group（ID か @monster など）の最も近い 1 体が変わったら found・lost を呼ぶ",
                             "Calls found and lost when the nearest entity of group (an ID or @monster etc.) within radius changes")
+                    .block("近くの {group} を見つけたら {found}、見失ったら {lost}", "on finding a nearby {group} {found}, on losing it {lost}")
                     .member("Mob", "FindBlock", "Act (string block, Action<Pos> found, int? radius = null, int? interval = null)")
                     .doc("radius 以内で最も近い block を探し、見つけたら found を呼ぶ", "Finds the nearest block within radius and calls found")
                     .member("Mob", "FindWater", "Act (Action<Pos> found, int? radius = null, int? interval = null)")

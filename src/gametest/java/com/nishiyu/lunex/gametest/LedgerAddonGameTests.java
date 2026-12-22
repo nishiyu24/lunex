@@ -84,6 +84,12 @@ public class LedgerAddonGameTests {
         helper.assertTrue(event, "個別プログラムの補完にイベント Mob.GtPing");
         boolean spin = ledger.catalog(ledger.full(HostKind.AI)).stream().anyMatch(c -> c.qualified().equals("Mob.Spin") && c.source().equals("lunex_gametest:action/spin"));
         helper.assertTrue(spin, "AI の補完に Mob.Spin（ノード lunex_gametest:action/spin から導く）");
+        // ブロックのラベル（PK-0）は、宣言・BT の葉・イベントのどれにも付けられる
+        for (var labeled : Map.of("GtAddon.Ping", HostKind.MOB, "Mob.GtPing", HostKind.AI, "Mob.Spin", HostKind.AI).entrySet()) {
+            boolean ok = ledger.catalog(ledger.full(labeled.getValue())).stream()
+                    .anyMatch(c -> c.qualified().equals(labeled.getKey()) && c.block() != null && c.block().ja().slots().size() == 1);
+            helper.assertTrue(ok, "ブロックのラベル " + labeled.getKey());
+        }
         helper.assertTrue(BtNodeSpec.byName(BtNodeSpec.Kind.ACTION, "spin") != null, "ノードの名前で引ける");
         helper.succeed();
     }

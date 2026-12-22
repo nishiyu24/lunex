@@ -9,6 +9,7 @@ import com.nishiyu.lunex.script.ScriptLedger.Kind;
 import com.nishiyu.lunex.script.lang.Diagnostic;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.compile.CompiledProgram;
+import com.nishiyu.lunex.script.lang.decl.BlockForm;
 import com.nishiyu.lunex.script.lang.decl.Doc;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.decl.Param;
@@ -49,6 +50,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *   <li>補完（{@link ScriptLedger#catalog}）・型の宣言・関数の結び付け・説明が同じ宣言から作られて食い違わないこと</li>
  *   <li>権限・機能のない名前が、型検査でも読み込み（リンク）でも拒まれること。AI のホストが await を使えないこと</li>
  *   <li>アドオンの宣言とノードが同じ規則で加わること</li>
+ *   <li>ブロックのラベル（PK-0）が宣言の引数と合い、プログラムの ID に入らないこと</li>
  *   <li>台帳のスナップショット</li>
  * </ul>
  * 文書の {@code lunex} の例を台帳の宣言で型検査するのは {@code ScriptTypeTest#docExamplesTypeCheckWithoutDiagnostics}。
@@ -442,6 +444,110 @@ class ScriptLedgerTest {
     }
 
     // ==========================================
+    // ブロックのラベル（PK-0）
+    // ==========================================
+
+    /** ラベルの付いた項目では、どの呼び方・言語・渡し方でも、引数がちょうど 1 度だけ「見える所」か「詳しい設定」に出る。 */
+    @Test
+    void labeledBlocksShowEveryArgumentExactlyOnce() {
+        int labeled = 0;
+        for (HostKind host : HostKind.values()) {
+            for (CatalogEntry c : LEDGER.catalog(LEDGER.full(host))) {
+                BlockForm f = c.block();
+                if (f == null) continue;
+                labeled++;
+                List<String> names = f.args().stream().map(BlockForm.Arg::name).sorted().toList();
+                Set<String> declared = f.args().stream().filter(a -> a.declared() && a.kind() != BlockForm.ArgKind.RECEIVED)
+                        .map(BlockForm.Arg::name).collect(Collectors.toSet());
+                Set<String> required = f.args().stream().filter(a -> a.kind() == BlockForm.ArgKind.REQUIRED).map(BlockForm.Arg::name).collect(Collectors.toSet());
+                for (boolean ja : new boolean[]{true, false}) {
+                    for (Set<String> given : List.of(required, declared)) {
+                        BlockForm.Layout l = f.layout(ja, false, given);
+                        List<String> seen = new ArrayList<>(l.details().stream().map(BlockForm.Arg::name).toList());
+                        assertTrue(seen.stream().noneMatch(given::contains), c.qualified() + ": 渡した値が隠れている " + seen);
+                        for (BlockForm.Piece p : l.shown()) if (p instanceof BlockForm.Field field) seen.add(field.arg().name());
+                        assertEquals(names, seen.stream().sorted().toList(), c.qualified());
+                    }
+                }
+                // 書き方の約束: 文末に句点を付けない
+                assertFalse(f.ja().text().endsWith("。") || f.en().text().endsWith("."), c.qualified());
+            }
+        }
+        assertTrue(labeled > 0);
+    }
+
+    @Test
+    void derivedCallsUseTheLabelOfTheirNode() {
+        List<BlockForm> retry = forms(HostKind.AI, "Bt.Retry");
+        assertEquals(2, retry.size(), "Bt.Retry(child) と Bt.Retry(times, child)");
+        assertEquals(retry.get(0).ja(), retry.get(1).ja());
+        assertEquals(new BlockForm.Arg("times", "int", BlockForm.ArgKind.OPTIONAL, "3", false), retry.get(0).args().get(0));
+        assertEquals(new BlockForm.Arg("times", "int", BlockForm.ArgKind.OPTIONAL, "3", true), retry.get(1).args().get(0));
+        // 記憶のキーは target。相手の型ごとに形がある
+        assertEquals(List.of("Entity", "Pos"), forms(HostKind.AI, "Mob.MoveTo").stream().map(f -> f.args().get(0).type()).toList());
+        assertEquals(List.of("target"), forms(HostKind.AI, "Mob.MoveTo").get(0).ja().slots().stream().map(s -> s.name()).toList());
+        assertEquals(BlockForm.Shape.CONDITION, forms(HostKind.AI, "Mob.HealthBelow").get(0).shape());
+        assertEquals(List.of(), forms(HostKind.MOB, "Mob.MoveTo"), "個別プログラムの Mob.MoveTo は別の宣言で、ラベルはまだない");
+    }
+
+    @Test
+    void wrongLabelsAreLedgerErrorsButMissingLabelsAreNot() {
+        List<ScriptLedger.Module> modules = registryModules();
+        List<ScriptLedger.Node> nodes = registryNodes();
+        modules.add(new ScriptLedger.Module(id("petmod:pets"), ScriptModuleSpec.builder(HostKind.MACHINE)
+                .describe("ペット", "Pets")
+                .enumType("Mood", "気分", "A mood").constant("Happy").doc("うれしい", "Happy").block("うれしい {x}", "happy")
+                .namespace("Pets")
+                .function("Plain", "void (string name)").doc("ラベルなし", "No label")
+                .function("Call", "void (string name, int times = 1)").doc("呼ぶ", "Calls").block("{nam} を呼ぶ", "call {name}")
+                .property("Size", "int").doc("数", "Count").block("数", "")
+                .event("PetFed", "string name").doc("食べた", "Fed").block("{name} が食べたとき", "when a pet eats")
+                .build()));
+        nodes.add(new ScriptLedger.Node(id("petmod:again"), BtNodeSpec.decorator("again").param("max_times", Param.INT, -1)
+                .describe("くり返す", "Repeats").block("{max_times} 回くり返す {child}", "repeat {maxTimes} times {child}").create((p, c) -> null).build()));
+        nodes.add(new ScriptLedger.Node(id("petmod:remember"), BtNodeSpec.action("remember").writes("store", Blackboard.Type.ENTITY)
+                .describe("覚える", "Remembers").block("覚える", "remember").create((p, c) -> null).build()));
+        modules.add(new ScriptLedger.Module(id("petmod:memory"), ScriptModuleSpec.builder(HostKind.AI).describe("覚える", "Remembering")
+                .coversNodes("bt.action.remember").build()));
+        ScriptLedger ledger = ScriptLedger.of(modules, nodes);
+        // ラベルのない Pets.Plain は誤りにならない。多重定義（Bt.Again の 2 つ）の同じ誤りは 1 度だけ
+        assertEquals(List.of(
+                "script: petmod:pets Mood.Happy のラベル（日本語）の {x} は引数にない（引数: []）",
+                "script: petmod:pets Pets.Call のラベル（日本語）の {nam} は引数にない（引数: [name, times]）",
+                "script: petmod:pets Pets.Call のラベル（日本語）に必須の引数 {name} がない",
+                "script: petmod:pets Pets.Size のラベル（日英）がそろっていない",
+                "script: petmod:pets PetFed のラベルは日英で差し込みが違う（日本語 [name]、英語 []）",
+                "script: petmod:remember のラベルは使われない（coversNodes に載っている。ラベルは書き表した宣言に書く）",
+                "script: petmod:again Bt.Again のラベル（日本語）の {max_times} は引数にない（引数: [maxTimes, child]）"), ledger.validate());
+        // 誤りのあるラベルは使わない（呼び方と説明はそのまま使える）
+        CatalogEntry call = ledger.catalog(ledger.full(HostKind.MACHINE)).stream().filter(c -> c.qualified().equals("Pets.Call")).findFirst().orElseThrow();
+        assertNull(call.block());
+        assertThrows(IllegalStateException.class, () -> ScriptModuleSpec.builder(HostKind.MACHINE).namespace("X").block("a", "a"));
+    }
+
+    /** 台帳のラベルだけを変えても、プログラムの ID は変わらない（保存した実行状態を復元できる）。 */
+    @Test
+    void labelsDoNotChangeProgramIdentity() {
+        String src = "public class Program : MachineScript {\npublic override void Main() {\n    Pets.Call(\"a\", times: 2);\n}\n}\n";
+        Set<String> ids = new java.util.HashSet<>();
+        for (String[] label : new String[][]{null, {"{name} を呼ぶ", "call {name}"}, {"{name} を {times} 回呼ぶ", "call {name} {times} times"}}) {
+            List<ScriptLedger.Module> modules = registryModules();
+            var b = ScriptModuleSpec.builder(HostKind.MACHINE).describe("ペット", "Pets").namespace("Pets")
+                    .function("Call", "void (string name, int times = 1)").doc("呼ぶ", "Calls");
+            if (label != null) b.block(label[0], label[1]);
+            modules.add(new ScriptLedger.Module(id("petmod:pets"), b.build()));
+            ScriptLedger ledger = ScriptLedger.of(modules, registryNodes());
+            assertEquals(List.of(), ledger.validate());
+            ids.add(LunexScript.compile(src, ledger.fullDeclarations(HostKind.MACHINE)).id());
+        }
+        assertEquals(1, ids.size());
+    }
+
+    private static List<BlockForm> forms(HostKind host, String qualified) {
+        return LEDGER.catalog(LEDGER.full(host)).stream().filter(c -> c.qualified().equals(qualified) && c.block() != null).map(CatalogEntry::block).toList();
+    }
+
+    // ==========================================
     // スナップショットと生成した文書
     // ==========================================
 
@@ -456,6 +562,11 @@ class ScriptLedgerTest {
                 if (c.signature().startsWith(":")) sb.append(' ').append(c.signature()); // 親の型（Player : Entity）
                 else if (!c.signature().isEmpty()) sb.append(" : ").append(c.signature());
                 sb.append("  [").append(c.source()).append("]\n");
+                if (c.block() != null) {
+                    BlockForm f = c.block();
+                    sb.append("    block ").append(f.shape().name().toLowerCase(Locale.ROOT)).append(f.awaitable() ? " await" : "")
+                            .append(" | ").append(f.ja().text()).append(" | ").append(f.en().text()).append('\n');
+                }
             }
             sb.append('\n');
         }

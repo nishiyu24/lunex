@@ -6,10 +6,10 @@
 
 | 判断したいこと | 参照先 |
 | --- | --- |
-| 次に何を実装するか | PE・PL・PC-1〜3・PC-5（前倒し）と PC-6a（`enum`）・PC-6b（パターンと `switch` 式）・PC-6c（LINQ の基本）・PC-6d（自分で書く `record`）・PC-6e（タプルと辞書の `foreach`）・PC-6f（書式と数の読み取り）・PC-6g（`try`/`catch`）・PC-6h（`char`・範囲・集まりなどの小物）まで実装済み。次は [PK-0（ブロックのラベルの書式）](#pk-plan)、[PH-1（個別モブの観測と出し入れ）](#ph-plan)、PI-0、[PC-6i](#pc6-plan) の順（2026-12-22 決定。[理由](#plan-next)）。[PC-4〜6 の完了条件](#pc-plan) |
+| 次に何を実装するか | PE・PL・PC-1〜3・PC-5（前倒し）と PC-6a（`enum`）・PC-6b（パターンと `switch` 式）・PC-6c（LINQ の基本）・PC-6d（自分で書く `record`）・PC-6e（タプルと辞書の `foreach`）・PC-6f（書式と数の読み取り）・PC-6g（`try`/`catch`）・PC-6h（`char`・範囲・集まりなどの小物）、[PK-0（ブロックのラベルの書式）](#pk0-rules)まで実装済み。次は [PH-1（個別モブの観測と出し入れ）](#ph-plan)、PI-0、[PC-6i](#pc6-plan) の順（2026-12-22 決定。[理由](#plan-next)）。[PC-4〜6 の完了条件](#pc-plan) |
 | 並行して進められる作業は何か | [PI-0](#pi-plan) ではゲーム内 IDE の編集の層を、Enderframe を待たずに作れる。[PG-0](#pg-plan) では Lunex Script のブラウザ実行を検証できる。[P2 の Basic](#p2) は[保存・復旧方式](#pipeline)の決定後に着手できる。 |
 | これから何が変わるか | [ゲーム側の API（PH）](#ph-plan)、[ブロックのラベルと自作ブロック（PK）](#pk-plan)、[補助クラス（PC-7）](#pc7-plan)、[これから足す言語仕様（案）](#next-language-rules) |
-| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)、[PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)、[PC-3 の台帳の API・名前付き引数・イベント](#pc3-rules)、[PC-3 の是正（C# との照合・record・定数）](#pc3-csharp-rules)、[PC-6a の `enum`](#pc6a-rules)、[PC-6b のパターンと `switch` 式](#pc6b-rules)、[PC-6c の LINQ](#pc6c-rules)、[PC-6d の `record` と `with`](#pc6d-rules)、[PC-6e のタプルと分解](#pc6e-rules)、[PC-6f の書式と数の読み取り](#pc6f-rules)、[PC-6g の例外](#pc6g-rules)、[PC-6h の小物（`char`・範囲・集まりなど）](#pc6h-rules)。拡張子は `.cs`。API の C# のクラスは [`docs/csharp/LunexApi.cs`](csharp/LunexApi.cs) |
+| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)、[PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)、[PC-3 の台帳の API・名前付き引数・イベント](#pc3-rules)、[PC-3 の是正（C# との照合・record・定数）](#pc3-csharp-rules)、[PC-6a の `enum`](#pc6a-rules)、[PC-6b のパターンと `switch` 式](#pc6b-rules)、[PC-6c の LINQ](#pc6c-rules)、[PC-6d の `record` と `with`](#pc6d-rules)、[PC-6e のタプルと分解](#pc6e-rules)、[PC-6f の書式と数の読み取り](#pc6f-rules)、[PC-6g の例外](#pc6g-rules)、[PC-6h の小物（`char`・範囲・集まりなど）](#pc6h-rules)。ブロックのラベルは [PK-0 の書式](#pk0-rules)。拡張子は `.cs`。API の C# のクラスは [`docs/csharp/LunexApi.cs`](csharp/LunexApi.cs) |
 | 何を確認してから完了にするか | [実機・ブラウザ・計測の残件](#plan-status) ・ [共通の試験](#plan-gates) ・ [運用ルール](#plan-rules) |
 
 <a id="contents"></a>
@@ -24,7 +24,7 @@
   - [監査](#audit) ・ [設計判断](#decisions) ・ [C# への移行](#pc-plan) ・ [Lunex Playground](#pg-plan) ・ [ゲーム内 IDE](#pi-plan) ・ [ゲーム側の API](#ph-plan) ・ [自作ブロック](#pk-plan) ・ [補助クラス](#pc7-plan) ・ [例](#examples) ・ [構文と型](#language) ・ [標準ライブラリ](#pc2-rules)
   - [実行](#runtime) ・ [共有 AI](#pe5-rules) ・ [マシン](#pl6-rules) ・ [個別プログラム](#pl6b-rules) ・ [画面](#pl6c-rules)
   - [保存](#persistence) ・ [API](#catalog) ・ [エディタ](#editor) ・ [互換性](#migration) ・ [段別の検証](#phases) ・ [事前判断](#open)
-- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history) ・ [PC-3 の変更点とアドオンの移行](#pc3-history) ・ [PC-6a の変更点とアドオンの移行](#pc6a-history) ・ [PC-6b の変更点とアドオンの移行](#pc6b-history) ・ [PC-6c の変更点とアドオンの移行](#pc6c-history) ・ [PC-6d の変更点とアドオンの移行](#pc6d-history) ・ [PC-6e の変更点とアドオンの移行](#pc6e-history) ・ [PC-6f の変更点とアドオンの移行](#pc6f-history) ・ [PC-6g の変更点とアドオンの移行](#pc6g-history) ・ [PC-6h の変更点とアドオンの移行](#pc6h-history)
+- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history) ・ [PC-3 の変更点とアドオンの移行](#pc3-history) ・ [PC-6a の変更点とアドオンの移行](#pc6a-history) ・ [PC-6b の変更点とアドオンの移行](#pc6b-history) ・ [PC-6c の変更点とアドオンの移行](#pc6c-history) ・ [PC-6d の変更点とアドオンの移行](#pc6d-history) ・ [PC-6e の変更点とアドオンの移行](#pc6e-history) ・ [PC-6f の変更点とアドオンの移行](#pc6f-history) ・ [PC-6g の変更点とアドオンの移行](#pc6g-history) ・ [PC-6h の変更点とアドオンの移行](#pc6h-history) ・ [PK-0 の変更点とアドオンの移行](#pk0-history)
 
 ### 読み方
 
@@ -219,7 +219,7 @@ A 未登録を理由に B として受理すると、在庫や動作を失う。
 
 #### A10.2 完了した段の記録
 
-PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5・PE-6・PL-6a・PL-6b・PL-6c・PL-7・PC-1・PC-2・PC-3 は 2026-12-19、PC-6a・PC-6b・PC-6c は 2026-12-20、PC-6d・PC-6e・PC-6f・PC-6g・PC-6h は 2026-12-22 の記録。件数は各段の当時の結果であり、累計ではない。GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する。PE-4 で 12 件、PE-6 で 21 件）を含まない。破壊的変更・実測条件は[付録](#history)に残した。
+PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・PE-5・PE-6・PL-6a・PL-6b・PL-6c・PL-7・PC-1・PC-2・PC-3 は 2026-12-19、PC-6a・PC-6b・PC-6c は 2026-12-20、PC-6d・PC-6e・PC-6f・PC-6g・PC-6h・PK-0 は 2026-12-22 の記録。件数は各段の当時の結果であり、累計ではない。GameTest 数は計測用（`LUNEX_BENCH=true` のときだけ登録する。PE-4 で 12 件、PE-6 で 21 件）を含まない。破壊的変更・実測条件は[付録](#history)に残した。
 
 | 段 | 到達点 | 単体 ／ GameTest |
 | --- | --- | ---: |
@@ -252,6 +252,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | [PC-6f](#pc6f-results) | 補間の書式 `{x:F1}` と幅 `{x,5}`、書式 `F`・`N`・`P`・`E`・`D`・`X`、`int.Parse`・`double.Parse`・`TryParse(s, out var n)`、`int.MaxValue`・`double.NaN` など、`string.Format`。補間の中の `?:` は C# と同じく括弧が要る。命令 `FORMAT`、言語・コンパイラ・命令形式の版 9、保存形式 7（[破壊的変更](#pc6f-history)）。ブラウザと実機での確認は未実施 | 487 ／ 124 |
 | [PC-6g](#pc6g-results) | `try`・`catch`・`when`・`finally`・`throw`・`throw` 式、例外の型 19 種、`e.Message`・`e.InnerException`。実行時の誤りを .NET の例外の型に対応させた。`await` をまたぐ `try`・`finally` も保存・復元できる。受ける側のない失敗の通知は、その tick の実行の終わりになった。命令 94 個、言語・コンパイラ・命令形式の版 10、保存形式 8（[破壊的変更](#pc6g-history)）。ブラウザと実機での確認は未実施 | 508 ／ 124 |
 | [PC-6h](#pc6h-results) | `char` と `s[i]`、`^1` と範囲、`default`、`nameof`、`!`、逐語的文字列と生文字列、`HashSet`・`Queue`・`Stack`、`StringBuilder`、`Console.Write`。命令 102 個、言語・コンパイラ・命令形式の版 11、保存形式 9（[破壊的変更](#pc6h-history)）。ブラウザと実機での確認は未実施 | 527 ／ 124 |
+| [PK-0](#pk0-results) | ブロックのラベルの書式と検査（`BlockLabel`・`BlockForm`）。台帳の関数・項目・イベント・enum の項目と BT のノードに `.block(ja, en)` を付けられる。代表の 14 個に付けた。表示は PK-1（[破壊的変更](#pk0-history)）。言語・命令・保存形式は変えていない | 540 ／ 124 |
 
 <a id="plan-roadmap"></a>
 
@@ -272,7 +273,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | 9 | [PC-2〜5](#pc-plan) | PC-1、各段は順次 | 標準ライブラリと台帳の API を C# の名前と書き方へ（PC-2・3。`json` は `dynamic`、`Math` は C# と同じ丸め、オプションは名前付き引数、イベントは `+=`。[PC-2 の判断](#pc2-decisions)・[PC-3 の判断](#pc3-decisions)）、エディタ・見本・ガイドの追従と実機確認（PC-4）、C# のスタブと Roslyn での照合（PC-5） | PC-2 完了（2026-12-19。[実装結果](#pc2-results)。ブラウザと実機での確認は残件）。PC-3 完了（2026-12-19。[実装結果](#pc3-results)。判断は [B2.5](#pc3-decisions)。ブラウザと実機での確認は残件）。PC-3 の是正と PC-5 の前倒し完了（2026-12-19。[実装結果](#pc3-csharp-results)。判断は [B2.6](#pc3-csharp-decisions)）。次は PC-4 |
 | 10 | [PC-6](#pc6-plan) | PC-5、各小段は順次。PC-4 より先に進める（[B11](#open)。2026-12-20 決定）。PC-6i は PK-0・PH-1・PI-0 の後（2026-12-22 決定） | よく使う C# を足す（`enum`・パターンと `switch` 式・LINQ・自分で書く `record`・タプルと辞書の `foreach`・書式と数の読み取り・`try`/`catch`・小物・クラスのメンバー）。各小段を C# のコンパイラーと .NET 10 で照合する | 設計済み（2026-12-19。[B2.7](#pc6-plan)）。PC-6a 完了（2026-12-20。[実装結果](#pc6a-results)。規則は [B4.9](#pc6a-rules)）。PC-6b 完了（2026-12-20。[実装結果](#pc6b-results)。規則は [B4.10](#pc6b-rules)）。PC-6c 完了（2026-12-20。[実装結果](#pc6c-results)。規則は [B4.11](#pc6c-rules)）。PC-6d 完了（2026-12-22。[実装結果](#pc6d-results)。規則は [B4.12](#pc6d-rules)）。PC-6e 完了（2026-12-22。[実装結果](#pc6e-results)。規則は [B4.13](#pc6e-rules)）。PC-6f 完了（2026-12-22。[実装結果](#pc6f-results)。規則は [B4.14](#pc6f-rules)）。PC-6g 完了（2026-12-22。[実装結果](#pc6g-results)。規則は [B4.15](#pc6g-rules)）。PC-6h 完了（2026-12-22。[実装結果](#pc6h-results)。規則は [B4.16](#pc6h-rules)）。ブラウザと実機での確認は残件。残りは PC-6i（[PK-0・PH-1・PI-0 の後](#plan-next)） |
 | 11 | [PH-1〜4](#ph-plan) | PH-1 は PK-0。ほかは順次 | 個別モブの観測とチェストの出し入れ、エンティティの位置と名前、マシンの時刻・天気・プレイヤー、マシンとモブの通信 | 計画に入れた（2026-12-22。[B2.10](#ph-plan)。API の名前・上限は案）。未着手 |
-| 12 | [PK-0〜4](#pk-plan) | PK-0 は今すぐ。PK-4 は PI-2 | 台帳の API と自作のメソッドに付けるブロックのラベル、「ブロックにする」操作、作成の画面 | 計画に入れた（2026-12-22。[B2.11](#pk-plan)。細部は案）。未着手 |
+| 12 | [PK-0〜4](#pk-plan) | PK-0（完了）。PK-4 は PI-2 | 台帳の API と自作のメソッドに付けるブロックのラベル、「ブロックにする」操作、作成の画面 | PK-0 完了（2026-12-22。[実装結果](#pk0-results)。規則は [B8.5](#pk0-rules)）。PK-1 以降は未着手（[B2.11](#pk-plan)。細部は案） |
 | 13 | [PC-7](#pc7-plan) | PC-6i。PC-7c は PK-2 | 補助クラス（複数ファイル）と自作ブロックの共有 | 案（2026-12-22。[B2.12](#pc7-plan)）。未着手 |
 | 14 | [PG-0〜5](#pg-plan) | PC-3 の是正・PC-5（完了）。PG-0 は PC-4・6 と並行できる | 本体の言語処理系をブラウザで動かす検証、構文・型検査、実行、編集支援、ガイドとの連携、仮想ホスト | 提案（2026-12-19）。未着手 |
 | 15 | [PI-0〜5](#pi-plan) | PI-0 は今すぐ（PC-4・6 と並行できる）。PI-1 以降は Enderframe の M6f-7 の配布候補（候補の検証中。[B2.9](#pi-plan)）。PI-2 は PK-1 | Enderframe の上の Scratch 風のブロックと簡易 IDE。編集の層、ブロックの自由配置、文字の編集（C2 → C1）、実行とコンソール、PI-4 で Web エディタを撤去 | 決定（2026-12-20。[B2.9](#pi-plan)）。未着手 |
@@ -285,7 +286,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 
 **当面の順番**（2026-12-22 決定）　番号は依存関係のまとまりで、着手は次の順にする。
 
-1. **PK-0** ラベルの書式。API を足すたびに付けるので、後にするほど付け直しが増える。
+1. **PK-0** ラベルの書式。API を足すたびに付けるので、後にするほど付け直しが増える。完了（2026-12-22。[実装結果](#pk0-results)）。
 2. **PH-1** 個別モブの観測と出し入れ。実機での確認まで行い、PC-1 以降の変更をゲームの中で初めて通しで確かめる。
 3. **PI-0**・**PK-1〜2** 画面によらない編集の層と、ラベルの表示。
 4. **PC-6i**、**PH-2〜4**。
@@ -695,6 +696,7 @@ Basic から取込、改造、両モードで出力、再展開の往復を試�
 | 共有 AI | `AiAgentTest`（ワールドなしで共有・隔離・再計算・観測・失敗・予算・保存・並列の一致・外からの入力の数え方）、`AiNodesTest`、`SharedAiGameTests`（データパックの定義、AI 段、感知と命令、読み込みの失敗、予算超過、世代交代、保存と読み込み、除去、失敗した行動の再試行）。見本は `AiSamplesTest`（型検査・ブロックの往復・ガイドとの一致・ワールドなしの筋書き）と `AiSamplesGameTests`（段階変更・予定・作業復帰・評価の回数・BioPrinter）。性能は `BrainBenchGameTests` の `ai_` の場面 |
 | 文書と編集 | `BehaviorTreeDocTest`（命令セットの表を台帳から作って比べる）、`ApiReferenceDocTest`（[API の一覧](guide/api.html)を台帳から作って比べる。目次との一致も確かめる）。`docs/` の `lunex` 例は下の Lunex Script の行 |
 | エディタとの接続 | `ScriptEditTest`（補完・説明・位置）、`ScriptEditorServiceTest`（`script_*`、版、競合、セッション、名前）、`EditorConnectionTest`（WebSocket のフレームと接続元、実際のソケット、旧来のファイルの編集の要求の回帰）、`LunexScriptJsTest`（`src/test/js/lunex_script_check.mjs` を Node で。Node がなければ飛ばす）、`ProgramSyncGameTests`（サーバーの保存）。ブロック表示は `ScriptBlockTest`（表示・往復・札の範囲・操作・乱数の操作列）、`ScriptRefactorTest`（切り出しと名前の変更。偽のホストで実行の結果が元と同じこと）、`ScriptEditorServiceTest`（`script_apply`・`script_refactor`、すべてのホストのパレット）、`LunexScriptJsTest`（Java の実際の応答をブラウザの `lunex-blocks-model.js` で読む）。Monaco とブロックの画面はブラウザで目視する（PL-4・PL-5 は未実施。PL-5 はヘッドレスのブラウザでの描画だけ） |
+| ブロックのラベル | `BlockLabelTest`（書式・過不足・形・省ける引数の出し方）、`ScriptLedgerTest`（台帳のラベルの誤り、導いた呼び方、プログラムの ID に入らないこと、スナップショット）、`LedgerAddonGameTests#addonJoinsTheScriptLedger`（拡張 MOD のラベル） |
 | Lunex Script | `ScriptSyntaxTest`、`ScriptTypeTest`、`ScriptExecTest`、`ScriptTaskTest`、`ScriptConcurrencyTest`。`docs/` の `lunex` 例はすべて、正規形のまま書き、台帳の宣言（PL-3 から。`LedgerDeclarations`）で診断 0 件にし、コンパイルできることを確かめる。実行は偽の時刻とホストで試す。単価は `LUNEX_BENCH=true` の `ScriptBenchTest`。`PackageLayoutTest` で `script/lang/` が JDK 以外に依存しないことを確認 |
 | マシン | `MachineNativesTest`（台帳のマシンの名前と実装の過不足、権限、隔離、HTTP の宛先）、`MachineScriptGameTests`（起動・イベント・インベントリ・赤石・誤り・権限・保存と復元・停止と再起動・公平さ・端末・除去）。文書の例は [マシンガイド](guide/machines.html) も対象 |
 | モブの個別プログラム | `MobNativesTest`（台帳のモブの名前と実装の過不足、見本とひな形、個数の引数、待っていた動作の復元）、`MobScriptGameTests`（グリッドの動作・個数・目的地・除去・公平さ・誤り・保存と復元・イベント・共有 AI・SCRIPT 段）。文書の例は [個別プログラムガイド](guide/mob-programs.html) も対象 |
@@ -1153,7 +1155,7 @@ Act Attack(Mob mob, Entity? target, double speed = 1.3) {
 
 構文と診断は [B4.17](#next-language-rules) に置く。
 
-**ラベルの規則（案）**
+**ラベルの規則**　書式と検査は PK-0 で確定した（[B8.5](#pk0-rules)）。下の表は最初の案で、違うところは B8.5 が正しい。`Task` の表示と、ラベルのない本体の API を誤りにするのは PK-1 で行う。
 
 | 項目 | 規則 | 理由と代償 |
 | --- | --- | --- |
@@ -1171,7 +1173,7 @@ Act Attack(Mob mob, Entity? target, double speed = 1.3) {
 
 | 段 | 前提 | 作るもの | 終了条件 |
 | --- | --- | --- | --- |
-| PK-0 | なし | ラベルの書式と検査（`script/lang/decl/`）、台帳の `.block(ja, en)` | 差し込みの過不足・重複・知らない名前を試験で弾く。書式が日英・文と値・省ける引数を表せる |
+| PK-0 | なし | ラベルの書式と検査（`script/lang/decl/`）、台帳の `.block(ja, en)` | 差し込みの過不足・重複・知らない名前を試験で弾く。書式が日英・文と値・省ける引数を表せる。完了（[B10.24](#pk0-results)） |
 | PK-1 | PK-0 | 標準の API・イベント・BT のノードと、`if`・`for` などの文のラベル。表示用データ（`BlockView`）にラベルの部品を足す。補間 `$"…{x}…"` の穴を式の欄にする | 本体の API がすべて日英のラベルを持つ。ラベルで表示しても、文字 → ブロック → 文字が変わらない |
 | PK-2 | PK-0 | 属性 `[Block]`（[B4.17](#next-language-rules)）、自作ブロックのパレット、`LunexApi.cs` の `BlockAttribute` | C# のコンパイラーとの照合が通る。ラベルだけを変えて保存しても、実行状態を復元できる |
 | PK-3 | PK-1・PK-2 | 「ブロックにする」（今ある切り出しの後にラベルを付ける）、引数の追加・削除・並べ替えと呼び出しの一括更新 | 変更の前後で実行の結果が同じ。直せない呼び出しがあれば、理由を示して何も変えない |
@@ -2483,6 +2485,78 @@ AI の評価は、個体別の上限に相当する予算が全体に残る場�
 - 文の間の帯へパレットを運ぶと追加、帯をクリックするとその位置で検索して追加。式の欄の `…` で、その位置で使える変数（札の範囲で絞る）とパレットを検索。名前・値はダブルクリックで文字として書き換え。札のダブルクリックで名前の変更。Shift／Ctrl を押しながら文をクリックして範囲を選び、関数に切り出す。▾ で折りたたむ（道筋で覚え、文字は変えない）。
 - 拒まれた理由は日英の文で通知する。判定はすべて Java の応答による。
 
+<a id="pk0-rules"></a>
+
+#### B8.5 PK-0 で確定した規則: ブロックのラベル（2026-12-22）
+
+ラベルは [BlockLabel](../src/main/java/com/nishiyu/lunex/script/lang/decl/BlockLabel.java)、見せ方は [BlockForm](../src/main/java/com/nishiyu/lunex/script/lang/decl/BlockForm.java) にある。台帳の API と、自作のメソッドの属性 `[Block]`（PK-2）が同じ書式を使う。**まだ画面には出ない。** ブロックの表示とパレットは PK-1 で変える。
+
+```java
+.function("Request", "Task<HttpResponse> (string url, string method = \"GET\", …)")
+.doc("メソッド・本文・ヘッダーを指定して送り、…", "Sends a request with …")
+.block("{url} へ {method} で送る", "send {method} to {url}")
+```
+
+**書式**
+
+| 項目 | 規則 |
+| --- | --- |
+| 差し込み | `{引数の名前}`。名前だけを書く（空白・書式 `{x:F1}`・式は誤り）。大文字と小文字を区別する |
+| 波括弧 | `{{` と `}}`。読み方は C# の補間文字列と同じ（`{{{a}}}` は「{」・差し込み・「}」） |
+| 文字 | 見せる文字が 1 つは要る（差し込みだけのラベルは誤り）。改行などの制御文字は誤り |
+| 必須の引数 | 1 度だけ必ず書く |
+| 省ける引数 | 書かなくてよい。書くなら 1 度 |
+| `params` の引数 | 必ず書く（子のない組み立てに見えるのを防ぐ）。差し込みの所に、渡した数だけ欄が並ぶ |
+| イベントで受け取る値 | 埋める欄ではなく、中で使える変数。書かなくてよい |
+| 日英 | 両方を書き、差し込む引数をそろえる。順は違ってよい（`{url} へ {method} で送る` と `send {method} to {url}`） |
+| 書けるもの | 関数・項目・イベント・enum の項目・BT のノード。型と入れ物には付けない |
+
+**見せ方**
+
+| 項目 | 規則 |
+| --- | --- |
+| 形 | 宣言の型から決める。`void`・`Task` は文、`bool`・`Task<bool>` は真偽、ほかは値、イベントはイベント。値と真偽のブロックは、結果を使わない文としても置ける |
+| はめられる型 | 引数の宣言の型。ラベルには書かない |
+| ラベルにある省ける引数 | 値を渡していなくても欄を出し、既定値を薄く見せる |
+| ラベルにない省ける引数 | 「詳しい設定」に回す。コードで値を渡していれば、ラベルの後ろに引数の名前を付けて必ず見せる |
+| ラベルにないイベントの値 | ラベルの後ろに必ず見せる（隠すと、使える変数に気付けない） |
+| 受け手 | 入口の引数（`mob`）と入れ物（`Server`）は見せない。ほかの式は先頭の欄に出す。ラベルには書かない |
+| 省いた多重定義 | `Bt.Retry(child)` と `Bt.Retry(3, child)` は同じラベルを使う。省いた呼び方では `times` の欄に既定値を見せる |
+
+**BT のノード**　ラベルはノードの宣言（`BtNodeSpec` の `.block`）に書き、導いたすべての呼び方が使う。差し込む名前は Lunex Script の引数の名前（camelCase、記憶のキーは `target`、子は `child` か `children`）。`coversNodes` に載せたノードのラベルは使われないので誤りにする。
+
+**検査**　`ScriptLedger.validate`（起動時と試験）が、上の規則に合わないラベルを、項目の名前と位置を付けて示す。誤りのあるラベルは使わないが、呼び方と説明はそのまま使える。ラベルのない項目は誤りにしない（本体の API に付けることを求めるのは PK-1 から。アドオンには求めない）。
+
+**保存された実行状態**　台帳のラベルは型の宣言にもプログラムの ID にも入らない。文言を直しても、保存した実行状態を復元できる。
+
+**文言の書き方**　日本語は文末に「。」を付けず、文は「〜する」、イベントは「〜とき」、値は名詞で書く。英語は小文字で始め、ピリオドを付けない。
+
+**代表のラベル**　書式を決めるために、形の違う 14 個に付けた。
+
+| API | 形 | 日本語 | 英語 |
+| --- | --- | --- | --- |
+| `Server.Chat` | 文 | `チャットに {message} と流す` | `say {message} in chat` |
+| `mob.Sense` | 文（省ける引数だけの欄が 2 つ） | `近くの {group} を見つけたら {found}、見失ったら {lost}` | `on finding a nearby {group} {found}, on losing it {lost}` |
+| `mob.Forward` | 真偽・`await` | `前へ 1 マス進む` | `move forward 1 block` |
+| `mob.HealthBelow` | 真偽 | `体力が {percent} % 以下` | `health is {percent}% or less` |
+| `Http.Request` | 値・`await`（省ける引数が 3 つ） | `{url} へ {method} で送る` | `send {method} to {url}` |
+| `mob.GetItemDetail` | 値 | `スロット {slot} のアイテム` | `item in slot {slot}` |
+| `Entity.Health` | 値（項目） | `体力` | `health` |
+| `Direction.Up` | 値（enum の項目） | `上` | `up` |
+| `mob.MoveTo`（共有 AI） | 値（相手の型が 2 つ） | `{target} へ移動する` | `move to {target}` |
+| `mob.AttackMelee` | 値（省ける引数が 3 つ） | `{target} を速さ {speed} で追いかけて殴る` | `chase and hit {target} at speed {speed}` |
+| `Bt.Sequence` | 値（`params`） | `上から順に実行する {children}` | `run in order {children}` |
+| `Bt.Retry` | 値（省いた多重定義） | `失敗したら合わせて {times} 回まで試す {child}` | `try up to {times} times {child}` |
+| `mob.Hurt` | イベント（値を書かない） | `攻撃を受けたとき` | `when hurt` |
+| `mob.Click` | イベント | `{player} に右クリックされたとき` | `when right-clicked by {player}` |
+
+**弱点**
+
+- 受け手を先頭の欄に出すだけなので、`target.Health` は「`target` 体力」のような並びになり、日本語として硬い。間に何を置くかは PK-1 で描きながら決める（書式は変わらない）。
+- `mob.Sense` のように文の途中にラムダの欄があると、中の文が長いときに読みにくい。折り返し方は PK-1 で決める。
+- 共有 AI の行動（`Act`）と BT のノードは値の形になる。文に見えるラベルでも、文の並びには置いて意味がない。
+- `Bt.Loop` の `times` は 0 が「無限」を表す。そのまま `{times} 回くり返す` と書くと「0 回」と読めるので、PK-1 で文言を工夫する。
+
 <a id="migration"></a>
 
 ### B9. 互換性と撤去の範囲
@@ -3160,6 +3234,35 @@ LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#
 - `int?` を `int` へそのまま代入できる違い（[B4.16](#pc6h-rules) の弱点）を直すか決める。
 - 次の段は [A10.3 の順番](#plan-next)に従う。
 
+<a id="pk0-results"></a>
+
+#### B10.24 PK-0 の実装結果（2026-12-22）
+
+ブロックのラベルの書式と検査を作り、台帳に `.block(ja, en)` を足した。規則は [B8.5](#pk0-rules)、段の計画は [B2.11](#pk-plan)、破壊的変更とアドオンの移行の手順は [付録](#pk0-history)。
+
+| 部分 | 変えたこと |
+| --- | --- |
+| 書式 | `script/lang/decl/BlockLabel.java`（読み取り、引数との過不足。誤りは種類と位置を持ち、PK-2 で診断にできる） |
+| 見せ方 | `script/lang/decl/BlockForm.java`（宣言の型から形と引数を決め、見える所と「詳しい設定」に分ける） |
+| 台帳 | `ScriptModuleSpec.Builder.block`・`BtNodeSpec.Builder.block`。`Member`・`EventDecl`・`EnumConstant` に `block`、`ScriptLedger.Entry`・`CatalogEntry` に `BlockForm`。`validate` がラベルを確かめる |
+| 宣言 | 代表の 14 個（[B8.5](#pk0-rules)）と、GameTest の拡張 MOD の 3 個（関数・イベント・BT の葉） |
+
+言語・コンパイラ・命令形式の版（11）、保存形式（9）、診断の数（188）は変えていない。
+
+| 試験（件数） | 確認したこと |
+| --- | --- |
+| `BlockLabelTest`（9 件、新規） | 書式と `{{`・`}}`、誤りの種類と位置、差し込みの過不足・重複・知らない名前、日英の食い違い、宣言の型から決まる形、省ける引数・多重定義・イベントの値の見せ方 |
+| `ScriptLedgerTest`（4 件を足した） | 台帳のラベルはどれも、すべての引数を「見える所」か「詳しい設定」のどちらかに 1 度だけ出し、渡した値を隠さない。導いた呼び方がノードのラベルを使う。誤ったラベルは検証の誤り、ないラベルは誤りでない。ラベルを変えてもプログラムの ID が同じ。スナップショットにラベルの行を足した |
+| `LedgerAddonGameTests#addonJoinsTheScriptLedger`（書き足し） | 実際に起動したゲームで、拡張 MOD のラベルが台帳に加わる |
+
+**件数**　単体試験は 540 件（計測用の 2 件は既定で飛ばす。照合の試験は .NET 10 SDK のある環境で動いた）。`./gradlew runGameTestServer` は 124 件すべて合格した（1 回。実行のしかたは変えていないので、くり返していない。GameTest は足さず、1 件に確認を足した）。`./gradlew assemble`・`./gradlew runData`（生成物に差分なし）・`node --test src/test/js/lunex_script_check.mjs` も通った。
+
+**残件**
+
+- ラベルは画面のどこにも出ていない。表示とパレット、残りの API のラベルは PK-1、`[Block]` は PK-2 で作る。見た目での確認もそこで行う。
+- 標準ライブラリ（`Console.WriteLine`・`Wait` など）は台帳の外にあり、`.block` を付ける所がない。PK-1 で置き場所を決める。
+- 次は [PH-1](#ph-plan)。着手の前に、[B11](#open) の `height` と出し入れの数え方を決める。
+
 <a id="open"></a>
 
 ### B11. 着手前に決めること
@@ -3186,7 +3289,7 @@ LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#
 | PC-4 前 | ブラウザと実機での確認の範囲（4 つのホスト）、見本を足すか | 未決。Web エディタは PI-4 で消すので、Web エディタの追従は壊れない程度にとどめる（2026-12-20） |
 | PI 前 | ブロックの置き方、座標の置き場所、文字の編集の水準、Enderframe を変えるか、M6f を待つか、Web エディタを消す時期 | 決定済み（2026-12-20、[B2.9](#pi-plan)）。自由配置で親子関係で管理し、つながっていないブロックは捨てる。座標はクライアントの手元だけ（保存では送らず、取り直したら自動で並べる）。C2 から C1。Enderframe は変えず、M6f を待つ。PI-4 で消す |
 | 決定済み | [着手の順番](#plan-next)を改めるか（PK-0・PH-1 を PC-6i より先にする） | **改める**（2026-12-22 決定）。2026-12-20 の「PC-6 を PC-4 より先に進める」のうち、PC-6i を後にし、PH-1 で実機の確認を始める |
-| PK-0 前 | ラベルの書式（[B2.11](#pk-plan) の表）。省ける引数と受け手の見せ方 | 未決（案あり）。標準の API のラベルをすべてこの書式で書くので、後から変えにくい。代表の 10 個（文・値・真偽・イベント・BT のノード・省ける引数の多い関数）を日英で書いてから決める |
+| PK-0 中 | ラベルの書式（[B2.11](#pk-plan) の表）。省ける引数と受け手の見せ方 | 案をもとに実装で決めた（2026-12-22、[B8.5](#pk0-rules)。利用者には確かめていない）。代表の 14 個を日英で書いて確かめた。案に足したのは、差し込む引数を日英でそろえること、`params` を必ず書くこと、イベントの値を隠さないこと、省いた多重定義で同じラベルを使うこと。標準の API のラベルをすべてこの書式で書くので、変えるなら PK-1 の前がよい |
 | PH-1 前 | `height` を持つか。出し入れをグリッドの動作 1 回として数えるか、電力を使うか | 未決（案あり）。`Dig` と同じ縦 1 列を調べられるようにし、出し入れは動作 1 回・電力なしから始める案 |
 | PH-2 前 | 消えたエンティティの `Position` | 未決。`Pos?` を推奨する（検査器が確認を求める。ブロックでは [PK](#pk-plan) の初心者向けのブロックで隠す）。`Health` が 0 を返す今の規則とは揃わない |
 | PH-3 前 | チャットを受ける範囲と許可 | 未決。サーバーの設定で許し（既定は無効）、範囲の中の人の、決まった記号で始まる発言だけを渡す案を推奨する |
@@ -3213,7 +3316,7 @@ LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#
 
 [目次に戻る](#contents) ・ [移行台帳](#plan-retire) ・ [工程表](#plan-roadmap)
 
-[P0](#p0) ・ [P1](#p1) ・ [PB](#pb) ・ [PX](#px) ・ [PT](#pt) ・ [PE-0〜4](#pe-history) ・ [PL-0〜1](#pl-history) ・ [PL-3](#pl3-history) ・ [PL-4](#pl4-history) ・ [PL-5](#pl5-history) ・ [PE-5](#pe5-history) ・ [PE-6](#pe6-history) ・ [PL-6a](#pl6-history) ・ [PL-6b](#pl6b-history) ・ [PL-6c](#pl6c-history) ・ [PL-7](#pl7-history) ・ [PC-1](#pc1-history)
+[P0](#p0) ・ [P1](#p1) ・ [PB](#pb) ・ [PX](#px) ・ [PT](#pt) ・ [PE-0〜4](#pe-history) ・ [PL-0〜1](#pl-history) ・ [PL-3](#pl3-history) ・ [PL-4](#pl4-history) ・ [PL-5](#pl5-history) ・ [PE-5](#pe5-history) ・ [PE-6](#pe6-history) ・ [PL-6a](#pl6-history) ・ [PL-6b](#pl6b-history) ・ [PL-6c](#pl6c-history) ・ [PL-7](#pl7-history) ・ [PC-1](#pc1-history) ・ [PK-0](#pk0-history)
 
 この付録は、PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4〜7 と PE-5・PE-6 は 2026-12-19 時点の破壊的変更・試験記録を抜粋したもの。各段の実装には後続の段で置き換えたものがある。以後の作業は[移行台帳](#plan-retire)を参照する。旧稿の調査メモと段別の全作業記録は `git show df59db6:docs/COMPILATION_SPEC.md` で参照できる。
 
@@ -3890,3 +3993,21 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 1. 再ビルドする。`Type` や構文木を網羅する `switch` で読むアドオンは、上の型と式を足す。
 2. 台帳の型の名前に `HashSet`・`Queue`・`Stack`・`StringBuilder` を使っていないか確かめる。
 3. null を渡せない引数へスクリプトが `null!` を渡すと、関数を呼ぶ前に `ArgumentNullException` になる。関数の側で null を受けたい引数は `?` を付けて宣言する。
+
+<a id="pk0-history"></a>
+
+### PK-0　ブロックのラベルの書式
+
+結果は [B10.24](#pk0-results)、規則は [B8.5](#pk0-rules)。スクリプトの書き方と、保存した実行状態は変わらない。変わるのは Java（アドオン）の API だけ。
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| `ScriptModuleSpec.Member(owner, name, signature, doc)` | 最後に `Doc block`（なければ null） |
+| `ScriptModuleSpec.EventDecl(owner, name, params, doc)`・`EnumConstant(name, doc)` | 同じく最後に `Doc block` |
+| `ScriptLedger.Entry(…, derived)`・`CatalogEntry(…, paramNames)` | 最後に `BlockForm block`（ラベルがないか誤りがあれば null） |
+| 台帳の検証は、名前・型・説明・BT のノードを見る | 書いてあるラベルも見る。誤りがあれば開発環境では起動を止める（本番はログだけ） |
+
+**アドオンの移行の手順**
+
+1. 再ビルドする。上の record を直接作るか、分解して読むコードは、引数を 1 つ足す。`ScriptModuleSpec.builder`・`BtNodeSpec` の組み立てだけを使っていれば、書き換えは要らない。
+2. ラベルは付けなくてもよい。付けるなら `.doc(…)`・`.describe(…)` の隣に `.block("{target} をなでる", "pet {target}")` と書く。BT のノードでは、差し込む名前を Lunex Script の引数の名前にする（`max_wait` は `{maxWait}`、記憶のキーは `{target}`）。

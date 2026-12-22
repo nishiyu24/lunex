@@ -86,6 +86,8 @@ public final class BtNodeSpec {
     private final ParamList params;
     private final List<KeyUse> keys;
     private final Doc doc;
+    @Nullable
+    private final Doc block;
     private final int minChildren;
     private final int maxChildren;
     @Nullable
@@ -99,6 +101,7 @@ public final class BtNodeSpec {
         this.params = new ParamList(b.params);
         this.keys = List.copyOf(b.keys);
         this.doc = Objects.requireNonNull(b.doc, name + ": describe がない");
+        this.block = b.block;
         this.minChildren = b.minChildren;
         this.maxChildren = b.maxChildren;
         this.factory = b.factory;
@@ -131,6 +134,12 @@ public final class BtNodeSpec {
 
     public Doc doc() {
         return doc;
+    }
+
+    /** Lunex Script の呼び方をブロックで見せるときのラベル（{@link Builder#block}。なければ null）。 */
+    @Nullable
+    public Doc block() {
+        return block;
     }
 
     public int minChildren() {
@@ -288,6 +297,7 @@ public final class BtNodeSpec {
         private final List<Param> params = new ArrayList<>();
         private final List<KeyUse> keys = new ArrayList<>();
         private Doc doc;
+        private Doc block;
         private int minChildren;
         private int maxChildren;
         private Factory factory;
@@ -353,6 +363,16 @@ public final class BtNodeSpec {
 
         public Builder describe(String ja, String en) {
             this.doc = Doc.of(ja, en);
+            return this;
+        }
+
+        /**
+         * 導いた呼び方（{@code mob.MoveTo(target, speed: 1.2)}）をブロックで見せるときのラベル（PK-0。書式は
+         * {@link com.nishiyu.lunex.script.lang.decl.BlockLabel}）。差し込む名前は Lunex Script の引数の名前で書く
+         * （camelCase、記憶のキーは {@code target}、子は {@code child} か {@code children}）。
+         */
+        public Builder block(String ja, String en) {
+            this.block = Doc.of(ja, en);
             return this;
         }
 

@@ -53,6 +53,7 @@ public final class GameTestAddon {
     public static final BtNodeSpec.Ref SPIN = BtNodeSpec.register(NODES, BtNodeSpec.action("spin")
             .param("degrees", Param.DOUBLE, 15.0)
             .describe("向きを回し続ける", "Keeps spinning in place")
+            .block("{degrees} 度ずつ回り続ける", "keep spinning by {degrees} degrees")
             .create((p, children) -> {
                 float degrees = (float) p.num("degrees");
                 return new BtNode() {
@@ -86,6 +87,7 @@ public final class GameTestAddon {
                     .describe("GameTest の拡張 MOD", "GameTest addon")
                     .namespace("GtAddon")
                     .function("Ping", "string (string text)").doc("受け取った文字列に pong: を付けて返します。", "Returns the given text prefixed with pong:.")
+                    .block("{text} に pong: を付けた文字", "pong: followed by {text}")
                     .implement(c -> "pong:" + c.stringArg(0))
                     .build());
 
@@ -94,6 +96,7 @@ public final class GameTestAddon {
             () -> ScriptModuleSpec.builder(HostKind.MOB, HostKind.AI)
                     .describe("GameTest の拡張 MOD のイベント", "GameTest addon events")
                     .event("Mob", "GtPing", "double value").doc("GameTest の通知", "GameTest ping")
+                    .block("GameTest の通知 {value} が届いたとき", "when a GameTest ping {value} arrives")
                     .build());
 
     public static void register(IEventBus modBus) {

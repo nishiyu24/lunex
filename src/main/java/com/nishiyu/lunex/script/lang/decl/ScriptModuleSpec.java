@@ -19,10 +19,12 @@ import java.util.Set;
  *     .alias("HttpResponse", "{ bool Ok; int Status; string Body; string Error; }", "HTTP の応答", "An HTTP response")
  *     .namespace("Http")
  *     .function("Get", "Task<HttpResponse> (string url)").doc("GET を送る", "Sends a GET request")
+ *         .block("{url} から読み込む", "get {url}")
  *     .build();
  * }</pre>
  *
  * <p>関数・項目・イベントには日英の説明（{@link Builder#doc}）を書く。台帳の検証で両方がそろっていることを確かめる。
+ * ブロックのラベル（{@link Builder#block}。書式は {@link BlockLabel}）も同じ所に日英で書く。省けるが、書いたラベルは台帳の検証が確かめる。
  *
  * <p><b>名前</b>（PC-3。C# の命名規則）: 型・入れ物・関数・項目・イベント・値の型の項目は PascalCase（{@code Http.Get}・
  * {@code Mob.MoveTo}・{@code Pos.X}・{@code Tick}）、引数とイベントの受け取る値の名前は camelCase（{@code targetIp}）。
@@ -44,15 +46,16 @@ public final class ScriptModuleSpec {
         }
     }
 
-    /** enum の項目 1 つ。{@code doc} が null なら説明がない（台帳の検証で誤り）。 */
-    public record EnumConstant(String name, Doc doc) {
+    /** enum の項目 1 つ。{@code doc} が null なら説明がない（台帳の検証で誤り）。{@code block} はブロックのラベル（なければ null）。 */
+    public record EnumConstant(String name, Doc doc, Doc block) {
     }
 
     /**
      * 関数・項目 1 つ。{@code owner} は API の入れ物か型の名前で、null なら一番外側。{@code signature} は C# 風の型
      * （{@code Task<HttpResponse> (string url)}・{@code double}）。{@code doc} が null なら説明がない（台帳の検証で誤り）。
+     * {@code block} はブロックのラベル（なければ null）。
      */
-    public record Member(String owner, String name, String signature, Doc doc) {
+    public record Member(String owner, String name, String signature, Doc doc, Doc block) {
         /** {@code Http.Get}・{@code Mob.Forward}・{@code Wait}。 */
         public String qualified() {
             return owner == null ? name : owner + "." + name;
@@ -62,9 +65,9 @@ public final class ScriptModuleSpec {
     /**
      * イベント 1 つ（PC-3。C# の {@code event}）。{@code owner} が null ならホストの基底クラスのイベント（{@code Tick += …}）、
      * 型の名前ならその型の値のイベント（{@code mob.Hurt += …}）。{@code params} は受け取る値（{@code Direction side, int power}）。
-     * 宣言ではハンドラーの型 {@code Action<Direction, int>} になる。
+     * 宣言ではハンドラーの型 {@code Action<Direction, int>} になる。{@code block} はブロックのラベル（なければ null）。
      */
-    public record EventDecl(String owner, String name, String params, Doc doc) {
+    public record EventDecl(String owner, String name, String params, Doc doc, Doc block) {
         /** {@code RedstoneChanged}・{@code Mob.Hurt}。 */
         public String qualified() {
             return owner == null ? name : owner + "." + name;
@@ -189,6 +192,7 @@ public final class ScriptModuleSpec {
         final String name;
         final String signature;
         Doc doc;
+        Doc block;
         com.nishiyu.lunex.script.lang.run.Natives.Function implementation;
 
         MemberDraft(String owner, String name, String signature) {
@@ -198,7 +202,7 @@ public final class ScriptModuleSpec {
         }
 
         Member build() {
-            return new Member(owner, name, signature, doc);
+            return new Member(owner, name, signature, doc, block);
         }
     }
 
@@ -213,13 +217,14 @@ public final class ScriptModuleSpec {
         }
 
         EnumDecl build() {
-            return new EnumDecl(name, constants.stream().map(c -> new EnumConstant(c.name, c.doc)).toList(), doc);
+            return new EnumDecl(name, constants.stream().map(c -> new EnumConstant(c.name, c.doc, c.block)).toList(), doc);
         }
     }
 
     private static final class ConstantDraft {
         final String name;
         Doc doc;
+        Doc block;
 
         ConstantDraft(String name) {
             this.name = name;
@@ -231,6 +236,7 @@ public final class ScriptModuleSpec {
         final String name;
         final String params;
         Doc doc;
+        Doc block;
 
         EventDraft(String owner, String name, String params) {
             this.owner = owner;
@@ -239,7 +245,7 @@ public final class ScriptModuleSpec {
         }
 
         EventDecl build() {
-            return new EventDecl(owner, name, params, doc);
+            return new EventDecl(owner, name, params, doc, block);
         }
     }
 
@@ -389,6 +395,21 @@ public final class ScriptModuleSpec {
                 case EventDraft e -> e.doc = d;
                 case ConstantDraft c -> c.doc = d;
                 case null, default -> throw new IllegalStateException("doc を付ける関数・イベントがない");
+            }
+            return this;
+        }
+
+        /**
+         * 直前の関数・項目・イベント・enum の項目を、ブロックで見せるときのラベル（PK-0。書式は {@link BlockLabel}）。必須の引数は
+         * {@code {名前}} で 1 度ずつ差し込む。省ける引数とイベントの値は、書いても書かなくてもよい。差し込む引数は日英でそろえる。
+         */
+        public Builder block(String ja, String en) {
+            Doc label = Doc.of(ja, en);
+            switch (last) {
+                case MemberDraft m -> m.block = label;
+                case EventDraft e -> e.block = label;
+                case ConstantDraft c -> c.block = label;
+                case null, default -> throw new IllegalStateException("block を付ける関数・イベントがない");
             }
             return this;
         }

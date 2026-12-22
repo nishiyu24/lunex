@@ -185,6 +185,12 @@ public final class Lexer {
         return cp == '_' || (Character.isUnicodeIdentifierPart(cp) && !Character.isIdentifierIgnorable(cp));
     }
 
+    /** 文字の全体が名前 1 つの形か（予約語かどうかは調べない）。 */
+    public static boolean isIdentifier(String text) {
+        if (text.isEmpty() || !isIdentStart(text.codePointAt(0))) return false;
+        return text.codePoints().skip(1).allMatch(Lexer::isIdentPart);
+    }
+
     // ------------------------------------------------------------------
     // 名前と予約語
     // ------------------------------------------------------------------

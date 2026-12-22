@@ -331,7 +331,8 @@ public final class BtConditions {
 
     public static final Ref HEALTH_BELOW = condition(c("health_below")
             .param("percent", Param.DOUBLE)
-            .describe("体力が percent % 以下", "Health is at or below percent %"),
+            .describe("体力が percent % 以下", "Health is at or below percent %")
+            .block("体力が {percent} % 以下", "health is {percent}% or less"),
             p -> {
                 double percent = p.num("percent");
                 Sensor.Hysteresis below = new Sensor.Hysteresis();

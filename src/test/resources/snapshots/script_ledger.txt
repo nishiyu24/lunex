@@ -26,6 +26,7 @@ namespace Http  [lunex:http]
 function Http.Get : Task<HttpResponse> (string url)  [lunex:http]
 function Http.Post : Task<HttpResponse> (string url, string body)  [lunex:http]
 function Http.Request : Task<HttpResponse> (string url, string method = "GET", string? body = null, Dictionary<string, string>? headers = null)  [lunex:http]
+    block value await | {url} へ {method} で送る | send {method} to {url}
 type ItemSlot : { string Id; int Slot; int Count; }  [lunex:inventory]
 namespace Inventory  [lunex:inventory]
 function Inventory.GetInventorySize : int (string target)  [lunex:inventory]
@@ -110,12 +111,14 @@ function Speaker.PlaySound : bool (string target, string soundEventId, double pi
 function Speaker.SetMaxSoundDistance : bool (string target, double maxDistance)  [lunex:speaker]
 namespace Server  [lunex:system]
 function Server.Chat : void (string message)  [lunex:system]
+    block statement | チャットに {message} と流す | say {message} in chat
 function Server.GetTime : double ()  [lunex:system]
 function Server.IsJson : observe bool (string text)  [lunex:system]
 type Pos : { int X; int Y; int Z; }  [lunex:types]
 type Item : { string Name; int Count; }  [lunex:types]
 enum Direction : enum { Up, Down, North, South, East, West, Front, Back, Left, Right }  [lunex:types]
 constant Direction.Up : Direction  [lunex:types]
+    block value | 上 | up
 constant Direction.Down : Direction  [lunex:types]
 constant Direction.North : Direction  [lunex:types]
 constant Direction.South : Direction  [lunex:types]
@@ -127,6 +130,7 @@ constant Direction.Left : Direction  [lunex:types]
 constant Direction.Right : Direction  [lunex:types]
 namespace GtAddon  [lunex_gametest:gtaddon]
 function GtAddon.Ping : string (string text)  [lunex_gametest:gtaddon]
+    block value | {text} に pong: を付けた文字 | pong: followed by {text}
 
 # mob (Task (Mob mob))
 type Entity  [lunex:entities]
@@ -134,12 +138,16 @@ type Player : Entity  [lunex:entities]
 type Mob : Entity  [lunex:entities]
 property Entity.Type : string  [lunex:entities]
 property Entity.Health : double  [lunex:entities]
+    block value | 体力 | health
 event Mob.Hurt : Action<double, string, Entity?>  [lunex:entities]
+    block event | 攻撃を受けたとき | when hurt
 event Mob.Click : Action<Player>  [lunex:entities]
+    block event | {player} に右クリックされたとき | when right-clicked by {player}
 function Mob.MoveTo : void (int x, int y, int z)  [lunex:mob_program]
 function Mob.Stop : void ()  [lunex:mob_program]
 function Mob.IsMechanical : bool ()  [lunex:mob_program]
 function Mob.Forward : Task<bool> ()  [lunex:mob_program]
+    block condition await | 前へ 1 マス進む | move forward 1 block
 function Mob.Back : Task<bool> ()  [lunex:mob_program]
 function Mob.Up : Task<bool> ()  [lunex:mob_program]
 function Mob.Down : Task<bool> ()  [lunex:mob_program]
@@ -157,6 +165,7 @@ function Mob.Refuel : int (int slot, int? count = null)  [lunex:mob_program]
 function Mob.GetInventorySize : int ()  [lunex:mob_program]
 function Mob.GetItemCount : int (int slot)  [lunex:mob_program]
 function Mob.GetItemDetail : Item? (int slot)  [lunex:mob_program]
+    block value | スロット {slot} のアイテム | item in slot {slot}
 function Mob.TransferTo : int (int fromSlot, int toSlot, int count)  [lunex:mob_program]
 function Mob.GetRunningPath : string ()  [lunex:mob_program]
 function Mob.SetAi : void (string id)  [lunex:mob_program]
@@ -164,12 +173,14 @@ function Mob.ClearAi : void ()  [lunex:mob_program]
 function Mob.SendCommand : void (string name)  [lunex:mob_program]
 namespace Server  [lunex:system]
 function Server.Chat : void (string message)  [lunex:system]
+    block statement | チャットに {message} と流す | say {message} in chat
 function Server.GetTime : double ()  [lunex:system]
 function Server.IsJson : observe bool (string text)  [lunex:system]
 type Pos : { int X; int Y; int Z; }  [lunex:types]
 type Item : { string Name; int Count; }  [lunex:types]
 enum Direction : enum { Up, Down, North, South, East, West, Front, Back, Left, Right }  [lunex:types]
 constant Direction.Up : Direction  [lunex:types]
+    block value | 上 | up
 constant Direction.Down : Direction  [lunex:types]
 constant Direction.North : Direction  [lunex:types]
 constant Direction.South : Direction  [lunex:types]
@@ -181,7 +192,9 @@ constant Direction.Left : Direction  [lunex:types]
 constant Direction.Right : Direction  [lunex:types]
 namespace GtAddon  [lunex_gametest:gtaddon]
 function GtAddon.Ping : string (string text)  [lunex_gametest:gtaddon]
+    block value | {text} に pong: を付けた文字 | pong: followed by {text}
 event Mob.GtPing : Action<double>  [lunex_gametest:gtaddon_events]
+    block event | GameTest の通知 {value} が届いたとき | when a GameTest ping {value} arrives
 
 # ai (Node (Mob mob))
 type Node  [lunex:ai]
@@ -193,6 +206,7 @@ function Bt.Run : Node (Func<Act> action)  [lunex:ai]
 function Bt.Chance : Node (double p)  [lunex:ai]
 function Bt.Named : Node (string label, Node child)  [lunex:ai]
 function Mob.Sense : void (string group, int? radius = null, string? filter = null, Action<Entity>? found = null, Action<Entity>? lost = null)  [lunex:ai]
+    block statement | 近くの {group} を見つけたら {found}、見失ったら {lost} | on finding a nearby {group} {found}, on losing it {lost}
 function Mob.FindBlock : Act (string block, Action<Pos> found, int? radius = null, int? interval = null)  [lunex:ai]
 function Mob.FindWater : Act (Action<Pos> found, int? radius = null, int? interval = null)  [lunex:ai]
 event Mob.Threat : Action<Entity>  [lunex:ai]
@@ -202,12 +216,16 @@ type Player : Entity  [lunex:entities]
 type Mob : Entity  [lunex:entities]
 property Entity.Type : string  [lunex:entities]
 property Entity.Health : double  [lunex:entities]
+    block value | 体力 | health
 event Mob.Hurt : Action<double, string, Entity?>  [lunex:entities]
+    block event | 攻撃を受けたとき | when hurt
 event Mob.Click : Action<Player>  [lunex:entities]
+    block event | {player} に右クリックされたとき | when right-clicked by {player}
 type Pos : { int X; int Y; int Z; }  [lunex:types]
 type Item : { string Name; int Count; }  [lunex:types]
 enum Direction : enum { Up, Down, North, South, East, West, Front, Back, Left, Right }  [lunex:types]
 constant Direction.Up : Direction  [lunex:types]
+    block value | 上 | up
 constant Direction.Down : Direction  [lunex:types]
 constant Direction.North : Direction  [lunex:types]
 constant Direction.South : Direction  [lunex:types]
@@ -218,7 +236,9 @@ constant Direction.Back : Direction  [lunex:types]
 constant Direction.Left : Direction  [lunex:types]
 constant Direction.Right : Direction  [lunex:types]
 event Mob.GtPing : Action<double>  [lunex_gametest:gtaddon_events]
+    block event | GameTest の通知 {value} が届いたとき | when a GameTest ping {value} arrives
 function Mob.AttackMelee : Act (Entity target, double speed = 1.2, int cooldown = 20, int hits = 0)  [lunex:action/attack_melee]
+    block value | {target} を速さ {speed} で追いかけて殴る | chase and hit {target} at speed {speed}
 function Mob.Breed : Act (Entity target)  [lunex:action/breed]
 function Mob.ContainerTake : Act (Pos target, string item, int count = 1)  [lunex:action/container_take]
 function Mob.Craft : Act (string result, string ingredients, int count = 1)  [lunex:action/craft]
@@ -234,7 +254,9 @@ function Mob.Mine : Act (Pos target)  [lunex:action/mine]
 function Mob.MoveAway : Act (Entity target, double distance = 8.0, double speed = 1.5)  [lunex:action/move_away]
 function Mob.MoveAway : Act (Pos target, double distance = 8.0, double speed = 1.5)  [lunex:action/move_away]
 function Mob.MoveTo : Act (Entity target, double distance = 0.0, double speed = 1.0)  [lunex:action/move_to]
+    block value | {target} へ移動する | move to {target}
 function Mob.MoveTo : Act (Pos target, double distance = 0.0, double speed = 1.0)  [lunex:action/move_to]
+    block value | {target} へ移動する | move to {target}
 function Mob.Panic : Act (double speed = 1.25)  [lunex:action/panic]
 function Mob.PickUp : Act (Entity target)  [lunex:action/pick_up]
 function Mob.PlaceBlock : Act (Pos target, string block)  [lunex:action/place_block]
@@ -242,6 +264,7 @@ function Mob.PlaceTorch : Act (int light = 8)  [lunex:action/place_torch]
 function Mob.Shoot : Act (Entity target, double speed = 1.0, double range = 12.0, int cooldown = 30, bool consume = false)  [lunex:action/shoot]
 function Mob.Skill : Act (string id, Entity? target = null)  [lunex:action/skill]
 function Mob.Spin : Act (double degrees = 15.0)  [lunex_gametest:action/spin]
+    block value | {degrees} 度ずつ回り続ける | keep spinning by {degrees} degrees
 function Mob.StopMoving : Act ()  [lunex:action/stop_moving]
 function Mob.Wait : Act (int ticks = 20)  [lunex:action/wait]
 function Mob.Wander : Act (double speed = 1.0, int radius = 10)  [lunex:action/wander]
@@ -256,6 +279,7 @@ function Mob.Daytime : observe bool ()  [lunex:condition/daytime]
 function Mob.HasEffect : observe bool (string effect)  [lunex:condition/has_effect]
 function Mob.HasItem : observe bool (string item, int count = 1)  [lunex:condition/has_item]
 function Mob.HealthBelow : observe bool (double percent)  [lunex:condition/health_below]
+    block condition | 体力が {percent} % 以下 | health is {percent}% or less
 function Mob.InWater : observe bool ()  [lunex:condition/in_water]
 function Mob.IsType : observe bool (Entity target, string type)  [lunex:condition/is_type]
 function Mob.IsType : observe bool (Pos target, string type)  [lunex:condition/is_type]
@@ -271,9 +295,12 @@ function Bt.Parallel : Node (params Node[] children)  [lunex:composite/parallel]
 function Bt.Parallel : Node (string policy, params Node[] children)  [lunex:composite/parallel]
 function Bt.Priority : Node (params Node[] children)  [lunex:composite/priority]
 function Bt.Retry : Node (Node child)  [lunex:decorator/retry]
+    block value | 失敗したら合わせて {times} 回まで試す {child} | try up to {times} times {child}
 function Bt.Retry : Node (int times, Node child)  [lunex:decorator/retry]
+    block value | 失敗したら合わせて {times} 回まで試す {child} | try up to {times} times {child}
 function Bt.Selector : Node (params Node[] children)  [lunex:composite/selector]
 function Bt.Sequence : Node (params Node[] children)  [lunex:composite/sequence]
+    block value | 上から順に実行する {children} | run in order {children}
 function Bt.Succeed : Node (Node child)  [lunex:decorator/succeed]
 function Bt.Timeout : Node (int ticks, Node child)  [lunex:decorator/timeout]
 
@@ -285,6 +312,7 @@ type Pos : { int X; int Y; int Z; }  [lunex:types]
 type Item : { string Name; int Count; }  [lunex:types]
 enum Direction : enum { Up, Down, North, South, East, West, Front, Back, Left, Right }  [lunex:types]
 constant Direction.Up : Direction  [lunex:types]
+    block value | 上 | up
 constant Direction.Down : Direction  [lunex:types]
 constant Direction.North : Direction  [lunex:types]
 constant Direction.South : Direction  [lunex:types]

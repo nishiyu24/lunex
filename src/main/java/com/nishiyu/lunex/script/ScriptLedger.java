@@ -3,6 +3,7 @@ package com.nishiyu.lunex.script;
 import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.script.lang.Diagnostic;
+import com.nishiyu.lunex.script.lang.decl.BlockForm;
 import com.nishiyu.lunex.script.lang.decl.Doc;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.decl.Param;
@@ -82,10 +83,11 @@ public final class ScriptLedger {
 
     /**
      * 台帳の 1 項目（宣言したもの、または BT のノードから導いたもの）。{@code qualified} は {@code Http.Get}・{@code Mob.Hurt}・
-     * {@code Entity}。{@code signature} は宣言の型（型なら別名の中身か親の型、イベントならハンドラーの型）。
+     * {@code Entity}。{@code signature} は宣言の型（型なら別名の中身か親の型、イベントならハンドラーの型）。{@code block} はブロックの
+     * ラベルと形（PK-0。ラベルがないか、誤りがあれば null。誤りは {@link #validate} が出す）。
      */
     public record Entry(String source, Set<HostKind> hosts, String feature, Permission permission, Kind kind,
-                        String owner, String name, String signature, Doc doc, boolean derived) {
+                        String owner, String name, String signature, Doc doc, boolean derived, BlockForm block) {
         public String qualified() {
             return switch (kind) {
                 case TYPE, NAMESPACE, ENUM -> name;
@@ -107,7 +109,8 @@ public final class ScriptLedger {
     private final Map<String, String> underivable = new LinkedHashMap<>();
     /** イベントの受け取る値の名前（{@code 宣言元|Mob.Hurt} → {@code [amount, source, attacker]}。ブロックのひな形に使う）。 */
     private final Map<String, List<String>> eventParamNames = new java.util.HashMap<>();
-    private final List<String> buildProblems = new ArrayList<>();
+    /** ラベルの誤り（多重定義で同じ文が重ならないように集合で持つ）。 */
+    private final Set<String> blockProblems = new LinkedHashSet<>();
     /** モジュールが持つ実装（{@code ホスト|入れ物.名前}）。 */
     private final Map<String, Natives.Function> implementations = new java.util.HashMap<>();
     private final Map<HostKind, Declarations> fullDeclarations = new java.util.EnumMap<>(HostKind.class);
@@ -149,26 +152,28 @@ public final class ScriptLedger {
             String src = m.id().toString();
             for (TypeDecl t : s.types()) {
                 entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.TYPE, null, t.name(),
-                        t.alias() != null ? t.alias() : (t.supertype() == null ? "" : ": " + t.supertype()), t.doc(), false));
+                        t.alias() != null ? t.alias() : (t.supertype() == null ? "" : ": " + t.supertype()), t.doc(), false, null));
             }
             for (ScriptModuleSpec.EnumDecl en : s.enums()) {
                 entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.ENUM, null, en.name(),
-                        "enum { " + String.join(", ", en.names()) + " }", en.doc(), false));
+                        "enum { " + String.join(", ", en.names()) + " }", en.doc(), false, null));
                 for (ScriptModuleSpec.EnumConstant c : en.constants()) {
                     entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.CONSTANT, en.name(), c.name(), en.name(),
-                            c.doc() == null ? Doc.EMPTY : c.doc(), false));
+                            c.doc() == null ? Doc.EMPTY : c.doc(), false, member(src, en.name() + "." + c.name(), c.block(), en.name())));
                 }
             }
             for (String ns : s.namespaces()) {
-                entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.NAMESPACE, null, ns, "", s.doc(), false));
+                entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.NAMESPACE, null, ns, "", s.doc(), false, null));
             }
             for (Member mem : s.members()) {
                 entries.add(new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), isFunctionSignature(mem.signature()) ? Kind.FUNCTION : Kind.PROPERTY,
-                        mem.owner(), mem.name(), mem.signature(), mem.doc() == null ? Doc.EMPTY : mem.doc(), false));
+                        mem.owner(), mem.name(), mem.signature(), mem.doc() == null ? Doc.EMPTY : mem.doc(), false,
+                        member(src, mem.qualified(), mem.block(), mem.signature())));
             }
             for (EventDecl ev : s.events()) {
                 Entry entry = new Entry(src, s.hosts(), s.requiredFeature(), s.permission(), Kind.EVENT, ev.owner(), ev.name(), ev.signature(),
-                        ev.doc() == null ? Doc.EMPTY : ev.doc(), false);
+                        ev.doc() == null ? Doc.EMPTY : ev.doc(), false,
+                        block(src, ev.qualified(), ev.block(), out -> BlockForm.ofEvent(ev.block(), ev.paramTypes(), ev.paramNames(), out)));
                 entries.add(entry);
                 eventParamNames.put(src + "|" + entry.qualified(), List.copyOf(ev.paramNames()));
             }
@@ -178,13 +183,31 @@ public final class ScriptLedger {
             }
         }
         for (Node n : nodes) {
-            if (claimed.contains(n.spec().qualifiedName())) continue;
+            if (claimed.contains(n.spec().qualifiedName())) {
+                if (n.spec().block() != null) {
+                    blockProblems.add("script: " + n.id() + " のラベルは使われない（coversNodes に載っている。ラベルは書き表した宣言に書く）");
+                }
+                continue;
+            }
             try {
                 entries.addAll(derive(n));
             } catch (Underivable u) {
                 underivable.put(n.spec().qualifiedName(), u.getMessage());
             }
         }
+    }
+
+    /** ラベルの形を作り、誤りを {@link #blockProblems} に集める。ラベルがなければ null。 */
+    private BlockForm block(String source, String qualified, Doc label, java.util.function.Function<List<String>, BlockForm> build) {
+        if (label == null) return null;
+        List<String> problems = new ArrayList<>();
+        BlockForm form = build.apply(problems);
+        for (String p : problems) blockProblems.add("script: " + source + " " + qualified + " のラベル" + p);
+        return form;
+    }
+
+    private BlockForm member(String source, String qualified, Doc label, String signature) {
+        return block(source, qualified, label, out -> BlockForm.ofMember(label, signature, out));
     }
 
     private static boolean isFunctionSignature(String sig) {
@@ -229,12 +252,21 @@ public final class ScriptLedger {
             int firstOptionalSuffix = params.size();
             while (firstOptionalSuffix > 0 && !params.get(firstOptionalSuffix - 1).isRequired()) firstOptionalSuffix--;
             // 子は既定値を持てない引数の後ろに来るので、省ける引数は後ろから省いた呼び方（多重定義）にする
+            List<String> signatures = new ArrayList<>();
+            Map<String, String> defaults = new LinkedHashMap<>();
             for (int keep = firstOptionalSuffix; keep <= params.size(); keep++) {
                 List<String> parts = new ArrayList<>();
                 for (int i = 0; i < keep; i++) parts.add(params.get(i).type() + " " + camel(params.get(i).name()));
                 if (children != null) parts.add(children);
-                out.add(new Entry(src, ai, "", null, Kind.FUNCTION, "Bt", pascal(spec.name()), "Node (" + String.join(", ", parts) + ")",
-                        spec.doc(), true));
+                signatures.add("Node (" + String.join(", ", parts) + ")");
+                if (keep < params.size()) defaults.put(camel(params.get(keep).name()), params.get(keep).defaultLiteral());
+            }
+            // ラベルはすべての引数を持つ呼び方で書き、どの呼び方でも同じものを使う
+            String name = pascal(spec.name());
+            for (String signature : signatures) {
+                out.add(new Entry(src, ai, "", null, Kind.FUNCTION, "Bt", name, signature, spec.doc(), true,
+                        block(src, "Bt." + name, spec.block(),
+                                problems -> BlockForm.ofOverload(spec.block(), signature, signatures.get(signatures.size() - 1), defaults, problems))));
             }
             return out;
         }
@@ -284,7 +316,8 @@ public final class ScriptLedger {
             variants.add(result + " (" + String.join(", ", all) + ")");
         }
         for (String variant : variants) {
-            out.add(new Entry(src, ai, "", null, Kind.FUNCTION, "Mob", pascal(spec.name()), variant, spec.doc(), true));
+            out.add(new Entry(src, ai, "", null, Kind.FUNCTION, "Mob", pascal(spec.name()), variant, spec.doc(), true,
+                    member(src, "Mob." + pascal(spec.name()), spec.block(), variant)));
         }
         return out;
     }
@@ -433,8 +466,9 @@ public final class ScriptLedger {
     /**
      * 補完・パレット・API の説明 1 件。{@code signature} は宣言の書き方（{@code Task<HttpResponse> (string url)}。引数の名前と既定値を含む）。
      * 別名の型は中身を展開して見せる。{@code paramNames} はイベントの受け取る値の名前（PL-5 のブロックのひな形。ほかは空）。
+     * {@code block} はブロックのラベルと形（PK-0。なければ null）。
      */
-    public record CatalogEntry(Kind kind, String qualified, String signature, Doc doc, String source, List<String> paramNames) {
+    public record CatalogEntry(Kind kind, String qualified, String signature, Doc doc, String source, List<String> paramNames, BlockForm block) {
         public CatalogEntry {
             paramNames = List.copyOf(paramNames);
         }
@@ -457,7 +491,7 @@ public final class ScriptLedger {
                 }
             };
             List<String> names = e.kind() == Kind.EVENT ? eventParamNames.getOrDefault(e.source() + "|" + e.qualified(), List.of()) : List.of();
-            out.add(new CatalogEntry(e.kind(), e.qualified(), sig, e.doc(), e.source(), names));
+            out.add(new CatalogEntry(e.kind(), e.qualified(), sig, e.doc(), e.source(), names, e.block()));
         }
         return out;
     }
@@ -544,12 +578,12 @@ public final class ScriptLedger {
     // ==========================================
 
     /**
-     * 台帳の検証（起動時の {@code DeclarationLedger} と試験）。宣言の型が読めること、日英の説明、
+     * 台帳の検証（起動時の {@code DeclarationLedger} と試験）。宣言の型が読めること、日英の説明、ブロックのラベルの書式（書いてあれば）、
      * Lunex 本体の BT のノードがすべて導けるか宣言で書き表されていること（{@link ScriptModuleSpec#coveredNodes}）。
      * アドオンのノードで導けないものは {@link #warnings()} に出す（起動は止めない）。
      */
     public List<String> validate() {
-        List<String> problems = new ArrayList<>(buildProblems);
+        List<String> problems = new ArrayList<>(blockProblems);
         for (HostKind h : HostKind.values()) {
             try {
                 fullDeclarations(h);

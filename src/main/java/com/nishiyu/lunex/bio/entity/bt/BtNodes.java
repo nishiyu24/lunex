@@ -44,6 +44,7 @@ public final class BtNodes {
     public static final Ref SEQUENCE = register(BtNodeSpec.composite("sequence")
             .describe("子を順に実行し、1 つでも失敗したら失敗する（実行中の子から再開する）",
                     "Runs children in order; fails as soon as one fails (resumes at the running child)")
+            .block("上から順に実行する {children}", "run in order {children}")
             .create((p, c) -> new Sequence(c)));
 
     public static final Ref SELECTOR = register(BtNodeSpec.composite("selector")
@@ -92,6 +93,7 @@ public final class BtNodes {
     public static final Ref RETRY = register(BtNodeSpec.decorator("retry")
             .param("times", Param.INT, 3)
             .describe("子が失敗したら、合わせて times 回まで試す", "Tries the child up to times times while it fails")
+            .block("失敗したら合わせて {times} 回まで試す {child}", "try up to {times} times {child}")
             .create((p, c) -> new Retry(c.get(0), p.integer("times"))));
 
     public static final Ref COOLDOWN = register(BtNodeSpec.decorator("cooldown")

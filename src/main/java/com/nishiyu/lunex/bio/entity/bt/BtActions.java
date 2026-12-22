@@ -298,7 +298,8 @@ public final class BtActions {
     public static final Ref MOVE_TO = action(a("move_to")
             .reads("key", Type.TARGET).param("distance", Param.DOUBLE, 0.0).param("speed", Param.DOUBLE, 1.0)
             .describe("key のエンティティ・ブロックへ distance 以内（0 で操作可能距離）まで近づく。距離が縮まらなくなったら失敗する",
-                    "Moves within distance (0 = interact range) of the entity or block at key; fails when it stops getting closer"),
+                    "Moves within distance (0 = interact range) of the entity or block at key; fails when it stops getting closer")
+            .block("{target} へ移動する", "move to {target}"),
             p -> new MoveTo(p.str("key"), p.num("distance"), p.num("speed")));
 
     /** 目標へ近づく。10 tick ごとに経路を引き直し、距離が 5 回続けて縮まなければ失敗する。 */
@@ -613,7 +614,8 @@ public final class BtActions {
     public static final Ref ATTACK_MELEE = action(a("attack_melee")
             .reads("key", Type.ENTITY).param("speed", Param.DOUBLE, 1.2).param("cooldown", Param.INT, 20).param("hits", Param.INT, 0)
             .describe("key の相手を追いかけて殴る。相手が倒れたら成功（hits > 0 なら hits 回当てたら成功）",
-                    "Chases and hits the entity at key; succeeds when it falls (or after hits hits when hits > 0)"),
+                    "Chases and hits the entity at key; succeeds when it falls (or after hits hits when hits > 0)")
+            .block("{target} を速さ {speed} で追いかけて殴る", "chase and hit {target} at speed {speed}"),
             p -> new AttackMelee(p.str("key"), p.num("speed"), p.integer("cooldown"), p.integer("hits")));
 
     /** バニラの MeleeAttackGoal 相当（経路は 4〜10 tick ごとに引き直し、遠いほど間隔をあける）。 */
