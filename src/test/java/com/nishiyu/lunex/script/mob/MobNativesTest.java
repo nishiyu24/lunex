@@ -117,6 +117,22 @@ class MobNativesTest {
     }
 
     @Test
+    void mobProgramsReadTimeWeatherAndNearbyPlayers() {
+        String ok = """
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        int time = Server.GetDayTime();
+                        bool wet = Server.IsRaining() || Server.IsThundering();
+                        string[] names = Server.GetNearbyPlayers(8);
+                        Console.WriteLine($"{time} {wet} {string.Join(",", names)}");
+                    }
+                }
+                """;
+        assertTrue(MobScripts.compile(ok).ok(), MobScripts.compile(ok).errors().toString());
+        assertFalse(MobScripts.compile(ok.replace("GetNearbyPlayers(8)", "GetNearbyPlayers()")).ok(), "半径は省けない");
+    }
+
+    @Test
     void blocksAndContainersHaveTheDeclaredTypes() {
         String ok = """
                 public class Program : MobScript {

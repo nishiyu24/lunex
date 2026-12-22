@@ -95,6 +95,8 @@ function Machine.RunRemoteProgram : bool (string target, string programName)  [l
     block condition | {target} でプログラム {programName} を動かす | run program {programName} on {target}
 function Machine.Shutdown : bool (string target)  [lunex:machine]
     block condition | {target} の電源を切る | shut down {target}
+event ChatReceived : Action<string, string>  [lunex:machine_chat]
+    block event | {player} がチャットで {message} と呼びかけたとき | when {player} calls {message} in chat
 event Tick : Action  [lunex:machine_events]
     block event | tick が進んだとき | when a tick passes
 event NetReceive : Action<string, int, string>  [lunex:machine_events]
@@ -203,6 +205,14 @@ function Server.Chat : void (string message)  [lunex:system]
     block statement | チャットに {message} と流す | say {message} in chat
 function Server.GetTime : double ()  [lunex:system]
     block value | 今の時刻（ミリ秒） | current time in milliseconds
+function Server.GetDayTime : int ()  [lunex:system]
+    block value | ゲーム内の時刻 | time of day
+function Server.IsRaining : bool ()  [lunex:system]
+    block condition | 雨が降っている | it is raining
+function Server.IsThundering : bool ()  [lunex:system]
+    block condition | 雷雨になっている | it is thundering
+function Server.GetNearbyPlayers : string[] (int radius)  [lunex:system]
+    block value | {radius} ブロック以内にいるプレイヤーの名前 | names of players within {radius} blocks
 function Server.IsJson : observe bool (string text)  [lunex:system]
     block condition | {text} が JSON として正しい | {text} is valid JSON
 type Pos : { int X; int Y; int Z; }  [lunex:types]
@@ -319,6 +329,14 @@ function Server.Chat : void (string message)  [lunex:system]
     block statement | チャットに {message} と流す | say {message} in chat
 function Server.GetTime : double ()  [lunex:system]
     block value | 今の時刻（ミリ秒） | current time in milliseconds
+function Server.GetDayTime : int ()  [lunex:system]
+    block value | ゲーム内の時刻 | time of day
+function Server.IsRaining : bool ()  [lunex:system]
+    block condition | 雨が降っている | it is raining
+function Server.IsThundering : bool ()  [lunex:system]
+    block condition | 雷雨になっている | it is thundering
+function Server.GetNearbyPlayers : string[] (int radius)  [lunex:system]
+    block value | {radius} ブロック以内にいるプレイヤーの名前 | names of players within {radius} blocks
 function Server.IsJson : observe bool (string text)  [lunex:system]
     block condition | {text} が JSON として正しい | {text} is valid JSON
 type Pos : { int X; int Y; int Z; }  [lunex:types]

@@ -206,7 +206,7 @@ public final class BlockEdit {
             case TypeNode t -> code = type(rep.code());
             default -> throw new Failed(NOT_EDITABLE, BlockTree.kindName(n));
         }
-        splices.add(new Splice(span.start(), span.end(), code, n instanceof Expr));
+        splices.add(new Splice(span.start(), span.end(), closed(code, span.end()), n instanceof Expr));
     }
 
     private void shift(Shift sh) {
@@ -273,7 +273,7 @@ public final class BlockEdit {
                 splices.add(new Splice(p, p, code + "\n"));
             } else {
                 int p = endOf(list);
-                splices.add(new Splice(p, p, "\n" + code));
+                splices.add(new Splice(p, p, "\n" + closed(code, p)));
             }
         } else {
             int p = emptyListPoint(list);
@@ -281,6 +281,16 @@ public final class BlockEdit {
             splices.add(new Splice(p, p, prefix + code + "\n"));
         }
         if (removal != null) splices.add(removal);
+    }
+
+    /**
+     * {@code at} の前に置く文字。行末のコメント（{@code //}）で終わり、同じ行に続きがあれば（{@code => { a(); }} の閉じ括弧など）、
+     * 続きがコメントに飲み込まれないように改行を足す。
+     */
+    private String closed(String code, int at) {
+        if (code.indexOf("//", code.lastIndexOf('\n') + 1) < 0) return code;
+        int eol = text.indexOf('\n', at);
+        return text.substring(at, eol < 0 ? text.length() : eol).isBlank() ? code : code + "\n";
     }
 
     /**

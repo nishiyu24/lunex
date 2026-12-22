@@ -52,6 +52,7 @@ public final class MachineScripts {
     public static void register() {
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> tick());
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> reset());
+        MachineChat.register();
     }
 
     /** レジストリから作った台帳（初回に作る。レジストリは起動時に固まる）。 */
@@ -77,12 +78,13 @@ public final class MachineScripts {
     /**
      * マシンに与える権限（決定。PL-6）。{@code file} は自分のワークスペースの中だけなので常に与える。{@code network}（ゲームの外への HTTP）は
      * 設定 {@code enableHttpApi} が真のとき。{@code command} はコマンドのアップグレード（{@code HasCommandUpgrade}。クリエイティブ専用）を
-     * 載せたマシンだけ（名前を読み込みの時点で絞る）。
+     * 載せたマシンだけ（名前を読み込みの時点で絞る）。{@code chat}（近くの人のチャット）は設定 {@code enableChatEvent} が真のとき（PH-3）。
      */
     public static Set<Permission> permissions(boolean commandUpgrade) {
         EnumSet<Permission> out = EnumSet.of(Permission.FILE);
         if (httpEnabled()) out.add(Permission.NETWORK);
         if (commandUpgrade) out.add(Permission.COMMAND);
+        if (MachineChat.enabled()) out.add(Permission.CHAT);
         return out;
     }
 
@@ -187,6 +189,11 @@ public final class MachineScripts {
 
     static void forget(MachineHost host) {
         HOSTS.remove(host);
+    }
+
+    /** 今あるホストの写し（知らせている間に増減してもよいように）。 */
+    static List<MachineHost> hosts() {
+        return List.copyOf(HOSTS);
     }
 
     /** 動いているマシンの数（試験・コマンド用）。 */

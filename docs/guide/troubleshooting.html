@@ -118,7 +118,7 @@
 <tr><td>A mob program cannot search for blocks beyond the ones next to it</td><td>Use a shared AI with <code>mob.BlockNear</code> or <code>mob.FindBlock</code>.</td></tr>
 <tr><td>A shared AI cannot put items into a chest</td><td>It can take them with <code>mob.ContainerTake</code>. An individual mob program can <a href="mob-programs.html#containers">do both</a>.</td></tr>
 <tr><td>Machines and mobs cannot send messages to each other</td><td>Machines can message machines with <code>Net.Send</code>. A mob program can send commands to its own shared AI.</td></tr>
-<tr><td>Machines cannot read the time of day, the weather, chat or nearby players</td><td>A shared AI has <code>mob.TimeBetween</code> and <code>mob.Daytime</code>. <code>Server.GetTime</code> returns the real-world clock.</td></tr>
+<tr><td>A mob program cannot listen to chat</td><td>A machine can, <a href="machines.html#chat">if the server allows it</a>.</td></tr>
 <tr><td>Programs cannot share code between files</td><td>Copy the methods into each program.</td></tr>
 <tr><td>You cannot declare your own classes</td><td>Use <a href="data-types.html#records">records</a> and <a href="data-types.html#tuples">tuples</a>, and keep changing state in fields of the program.</td></tr>
 <tr><td>Screen scripts do not run in this build</td><td>See <a href="machines.html#screens">Client screen scripts</a>.</td></tr>

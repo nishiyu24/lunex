@@ -525,6 +525,37 @@ class ScriptBlockTest {
     }
 
     @Test
+    void lineCommentsDoNotSwallowTheRestOfTheLine() {
+        // 閉じ括弧が同じ行にある並びの末尾へ、行末のコメントの付いた文を足す・動かす・差し替える
+        String src = """
+                public class Program : MobScript {
+                    public override async Task Main(Mob mob) {
+                        Console.WriteLine(1); // one
+                        Run(() => { Console.WriteLine(2); }, 3);
+                    }
+
+                    void Run(Action a, int n) {
+                        a();
+                    }
+                }
+                """;
+        BlockTree t = tree(src);
+        List<String> comments = commentContents(t.parsed());
+
+        String moved = applyOk(src, x -> new BlockEdit.Move(x.id(find(x, Ast.ExprStmt.class, 0)), listOf(x, ((Ast.Lambda) find(x, Ast.Lambda.class, 0)).body, "body"), 1));
+        assertEquals(comments, commentContents(parse(moved)), moved);
+        assertTrue(moved.contains("}, 3);"), moved);
+
+        String inserted = applyOk(src, x -> new BlockEdit.Insert(listOf(x, ((Ast.Lambda) find(x, Ast.Lambda.class, 0)).body, "body"), 1, "Console.WriteLine(4); // four"));
+        assertEquals(List.of("four", "one"), commentContents(parse(inserted)), inserted);
+        assertTrue(inserted.contains("}, 3);"), inserted);
+
+        String replaced = applyOk(src, x -> new BlockEdit.Replace(x.id(((Ast.Block) ((Ast.Lambda) find(x, Ast.Lambda.class, 0)).body).body.get(0)), "Console.WriteLine(5); // five"));
+        assertEquals(List.of("five", "one"), commentContents(parse(replaced)), replaced);
+        assertTrue(replaced.contains("}, 3);"), replaced);
+    }
+
+    @Test
     void movingAStatementIntoAnotherListPreservesItsStructure() {
         String src = """
                 public class Program : MachineScript {

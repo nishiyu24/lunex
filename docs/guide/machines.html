@@ -35,6 +35,12 @@
       <li><a href="#targets">Targets and directions</a></li>
       <li><a href="#storage">Watch storage</a></li>
       <li><a href="#redstone">React to redstone</a></li>
+      <li><a href="#world">React to time, weather and players</a>
+      <ul>
+        <li><a href="#night-light">Light a lamp at night</a></li>
+        <li><a href="#door">Open a door for visitors</a></li>
+        <li><a href="#chat">Listen to chat</a></li>
+      </ul></li>
       <li><a href="#network">Send a network reply</a></li>
       <li><a href="#http">Read HTTP and JSON</a></li>
       <li><a href="#screens">Client screen scripts</a></li>
@@ -139,14 +145,85 @@
 
 <h2 id="redstone">React to redstone</h2>
 
-<p>Install a probe in the mainframe. The first reading after loading establishes a baseline. Each subsequent input change raises the <code>RedstoneChanged</code> event. This handler sets the west output to 15 when the east input becomes positive.</p>
+<p>Install a probe in the mainframe. The first reading after loading establishes a baseline. Each subsequent input change raises the <code>RedstoneChanged</code> event. This handler sets the west output of the probe tagged <code>gate</code> to 15 when the east input becomes positive. Redstone output needs a probe’s network tag. <code>self</code> is the mainframe core, which outputs nothing.</p>
 
 <pre><code class="language-csharp">public class Program : MachineScript {
     public override void Main() {
         RedstoneChanged += (side, power) =&gt; {
             if (side == Direction.East &amp;&amp; power &gt; 0) {
                 Console.WriteLine($"East input = {power}");
-                Redstone.SetRedstoneOutput("self:west", 15);
+                Redstone.SetRedstoneOutput("gate:west", 15);
+            }
+        };
+    }
+}
+</code></pre>
+
+<h2 id="world">React to time, weather and players</h2>
+
+<p>Every machine and mob program can read the world it is in through <code>Server</code>. The examples below also need a probe for redstone. Give the probe a network tag and place the lamp or iron door next to it.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Function</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>Server.GetDayTime()</code></td><td>0 to 23999. 0 is 6 AM, 6000 is noon, 12000 is 6 PM and 18000 is midnight. <code>Server.GetTime</code> is the real-world clock.</td></tr>
+<tr><td><code>Server.IsRaining()</code>, <code>Server.IsThundering()</code></td><td>The weather of the dimension. A thunderstorm counts as rain. Snowy and dry biomes give the same answer, and it is always false in the Nether and the End.</td></tr>
+<tr><td><code>Server.GetNearbyPlayers(radius)</code></td><td>Names of the players within 0 to 64 blocks of the machine or mob, nearest first. Walls do not hide players. Spectators and dead players are left out. A radius outside the range is a runtime error.</td></tr>
+</tbody></table></div>
+
+<h3 id="night-light">Light a lamp at night</h3>
+
+<p>Set the probe’s network tag to <code>lamp</code>. The program checks the time once a second.</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    public override void Main() {
+        watch();
+    }
+
+    async Task watch() {
+        while (true) {
+            int time = Server.GetDayTime();
+            bool night = time &gt;= 13000 &amp;&amp; time &lt; 23000;
+            Redstone.SetRedstoneOutput("lamp", night ? 15 : 0);
+            await Wait(20);
+        }
+    }
+}
+</code></pre>
+
+<h3 id="door">Open a door for visitors</h3>
+
+<p>Set the probe’s network tag to <code>door</code> and put an iron door next to it. The door opens while anyone is within four blocks. To admit only some players, test the names, for example <code>Server.GetNearbyPlayers(4).Contains("Alex")</code>.</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    public override void Main() {
+        watch();
+    }
+
+    async Task watch() {
+        while (true) {
+            bool someone = Server.GetNearbyPlayers(4).Length &gt; 0;
+            Redstone.SetRedstoneOutput("door", someone ? 15 : 0);
+            await Wait(5);
+        }
+    }
+}
+</code></pre>
+
+<h3 id="chat">Listen to chat</h3>
+
+<p>The server owner must allow this first, because it lets machine owners read what players say. Set <code>enableChatEvent</code> to true in <code>config/lunex-common.toml</code>, then reboot the machine. Until then, a program that uses <code>ChatReceived</code> does not start.</p>
+
+<p>A machine receives a message only when it starts with the prefix <code>!</code> and the player is within 16 blocks. Say <code>!open</code> to open the door. The message still appears in chat for everyone, and the program sees <code>open</code> without the prefix. Change <code>chatEventPrefix</code> and <code>chatEventRadius</code> (up to 64) to adjust this.</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    public override void Main() {
+        ChatReceived += (player, message) =&gt; {
+            Console.WriteLine($"{player}: {message}");
+            if (message == "open") {
+                Redstone.SetRedstoneOutput("door", 15);
+            } else if (message == "close") {
+                Redstone.SetRedstoneOutput("door", 0);
             }
         };
     }
@@ -245,6 +322,7 @@
 <tr><td><code>Speaker</code></td><td>Speaker (<code>lunex:speaker</code>)</td></tr>
 <tr><td><code>Fs</code></td><td>Machines receive <code>file</code> access to their own workspace. Paths containing <code>..</code>, <code>:</code> or <code>.lifespan</code> are rejected.</td></tr>
 <tr><td><code>Http</code></td><td>The <code>network</code> permission requires <code>enableHttpApi</code>. Only HTTP and HTTPS are supported, with a five-second timeout. Setting <code>httpAllowLocalIp</code> to false blocks local and LAN addresses.</td></tr>
+<tr><td><code>ChatReceived</code></td><td>The <code>chat</code> permission requires <code>enableChatEvent</code>, which is off by default. See <a href="#chat">Listen to chat</a>.</td></tr>
 <tr><td><code>Commands</code></td><td>The <code>command</code> permission requires the <code>HasCommandUpgrade</code> NBT flag. Commands run at level 4. There is currently no upgrade item.</td></tr>
 </tbody></table></div>
 

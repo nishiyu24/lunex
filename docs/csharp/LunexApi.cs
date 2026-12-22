@@ -40,6 +40,10 @@ namespace Lunex.MachineApi
         /// <summary>ticks の間待つ（20 で 1 秒）。Waits for the given ticks (20 per second).</summary>
         public Task Wait(int ticks) => throw null!;
 
+        /// <summary>近くの人が、サーバーの設定で決めた記号（既定は !）で始まる発言をしたときに呼ばれます。message に記号は入りません。
+        /// Called when a nearby player sends a chat message that starts with the prefix set by the server (! by default). The prefix is not part of message.</summary>
+        public event Action<string, string>? ChatReceived;
+
         /// <summary>毎 tick 呼ばれる
         /// Called every tick</summary>
         public event Action? Tick;
@@ -541,6 +545,22 @@ namespace Lunex.MachineApi
         /// Gets the current system time in milliseconds.</summary>
         public static double GetTime() => throw null!;
 
+        /// <summary>ゲーム内の 1 日の時刻（0〜23999 の tick。0 は朝 6 時、6000 は正午、12000 は夕方 6 時、18000 は真夜中）。
+        /// The in-game time of day (0-23999 ticks; 0 = 6 AM, 6000 = noon, 12000 = 6 PM, 18000 = midnight).</summary>
+        public static int GetDayTime() => throw null!;
+
+        /// <summary>このディメンションで雨が降っているか（雷雨も含む）。雪や雨の降らない場所の中にいても同じ値です。ネザーとエンドでは false です。
+        /// Whether it is raining in this dimension (thunderstorms included). The value is the same in snowy and dry biomes, and false in the Nether and the End.</summary>
+        public static bool IsRaining() => throw null!;
+
+        /// <summary>このディメンションで雷雨になっているか。
+        /// Whether there is a thunderstorm in this dimension.</summary>
+        public static bool IsThundering() => throw null!;
+
+        /// <summary>半径 radius ブロック（0〜64）の中にいるプレイヤーの名前を、近い順に返します。壁の向こうの人も含み、観戦中の人と死んでいる人は含みません。
+        /// Returns the names of the players within radius blocks (0-64), nearest first. Players behind walls are included; spectators and dead players are not.</summary>
+        public static string[] GetNearbyPlayers(int radius) => throw null!;
+
         /// <summary>文字列が有効なJSONフォーマットかどうかを判定します。
         /// Determines whether a string is in a valid JSON format.</summary>
         [Lunex.Observe]
@@ -810,6 +830,22 @@ namespace Lunex.MobApi
         /// <summary>現在のシステム時刻（ミリ秒）を取得します。
         /// Gets the current system time in milliseconds.</summary>
         public static double GetTime() => throw null!;
+
+        /// <summary>ゲーム内の 1 日の時刻（0〜23999 の tick。0 は朝 6 時、6000 は正午、12000 は夕方 6 時、18000 は真夜中）。
+        /// The in-game time of day (0-23999 ticks; 0 = 6 AM, 6000 = noon, 12000 = 6 PM, 18000 = midnight).</summary>
+        public static int GetDayTime() => throw null!;
+
+        /// <summary>このディメンションで雨が降っているか（雷雨も含む）。雪や雨の降らない場所の中にいても同じ値です。ネザーとエンドでは false です。
+        /// Whether it is raining in this dimension (thunderstorms included). The value is the same in snowy and dry biomes, and false in the Nether and the End.</summary>
+        public static bool IsRaining() => throw null!;
+
+        /// <summary>このディメンションで雷雨になっているか。
+        /// Whether there is a thunderstorm in this dimension.</summary>
+        public static bool IsThundering() => throw null!;
+
+        /// <summary>半径 radius ブロック（0〜64）の中にいるプレイヤーの名前を、近い順に返します。壁の向こうの人も含み、観戦中の人と死んでいる人は含みません。
+        /// Returns the names of the players within radius blocks (0-64), nearest first. Players behind walls are included; spectators and dead players are not.</summary>
+        public static string[] GetNearbyPlayers(int radius) => throw null!;
 
         /// <summary>文字列が有効なJSONフォーマットかどうかを判定します。
         /// Determines whether a string is in a valid JSON format.</summary>

@@ -18,6 +18,7 @@ import com.nishiyu.lunex.network.mcnet.DeviceAPIRegistry;
 import com.nishiyu.lunex.network.mcnet.MCNetUtil;
 import com.nishiyu.lunex.network.mcnet.ScreenSession;
 import com.nishiyu.lunex.script.ScriptDirections;
+import com.nishiyu.lunex.script.ServerViews;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.run.HostOp;
 import com.nishiyu.lunex.script.lang.run.NativeCall;
@@ -195,6 +196,16 @@ final class MachineNatives implements ScriptLedger.Binder {
             return null;
         });
         fn("Server.GetTime", c -> (double) System.currentTimeMillis());
+        fn("Server.GetDayTime", c -> ServerViews.dayTime(level(c).getDayTime()));
+        fn("Server.IsRaining", c -> level(c).isRaining());
+        fn("Server.IsThundering", c -> level(c).isThundering());
+        fn("Server.GetNearbyPlayers", c -> {
+            try {
+                return ServerViews.nearbyPlayers(level(c), net.minecraft.world.phys.Vec3.atCenterOf(machine(c).getBlockPos()), c.intArg(0));
+            } catch (IllegalArgumentException e) {
+                throw new ScriptError(RuntimeCode.HOST_ERROR, c.name(), e.getMessage());
+            }
+        });
         fn("Server.IsJson", c -> {
             String s = c.stringArg(0);
             if (s == null || s.isEmpty()) return false;

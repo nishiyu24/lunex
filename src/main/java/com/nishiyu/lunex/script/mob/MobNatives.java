@@ -129,6 +129,17 @@ final class MobNatives implements ScriptLedger.Binder {
             return null;
         });
         fn("Server.GetTime", c -> (double) System.currentTimeMillis());
+        fn("Server.GetDayTime", c -> com.nishiyu.lunex.script.ServerViews.dayTime(mob(c).level().getDayTime()));
+        fn("Server.IsRaining", c -> mob(c).level().isRaining());
+        fn("Server.IsThundering", c -> mob(c).level().isThundering());
+        fn("Server.GetNearbyPlayers", c -> {
+            CustomBioMobEntity mob = mob(c);
+            try {
+                return com.nishiyu.lunex.script.ServerViews.nearbyPlayers(mob.level(), mob.position(), c.intArg(0));
+            } catch (IllegalArgumentException e) {
+                throw hostError(c, e.getMessage());
+            }
+        });
         fn("Server.IsJson", c -> {
             String s = c.stringArg(0);
             if (s == null || s.isEmpty()) return false;

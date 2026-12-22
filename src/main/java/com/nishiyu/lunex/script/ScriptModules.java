@@ -11,6 +11,7 @@ import static com.nishiyu.lunex.script.lang.decl.HostKind.AI;
 import static com.nishiyu.lunex.script.lang.decl.HostKind.MACHINE;
 import static com.nishiyu.lunex.script.lang.decl.HostKind.MOB;
 import static com.nishiyu.lunex.script.lang.decl.HostKind.SCREEN;
+import static com.nishiyu.lunex.script.lang.decl.Permission.CHAT;
 import static com.nishiyu.lunex.script.lang.decl.Permission.COMMAND;
 import static com.nishiyu.lunex.script.lang.decl.Permission.FILE;
 import static com.nishiyu.lunex.script.lang.decl.Permission.NETWORK;
@@ -75,12 +76,27 @@ public final class ScriptModules {
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> SYSTEM = register("system", () ->
             ScriptModuleSpec.builder(MACHINE, MOB)
-                    .describe("チャットと時刻", "Chat and time")
+                    .describe("チャット・時刻・天気・近くのプレイヤー", "Chat, time, weather and nearby players")
                     .namespace("Server")
                     .function("Chat", "void (string message)").doc("システムメッセージとしてチャットを送信します。", "Sends a chat message as a system broadcast.")
                     .block("チャットに {message} と流す", "say {message} in chat")
                     .function("GetTime", "double ()").doc("現在のシステム時刻（ミリ秒）を取得します。", "Gets the current system time in milliseconds.")
                     .block("今の時刻（ミリ秒）", "current time in milliseconds")
+                    .function("GetDayTime", "int ()")
+                    .doc("ゲーム内の 1 日の時刻（0〜23999 の tick。0 は朝 6 時、6000 は正午、12000 は夕方 6 時、18000 は真夜中）。",
+                            "The in-game time of day (0-23999 ticks; 0 = 6 AM, 6000 = noon, 12000 = 6 PM, 18000 = midnight).")
+                    .block("ゲーム内の時刻", "time of day")
+                    .function("IsRaining", "bool ()")
+                    .doc("このディメンションで雨が降っているか（雷雨も含む）。雪や雨の降らない場所の中にいても同じ値です。ネザーとエンドでは false です。",
+                            "Whether it is raining in this dimension (thunderstorms included). The value is the same in snowy and dry biomes, and false in the Nether and the End.")
+                    .block("雨が降っている", "it is raining")
+                    .function("IsThundering", "bool ()")
+                    .doc("このディメンションで雷雨になっているか。", "Whether there is a thunderstorm in this dimension.")
+                    .block("雷雨になっている", "it is thundering")
+                    .function("GetNearbyPlayers", "string[] (int radius)")
+                    .doc("半径 radius ブロック（0〜64）の中にいるプレイヤーの名前を、近い順に返します。壁の向こうの人も含み、観戦中の人と死んでいる人は含みません。",
+                            "Returns the names of the players within radius blocks (0-64), nearest first. Players behind walls are included; spectators and dead players are not.")
+                    .block("{radius} ブロック以内にいるプレイヤーの名前", "names of players within {radius} blocks")
                     .function("IsJson", "observe bool (string text)").doc("文字列が有効なJSONフォーマットかどうかを判定します。", "Determines whether a string is in a valid JSON format.")
                     .block("{text} が JSON として正しい", "{text} is valid JSON")
                     .build());
@@ -96,6 +112,15 @@ public final class ScriptModules {
                     .block("ネットワークの構成が変わったとき", "when the network changes")
                     .event("FetchRequest", "string playerName, string requestId, string endpoint, string payload").doc("画面スクリプトの Fetch を受け取ったときに呼ばれます（応答は Screen.SendFetchResponse）。", "Called when a screen script sends a Fetch (reply with Screen.SendFetchResponse).")
                     .block("{playerName} の画面から {endpoint} への要求が届いたとき", "when the screen of {playerName} requests {endpoint}")
+                    .build());
+
+    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> MACHINE_CHAT = register("machine_chat", () ->
+            ScriptModuleSpec.builder(MACHINE).permission(CHAT)
+                    .describe("近くの人のチャット（権限 chat が要る）", "Chat from nearby players (needs the chat permission)")
+                    .event("ChatReceived", "string player, string message")
+                    .doc("近くの人が、サーバーの設定で決めた記号（既定は !）で始まる発言をしたときに呼ばれます。message に記号は入りません。",
+                            "Called when a nearby player sends a chat message that starts with the prefix set by the server (! by default). The prefix is not part of message.")
+                    .block("{player} がチャットで {message} と呼びかけたとき", "when {player} calls {message} in chat")
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> MACHINE_API = register("machine", () ->

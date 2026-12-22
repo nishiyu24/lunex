@@ -10,5 +10,7 @@ public enum Permission {
     /** マシンのファイル（{@code fs}）。 */
     FILE,
     /** サーバーのコマンド（{@code commands}）。 */
-    COMMAND
+    COMMAND,
+    /** 近くの人のチャット（{@code ChatReceived}。PH-3）。 */
+    CHAT
 }

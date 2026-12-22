@@ -94,6 +94,69 @@ class MachineNativesTest {
         assertTrue(MachineScripts.permissions(true).contains(Permission.COMMAND));
     }
 
+    private static final String CHAT_PROGRAM = """
+            public class Program : MachineScript {
+                public override void Main() {
+                    ChatReceived += (player, message) => { Console.WriteLine(player + message); };
+                }
+            }
+            """;
+
+    @Test
+    void chatNeedsThePermissionWhichIsOffByDefault() {
+        assertFalse(MachineScripts.permissions(false).contains(Permission.CHAT));
+        assertFalse(MachineScripts.permissions(true).contains(Permission.CHAT), "コマンドのアップグレードでも付かない");
+        MachineScripts.Compiled off = MachineScripts.compile(CHAT_PROGRAM, MachineScripts.context(Set.of(), MachineScripts.permissions(false)));
+        assertFalse(off.ok());
+        assertTrue(off.errors().get(0).contains("ChatReceived"), off.errors().toString());
+        MachineScripts.Compiled on = MachineScripts.compile(CHAT_PROGRAM, MachineScripts.context(Set.of(), Set.of(Permission.CHAT)));
+        assertTrue(on.ok(), on.errors().toString());
+        String mob = CHAT_PROGRAM.replace("MachineScript", "MobScript").replace("void Main()", "async Task Main(Mob mob)");
+        assertFalse(com.nishiyu.lunex.script.mob.MobScripts.compile(mob).ok(), "モブにはない");
+    }
+
+    @Test
+    void chatPrefixesAreRequiredAndRemoved() {
+        assertEquals("open", MachineChat.strip("!", "!open"));
+        assertEquals("open the door", MachineChat.strip("!", "  ! open the door "));
+        assertEquals("!open", MachineChat.strip("!", "!!open"), "除くのは 1 度だけ");
+        assertEquals("open", MachineChat.strip("lx:", "lx:open"));
+        assertNull(MachineChat.strip("!", "open!"));
+        assertNull(MachineChat.strip("!", "!"));
+        assertNull(MachineChat.strip("!", "!   "));
+        assertNull(MachineChat.strip("!", ""));
+        assertNull(MachineChat.strip("", "secret"), "空の記号で全部の発言を渡さない");
+        for (Object bad : new Object[]{null, "", " ", "a b", "/", "/lx", "123456789", 1}) assertFalse(MachineChat.validPrefix(bad), String.valueOf(bad));
+        for (Object good : new Object[]{"!", "lx:", "\u3000x".strip(), "12345678"}) assertTrue(MachineChat.validPrefix(good), String.valueOf(good));
+    }
+
+    @Test
+    void dayTimeStaysWithinOneDay() {
+        assertEquals(0, com.nishiyu.lunex.script.ServerViews.dayTime(0));
+        assertEquals(23999, com.nishiyu.lunex.script.ServerViews.dayTime(23999));
+        assertEquals(0, com.nishiyu.lunex.script.ServerViews.dayTime(24000));
+        assertEquals(18000, com.nishiyu.lunex.script.ServerViews.dayTime(24000L * 200_000 + 18000), "int に収まらない日数");
+        assertEquals(23999, com.nishiyu.lunex.script.ServerViews.dayTime(-1));
+    }
+
+    @Test
+    void worldSamplesInTheGuideAreTheOnesTheGameTestsRun() throws java.io.IOException {
+        Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
+        while (!java.nio.file.Files.exists(root.resolve("settings.gradle"))) root = root.getParent();
+        // 実際のブロックが動くことは GameTest（ServerWorldGameTests）で確かめる。ガイドの例と同じ文であることをここで確かめる
+        String tests = java.nio.file.Files.readString(root
+                .resolve("src/gametest/java/com/nishiyu/lunex/gametest/ServerWorldGameTests.java")).replaceAll("\\s+", " ");
+        String guide = java.nio.file.Files.readString(root
+                .resolve("docs/guide/machines.html")).replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+        for (String id : List.of("night-light", "door", "chat")) {
+            int at = guide.indexOf("id=\"" + id + "\"");
+            assertTrue(at >= 0, id);
+            int from = guide.indexOf("language-csharp\">", at) + "language-csharp\">".length();
+            String code = guide.substring(from, guide.indexOf("</code>", from)).replaceAll("\\s+", " ").trim();
+            assertTrue(tests.contains(code), id + " の例: " + code);
+        }
+    }
+
     @Test
     void bootProgramNamesDefaultToLunexScript() {
         assertEquals("startup.cs", MachineHost.fileName(""));

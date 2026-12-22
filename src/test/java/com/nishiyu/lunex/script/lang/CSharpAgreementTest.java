@@ -611,6 +611,14 @@ class CSharpAgreementTest {
             "int n; @@ var t = (this.n, 1); Console.WriteLine(t.n);",
             // PH-2: 位置と名前
             "mob: @@ Pos? at = mob.Position; if (at != null) Console.WriteLine(at.X);",
+            // PH-3: 時刻・天気・近くのプレイヤー・チャット
+            "@@ int t = Server.GetDayTime(); bool night = t >= 13000 && t < 23000; Console.WriteLine(night);",
+            "@@ if (Server.IsRaining() && !Server.IsThundering()) Console.WriteLine(\"rain\");",
+            "@@ foreach (string name in Server.GetNearbyPlayers(8)) Console.WriteLine(name);",
+            "@@ Console.WriteLine(Server.GetNearbyPlayers(4).Contains(\"Alex\"));",
+            "mob: @@ Console.WriteLine(Server.GetNearbyPlayers(radius: 8).Length > 0 ? Server.GetDayTime() : 0);",
+            "@@ ChatReceived += (player, message) => { if (message == \"open\") Console.WriteLine(player.Length); };",
+            "void OnChat(string player, string message) { Console.WriteLine(player + message); } @@ ChatReceived += OnChat; ChatReceived -= OnChat;",
             "mob: void F(Entity? e) { if (e?.Position is Pos p) Console.WriteLine(p.X + p.Z); } @@ F(mob);",
             "mob: void F(Player p) { Console.WriteLine(p.Name + (p.Position?.Y ?? 0)); } @@",
             "mob: void F(Entity e) { if (e is Player p) Console.WriteLine(p.Name.Length); } @@ F(mob);",
@@ -825,6 +833,13 @@ class CSharpAgreementTest {
             "int x = 1; switch (x) { case 1 when 5: break; }",
             "enum E { A } enum F { B } @@ E e = E.A; Console.WriteLine(e is F.B);",
             "mob: @@ Console.WriteLine(mob.Position.X);",
+            // PH-3: 時刻・天気・近くのプレイヤー・チャット
+            "@@ string s = Server.GetDayTime();",
+            "@@ if (Server.IsRaining) Console.WriteLine(1);",
+            "@@ var n = Server.GetNearbyPlayers();",
+            "@@ var n = Server.GetNearbyPlayers(1.5);",
+            "@@ ChatReceived += message => { };",
+            "mob: @@ ChatReceived += (player, message) => { };",
             "mob: @@ Pos at = mob.Position;",
             "mob: @@ mob.Position = new Pos(1, 2, 3);",
             "mob: void F(Entity e) { Console.WriteLine(e.Name); } @@ F(mob);",

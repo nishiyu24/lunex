@@ -17,6 +17,17 @@ public class Config {
             .comment("Allow HTTP requests to local/private IP addresses (e.g. localhost, 192.168.x.x).",
                     "Set to false to prevent SSRF (Server-Side Request Forgery) attacks on multiplayer servers.")
             .define("httpAllowLocalIp", false);
+    public static final ModConfigSpec.BooleanValue ENABLE_CHAT_EVENT = BUILDER
+            .comment("Let machine programs receive chat through the ChatReceived event (off by default because it lets machine owners read what players say).",
+                    "Only messages that start with chatEventPrefix, sent within chatEventRadius blocks of the machine, are delivered.",
+                    "Reboot machines after turning this on. Turning it off stops delivery at once.")
+            .define("enableChatEvent", false);
+    public static final ModConfigSpec.ConfigValue<String> CHAT_EVENT_PREFIX = BUILDER
+            .comment("What a chat message must start with to reach machine programs (1-8 characters, no spaces, not starting with /). The prefix is removed before delivery.")
+            .define("chatEventPrefix", "!", com.nishiyu.lunex.script.machine.MachineChat::validPrefix);
+    public static final ModConfigSpec.IntValue CHAT_EVENT_RADIUS = BUILDER
+            .comment("How close (in blocks) a player must be to a machine for its program to receive the message.")
+            .defineInRange("chatEventRadius", 16, 1, 64);
     public static final ModConfigSpec.ConfigValue<String> WORKSPACE_DIR = BUILDER
             .comment("The directory where programs, UI files, and JSON data are stored.",
                     "Relative to the 'run' directory (the game's root folder).")
