@@ -26,8 +26,8 @@ import java.util.List;
  */
 public final class BlockView {
 
-    /** ブロック 1 つ。{@code type} は式の型の表示（文なら null）。 */
-    public record View(int id, String kind, String category, int start, int end, boolean statement, List<List<Part>> rows,
+    /** ブロック 1 つ。{@code shape} は形、{@code type} は式の型の表示（文なら null）。 */
+    public record View(int id, String kind, String category, BlockShape shape, int start, int end, boolean statement, List<List<Part>> rows,
                        List<String> leading, List<String> trailing, List<String> dangling, String type) {
     }
 
@@ -158,10 +158,15 @@ public final class BlockView {
 
     private View view(Node n, String category, boolean statement, Rows r) {
         String type = null;
-        if (!statement && n instanceof Expr && check != null) {
-            Type t = check.typeOf(n);
-            if (t != null && t != Types.ERROR) type = Types.display(t);
-        }
+        Type t = !statement && n instanceof Expr && check != null ? check.typeOf(n) : null;
+        if (t != null && t != Types.ERROR) type = Types.display(t);
+        List<List<Part>> rows = r.done();
+        BlockShape shape = switch (n) {
+            case Stmt s -> BlockShape.ofStatement(tree, s, rows);
+            case Expr e -> BlockShape.ofExpression(e, t);
+            case Pattern p -> BlockShape.PATTERN;
+            default -> BlockShape.C; // 一番外側
+        };
         int id = tree.id(n);
         viewIds.add(id);
         List<String> dangling = comments(n.dangling());
@@ -170,7 +175,7 @@ public final class BlockView {
             dangling = new ArrayList<>(dangling);
             dangling.addAll(extra);
         }
-        return new View(id, BlockTree.kindName(n), category, n.span().start(), n.span().end(), statement, r.done(),
+        return new View(id, BlockTree.kindName(n), category, shape, n.span().start(), n.span().end(), statement, rows,
                 comments(n.leading()), comments(n.trailing()), dangling, type);
     }
 

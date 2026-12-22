@@ -1,7 +1,6 @@
 package com.nishiyu.lunex.network.web;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.nishiyu.lunex.Lunex;
@@ -316,15 +315,13 @@ public class LocalWebSocketServer {
         }
 
         @Override
-        public JsonObject workspaces() {
-            JsonObject workspacesJson = new JsonObject();
+        public Map<String, java.util.List<String>> workspaces() {
+            Map<String, java.util.List<String>> out = new java.util.LinkedHashMap<>();
             for (String ws : ServerProgramData.getAvailableWorkspaces()) {
                 ServerProgramData.load(ws);
-                JsonArray filesArray = new JsonArray();
-                for (String file : ServerProgramData.getPrograms(ws).keySet()) filesArray.add(file);
-                workspacesJson.add(ws, filesArray);
+                out.put(ws, java.util.List.copyOf(ServerProgramData.getPrograms(ws).keySet()));
             }
-            return workspacesJson;
+            return out;
         }
 
         @Override

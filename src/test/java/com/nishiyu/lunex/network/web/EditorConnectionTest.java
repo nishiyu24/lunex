@@ -164,10 +164,8 @@ class EditorConnectionTest {
         }
 
         @Override
-        public JsonObject workspaces() {
-            JsonObject o = new JsonObject();
-            o.add("ws1", JsonParser.parseString("[\"page.html\"]"));
-            return o;
+        public java.util.Map<String, List<String>> workspaces() {
+            return java.util.Map.of("ws1", List.of("page.html"));
         }
 
         @Override

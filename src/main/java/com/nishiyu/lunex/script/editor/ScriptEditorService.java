@@ -7,12 +7,10 @@ import com.google.gson.JsonPrimitive;
 import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.Diagnostic;
-import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.decl.Doc;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.decl.Permission;
-import com.nishiyu.lunex.script.lang.check.Checker;
 import com.nishiyu.lunex.script.lang.edit.BlockEdit;
 import com.nishiyu.lunex.script.lang.edit.BlockTree;
 import com.nishiyu.lunex.script.lang.edit.BlockView;
@@ -20,8 +18,6 @@ import com.nishiyu.lunex.script.lang.edit.Completion;
 import com.nishiyu.lunex.script.lang.edit.Hover;
 import com.nishiyu.lunex.script.lang.edit.Ranges;
 import com.nishiyu.lunex.script.lang.edit.Refactor;
-import com.nishiyu.lunex.script.lang.syntax.Parser;
-import com.nishiyu.lunex.script.lang.types.Declarations;
 
 import java.util.HashMap;
 import java.util.List;
@@ -62,8 +58,7 @@ import java.util.function.Supplier;
  */
 public final class ScriptEditorService {
 
-    /** 受け付ける文字の長さ（構文解析の上限と同じ）。 */
-    public static final int MAX_TEXT_LENGTH = 512 * 1024;
+    public static final int MAX_TEXT_LENGTH = EditorEngine.MAX_TEXT_LENGTH;
     public static final long STORE_TIMEOUT_MS = 5_000;
 
     /** 保存先（クライアントではサーバーへのパケット、試験では手元の表）。 */
@@ -97,12 +92,9 @@ public final class ScriptEditorService {
         }
     }
 
-    private final Supplier<ScriptLedger> ledgerSupplier;
-    private volatile ScriptLedger ledger;
+    private final EditorEngine engine;
     private final ProgramStore store;
     private final long timeoutMs;
-    private final Map<ScriptLedger.Context, Declarations> declarations = new ConcurrentHashMap<>();
-    private final Map<ScriptLedger.Context, Map<String, Doc>> docs = new ConcurrentHashMap<>();
     private final Map<ScriptLedger.Context, JsonObject> catalogs = new ConcurrentHashMap<>();
 
     public ScriptEditorService(Supplier<ScriptLedger> ledger, ProgramStore store) {
@@ -110,9 +102,14 @@ public final class ScriptEditorService {
     }
 
     public ScriptEditorService(Supplier<ScriptLedger> ledger, ProgramStore store, long timeoutMs) {
-        this.ledgerSupplier = ledger;
+        this.engine = new EditorEngine(ledger);
         this.store = store;
         this.timeoutMs = timeoutMs;
+    }
+
+    /** 言語の処理（ゲーム内の編集の層と共有する。PI-0）。 */
+    public EditorEngine engine() {
+        return engine;
     }
 
     /** {@code script_} で始まる要求か。 */
@@ -137,7 +134,7 @@ public final class ScriptEditorService {
                 case "script_refactor" -> refactor(session, req);
                 default -> error(action, null, "bad_request", "unknown action");
             };
-        } catch (Rejected r) {
+        } catch (EditorRefusal r) {
             return error(action, r.docId, r.reason, r.getMessage());
         } catch (RuntimeException e) {
             return error(action, str(req, "docId"), "internal", e.toString());
@@ -160,7 +157,7 @@ public final class ScriptEditorService {
 
     private JsonObject open(EditorSession session, JsonObject req) {
         String docId = str(req, "docId");
-        String[] target = target(session, docId);
+        String[] target = session.resolve(docId);
         HostKind host = hostOf(session, req, docId);
         Loaded loaded;
         try {
@@ -170,15 +167,15 @@ public final class ScriptEditorService {
             loaded = null;
         } catch (java.util.concurrent.ExecutionException e) {
             // サーバーが読ませなかった（PL-6c: ゲームの中でそのマシン・モブを開いていない）
-            if (e.getCause() != null && "permission".equals(e.getCause().getMessage())) throw new Rejected(docId, "permission", target[0]);
+            if (e.getCause() != null && "permission".equals(e.getCause().getMessage())) throw new EditorRefusal(docId, "permission", target[0]);
             loaded = null;
         } catch (Exception e) {
             loaded = null;
         }
-        if (loaded == null) throw new Rejected(docId, "load_failed", "no content");
+        if (loaded == null) throw new EditorRefusal(docId, "load_failed", "no content");
         EditorSession.Doc doc = new EditorSession.Doc(docId, target[0], target[1], host);
         synchronized (session) {
-            if (session.isClosed()) throw new Rejected(docId, "session_closed", session.closeReason());
+            if (session.isClosed()) throw new EditorRefusal(docId, "session_closed", session.closeReason());
             session.docs.put(docId, doc);
         }
         JsonObject res = response("script_opened", docId);
@@ -196,14 +193,10 @@ public final class ScriptEditorService {
         JsonObject res = response("script_diagnostics", doc.docId);
         res.addProperty("version", version);
         if (!accept(doc, version)) return stale(res);
-        Source source = new Source(doc.path, text(req, doc.docId));
-        LunexScript.Analysis a = LunexScript.analyze(source, declarations(session, doc.host));
-        res.addProperty("stale", false);
-        res.addProperty("syntaxOk", !a.syntax().hasErrors());
         boolean blocks = req.has("blocks") && req.get("blocks").isJsonPrimitive() && req.get("blocks").getAsBoolean();
-        BlockTree tree = blocks && !a.syntax().hasErrors() ? BlockTree.of(a.syntax()) : null;
-        res.add("diagnostics", diagnostics(source, a.diagnostics(), locale(req), tree));
-        if (tree != null) addBlocks(res, tree, a);
+        EditorEngine.Analyzed a = engine.analyze(context(session, doc.host), doc.path, text(req, doc.docId), blocks);
+        res.addProperty("stale", false);
+        addAnalysis(res, a, locale(req));
         return res;
     }
 
@@ -211,14 +204,16 @@ public final class ScriptEditorService {
     // ブロック（PL-5）
     // ==========================================
 
-    /** 表示に使った文字の鍵（ブロックの操作で送り返す。ID はこの文字でだけ意味を持つ）。 */
     public static String viewKey(String text) {
-        return ProgramFiles.revision(text).substring(0, 16);
+        return EditorEngine.viewKey(text);
     }
 
-    private static void addBlocks(JsonObject res, BlockTree tree, LunexScript.Analysis a) {
-        res.addProperty("viewKey", viewKey(tree.source().text()));
-        res.add("blocks", BlockJson.view(BlockView.build(tree, a.check())));
+    private static void addAnalysis(JsonObject res, EditorEngine.Analyzed a, Locale locale) {
+        res.addProperty("syntaxOk", !a.analysis().syntax().hasErrors());
+        res.add("diagnostics", diagnostics(a.source(), a.analysis().diagnostics(), locale, a.tree()));
+        if (a.view() == null) return;
+        res.addProperty("viewKey", a.viewKey());
+        res.add("blocks", BlockJson.view(a.view()));
     }
 
     /** 操作の対象の文字（版と鍵を確かめる）。古い版なら null。 */
@@ -228,10 +223,10 @@ public final class ScriptEditorService {
         if (!accept(doc, version)) return null;
         String text = text(req, doc.docId);
         String key = str(req, "viewKey");
-        if (!key.isEmpty() && !key.equals(viewKey(text))) throw new Rejected(doc.docId, "stale_view", "viewKey");
-        Parser.Result parsed = Parser.parse(new Source(doc.path, text));
-        if (parsed.hasErrors()) throw new Rejected(doc.docId, "syntax", "the text has syntax errors");
-        return BlockTree.of(parsed);
+        if (!key.isEmpty() && !key.equals(viewKey(text))) throw new EditorRefusal(doc.docId, "stale_view", "viewKey");
+        BlockTree tree = EditorEngine.tree(doc.path, text);
+        if (tree == null) throw new EditorRefusal(doc.docId, "syntax", "the text has syntax errors");
+        return tree;
     }
 
     private JsonObject apply(EditorSession session, JsonObject req) {
@@ -259,14 +254,12 @@ public final class ScriptEditorService {
         JsonObject res = response("script_refactored", doc.docId);
         BlockTree tree = target(doc, req, res);
         if (tree == null) return stale(res);
-        Declarations decls = declarations(session, doc.host);
-        // 名前解決は表示に使った構文木そのものに対して行う（ID と参照の対応を保つ）
-        LunexScript.Analysis a = new LunexScript.Analysis(tree.parsed(), Checker.check(tree.parsed(), decls));
+        ScriptLedger.Context ctx = context(session, doc.host);
         Refactor.Result r = switch (str(req, "kind")) {
-            case "extract" -> Refactor.extract(tree, a.check(), decls, str(req, "list"), integer(req, "from", doc.docId),
+            case "extract" -> engine.extract(ctx, tree, str(req, "list"), integer(req, "from", doc.docId),
                     integer(req, "to", doc.docId), str(req, "name"));
-            case "rename" -> Refactor.rename(tree, a.check(), decls, integer(req, "node", doc.docId), str(req, "name"));
-            default -> throw new Rejected(doc.docId, "bad_request", "kind");
+            case "rename" -> engine.rename(ctx, tree, integer(req, "node", doc.docId), str(req, "name"));
+            default -> throw new EditorRefusal(doc.docId, "bad_request", "kind");
         };
         if (!r.ok()) {
             JsonObject rej = response("script_refactor_rejected", doc.docId);
@@ -280,39 +273,34 @@ public final class ScriptEditorService {
 
     /** 書き換えた文字の診断とブロックを返す。 */
     private JsonObject edited(EditorSession session, EditorSession.Doc doc, JsonObject req, JsonObject res, String text) {
-        Source source = new Source(doc.path, text);
-        LunexScript.Analysis a = LunexScript.analyze(source, declarations(session, doc.host));
-        BlockTree tree = BlockTree.of(a.syntax());
         res.addProperty("stale", false);
         res.addProperty("text", text);
-        res.addProperty("syntaxOk", true);
-        res.add("diagnostics", diagnostics(source, a.diagnostics(), locale(req), tree));
-        addBlocks(res, tree, a);
+        addAnalysis(res, engine.analyze(context(session, doc.host), doc.path, text, true), locale(req));
         return res;
     }
 
     private static BlockEdit.Op op(String docId, JsonElement e) {
-        if (!(e instanceof JsonObject o)) throw new Rejected(docId, "bad_request", "op");
+        if (!(e instanceof JsonObject o)) throw new EditorRefusal(docId, "bad_request", "op");
         return switch (str(o, "kind")) {
             case "insert" -> new BlockEdit.Insert(str(o, "list"), integer(o, "index", docId), code(o, docId));
             case "delete" -> new BlockEdit.Delete(integer(o, "node", docId));
             case "move" -> new BlockEdit.Move(integer(o, "node", docId), str(o, "list"), integer(o, "index", docId));
             case "replace" -> new BlockEdit.Replace(integer(o, "node", docId), code(o, docId));
-            default -> throw new Rejected(docId, "bad_request", "op.kind");
+            default -> throw new EditorRefusal(docId, "bad_request", "op.kind");
         };
     }
 
     private static String code(JsonObject o, String docId) {
         JsonElement c = o.get("code");
-        if (c == null || !c.isJsonPrimitive()) throw new Rejected(docId, "bad_request", "code");
+        if (c == null || !c.isJsonPrimitive()) throw new EditorRefusal(docId, "bad_request", "code");
         String s = c.getAsString();
-        if (s.length() > MAX_TEXT_LENGTH) throw new Rejected(docId, "too_large", String.valueOf(s.length()));
+        if (s.length() > MAX_TEXT_LENGTH) throw new EditorRefusal(docId, "too_large", String.valueOf(s.length()));
         return s;
     }
 
     private static int integer(JsonObject o, String key, String docId) {
         JsonElement e = o.get(key);
-        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber()) throw new Rejected(docId, "bad_request", key);
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber()) throw new EditorRefusal(docId, "bad_request", key);
         return e.getAsInt();
     }
 
@@ -325,8 +313,8 @@ public final class ScriptEditorService {
         Source source = new Source(doc.path, text(req, doc.docId));
         int offset = offset(source, req, doc.docId);
         ScriptLedger.Context ctx = context(session, doc.host);
-        Completion.Result r = Completion.complete(source, offset, declarations(ctx));
-        Map<String, Doc> docsByName = docs(ctx);
+        Completion.Result r = engine.complete(ctx, source, offset);
+        Map<String, Doc> docsByName = engine.docs(ctx);
         Locale locale = locale(req);
         res.addProperty("stale", false);
         res.addProperty("member", r.member());
@@ -357,7 +345,7 @@ public final class ScriptEditorService {
         Source source = new Source(doc.path, text(req, doc.docId));
         int offset = offset(source, req, doc.docId);
         ScriptLedger.Context ctx = context(session, doc.host);
-        Hover.Info info = offset < source.text().length() ? Hover.at(source, offset, declarations(ctx)) : null;
+        Hover.Info info = engine.hover(ctx, source, offset);
         res.addProperty("stale", false);
         res.addProperty("found", info != null);
         if (info != null) {
@@ -365,7 +353,7 @@ public final class ScriptEditorService {
             res.addProperty("name", info.name());
             res.addProperty("kind", info.kind().toLowerCase(Locale.ROOT));
             res.addProperty("typeText", info.type());
-            Doc d = info.qualified() == null ? null : docs(ctx).get(info.qualified());
+            Doc d = info.qualified() == null ? null : engine.docs(ctx).get(info.qualified());
             if (info.qualified() != null) res.addProperty("qualified", info.qualified());
             if (d != null && !d.isEmpty()) res.addProperty("documentation", text(d, locale(req)));
         }
@@ -375,17 +363,16 @@ public final class ScriptEditorService {
     private JsonObject save(EditorSession session, JsonObject req) {
         EditorSession.Doc doc = doc(session, req);
         String base = str(req, "baseRevision");
-        if (base.isEmpty()) throw new Rejected(doc.docId, "bad_request", "baseRevision is required");
-        Source source = new Source(doc.path, text(req, doc.docId));
-        LunexScript.Analysis a = LunexScript.analyze(source, declarations(session, doc.host));
-        if (a.hasErrors()) {
+        if (base.isEmpty()) throw new EditorRefusal(doc.docId, "bad_request", "baseRevision is required");
+        EditorEngine.Checked checked = engine.check(context(session, doc.host), doc.path, text(req, doc.docId));
+        if (checked.formatted() == null) {
             // 誤りのある版は保存しない（保存先は実行する版。下書きはブラウザが持つ。§8.1）
             JsonObject res = response("script_save_rejected", doc.docId);
-            res.addProperty("reason", a.syntax().hasErrors() ? "syntax" : "errors");
-            res.add("diagnostics", diagnostics(source, a.diagnostics(), locale(req), null));
+            res.addProperty("reason", checked.reason());
+            res.add("diagnostics", diagnostics(checked.analysis().syntax().source(), checked.analysis().diagnostics(), locale(req), null));
             return res;
         }
-        String formatted = LunexScript.format(source);
+        String formatted = checked.formatted();
         Saved saved = await(store.save(doc.workspace, doc.path, formatted, base));
         if (saved == null || !saved.saved()) {
             JsonObject res = response("script_save_rejected", doc.docId);
@@ -409,32 +396,20 @@ public final class ScriptEditorService {
     // 文書・版・範囲
     // ==========================================
 
-    private static String[] target(EditorSession session, String docId) {
-        String[] parts = ProgramFiles.split(docId);
-        if (parts == null || parts[1].endsWith("/")) throw new Rejected(docId, "bad_name", docId);
-        if (!ProgramFiles.isLunexScript(parts[1])) throw new Rejected(docId, "not_lunex_script", docId);
-        if (!parts[0].equals(session.workspace())) throw new Rejected(docId, "outside_workspace", session.workspace());
-        if (!session.lockedFile().isEmpty() && !parts[1].equals(session.lockedFile())) throw new Rejected(docId, "locked", session.lockedFile());
-        return parts;
-    }
-
     private static EditorSession.Doc doc(EditorSession session, JsonObject req) {
         String docId = str(req, "docId");
         EditorSession.Doc doc = session.docs.get(docId);
-        if (doc == null) throw new Rejected(docId, "unknown_document", "open the document first");
+        if (doc == null) throw new EditorRefusal(docId, "unknown_document", "open the document first");
         return doc;
     }
 
     private static HostKind hostOf(EditorSession session, JsonObject req, String docId) {
-        String name = str(req, "host");
-        if (name.isEmpty()) return session.kind().hosts().get(0);
-        for (HostKind h : session.kind().hosts()) if (h.id().equals(name)) return h;
-        throw new Rejected(docId, "host_not_allowed", name);
+        return session.hostNamed(str(req, "host"), docId);
     }
 
     private static long version(JsonObject req, EditorSession.Doc doc) {
         JsonElement v = req.get("version");
-        if (v == null || !v.isJsonPrimitive() || !v.getAsJsonPrimitive().isNumber()) throw new Rejected(doc.docId, "bad_request", "version");
+        if (v == null || !v.isJsonPrimitive() || !v.getAsJsonPrimitive().isNumber()) throw new EditorRefusal(doc.docId, "bad_request", "version");
         return v.getAsLong();
     }
 
@@ -454,19 +429,19 @@ public final class ScriptEditorService {
 
     private static String text(JsonObject req, String docId) {
         JsonElement t = req.get("text");
-        if (t == null || !t.isJsonPrimitive()) throw new Rejected(docId, "bad_request", "text");
+        if (t == null || !t.isJsonPrimitive()) throw new EditorRefusal(docId, "bad_request", "text");
         String s = t.getAsString();
-        if (s.length() > MAX_TEXT_LENGTH) throw new Rejected(docId, "too_large", String.valueOf(s.length()));
+        if (s.length() > MAX_TEXT_LENGTH) throw new EditorRefusal(docId, "too_large", String.valueOf(s.length()));
         return s;
     }
 
     private static int offset(Source source, JsonObject req, String docId) {
         JsonElement l = req.get("line");
         JsonElement c = req.get("column");
-        if (l == null || c == null || !l.isJsonPrimitive() || !c.isJsonPrimitive()) throw new Rejected(docId, "bad_request", "line/column");
+        if (l == null || c == null || !l.isJsonPrimitive() || !c.isJsonPrimitive()) throw new EditorRefusal(docId, "bad_request", "line/column");
         int line = l.getAsInt();
         int column = c.getAsInt();
-        if (line < 1 || line > source.lineCount() || column < 1) throw new Rejected(docId, "bad_request", "position " + line + ":" + column);
+        if (line < 1 || line > source.lineCount() || column < 1) throw new EditorRefusal(docId, "bad_request", "position " + line + ":" + column);
         return source.offset(line, column);
     }
 
@@ -486,38 +461,8 @@ public final class ScriptEditorService {
     // 台帳
     // ==========================================
 
-    private ScriptLedger ledger() {
-        ScriptLedger l = ledger;
-        if (l == null) {
-            synchronized (this) {
-                if (ledger == null) ledger = ledgerSupplier.get();
-                l = ledger;
-            }
-        }
-        return l;
-    }
-
     ScriptLedger.Context context(EditorSession session, HostKind host) {
-        Set<String> features = session.features() == null ? ledger().knownFeatures() : session.features();
-        Set<Permission> permissions = session.permissions();
-        return new ScriptLedger.Context(host, features, permissions);
-    }
-
-    private Declarations declarations(EditorSession session, HostKind host) {
-        return declarations(context(session, host));
-    }
-
-    private Declarations declarations(ScriptLedger.Context ctx) {
-        return declarations.computeIfAbsent(ctx, c -> ledger().declarations(c));
-    }
-
-    /** 台帳の項目名 → 説明。 */
-    private Map<String, Doc> docs(ScriptLedger.Context ctx) {
-        return docs.computeIfAbsent(ctx, c -> {
-            Map<String, Doc> out = new HashMap<>();
-            for (ScriptLedger.CatalogEntry e : ledger().catalog(c)) out.putIfAbsent(e.qualified(), e.doc());
-            return out;
-        });
+        return engine.context(session, host);
     }
 
     private JsonObject buildCatalog(ScriptLedger.Context ctx) {
@@ -531,7 +476,7 @@ public final class ScriptEditorService {
         o.add("permissions", perms);
         JsonArray entries = new JsonArray();
         StringBuilder fingerprint = new StringBuilder();
-        for (ScriptLedger.CatalogEntry e : ledger().catalog(ctx)) {
+        for (ScriptLedger.CatalogEntry e : engine.ledger().catalog(ctx)) {
             JsonObject j = new JsonObject();
             j.addProperty("kind", e.kind().name().toLowerCase(Locale.ROOT));
             j.addProperty("name", e.qualified());
@@ -546,14 +491,14 @@ public final class ScriptEditorService {
         }
         o.add("entries", entries);
         JsonArray keywords = new JsonArray();
-        Completion.complete(Source.of(""), 0, declarations(ctx)).items().stream()
+        Completion.complete(Source.of(""), 0, engine.declarations(ctx)).items().stream()
                 .filter(i -> i.kind() == Completion.ItemKind.KEYWORD).map(Completion.Item::label).forEach(keywords::add);
         o.add("keywords", keywords);
         JsonArray typeNames = new JsonArray();
-        declarations(ctx).namedTypes().keySet().forEach(typeNames::add);
+        engine.declarations(ctx).namedTypes().keySet().forEach(typeNames::add);
         o.add("types", typeNames);
         o.addProperty("version", ProgramFiles.revision(fingerprint.toString()).substring(0, 16));
-        o.add("palette", BlockJson.palette(BlockPalette.build(ctx.host(), ledger().catalog(ctx), declarations(ctx))));
+        o.add("palette", BlockJson.palette(engine.palette(ctx)));
         return o;
     }
 
@@ -627,17 +572,5 @@ public final class ScriptEditorService {
     static String str(JsonObject o, String key) {
         JsonElement e = o.get(key);
         return e instanceof JsonPrimitive p ? p.getAsString() : "";
-    }
-
-    /** 拒む理由付きの中断。 */
-    private static final class Rejected extends RuntimeException {
-        final String docId;
-        final String reason;
-
-        Rejected(String docId, String reason, String detail) {
-            super(detail, null, false, false);
-            this.docId = docId;
-            this.reason = reason;
-        }
     }
 }

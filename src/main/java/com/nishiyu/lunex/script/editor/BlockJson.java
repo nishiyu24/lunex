@@ -10,7 +10,7 @@ import java.util.List;
  * ブロック表示の表示用データとパレットの JSON（PL-5）。ブラウザの {@code lunex-blocks-model.js} と同じ形。
  *
  * <pre>
- * ブロック: {id, k: 種類, c: 色分け, s, e: 範囲, st: 文か, rows: [[部品…]…], lc/tc/dc: 前・後ろ・中のコメント, ty: 式の型}
+ * ブロック: {id, k: 種類, c: 色分け, sh: 形（hat・c・statement・value・boolean・pattern）, s, e: 範囲, st: 文か, rows: [[部品…]…], lc/tc/dc: 前・後ろ・中のコメント, ty: 式の型}
  * 部品:     {t: "text", v, style} | {t: "name", v, node, role} | {t: "slot", role, b: ブロック|null}
  *           | {t: "body", role, list, items: [ブロック…]} | {t: "var", v, node, kind, ty, from, to}
  * パレット: {group, c, label, stmt: 文の文字|null, expr: 式の文字|null, doc: {ja, en}, sig}
@@ -26,6 +26,7 @@ final class BlockJson {
         o.addProperty("id", v.id());
         o.addProperty("k", v.kind());
         o.addProperty("c", v.category());
+        o.addProperty("sh", v.shape().id());
         o.addProperty("s", v.start());
         o.addProperty("e", v.end());
         o.addProperty("st", v.statement());

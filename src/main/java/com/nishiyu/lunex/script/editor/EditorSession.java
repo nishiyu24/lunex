@@ -1,5 +1,6 @@
 package com.nishiyu.lunex.script.editor;
 
+import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.decl.Permission;
 
@@ -88,6 +89,26 @@ public final class EditorSession {
 
     public String lockedFile() {
         return lockedFile;
+    }
+
+    /**
+     * 文書の ID（{@code ワークスペース/名前.cs}）を分ける。このセッションで開けなければ {@link EditorRefusal}（{@code bad_name}・
+     * {@code not_lunex_script}・{@code outside_workspace}・{@code locked}）。
+     */
+    String[] resolve(String docId) {
+        String[] parts = ProgramFiles.split(docId);
+        if (parts == null || parts[1].endsWith("/")) throw new EditorRefusal(docId, "bad_name", docId);
+        if (!ProgramFiles.isLunexScript(parts[1])) throw new EditorRefusal(docId, "not_lunex_script", docId);
+        if (!parts[0].equals(workspace)) throw new EditorRefusal(docId, "outside_workspace", workspace);
+        if (!lockedFile.isEmpty() && !parts[1].equals(lockedFile)) throw new EditorRefusal(docId, "locked", lockedFile);
+        return parts;
+    }
+
+    /** 名前のホスト（空なら既定）。このセッションで開けないホストなら {@code host_not_allowed}。 */
+    HostKind hostNamed(String name, String docId) {
+        if (name.isEmpty()) return kind.hosts().get(0);
+        for (HostKind h : kind.hosts()) if (h.id().equals(name)) return h;
+        throw new EditorRefusal(docId, "host_not_allowed", name);
     }
 
     /** 編集対象を切り替えた回数。 */

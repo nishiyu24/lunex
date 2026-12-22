@@ -452,6 +452,7 @@ class ScriptEditorServiceTest {
         JsonObject a = analyzeBlocks(s, "ws1/a.cs", 1, text);
         assertEquals(ScriptEditorService.viewKey(text), a.get("viewKey").getAsString());
         assertEquals("Program", a.getAsJsonObject("blocks").get("k").getAsString());
+        assertTrue(a.get("blocks").toString().contains("\"k\":\"FunctionDecl\",\"c\":\"function\",\"sh\":\"hat\""), "形の分類（PI-0）");
         JsonObject d = a.getAsJsonArray("diagnostics").get(0).getAsJsonObject();
         assertTrue(d.has("node"), "診断にブロックの ID");
         // 文字だけの解析（PL-4 のまま）にはブロックを付けない

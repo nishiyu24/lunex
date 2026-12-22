@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
  */
 public final class BlockEdit {
 
-    public sealed interface Op permits Insert, Delete, Move, Replace {
+    public sealed interface Op permits Insert, Delete, Move, Replace, Shift {
     }
 
     /** 文の並び {@code list} の {@code index} 番目の前に文（複数可）を足す。{@code index} が数と同じなら末尾。 */
@@ -44,6 +44,13 @@ public final class BlockEdit {
 
     /** ノード（式・文・型・名前）を文字で置き換える（付いたコメントは残る）。 */
     public record Replace(int node, String code) implements Op {
+    }
+
+    /**
+     * 式を別の欄へ動かす（PI-0）。{@code target} の式を {@code node} の式で置き換え、{@code node} のあった所には {@code filler} を置く
+     * （C# の欄は空にできない）。{@code node} が {@code target} の中にあれば、{@code target} ごと入れ替わる（{@code filler} は使わない）。
+     */
+    public record Shift(int node, int target, String filler) implements Op {
     }
 
     /** 結果。成功なら {@code text}（正規形）。失敗なら {@code reason} と、構文の誤りなら {@code diagnostics}（当てた後の文字の位置）。 */
@@ -78,7 +85,18 @@ public final class BlockEdit {
     private final String text;
     private final List<Splice> splices = new ArrayList<>();
 
-    private record Splice(int start, int end, String text) {
+    /** {@code placed} は書き込んだ式（型が合うかを、置いた後の文字で確かめる。PI-0）。 */
+    private record Splice(int start, int end, String text, boolean placed) {
+        Splice(int start, int end, String text) {
+            this(start, end, text, false);
+        }
+    }
+
+    /**
+     * 操作を当てた途中の結果。{@code parsed} は書式化する前の文字の構文木（変わらないか、拒んだなら null）、{@code placed} はその文字での
+     * 書き込んだ式の範囲（式を書き込む操作でなければ null）。
+     */
+    record Attempt(Result result, Parser.Result parsed, Span placed) {
     }
 
     private static final class Failed extends RuntimeException {
@@ -97,6 +115,10 @@ public final class BlockEdit {
 
     /** 操作を当てる。 */
     public static Result apply(BlockTree tree, Op op) {
+        return attempt(tree, op).result();
+    }
+
+    static Attempt attempt(BlockTree tree, Op op) {
         BlockEdit e = new BlockEdit(tree);
         try {
             switch (op) {
@@ -104,9 +126,10 @@ public final class BlockEdit {
                 case Delete del -> e.delete(del);
                 case Move mv -> e.move(mv);
                 case Replace rep -> e.replace(rep);
+                case Shift sh -> e.shift(sh);
             }
         } catch (Failed f) {
-            return Result.fail(f.reason, f.getMessage());
+            return new Attempt(Result.fail(f.reason, f.getMessage()), null, null);
         }
         return e.finish();
     }
@@ -160,7 +183,24 @@ public final class BlockEdit {
             case TypeNode t -> code = type(rep.code());
             default -> throw new Failed(NOT_EDITABLE, BlockTree.kindName(n));
         }
-        splices.add(new Splice(span.start(), span.end(), code));
+        splices.add(new Splice(span.start(), span.end(), code, n instanceof Expr));
+    }
+
+    private void shift(Shift sh) {
+        Expr from = slotted(sh.node());
+        Expr to = slotted(sh.target());
+        if (tree.within(to, from)) throw new Failed(BAD_TARGET, "into itself");
+        String moved = text.substring(from.span().start(), from.span().end());
+        splices.add(new Splice(to.span().start(), to.span().end(), expressionAt(to, moved), true));
+        if (!tree.within(from, to)) splices.add(new Splice(from.span().start(), from.span().end(), expressionAt(from, sh.filler())));
+    }
+
+    /** 欄にある式（名前だけを書く位置は除く）。 */
+    private Expr slotted(int id) {
+        Node n = tree.node(id);
+        if (n == null) throw new Failed(UNKNOWN_NODE, String.valueOf(id));
+        if (!(n instanceof Expr e) || tree.isNamePosition(e)) throw new Failed(NOT_EDITABLE, BlockTree.kindName(n));
+        return e;
     }
 
     // ==========================================
@@ -365,9 +405,9 @@ public final class BlockEdit {
     // 仕上げ
     // ==========================================
 
-    private Result finish() {
+    private Attempt finish() {
         if (splices.isEmpty()) {
-            return Result.ok(Formatter.format(tree.program()));
+            return new Attempt(Result.ok(Formatter.format(tree.program())), null, null);
         }
         List<Splice> sorted = new ArrayList<>(splices);
         sorted.sort(Comparator.comparingInt(Splice::start).thenComparingInt(Splice::end));
@@ -384,11 +424,17 @@ public final class BlockEdit {
             sb.replace(s.start(), s.end(), s.text());
         }
         String attempted = sb.toString();
+        Span placed = null;
+        int delta = 0;
+        for (Splice s : sorted) {
+            if (s.placed()) placed = new Span(s.start() + delta, s.start() + delta + s.text().length());
+            delta += s.text().length() - (s.end() - s.start());
+        }
         Parser.Result r = Parser.parse(new Source(tree.source().name(), attempted));
         if (r.hasErrors()) {
             List<Diagnostic> errors = r.diagnostics().stream().filter(Diagnostic::isError).toList();
-            return new Result(null, SYNTAX, firstMessage(r), errors, attempted);
+            return new Attempt(new Result(null, SYNTAX, firstMessage(r), errors, attempted), null, null);
         }
-        return Result.ok(Formatter.format(r.program()));
+        return new Attempt(Result.ok(Formatter.format(r.program())), r, placed);
     }
 }
