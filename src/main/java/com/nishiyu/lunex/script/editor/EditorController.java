@@ -13,6 +13,7 @@ import com.nishiyu.lunex.script.lang.edit.BlockView;
 import com.nishiyu.lunex.script.lang.edit.Completion;
 import com.nishiyu.lunex.script.lang.edit.Hover;
 import com.nishiyu.lunex.script.lang.edit.Refactor;
+import com.nishiyu.lunex.script.lang.edit.SignatureEdit;
 import com.nishiyu.lunex.script.lang.edit.RootLayout;
 
 import java.util.ArrayList;
@@ -23,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -523,8 +525,20 @@ public final class EditorController {
      * （{@code detail} はその名前）で拒む。利用者に確かめてから {@link #renameEverywhere} を呼ぶ。
      */
     public CompletableFuture<Edited> rename(String docId, int node, String name) {
+        return here(docId, (t, tree) -> services.engine.rename(t, tree, node, name));
+    }
+
+    /**
+     * メソッドの引数を足す・消す・並べ替え、ラベルを変える（PK-3）。{@code node} は宣言か、メソッドの名前。呼び出しもすべて直す。ほかのファイルも
+     * 変わるなら、{@link #rename} と同じく {@code other_files} で拒む。確かめてから {@link #reshapeEverywhere} を呼ぶ。
+     */
+    public CompletableFuture<Edited> reshape(String docId, int node, SignatureEdit.Change change) {
+        return here(docId, (t, tree) -> services.engine.reshape(t, tree, node, change));
+    }
+
+    private CompletableFuture<Edited> here(String docId, BiFunction<EditorEngine.Target, BlockTree, Refactor.Everywhere> work) {
         return run(docId, (doc, a) -> {
-            Refactor.Everywhere e = services.engine.rename(target(doc), a.tree(), node, name);
+            Refactor.Everywhere e = work.apply(target(doc), a.tree());
             if (!e.ok()) return Plan.refuse(e.reason(), e.detail());
             List<String> others = e.others(doc.path);
             if (!others.isEmpty()) return Plan.refuse("other_files", String.join(", ", others));
@@ -542,6 +556,15 @@ public final class EditorController {
      * 開いている文書の文字だけを戻す。
      */
     public CompletableFuture<Edited> renameEverywhere(String docId, int node, String name) {
+        return everywhere(docId, (t, tree) -> services.engine.rename(t, tree, node, name));
+    }
+
+    /** {@link #reshape} をすべてのファイルに行い、まとめて保存する（PK-3）。約束は {@link #renameEverywhere} と同じ。 */
+    public CompletableFuture<Edited> reshapeEverywhere(String docId, int node, SignatureEdit.Change change) {
+        return everywhere(docId, (t, tree) -> services.engine.reshape(t, tree, node, change));
+    }
+
+    private CompletableFuture<Edited> everywhere(String docId, BiFunction<EditorEngine.Target, BlockTree, Refactor.Everywhere> work) {
         Document doc = documents.get(docId);
         if (doc == null) return CompletableFuture.completedFuture(Edited.refused("unknown_document", docId));
         if (!doc.isCurrent()) return CompletableFuture.completedFuture(Edited.refused("stale_view", ""));
@@ -566,7 +589,7 @@ public final class EditorController {
             }
             try {
                 List<Source> now = EditorEngine.usable(doc.workspace, sources);
-                Refactor.Everywhere e = services.engine.rename(new EditorEngine.Target(context(doc), doc.workspace, doc.path, now), tree, node, name);
+                Refactor.Everywhere e = work.apply(new EditorEngine.Target(context(doc), doc.workspace, doc.path, now), tree);
                 if (!e.ok()) {
                     reply.accept(() -> Edited.refused(e.reason(), e.detail()));
                     return;
@@ -624,7 +647,15 @@ public final class EditorController {
 
     /** 関数への切り出し（並び {@code list} の {@code from}〜{@code to} 番目）。 */
     public CompletableFuture<Edited> extract(String docId, String list, int from, int to, String name) {
-        return run(docId, (doc, a) -> refactored(services.engine.extract(target(doc), a.tree(), list, from, to, name),
+        return makeBlock(docId, list, from, to, name, null);
+    }
+
+    /**
+     * 「ブロックにする」（PK-3）: 切り出した関数にラベルを付ける。ラベルにない引数は後ろに足す。{@code label} が null なら、ラベルのない
+     * ただの関数。
+     */
+    public CompletableFuture<Edited> makeBlock(String docId, String list, int from, int to, String name, String label) {
+        return run(docId, (doc, a) -> refactored(services.engine.extract(target(doc), a.tree(), list, from, to, name, label),
                 after -> BlockRoots.extracted(a.tree(), after, list)));
     }
 

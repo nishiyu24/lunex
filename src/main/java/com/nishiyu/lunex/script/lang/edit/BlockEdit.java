@@ -417,6 +417,17 @@ public final class BlockEdit {
         return inOperator && !s.matches("\\w+(\\.\\w+)*") ? "(" + s + ")" : s;
     }
 
+    /** 式 1 つでなければ、その理由（正しければ null。PK-3）。 */
+    static String expressionProblem(String code) {
+        try {
+            expression(code, false);
+            Expr e = argument(code);
+            return e instanceof NamedArg || e instanceof OutArg || e instanceof DeclExpr ? "one expression expected" : null;
+        } catch (Failed f) {
+            return f.getMessage();
+        }
+    }
+
     /** パターン 1 つか（PC-6b）。{@code inPattern} なら括弧で囲む（前後の and・or と結び付かないように）。 */
     private static String pattern(String code, boolean inPattern) {
         if (code == null || code.isBlank()) throw new Failed(BAD_CODE, "empty");

@@ -1810,6 +1810,12 @@ class CSharpRunTest {
         assertSameAsDotNet(ScriptLibraryTest.RUN_CASES, "library");
     }
 
+    /** 引数を並べ替えた・足した後のプログラム（PK-3）。名前付き引数の評価の順が C# と同じ。 */
+    @Test
+    void rewrittenCallsPrintTheSameAsDotNet() throws IOException {
+        assertSameAsDotNet(ScriptSignatureTest.rewritten(), "signature");
+    }
+
     @Test
     void classMembersPrintTheSameAsDotNet() throws IOException {
         assertSameAsDotNet(MEMBER_CASES, "member");

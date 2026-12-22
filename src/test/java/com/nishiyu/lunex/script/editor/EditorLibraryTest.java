@@ -8,6 +8,7 @@ import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.edit.BlockDrop;
 import com.nishiyu.lunex.script.lang.edit.BlockTree;
+import com.nishiyu.lunex.script.lang.edit.SignatureEdit;
 import com.nishiyu.lunex.script.lang.edit.RootLayout;
 import com.nishiyu.lunex.script.lang.syntax.Ast;
 import org.junit.jupiter.api.BeforeEach;
@@ -375,6 +376,103 @@ class EditorLibraryTest {
         editor.delete("ws1/lib/Storage.cs");
         settle();
         assertEquals(List.of(), user.ownBlocks(), "消すとパレットからも消える");
+    }
+
+    // ==========================================
+    // ブロックにする・引数の変更（PK-3）
+    // ==========================================
+
+    private static SignatureEdit.Change signature(String label, SignatureEdit.Param... params) {
+        return new SignatureEdit.Change(List.of(params), label);
+    }
+
+    private static final SignatureEdit.Param N = new SignatureEdit.Keep(0);
+
+    /** 終了条件: 引数を変えると、使っているほかのプログラムも一緒に直り、どれもそのまま動く。直せなければ何も変えない。 */
+    @Test
+    void changingAHelperSignatureFixesEveryProgramAndSavesTogether() {
+        EditorController.Document user = open("ws1/a.cs");
+        EditorController.Document lib = open("ws1/lib/Storage.cs");
+        int half = ident(STORAGE, "Half", 0);
+        var add = signature("{n} を {by} で割る", N, new SignatureEdit.Add("int", "by", "2", null));
+        EditorController.Edited ask = done(editor.reshape("ws1/lib/Storage.cs", half, add));
+        assertEquals("other_files", ask.reason());
+        assertEquals("a.cs", ask.detail());
+        assertEquals(List.of(), store.saves);
+        assertFalse(lib.isDirty());
+
+        store.files.put("ws1/b.cs", program("MachineScript", "Func<int, int> f = Storage.Half;\nConsole.WriteLine(f(1));"));
+        EditorController.Edited value = done(editor.reshapeEverywhere("ws1/lib/Storage.cs", half, add));
+        assertEquals("used_as_value", value.reason());
+        assertTrue(value.detail().startsWith("b.cs:3:"), value.detail());
+        assertEquals(List.of(), store.saves, "1 つでも直せなければ、どのファイルも変えない");
+        store.files.remove("ws1/b.cs");
+
+        EditorController.Edited r = done(editor.reshapeEverywhere("ws1/lib/Storage.cs", half, add));
+        assertTrue(r.ok(), r.reason() + r.detail());
+        assertEquals(Set.of("ws1/a.cs", "ws1/lib/Storage.cs"), Set.copyOf(store.saves));
+        assertEquals(USER.replace("Half(Storage.Max)", "Half(Storage.Max, 2)"), user.text());
+        assertTrue(lib.text().contains("    [Block(\"{n} を {by} で割る\")]\n    public static int Half(int n, int by)"), lib.text());
+        for (EditorController.Document d : List.of(user, lib)) {
+            assertFalse(d.isDirty());
+            assertEquals(store.files.get(d.id()), d.text());
+            assertEquals(List.of(), d.diagnostics());
+        }
+        assertEquals(List.of("Storage:Storage.Half"), labels(user.ownBlocks()), "パレットにも出る");
+        assertEquals("[n] を [by] で割る", user.ownBlocks().get(0).heading(true));
+
+        // ラベルだけなら、ほかのファイルは変わらないので、確かめずにできる
+        EditorController.Edited label = done(editor.reshape("ws1/lib/Storage.cs", ident(lib.text(), "Half", 0),
+                signature("", N, new SignatureEdit.Keep(1))));
+        assertTrue(label.changed(), label.reason() + label.detail());
+        assertFalse(lib.text().contains("[Block"));
+        assertTrue(editor.undo("ws1/lib/Storage.cs"));
+        assertTrue(lib.text().contains("[Block"));
+    }
+
+    @Test
+    void makingABlockPutsItInThePalette() {
+        EditorController.Document other = open("ws1/other.cs");
+        BlockTree t = EditorEngine.tree("other.cs", other.text());
+        String list = t.lists().stream().filter(l -> l.kind() == BlockTree.ListKind.BLOCK).findFirst().orElseThrow().ref();
+        assertEquals("bad_label", done(editor.makeBlock("ws1/other.cs", list, 0, 0, "Show", "{x}")).reason());
+        assertFalse(other.isDirty());
+        assertTrue(done(editor.makeBlock("ws1/other.cs", list, 0, 0, "Show", "1 を出す")).changed());
+        assertTrue(other.text().contains("[Block(\"1 を出す\")]\n    void Show()"), other.text());
+        assertEquals(List.of("own:Show"), labels(other.ownBlocks()));
+        assertTrue(editor.undo("ws1/other.cs"));
+        assertEquals(OTHER, other.text());
+    }
+
+    @Test
+    void theBrowserProtocolChangesSignatures() {
+        ScriptEditorService service = new ScriptEditorService(() -> LEDGER, store, 300);
+        EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "");
+        String lib = "ws1/lib/Storage.cs";
+        ask(service, s, "script_open", "docId", lib);
+        ask(service, s, "script_open", "docId", "ws1/other.cs");
+        JsonObject req = com.google.gson.JsonParser.parseString("""
+                {"action": "script_refactor", "docId": "ws1/lib/Storage.cs", "version": 1, "kind": "signature",
+                 "params": [{"type": "int", "name": "by", "value": "2"}, {"keep": 0}, {"type": "bool", "name": "loud", "default": "false"}]}
+                """).getAsJsonObject();
+        req.addProperty("text", STORAGE);
+        req.addProperty("node", ident(STORAGE, "Half", 0));
+        JsonObject refused = service.handle(s, req);
+        assertEquals("other_files", refused.get("reason").getAsString(), refused.toString());
+        req.addProperty("everywhere", true);
+        JsonObject ok = service.handle(s, req);
+        assertEquals("script_refactored", ok.get("type").getAsString(), ok.toString());
+        assertEquals("[\"a.cs\",\"lib/Storage.cs\"]", ok.get("files").toString());
+        assertTrue(store.files.get(lib).contains("Half(int by, int n, bool loud = false)"), store.files.get(lib));
+        assertEquals(USER.replace("Half(Storage.Max)", "Half(2, Storage.Max)"), store.files.get("ws1/a.cs"));
+        req.remove("params");
+        assertEquals("script_error", service.handle(s, req).get("type").getAsString());
+
+        BlockTree t = EditorEngine.tree("other.cs", OTHER);
+        String list = t.lists().stream().filter(l -> l.kind() == BlockTree.ListKind.BLOCK).findFirst().orElseThrow().ref();
+        JsonObject block = ask(service, s, "script_refactor", "docId", "ws1/other.cs", "version", 1, "text", OTHER, "kind", "extract", "list", list, "from", 0, "to", 0,
+                "name", "Show", "label", "出す");
+        assertTrue(block.get("text").getAsString().contains("[Block(\"出す\")]"), block.toString());
     }
 
     // ==========================================

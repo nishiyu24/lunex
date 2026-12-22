@@ -16,6 +16,7 @@ import com.nishiyu.lunex.script.lang.edit.BlockView;
 import com.nishiyu.lunex.script.lang.edit.Completion;
 import com.nishiyu.lunex.script.lang.edit.Hover;
 import com.nishiyu.lunex.script.lang.edit.Refactor;
+import com.nishiyu.lunex.script.lang.edit.SignatureEdit;
 import com.nishiyu.lunex.script.lang.syntax.Parser;
 import com.nishiyu.lunex.script.lang.types.Declarations;
 
@@ -167,15 +168,23 @@ public final class EditorEngine {
     private record SharedKey(ScriptLedger.Context ctx, List<Source> files) {
     }
 
-    /** 関数への切り出し。名前解決は表示に使った構文木そのものに対して行う（ID と参照の対応を保つ）。 */
-    public Refactor.Result extract(Target t, BlockTree tree, String list, int from, int to, String name) {
+    /**
+     * 関数への切り出し。{@code label} があれば「ブロックにする」（PK-3。null ならただの関数）。名前解決は表示に使った構文木そのものに対して
+     * 行う（ID と参照の対応を保つ）。
+     */
+    public Refactor.Result extract(Target t, BlockTree tree, String list, int from, int to, String name, String label) {
         Declarations decls = declarations(t.ctx());
-        return Refactor.extract(tree, LunexScript.analyzeFile(tree.parsed(), t.files(), decls).check(), t.files(), decls, list, from, to, name);
+        return Refactor.extract(tree, LunexScript.analyzeFile(tree.parsed(), t.files(), decls).check(), t.files(), decls, list, from, to, name, label);
     }
 
     /** 名前の変更。補助クラスの名前なら、使っているほかのファイルの新しい文字も返す（{@link Refactor#renameAll}）。 */
     public Refactor.Everywhere rename(Target t, BlockTree tree, int node, String name) {
         return Refactor.renameAll(tree, t.files(), p -> declarations(contextOf(p, t.ctx())), node, name);
+    }
+
+    /** 引数とラベルの変更（PK-3。{@link SignatureEdit}）。補助クラスのメソッドなら、使っているほかのファイルの新しい文字も返す。 */
+    public Refactor.Everywhere reshape(Target t, BlockTree tree, int node, SignatureEdit.Change change) {
+        return SignatureEdit.apply(tree, t.files(), p -> declarations(contextOf(p, t.ctx())), node, change);
     }
 
     /** ファイルのホスト（基底のクラスで決まる）の条件。補助クラスなど、決まらなければ {@code ctx}。 */

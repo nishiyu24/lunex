@@ -19,7 +19,9 @@ import com.nishiyu.lunex.script.lang.edit.Completion;
 import com.nishiyu.lunex.script.lang.edit.Hover;
 import com.nishiyu.lunex.script.lang.edit.Ranges;
 import com.nishiyu.lunex.script.lang.edit.Refactor;
+import com.nishiyu.lunex.script.lang.edit.SignatureEdit;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +31,7 @@ import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -47,7 +50,7 @@ import java.util.function.Supplier;
  *   <tr><td>{@code script_close}</td><td>{@code docId}</td><td>{@code script_closed}</td></tr>
  *   <tr><td>{@code script_apply}</td><td>{@code docId}、{@code version}、{@code text}、{@code viewKey}、{@code op}</td>
  *       <td>{@code script_applied}（書式化した文字・診断・ブロック）か {@code script_apply_rejected}（PL-5）</td></tr>
- *   <tr><td>{@code script_refactor}</td><td>同上と {@code kind}（{@code extract}・{@code rename}）</td>
+ *   <tr><td>{@code script_refactor}</td><td>同上と {@code kind}（{@code extract}・{@code rename}・{@code signature}（PK-3））</td>
  *       <td>{@code script_refactored} か {@code script_refactor_rejected}（PL-5）</td></tr>
  * </table>
  *
@@ -274,8 +277,16 @@ public final class ScriptEditorService {
         if (tree == null) return stale(res);
         Refactor.Result r = switch (str(req, "kind")) {
             case "extract" -> engine.extract(target(session, doc), tree, str(req, "list"), integer(req, "from", doc.docId),
-                    integer(req, "to", doc.docId), str(req, "name"));
-            case "rename" -> rename(session, doc, tree, integer(req, "node", doc.docId), str(req, "name"), str(req, "everywhere").equals("true"), res);
+                    integer(req, "to", doc.docId), str(req, "name"), req.has("label") ? str(req, "label") : null);
+            case "rename" -> {
+                int node = integer(req, "node", doc.docId);
+                yield everywhere(session, doc, tree, t -> engine.rename(t, tree, node, str(req, "name")), str(req, "everywhere").equals("true"), res);
+            }
+            case "signature" -> {
+                int node = integer(req, "node", doc.docId);
+                SignatureEdit.Change change = change(doc.docId, req);
+                yield everywhere(session, doc, tree, t -> engine.reshape(t, tree, node, change), str(req, "everywhere").equals("true"), res);
+            }
             default -> throw new EditorRefusal(doc.docId, "bad_request", "kind");
         };
         if (!r.ok()) {
@@ -289,13 +300,29 @@ public final class ScriptEditorService {
     }
 
     /**
-     * 名前の変更。ほかのファイルも変わるなら {@code other_files}（{@code detail} はその名前）で拒み、{@code everywhere: true} を付けた要求で、
+     * 引数の変更（PK-3）。{@code params} は新しい並びで、{@code {keep: 番号}} か {@code {type, name, value?, default?}}。{@code label} は
+     * 新しいラベル（なければ今のものを引数に合わせる。空ならブロックをやめる）。
+     */
+    private static SignatureEdit.Change change(String docId, JsonObject req) {
+        if (!(req.get("params") instanceof JsonArray params)) throw new EditorRefusal(docId, "bad_request", "params");
+        List<SignatureEdit.Param> out = new ArrayList<>();
+        for (JsonElement e : params) {
+            if (!(e instanceof JsonObject o)) throw new EditorRefusal(docId, "bad_request", "params");
+            out.add(o.has("keep") ? new SignatureEdit.Keep(integer(o, "keep", docId))
+                    : new SignatureEdit.Add(str(o, "type"), str(o, "name"), o.has("value") ? str(o, "value") : null, o.has("default") ? str(o, "default") : null));
+        }
+        return new SignatureEdit.Change(out, req.has("label") ? str(req, "label") : null);
+    }
+
+    /**
+     * 名前と引数の変更。ほかのファイルも変わるなら {@code other_files}（{@code detail} はその名前）で拒み、{@code everywhere: true} を付けた要求で、
      * すべてのファイルをまとめて保存する（PC-7b）。このファイルに未保存の変更があれば {@code unsaved}。応答には、このファイルの新しい版
      * （{@code revision}）と変えたファイル（{@code files}）が付く。
      */
-    private Refactor.Result rename(EditorSession session, EditorSession.Doc doc, BlockTree tree, int node, String name, boolean everywhere, JsonObject res) {
+    private Refactor.Result everywhere(EditorSession session, EditorSession.Doc doc, BlockTree tree, Function<EditorEngine.Target, Refactor.Everywhere> work,
+                                       boolean everywhere, JsonObject res) {
         refresh(session, doc);
-        Refactor.Everywhere e = engine.rename(target(session, doc), tree, node, name);
+        Refactor.Everywhere e = work.apply(target(session, doc));
         if (!e.ok()) return Refactor.Result.fail(e.reason(), e.detail());
         List<String> others = e.others(doc.path);
         if (others.isEmpty()) return Refactor.Result.ok(e.texts().get(doc.path));

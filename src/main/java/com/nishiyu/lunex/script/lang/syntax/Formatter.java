@@ -213,6 +213,7 @@ public final class Formatter {
                 if (!f.property) params(f, f.params);
                 write(" ");
                 if (f.body instanceof Block b) {
+                    leadingInline(b); // 引数のない () の中のコメントもここに付く
                     block(b);
                 } else {
                     write("=> ");

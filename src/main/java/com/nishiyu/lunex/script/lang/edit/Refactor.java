@@ -50,6 +50,10 @@ import java.util.regex.Pattern;
  * </ul>
  * {@code await} を含めば {@code async Task} の関数にし、{@code await 名前(…);} で呼ぶ。
  *
+ * <p>ラベルを渡せば「ブロックにする」（PK-3）: 切り出した関数に {@code [Block("…")]} を付ける。ラベルにない引数は後ろに足す。補助クラスでは、
+ * ほかのプログラムのパレットにも出るように {@code public} にする。ラベルが正しくなければ {@code bad_label}、クラスのメソッドにできない場所
+ * （record の中）なら {@code block_place}。
+ *
  * <p><b>名前の変更</b>: 宣言と、それを指す参照をすべて変える。変えた後に、どの参照も同じ宣言を指し、診断が変わらないことを確かめる
  * （外側の名前を隠す・隠される名前は {@code captured}）。
  */
@@ -85,6 +89,12 @@ public final class Refactor {
 
     /** {@code files} は同じワークスペースのファイル（補助クラスを使う文も切り出せる。PC-7b）。 */
     public static Result extract(BlockTree tree, CheckResult check, List<Source> files, Declarations decls, String listRef, int from, int to, String name) {
+        return extract(tree, check, files, decls, listRef, from, to, name, null);
+    }
+
+    /** {@code label} は自作ブロックのラベル（null ならブロックにしない）。 */
+    public static Result extract(BlockTree tree, CheckResult check, List<Source> files, Declarations decls, String listRef, int from, int to, String name,
+                                 String label) {
         BlockTree.StmtList list = tree.list(listRef);
         if (list == null) return Result.fail(BlockEdit.UNKNOWN_LIST, listRef);
         if (from < 0 || to < from || to >= list.items().size()) return Result.fail(BlockEdit.BAD_INDEX, from + ".." + to);
@@ -132,6 +142,13 @@ public final class Refactor {
         String body = text.substring(region.start(), region.end());
         List<String> args = new ArrayList<>();
         for (Symbol sym : outer.keySet()) args.add(sym.name());
+        String attribute = "";
+        if (label != null) {
+            if (!(tree.parent(top) instanceof ClassDecl)) return Result.fail("block_place", "");
+            Result completed = SignatureEdit.label(label, args);
+            if (!completed.ok()) return completed;
+            attribute = "[Block(" + Formatter.quote(completed.text()) + ")]\n" + (LunexScript.isLibrary(tree.parsed()) ? "public " : "");
+        }
         String call = (async[0] ? "await " : "") + name + "(" + String.join(", ", args) + ");";
 
         Result first = null;
@@ -153,7 +170,7 @@ public final class Refactor {
             // static のメソッドから切り出したら static にする（インスタンスのメンバーを使えないのは元と同じ）
             // フィールドの初期値のラムダからなら static（初期値からインスタンスのメソッドは使えない）
             String head = top instanceof FunctionDecl tf && Ast.has(tf.modifiers, Modifier.STATIC) || top instanceof Ast.VarDecl ? "static " : "";
-            String fn = head + (async[0] ? "async Task " : "void ") + name + "(" + String.join(", ", params) + ") {\n" + body + "\n}";
+            String fn = attribute + head + (async[0] ? "async Task " : "void ") + name + "(" + String.join(", ", params) + ") {\n" + body + "\n}";
             Span topSpan = BlockTree.fullSpan(top);
             StringBuilder sb = new StringBuilder(text);
             sb.insert(topSpan.end(), "\n\n" + fn);
@@ -374,7 +391,7 @@ public final class Refactor {
     }
 
     /** 1 つのファイルから見た検査の結果と、その中のファイルごとの構文木。 */
-    private record View(LunexScript.Analysis analysis, BlockTree own, Map<String, BlockTree> trees) {
+    record View(LunexScript.Analysis analysis, BlockTree own, Map<String, BlockTree> trees) {
         static View of(Parser.Result parsed, List<Source> files, Declarations decls) {
             LunexScript.Analysis a = LunexScript.analyzeFile(parsed, files, decls);
             BlockTree own = BlockTree.of(a.syntax());
@@ -487,7 +504,7 @@ public final class Refactor {
         return sb.toString();
     }
 
-    private static List<String> codes(List<Diagnostic> diags) {
+    static List<String> codes(List<Diagnostic> diags) {
         List<String> out = new ArrayList<>();
         for (Diagnostic d : diags) out.add(d.code().id());
         return out;

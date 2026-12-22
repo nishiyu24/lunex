@@ -632,6 +632,13 @@ class ScriptSyntaxTest {
         assertEquals("foo is not declared", d.message(Locale.ENGLISH));
     }
 
+    /** 引数のない () の中と、本体の前のコメントも残る（PK-3 で直した）。 */
+    @Test
+    void commentsBeforeAMethodBodyAreKept() {
+        assertEquals("void f() /* a */ {\n    g();\n}\n", assertRoundTrip("void f(/* a */) {\n    g();\n}\n"));
+        assertEquals("void f(int x) /* b */ {\n    g();\n}\n", assertRoundTrip("void f(int x) /* b */ {\n    g();\n}\n"));
+    }
+
     @Test
     void emptyAndCommentOnlyPrograms() {
         assertEquals("", Formatter.format(parseClean("").program()));
