@@ -281,6 +281,10 @@ public final class Compiler {
                 if (tp.designation != null) declareIn(tp.designation, fn);
                 return;
             }
+            case Ast.ThisExpr t -> {
+                refs.add(new Object[]{walkSelf, fn});
+                return;
+            }
             case Ident id -> {
                 Symbol s = check.resolutions().get(id);
                 if (s != null) refs.add(new Object[]{s.record() != null ? walkSelf : s, fn});
@@ -377,9 +381,21 @@ public final class Compiler {
         }
         Set<Symbol> done = new HashSet<>();
         for (Symbol s : consts.keySet()) initConst(s, consts, done);
+        // C# と同じく、static のフィールドを（書いた順に）インスタンスのフィールドより先に初期化する。先に全部を既定値で埋めておき、
+        // 後ろの static を読んだ初期値は既定値を受け取る（PC-6i。static がなければ何も足さない）
+        List<Declarator> statics = new ArrayList<>();
+        List<Declarator> fields = new ArrayList<>();
         for (Stmt s : members) {
-            if (s instanceof VarDecl v && v.kind != VarKind.CONST) for (Declarator d : v.declarators) initField(d);
+            if (s instanceof VarDecl v && v.kind != VarKind.CONST) (Ast.has(v.modifiers, Modifier.STATIC) ? statics : fields).addAll(v.declarators);
         }
+        for (Declarator d : statics) {
+            if (d.init == null) continue; // 下で既定値を入れる
+            out().span = d.span();
+            emitDefault(symbol(d.name).type());
+            store(symbol(d.name));
+        }
+        for (Declarator d : statics) initField(d);
+        for (Declarator d : fields) initField(d);
         out().emit(Op.NULL);
         out().emit(Op.RETURN);
         finish(init, "<module>", 0, false);
@@ -1440,8 +1456,10 @@ public final class Compiler {
                     out().emit(Op.GET_PROPERTY, name(s.name()));
                 } else {
                     load(s);
+                    if (s.computed()) out().emit(Op.CALL, 0); // 式のプロパティ（PC-6i）
                 }
             }
+            case Ast.ThisExpr t -> load(self());
             case NumberLit n -> {
                 if (n.integer) out().emit(Op.INT, (int) n.intValue);
                 else out().emit(Op.CONST, constant(n.value));

@@ -321,9 +321,17 @@ final class BlockCaptions {
         Lines l = new Lines().words(modifiers(v.modifiers), modifiers(v.modifiers));
         boolean fixed = v.kind == VarKind.CONST;
         if (fixed) l.words("変わらない値 ", "constant ");
+        else if (v.property()) l.words("プロパティ ", "property ");
         else l.words("変数 ", "variable ");
         l.piece(p.take("var"));
         if (v.type != null) l.write("（{type}）", " ({type})", at(p, "type"));
+        if (v.property()) {
+            java.util.List<Ast.Accessor> a = v.declarators.get(0).accessors;
+            if (a.size() == 1) l.words("（読むだけ）", " (read only)");
+            for (Ast.Accessor x : a) {
+                if (!x.modifiers().isEmpty()) l.words("（" + (x.set() ? "set" : "get") + " は " + modifiers(x.modifiers()).trim() + "）", " (" + modifiers(x.modifiers()) + (x.set() ? "set" : "get") + ")");
+            }
+        }
         String gap = v.type == null ? " " : "";
         if (v.declarators.get(0).init == null) return l.words(gap + "を作る", "").done();
         return l.write(gap + (fixed ? "を {init} と決める" : "を {init} で作る"), fixed ? " is {init}" : " starting at {init}", at(p, "init")).done();
@@ -333,6 +341,10 @@ final class BlockCaptions {
         Lines l = new Lines();
         Ref result = p.take("type");
         Ref name = p.take("var");
+        if (f.property) {
+            return l.words(modifiers(f.modifiers) + "プロパティ ", modifiers(f.modifiers) + "property ").piece(name).words("（", " (").piece(result)
+                    .words("）は ", ") is ").piece(p.take("body")).done();
+        }
         if (f.name.name.equals(Declarations.ENTRY_NAME) && tree.parent(f) instanceof ClassDecl) {
             // 入口。形はホストが決めているので、使える値だけを見せる
             l.words("プログラムを始めたとき", "when the program starts");
@@ -461,7 +473,7 @@ final class BlockCaptions {
         Type t = check.typeOf(e);
         if (t == null && e instanceof Ident id) {
             Symbol s = check.resolutions().get(id);
-            t = s == null ? null : s.type();
+            t = s == null ? null : s.valueType();
         }
         return t != null && Types.isNullable(t) && t != Types.NULL ? Types.nonNull(t) : t;
     }

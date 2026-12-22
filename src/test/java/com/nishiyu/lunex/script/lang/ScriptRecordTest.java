@@ -97,7 +97,8 @@ class ScriptRecordTest {
         cases.put(new String[]{"int G() => 1; record W(int X) { public int F() => G(); }", ""}, "instance_from_record");
         cases.put(new String[]{"record W(int X) { public void F() { echo(\"a\"); } }", ""}, "instance_from_record");
         cases.put(new String[]{"int n = 1; record W(int X) { public void F() { n = 2; } }", ""}, "instance_from_record");
-        cases.put(new String[]{"record W(int X) { public int F() => this.X; }", ""}, "unsupported_this");
+        cases.put(new String[]{"record W(int X) { public int F() => this.Y; }", ""}, "unknown_property");
+        cases.put(new String[]{"record W(int X) { public int Twice => X * 2; }", ""}, "record_member");
         cases.put(new String[]{w + "public W Get() => new W(1, 2);", ""}, "inconsistent_accessibility");
         cases.put(new String[]{"enum E { A } public record W(E X);", ""}, "inconsistent_accessibility");
         cases.put(new String[]{"record V(int X); public record W(int X) { public V? F() => null; }", ""}, "inconsistent_accessibility");

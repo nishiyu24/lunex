@@ -136,11 +136,20 @@ public final class AstDump {
             case Declarator d -> {
                 open("decl");
                 child(d.name);
+                if (d.accessors != null) {
+                    sb.append(' ');
+                    open("accessors");
+                    for (Ast.Accessor a : d.accessors) {
+                        mods(a.modifiers());
+                        atom(a.set() ? "set" : "get");
+                    }
+                    close();
+                }
                 child(d.init);
                 close();
             }
             case FunctionDecl f -> {
-                open(f.async ? "async-function" : "function");
+                open(f.property ? "property" : f.async ? "async-function" : "function");
                 if (f.block != null) child(f.block);
                 mods(f.modifiers);
                 child(f.returnType);
@@ -267,7 +276,8 @@ public final class AstDump {
                 atom(Formatter.quote(e.text));
                 close();
             }
-            case Ident id -> sb.append(id.name);
+            case Ident id -> sb.append(id.text());
+            case Ast.ThisExpr t -> sb.append("this");
             case NumberLit num -> sb.append(num.raw).append(num.integer ? "" : "#d");
             case StringLit s -> sb.append(Formatter.quote(s.value));
             case CharLit c -> sb.append(Formatter.quote(c.value));

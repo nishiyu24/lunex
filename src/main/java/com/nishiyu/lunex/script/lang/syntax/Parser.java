@@ -147,6 +147,8 @@ public final class Parser {
     private int nesting;
     private int nodes;
     private Context ctx = new Context(false, false, 0, 0, false);
+    /** record の中（{@code this} は record の値。クラスの中の {@code this.x} はクラスのメンバー。PC-6i）。 */
+    private boolean inRecord;
 
     private Parser(Source source, List<Token> tokens, List<Diagnostic> diags, boolean declarationMode) {
         this.source = source;
@@ -353,6 +355,7 @@ public final class Parser {
             int close = matchingParen(after + 1);
             return close > 0 && (tokenAt(close + 1).is("{") || tokenAt(close + 1).is("=>"));
         }
+        if (!ctx.function && (follow.is("{") || follow.is("=>"))) return true; // int? X { get; set; }・int? X => …
         return follow.is("=") || follow.is(";") || follow.is(",") || follow.is("in");
     }
 
@@ -422,6 +425,13 @@ public final class Parser {
     }
 
     /** 文末の {@code ;}。なければ前の字句の直後を指して診断する。行が続いていれば文を読み直す。 */
+    /** 本体の {@code }} の後に {@code ;} は書けない（C# の CS1597）。 */
+    private void noSemicolon() {
+        if (!at(";")) return;
+        report(DiagCode.UNEXPECTED_TOKEN, cur(), "';'");
+        next();
+    }
+
     private void expectSemicolon() {
         if (eat(";")) return;
         Token t = cur();
@@ -634,7 +644,7 @@ public final class Parser {
         }
         if (at("}") || cur().kind() == Token.Kind.EOF) throw fail(DiagCode.EXPECTED, "method", cur().display());
         Stmt s = parseStatementInner();
-        if (s instanceof FunctionDecl f) {
+        if (s instanceof FunctionDecl f && !f.property) {
             return block == null ? f : fin(new FunctionDecl(from(start), block, f.modifiers, f.async, f.returnType, f.name, f.params, f.body));
         }
         if (!(s instanceof ErrorStmt)) report(DiagCode.ATTRIBUTE_PLACE, new Span(start, start + 1));
@@ -837,6 +847,16 @@ public final class Parser {
         Ident name = parseBindingName();
         if (at("<")) throw fail(DiagCode.RECORD_FORM, "generic record");
         if (!at("(")) throw fail(DiagCode.EXPECTED, "'('", cur().display());
+        boolean savedRecord = inRecord;
+        inRecord = true;
+        try {
+            return parseRecordRest(start, mods, name);
+        } finally {
+            inRecord = savedRecord;
+        }
+    }
+
+    private Stmt parseRecordRest(int start, List<Mod> mods, Ident name) {
         List<Param> params = parseParams();
         if (at(":")) throw fail(DiagCode.RECORD_FORM, ":");
         List<Stmt> members = new ArrayList<>();
@@ -864,17 +884,83 @@ public final class Parser {
         return r;
     }
 
-    /** 型の後: {@code 名前(…)} なら関数、そうでなければ変数の宣言。 */
+    /** 型の後: {@code 名前(…)} なら関数、クラスの中の {@code 名前 { get; … }}・{@code 名前 => …} ならプロパティ、そうでなければ変数の宣言。 */
     private Stmt parseDeclarationRest(int start, List<Mod> mods, TypeNode type, boolean async) {
         if (isIdent(cur()) && peek(1).is("(")) {
             Ident name = parseBindingName();
             return parseFunctionRest(start, mods, async, type, name);
         }
         if (async) fail(DiagCode.EXPECTED, "'('", peek(1).display());
+        if (isIdent(cur()) && (peek(1).is("{") || peek(1).is("=>"))) {
+            if (ctx.function) throw fail(DiagCode.PROPERTY_PLACE);
+            if (peek(1).is("{")) return parseAutoProperty(start, mods, type);
+            Ident name = parseBindingName();
+            next();
+            Expr body = withContext(new Context(true, false, 0, 0, false), () -> parseOrThrow(this::parseAssignment));
+            expectSemicolon();
+            return fin(FunctionDecl.property(from(start), mods, type, name, body));
+        }
         VarDecl v = parseDeclarators(start, mods, VarKind.TYPED, type);
         expectSemicolon();
         v.setSpan(from(start));
         return v;
+    }
+
+    /**
+     * 自動プロパティ {@code int X { get; set; }}（PC-6i）。{@code { get; }}・{@code { get; private set; }} と、後ろの初期値 {@code = 値;}
+     * も書ける。本体のあるアクセサーと {@code init} は書けない。
+     */
+    private Stmt parseAutoProperty(int start, List<Mod> mods, TypeNode type) {
+        int ds = cur().start();
+        Ident name = parseBindingName();
+        int openAt = pos;
+        int open = expect("{").start();
+        List<Ast.Accessor> accessors = new ArrayList<>();
+        boolean valid = true;
+        while (!at("}")) {
+            int as = cur().start();
+            List<Mod> access = parseModifiers();
+            Token word = cur();
+            boolean set = word.isIdent("set");
+            if (word.isIdent("init")) {
+                report(DiagCode.PROPERTY_FORM, word, "init;");
+                return unreadProperty(start, mods, type, ds, name, openAt);
+            }
+            if (!set && !word.isIdent("get")) {
+                report(DiagCode.EXPECTED, word, "get; or set;", word.display());
+                return unreadProperty(start, mods, type, ds, name, openAt);
+            }
+            next();
+            if (at("{") || at("=>")) {
+                report(DiagCode.PROPERTY_FORM, cur(), word.text() + " " + cur().text());
+                return unreadProperty(start, mods, type, ds, name, openAt);
+            }
+            expectSemicolon();
+            for (Ast.Accessor a : accessors) valid &= a.set() != set;
+            accessors.add(new Ast.Accessor(set, access, from(as)));
+        }
+        next();
+        if (!valid || accessors.stream().allMatch(Ast.Accessor::set)) report(DiagCode.PROPERTY_ACCESSORS, from(open));
+        Expr init = eat("=") ? parseAssignment() : null;
+        Declarator d = fin(new Declarator(from(ds), name, accessors, init));
+        if (init != null) expectSemicolon();
+        else noSemicolon();
+        return fin(new VarDecl(from(start), mods, VarKind.TYPED, type, List.of(d)));
+    }
+
+    /** アクセサーを読めなかったプロパティ。閉じ括弧まで読み飛ばし、読み書きできる名前として残す（使う所を続きの誤りにしない）。 */
+    private Stmt unreadProperty(int start, List<Mod> mods, TypeNode type, int nameStart, Ident name, int open) {
+        pos = open;
+        int depth = 0;
+        do {
+            if (cur().kind() == Token.Kind.EOF) break;
+            Token t = next();
+            if (t.is("{")) depth++;
+            else if (t.is("}")) depth--;
+        } while (depth > 0);
+        Expr unknown = fin(new ErrorExpr(new Span(prevEnd, prevEnd)));
+        List<Ast.Accessor> accessors = List.of(new Ast.Accessor(false, List.of(), name.span()), new Ast.Accessor(true, List.of(), name.span()));
+        return fin(new VarDecl(from(start), mods, VarKind.TYPED, type, List.of(fin(new Declarator(from(nameStart), name, accessors, unknown)))));
     }
 
     /**
@@ -904,6 +990,7 @@ public final class Parser {
         Node body;
         if (at("{")) {
             body = withContext(fnCtx, this::parseBlock);
+            if (!ctx.function) noSemicolon(); // 中の関数の後なら空の文
         } else if (eat("=>")) {
             body = withContext(fnCtx, () -> parseOrThrow(this::parseAssignment));
             expectSemicolon();
@@ -1762,7 +1849,17 @@ public final class Parser {
                         }
                         return fin(new DefaultExpr(from(start), type));
                     }
-                    case "this", "base" -> throw fail(DiagCode.UNSUPPORTED_THIS, t.text());
+                    case "this" -> {
+                        next();
+                        // クラスのメンバーの this.x は 1 つの名前として読む（this.f(…)・this.x.y も先頭はこの名前）
+                        if (!inRecord && at(".") && isIdent(peek(1))) {
+                            next();
+                            Token name = next();
+                            return fin(new Ident(from(t.start()), name.text(), true));
+                        }
+                        return fin(new ThisExpr(t.span()));
+                    }
+                    case "base" -> throw fail(DiagCode.UNSUPPORTED_BASE);
                     case "var" -> {
                         if (peek(1).is("(")) throw fail(DiagCode.DECONSTRUCTION_PLACE);
                         throw fail(DiagCode.EXPECTED, "expression", t.display());

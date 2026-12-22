@@ -544,11 +544,11 @@ class ScriptEditorServiceTest {
                 if (!item.has("stmt")) continue;
                 if (host == HostKind.AI && label.equals("return")) continue; // Node を返す main では値が要る
                 String list = body;
-                if (item.get("c").getAsString().equals("class")) {
-                    // 型の宣言はクラスの中だけ。Main の中に置こうとすると理由を返して断る
+                if (label.equals("record") || label.startsWith("property")) {
+                    // 型の宣言とプロパティはクラスの中だけ。Main の中に置こうとすると理由を返して断る
                     JsonObject inMain = apply(s, docId, version++, a, text, op("kind", "insert", "list", body, "index", 0, "code", item.get("stmt").getAsString()));
                     assertEquals("bad_code", reason(inMain), label);
-                    assertTrue(inMain.toString().contains("record_place"), inMain.toString());
+                    assertTrue(inMain.toString().contains(label.equals("record") ? "record_place" : "property_place"), inMain.toString());
                     list = members.group(1);
                 }
                 JsonObject res = apply(s, docId, version++, a, text, op("kind", "insert", "list", list, "index", 0, "code", item.get("stmt").getAsString()));
@@ -632,6 +632,9 @@ class ScriptEditorServiceTest {
             }
             assertEquals("もし true なら … でなければ", find(palette, "if … else").getAsJsonObject("title").get("ja").getAsString());
             assertEquals("もし true なら", find(palette, "if").getAsJsonObject("title").get("ja").getAsString());
+            // メソッドの中に置けないひな形も言葉で見せる（PC-6i）
+            assertEquals("プロパティ Count（int）を作る", find(palette, "property").getAsJsonObject("title").get("ja").getAsString());
+            assertEquals("property Total (int) is 0", find(palette, "property => …").getAsJsonObject("title").get("en").getAsString());
         }
         EditorSession s = new EditorSession(EditorSession.Kind.ENTITY, "biomob_1", "");
         JsonArray palette = service.handle(s, req("script_catalog", "host", "mob")).getAsJsonArray("palette");

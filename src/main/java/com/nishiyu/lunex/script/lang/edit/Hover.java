@@ -35,7 +35,7 @@ public final class Hover {
         Ast.Ident[] hit = new Ast.Ident[1];
         Completion.walk(a.syntax().program(), n -> {
             for (Ast.Node c : n.children()) parents.put(c, n);
-            if (n instanceof Ast.Ident id && id.span().start() <= offset && offset < id.span().end()) hit[0] = id;
+            if (n instanceof Ast.Ident id && id.nameSpan().start() <= offset && offset < id.nameSpan().end()) hit[0] = id;
         });
         Ast.Ident id = hit[0];
         if (id == null) return null;
@@ -55,13 +55,13 @@ public final class Hover {
         Symbol sym = a.check().resolutions().get(id);
         if (sym == null) return null;
         Type t = a.check().typeOf(id);
-        if (t == null) t = sym.type();
+        if (t == null) t = sym.valueType();
         if (t == null) return null;
         // プログラムの record の名前には項目も出す（Waypoint { int X; int Z; }。PC-6d）
         if (sym.kind() == Symbol.Kind.TYPE && sym.type() instanceof Type.TypeName n && n.type() instanceof Type.Obj o) {
             return new Info(id.span(), id.name, sym.kind().name(), o.name() + " " + Types.displayFields(o), null);
         }
         String qualified = sym.kind() == Symbol.Kind.GLOBAL ? id.name : null;
-        return new Info(id.span(), id.name, sym.kind().name(), Types.display(t), qualified);
+        return new Info(id.nameSpan(), id.name, (sym.property() ? Symbol.Kind.PROPERTY : sym.kind()).name(), Types.display(t), qualified);
     }
 }

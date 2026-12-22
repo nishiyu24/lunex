@@ -140,7 +140,13 @@ public final class ScriptInstance {
      * @throws ScriptError   一番外側の const の計算に失敗した
      */
     public static ScriptInstance create(CompiledProgram program, Natives natives, ScriptHost host, Limits limits) {
+        return create(program, natives, host, limits, 0);
+    }
+
+    /** 乱数の種を決めて作る（フィールドの初期値も乱数を使える。PC-6i）。 */
+    public static ScriptInstance create(CompiledProgram program, Natives natives, ScriptHost host, Limits limits, long seed) {
         ScriptInstance inst = blank(program, natives, host, limits);
+        inst.rng = seed;
         Closure init = new Closure(program.function(0), new Cell[0]);
         InvokeResult r = inst.invoke(init);
         if (!r.ok()) throw r.error();
@@ -191,11 +197,6 @@ public final class ScriptInstance {
 
     public boolean isStarted() {
         return started;
-    }
-
-    /** 乱数の種（{@code Random.Shared}。状態は保存される）。 */
-    public void setRandomSeed(long seed) {
-        rng = seed;
     }
 
     /**

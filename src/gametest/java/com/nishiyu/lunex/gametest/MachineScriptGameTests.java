@@ -297,16 +297,26 @@ public class MachineScriptGameTests {
         MachineHost first = start(helper, ws, """
                 public class Program : MachineScript {
                     enum Phase { Counting, Done }
-                    Phase phase = Phase.Counting;
+                    // PC-6i: プロパティ・static・初期値での呼び出し
+                    static readonly int Goal = Forty();
+                    static int Forty() => 40;
+                    static int n;
+                    int boot = Boot();
+                    Phase phase { get; set; } = Phase.Counting;
+                    bool Reached => n == Goal && this.boot == 1;
+
+                    static int Boot() {
+                        Console.WriteLine("boot");
+                        return 1;
+                    }
 
                     public override void Main() {
                         Console.WriteLine("started");
-                        int n = 0;
                         Direction facing = Direction.West;
                         Tick += () => {
                             n = n + 1;
-                            if (n == 40) {
-                                phase = Phase.Done;
+                            if (Reached) {
+                                this.phase = Phase.Done;
                                 Console.WriteLine($"forty {phase} {facing}");
                             }
                         };
@@ -315,7 +325,7 @@ public class MachineScriptGameTests {
                 """);
         var registries = helper.getLevel().registryAccess();
         helper.runAfterDelay(15, () -> {
-            helper.assertTrue(first.isRunning() && logged(first, "started"), "動いている: " + first.log());
+            helper.assertTrue(first.isRunning() && logged(first, "started") && logged(first, "boot"), "動いている: " + first.log());
             SimpleMachineBlockEntity old = first.machine();
             CompoundTag saved = old.saveWithFullMetadata(registries);
             helper.assertTrue(saved.contains("LunexScript"), "実行状態を NBT に書く");
@@ -328,8 +338,8 @@ public class MachineScriptGameTests {
             helper.assertTrue(second != first, "新しいホスト");
             helper.succeedWhen(() -> {
                 helper.assertTrue(second.isRunning(), "続きから動く: " + second.log());
-                helper.assertTrue(logged(second, "forty Done West"), "変数 n が続きから数え、enum の値も戻る（PC-6a）: " + second.log());
-                helper.assertTrue(!logged(second, "started"), "main をやり直さない: " + second.log());
+                helper.assertTrue(logged(second, "forty Done West"), "static の n が続きから数え、プロパティの enum の値も戻る（PC-6a・PC-6i）: " + second.log());
+                helper.assertTrue(!logged(second, "started") && !logged(second, "boot"), "初期値と main をやり直さない: " + second.log());
                 cleanup(helper.getLevel().getServer(), ws);
             });
         });

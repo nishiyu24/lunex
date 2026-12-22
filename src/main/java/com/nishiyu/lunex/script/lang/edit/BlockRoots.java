@@ -54,8 +54,8 @@ public final class BlockRoots {
 
     private static void add(List<Root> out, Map<String, Integer> seen, BlockTree tree, Stmt s) {
         String kind = switch (s) {
-            case FunctionDecl f -> "method";
-            case VarDecl v -> "field";
+            case FunctionDecl f -> f.property ? "property" : "method";
+            case VarDecl v -> v.property() ? "property" : "field";
             case EnumDecl e -> "enum";
             case RecordDecl r -> "record";
             case ClassDecl c -> "class";
@@ -69,6 +69,7 @@ public final class BlockRoots {
 
     private static String name(BlockTree tree, Stmt s) {
         return switch (s) {
+            case FunctionDecl f when f.property -> f.name.name;
             case FunctionDecl f -> f.name.name + "(" + types(tree, f.params) + ")";
             case VarDecl v -> v.declarators.stream().map(d -> d.name.name).collect(Collectors.joining(","));
             case EnumDecl e -> e.name.name;

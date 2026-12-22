@@ -417,7 +417,8 @@ public final class AiAgent implements ScriptHost {
         }
         if (instance == null) {
             try {
-                instance = ScriptInstance.create(definition.program(), definition.natives(), this, limits);
+                instance = ScriptInstance.create(definition.program(), definition.natives(), this, limits,
+                        self.hostId().hashCode() * 0x9E3779B97F4A7C15L);
             } catch (ScriptInstance.LinkException e) {
                 fail("missing natives: " + e.missing());
                 return;
@@ -425,7 +426,6 @@ public final class AiAgent implements ScriptHost {
                 fail(e.describe(definition.program().source()));
                 return;
             }
-            instance.setRandomSeed(self.hostId().hashCode() * 0x9E3779B97F4A7C15L);
             ScriptInstance.InvokeResult r = instance.invokeMain(self);
             if (!r.ok()) {
                 fail(describe(r.error()));

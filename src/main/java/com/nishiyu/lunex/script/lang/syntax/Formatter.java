@@ -201,7 +201,7 @@ public final class Formatter {
             case VarDecl v -> {
                 modifiers(v.modifiers);
                 varDecl(v);
-                write(";");
+                if (!v.property() || v.declarators.get(0).init != null) write(";");
             }
             case FunctionDecl f -> {
                 if (f.block != null) blockAttribute(f.block);
@@ -210,7 +210,7 @@ public final class Formatter {
                 type(f.returnType);
                 write(" ");
                 expr(f.name, P_PRIMARY);
-                params(f, f.params);
+                if (!f.property) params(f, f.params);
                 write(" ");
                 if (f.body instanceof Block b) {
                     block(b);
@@ -580,12 +580,23 @@ public final class Formatter {
             Declarator d = v.declarators.get(i);
             leadingInline(d);
             expr(d.name, P_PRIMARY);
+            if (d.accessors != null) accessors(d.accessors);
             if (d.init != null) {
                 write(" = ");
                 expr(d.init, P_ASSIGN);
             }
             trailingInline(d);
         }
+    }
+
+    /** {@code  { get; private set; }}（書いた順のまま。PC-6i）。 */
+    private void accessors(List<Ast.Accessor> accessors) {
+        write(" { ");
+        for (Ast.Accessor a : accessors) {
+            modifiers(a.modifiers());
+            write(a.set() ? "set; " : "get; ");
+        }
+        write("}");
     }
 
     private void switchCase(SwitchCase c) {
@@ -717,7 +728,8 @@ public final class Formatter {
 
     private void exprCore(Expr e) {
         switch (e) {
-            case Ident id -> write(id.name);
+            case Ident id -> write(id.text());
+            case Ast.ThisExpr t -> write("this");
             case NumberLit n -> write(n.raw);
             case StringLit s -> write(s.raw != null ? s.raw : quote(s.value));
             case CharLit c -> write(quote(c.value));

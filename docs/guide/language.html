@@ -87,7 +87,7 @@
 <tr><td><a href="machines.html#screens">Client screen</a></td><td><code>ScreenScript</code></td><td><code>public override void Main()</code></td></tr>
 </tbody></table></div>
 
-<p>Use one class per file. Choose any class name, inherit the host’s base class and implement <code>Main</code> as an instance method. Only <code>Main</code> can use <code>override</code>. Each instance runs its field initializers in source order before it enters <code>Main</code>. A shared AI returns a tree once per initialization.</p>
+<p>Use one class per file. Choose any class name, inherit the host’s base class and implement <code>Main</code> as an instance method. Only <code>Main</code> can use <code>override</code>. Each instance runs its <a href="#members">field initializers</a> before it enters <code>Main</code>. A shared AI returns a tree once per initialization.</p>
 
 <p>The only declarations allowed before the class are simple <code>using</code> directives for <code>System</code>, <code>System.Collections.Generic</code>, <code>System.Linq</code>, <code>System.Text</code>, <code>System.Threading.Tasks</code> and <code>Lunex</code>. They do not import external libraries or other files. Namespaces, nested classes, generic classes, interfaces and user-defined structs are unavailable. An <a href="data-types.html#enums"><code>enum</code></a> or a <a href="data-types.html#records"><code>record</code></a> goes inside the class.</p>
 
@@ -97,7 +97,7 @@
 <thead><tr><th>Feature</th><th>Rule</th></tr></thead>
 <tbody>
 <tr><td>Declarations</td><td>Write <code>int count = 0;</code> or infer a local type with <code>var count = 0;</code>. End statements with a semicolon. A bare <code>null</code>, a collection expression such as <code>[1, 2]</code> or an untyped lambda needs a target type.</td></tr>
-<tr><td>Fields</td><td>Declare a type. <code>int</code>, <code>double</code>, <code>bool</code>, <code>char</code>, enums, tuples of these and <code>T?</code> default to zero, false or null. Initialize other fields explicitly. Initializers may use constants but cannot call functions or read instance members. Use <code>readonly</code> to prevent reassignment.</td></tr>
+<tr><td>Fields</td><td>Declare a type. <code>int</code>, <code>double</code>, <code>bool</code>, <code>char</code>, enums, tuples of these and <code>T?</code> default to zero, false or null. Initialize other fields explicitly. Initializers may call functions and read static members, but not instance members. Use <code>readonly</code> to prevent reassignment. See <a href="#members">Class members</a>.</td></tr>
 <tr><td>Constants</td><td>Use <code>const</code> with a number, <code>bool</code>, <code>char</code>, <code>string</code> or enum. See <a href="#constants">Constants</a>.</td></tr>
 <tr><td>Numbers</td><td>An <code>int</code> is a signed 32-bit value. Integer arithmetic on variables wraps and integer division truncates. Divide by zero with integers and the task fails. Widen to <code>double</code> implicitly or use <code>(int)x</code> to truncate toward zero.</td></tr>
 <tr><td>Rounding</td><td><code>Math.Floor</code>, <code>Math.Ceiling</code>, <code>Math.Round</code> and <code>Math.Truncate</code> return <code>double</code>, as in C#. Write <code>(int)Math.Floor(x)</code> for an <code>int</code>. Ties in <code>Math.Round</code> go to the even number.</td></tr>
@@ -108,7 +108,47 @@
 
 <h3 id="scope">Scope</h3>
 
-<p>Methods and local functions can be called before their declarations. A local may hide a member, but cannot reuse an enclosing local or parameter name in the same method. Inside a lambda or local function, parameters and locals may reuse an outer name, as in C# 8. A declaration cannot be the whole body of an <code>if</code> or a loop, and a <code>foreach</code> variable is read-only. Static methods can read constants and call static methods. Static fields are unavailable.</p>
+<p>Methods and local functions can be called before their declarations. A local may hide a member, but cannot reuse an enclosing local or parameter name in the same method. Inside a lambda or local function, parameters and locals may reuse an outer name, as in C# 8. A declaration cannot be the whole body of an <code>if</code> or a loop, and a <code>foreach</code> variable is read-only. Static methods can use constants and static members only.</p>
+
+<h3 id="members">Class members</h3>
+
+<p>Besides fields and methods, a class can hold properties and static members. Use <code>this.</code> to reach a member hidden by a parameter or local.</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    static readonly List&lt;string&gt; Fuels = ["coal", "charcoal"];
+    int count = Start(10);
+    int Limit { get; } = 3;
+    int Used { get; set; }
+    bool Full =&gt; Used &gt;= Limit;
+
+    static int Start(int value) =&gt; value * 2;
+
+    void Add(int count) {
+        this.count += count;
+        Used++;
+    }
+
+    public override void Main() {
+        while (!Full) {
+            Add(1);
+        }
+        Console.WriteLine($"{count} {Fuels.Count}");
+    }
+}
+</code></pre>
+
+<p>This prints <code>23 2</code>.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Member</th><th>Rule</th></tr></thead>
+<tbody>
+<tr><td>Automatic property</td><td>Write <code>{ get; set; }</code> or <code>{ get; }</code>, with an optional initial value. Only the initial value can set a <code>{ get; }</code> property. One accessor can be more restrictive, as in <code>public int X { get; private set; }</code>. Accessors with a body and <code>init</code> are unavailable.</td></tr>
+<tr><td>Computed property</td><td><code>int Twice =&gt; count * 2;</code> runs its expression on every read. Copy a nullable result into a local before checking it for <code>null</code>.</td></tr>
+<tr><td>Static field or property</td><td>Each running machine, mob or screen has its own copy. Static values are saved with the rest of the program and are never shared between instances. A <a href="shared-ai.html">shared AI</a> cannot declare them, even as <code>static readonly</code>. Use an instance field or a <code>const</code> there.</td></tr>
+<tr><td><code>this</code></td><td>Use it only as <code>this.Name</code> with an instance member. Inside a <a href="data-types.html#records">record method</a>, <code>this</code> is the record itself. <code>base</code> is unavailable.</td></tr>
+</tbody></table></div>
+
+<p>As in C#, static initializers run first in source order, then instance initializers in source order, then <code>Main</code>. A static initializer cannot act outside the program, so calling <code>Console.WriteLine</code> there reports <code>static_initializer_effect</code>, even through another method. If an initializer fails, the program does not start.</p>
 
 <h3 id="constants">Constants</h3>
 

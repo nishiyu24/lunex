@@ -1295,6 +1295,190 @@ class CSharpRunTest {
             Run();
             """);
 
+    /** クラスのメンバー（PC-6i）: 初期化の順・this・プロパティ・static のフィールド・初期値での呼び出し。 */
+    static final List<String> MEMBER_CASES = List.of(
+            // 初期化の順: static（書いた順）→ インスタンス（書いた順）→ Main。後ろの static は既定値で読める
+            """
+            static int Log(string s) { Console.WriteLine(s); return s.Length; }
+            int a = Log("a");
+            static int early = late + 1;
+            static string? text = word;
+            static string word = "abc";
+            static int late = 5;
+            static bool flag = kind == Kind.B;
+            static Kind kind = Kind.B;
+            static (int, bool) pair = other;
+            static (int, bool) other = (3, true);
+            static List<int>? list = items;
+            static List<int> items = [1, 2];
+            enum Kind { A, B }
+            int b { get; } = Log("bb");
+            int c = Log("ccc") + late;
+            int d;
+            @@
+            Console.WriteLine($"{a} {b} {c} {d} {early} {late} {flag} {kind} {pair} {other}");
+            Console.WriteLine(text ?? "null");
+            Console.WriteLine(list == null);
+            Console.WriteLine(items.Count);
+            """,
+            // 既定値で読んだ、null にならない型の static（C# も null）
+            """
+            static string? a = b;
+            static int late = Len();
+            static int Len() => b == null ? -1 : b.Length;
+            static (string, int) pair = other;
+            static (string, int) other = ("o", 1);
+            static string b = "x";
+            @@
+            Console.WriteLine(a == null);
+            Console.WriteLine($"[{a}]");
+            Console.WriteLine("[" + a + "]");
+            Console.WriteLine(b + late + pair + other);
+            """,
+            // 式のプロパティは読むたびに計算し、書いた順に評価する
+            """
+            int calls;
+            int Next => ++calls;
+            int Sum => Next + Next * 10;
+            int Id(string s, int v) { Console.WriteLine(s); return v; }
+            int L => Id("L", 1);
+            int R => Id("R", 2);
+            string? Name => calls > 3 ? "n" + calls : null;
+            Func<int, int> Add => x => x + calls;
+            @@
+            Console.WriteLine(Next);
+            Console.WriteLine(Sum);
+            Console.WriteLine(calls);
+            Console.WriteLine(L - R * L);
+            Console.WriteLine(Name ?? "none");
+            calls = 10;
+            Console.WriteLine(Name?.Length ?? -1);
+            var add = Add;
+            calls = 20;
+            Console.WriteLine(add(1) + Add(1));
+            if (Next > 20 && Next > 22) Console.WriteLine("no");
+            Console.WriteLine(calls);
+            int[] xs = [1, 2, 3];
+            Console.WriteLine(xs.Select(x => x + Next).Sum());
+            Console.WriteLine($"{Next} {Next:D4}");
+            """,
+            // 自動プロパティの代入・複合代入・分解・ラムダ
+            """
+            int Count { get; set; } = 2;
+            string? Name { get; set; }
+            public double Ratio { get; private set; }
+            List<int> Items { get; } = [3, 1, 2];
+            (int X, int Y) At { get; set; } = (1, 2);
+            Action<int>? Hook { get; set; }
+            char C { get; set; }
+            @@
+            Console.WriteLine(Count++ + ++Count);
+            Count *= 3; Count -= 1; Count <<= 2;
+            Console.WriteLine(Count);
+            Console.WriteLine(Name ??= "abc");
+            Name = Name + "d";
+            Console.WriteLine(Name.Length);
+            Ratio = Count; Ratio /= 8;
+            Console.WriteLine(Ratio);
+            Items.Add(Count);
+            Console.WriteLine(string.Join(",", Items.OrderBy(x => x)));
+            At = (At.Y, At.X);
+            Console.WriteLine(At);
+            (Count, C) = (7, 'x');
+            C++;
+            Console.WriteLine(C);
+            Hook = n => Count += n;
+            Hook(3);
+            Console.WriteLine(this.Count + nameof(Count));
+            Func<int> read = () => Count;
+            Count = 100;
+            Console.WriteLine(read());
+            """,
+            // this. は同じ名前のローカル・引数を越えてメンバーを指す
+            """
+            int n = 1;
+            int m { get; set; } = 10;
+            void Set(int n) { this.n = n + this.n; m = this.n; }
+            int Get(int m) => this.m * m;
+            record W(int X) {
+                public int Mix(int X) => this.X * 10 + X;
+                public W Next() => this with { X = X + 1 };
+                public W Self() => this;
+                public bool Is(W o) => this == o;
+                public string Text() => $"{this}/{this.X}/{this.ToString().Length}";
+                public Func<int> Later() => () => this.X + X;
+                public (W, W) Two() => (this, this.Next());
+            }
+            @@
+            int n = 5;
+            Set(n);
+            this.Set(this.n);
+            Console.WriteLine(n + " " + this.n + " " + m + " " + this.Get(2));
+            Func<int> f = () => { int n = 3; return this.n - n; };
+            this.n = 50;
+            Console.WriteLine(f());
+            var w = new W(4);
+            Console.WriteLine(w.Mix(2));
+            Console.WriteLine(w.Next().Self());
+            Console.WriteLine(w.Is(new W(4)));
+            Console.WriteLine(w.Text());
+            Console.WriteLine(w.Later()());
+            Console.WriteLine(w.Two());
+            (this.n, this.m) = (this.m, this.n);
+            Console.WriteLine(this.n + "," + this.m);
+            """,
+            // static のフィールド・プロパティは、メソッド・record・ラムダから同じ値
+            """
+            static int total;
+            static readonly int[] Table = Build(5);
+            static readonly Dictionary<string, int> Index = Names();
+            static int[] Build(int n) { var l = new List<int>(); for (int i = 0; i < n; i++) l.Add(i * i); return l.ToArray(); }
+            static Dictionary<string, int> Names() { Dictionary<string, int> d = new(); foreach (var t in Table) d["k" + t] = t; return d; }
+            static int Peak { get; set; } = Table.Max();
+            static int Twice => total * 2;
+            static void Add(int n) { total += n; if (total > Peak) Peak = total; }
+            record W(int X) { public void Put() { Add(X); total++; } public int Rest() => Peak - total; }
+            int own = total + Table[2];
+            @@
+            Add(3);
+            new W(20).Put();
+            Console.WriteLine(total + " " + Peak + " " + Twice + " " + new W(0).Rest() + " " + own);
+            Action a = () => total = 1;
+            a();
+            Console.WriteLine(Twice);
+            Console.WriteLine(string.Join(",", Index.Keys));
+            Console.WriteLine(Table.Length + Index["k16"]);
+            """,
+            // 初期値での標準の関数・record・LINQ・条件・switch 式
+            """
+            int a = int.Parse("12") + Math.Max(3, 4);
+            string s = string.Join("|", new List<int>([3, 1, 2]).OrderBy(x => x).Select(x => $"<{x}>"));
+            bool ok = int.TryParse("5", out var n) && n > 4;
+            record P(int X, int Y) { public int Sum() => X + Y; }
+            P p = new P(1, 2) with { Y = 5 };
+            int sum = new P(3, 4).Sum();
+            static string Size(int n) => n switch { < 3 => "small", _ => "big" };
+            string size = Size(2) + Size(9);
+            Func<int, string> f = Size;
+            int? none = true ? null : 1;
+            @@
+            Console.WriteLine($"{a} {s} {ok} {p} {sum} {size} {f(1)} {none == null}");
+            """,
+            // 例外を投げるプロパティと、初期値の中の例外
+            """
+            int Bad => throw new InvalidOperationException("bad");
+            int Div(int x) => 10 / x;
+            int Zero { get; set; }
+            int Quot => Div(Zero);
+            static int Safe(string s) { try { return int.Parse(s); } catch (FormatException) { return -1; } finally { Console.WriteLine("f"); } }
+            int a = Safe("x");
+            @@
+            try { Console.WriteLine(Bad); } catch (InvalidOperationException e) { Console.WriteLine(e.Message); }
+            try { Zero = Quot; } catch (DivideByZeroException) { Console.WriteLine("zero"); }
+            Zero = 3;
+            Console.WriteLine(Quot + a);
+            """);
+
     /** char・添字と範囲・default・nameof・{@code !}・集まり・StringBuilder・Console.Write（PC-6h）。 */
     static final List<String> SMALL_CASES = List.of(
             // char: 変換・計算・連結・比較・書式・鍵
@@ -1619,6 +1803,11 @@ class CSharpRunTest {
     }
 
     @Test
+    void classMembersPrintTheSameAsDotNet() throws IOException {
+        assertSameAsDotNet(MEMBER_CASES, "member");
+    }
+
+    @Test
     void charsRangesAndCollectionsPrintTheSameAsDotNet() throws IOException {
         assertSameAsDotNet(SMALL_CASES, "small");
     }
@@ -1656,7 +1845,7 @@ class CSharpRunTest {
         cs.append("""
                 public abstract class MachineScript {
                     public abstract void Main();
-                    protected static Task Wait(int ticks) => Clock.Wait(ticks);
+                    protected Task Wait(int ticks) => Clock.Wait(ticks);
                 }
                 public static class Clock { // Lunex の tick。待ちは受付順に終わり、続きはその場で動く
                     static int now;

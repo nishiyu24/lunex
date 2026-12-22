@@ -81,6 +81,10 @@
 <tr><td><code>wrong_base</code> or <code>main_signature</code></td><td>Compare the base class and parameter list with the <a href="language.html#hosts">host table</a>.</td></tr>
 <tr><td><code>main_modifiers</code></td><td>Use <code>public override</code> and remove <code>static</code> from <code>Main</code>.</td></tr>
 <tr><td><code>field_needs_initializer</code></td><td>Provide an initial value for the field.</td></tr>
+<tr><td><code>static_field</code></td><td>Remove <code>static</code> in a shared AI, or use <code>const</code>. Each mob has its own values.</td></tr>
+<tr><td><code>static_initializer_effect</code></td><td>Assign the value in <code>Main</code>. A static initializer cannot act outside the program.</td></tr>
+<tr><td><code>this_value</code> or <code>this_static_member</code></td><td>Write <code>this.Name</code> for a field, property or method that is not static. Write static members and constants without <code>this.</code>.</td></tr>
+<tr><td><code>property_form</code> or <code>property_accessors</code></td><td>Use <code>{ get; set; }</code>, <code>{ get; }</code> or <code>=&gt; value;</code>. See <a href="language.html#members">Class members</a>.</td></tr>
 <tr><td><code>possibly_null</code></td><td>Check a local copy before reading it.</td></tr>
 <tr><td><code>annotation_required</code></td><td>Give the receiving variable an explicit type.</td></tr>
 <tr><td><code>undeclared</code> or <code>unknown_property</code></td><td>Check the C# name. Names from older versions, such as <code>console.log</code>, now report these. See <a href="#migration">the upgrade table</a>.</td></tr>

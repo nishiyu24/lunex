@@ -145,7 +145,8 @@ public final class Refactor {
             }
             if (narrowed && !anyNullable) break;
             // static のメソッドから切り出したら static にする（インスタンスのメンバーを使えないのは元と同じ）
-            String head = top instanceof FunctionDecl tf && Ast.has(tf.modifiers, Modifier.STATIC) ? "static " : "";
+            // フィールドの初期値のラムダからなら static（初期値からインスタンスのメソッドは使えない）
+            String head = top instanceof FunctionDecl tf && Ast.has(tf.modifiers, Modifier.STATIC) || top instanceof Ast.VarDecl ? "static " : "";
             String fn = head + (async[0] ? "async Task " : "void ") + name + "(" + String.join(", ", params) + ") {\n" + body + "\n}";
             Span topSpan = BlockTree.fullSpan(top);
             StringBuilder sb = new StringBuilder(text);
@@ -288,7 +289,7 @@ public final class Refactor {
         }
         StringBuilder sb = new StringBuilder(text);
         for (int i = occurrences.size() - 1; i >= 0; i--) {
-            Span s = occurrences.get(i).span();
+            Span s = occurrences.get(i).nameSpan(); // this.x なら x だけ（PC-6i）
             sb.replace(s.start(), s.end(), name);
         }
         // 自作ブロックの引数なら、ラベルの差し込みも変える（PK-2。属性は、引数のどの参照よりも前にある）

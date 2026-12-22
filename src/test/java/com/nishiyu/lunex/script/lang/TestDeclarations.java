@@ -41,6 +41,7 @@ final class TestDeclarations {
             .global("later", "void (Action callback)")
             .global("tick", "void ()")
             .entry("Node (Mob mob)", "AiScript")
+            .shared()
             .build();
 
     /** マシンのイベントと HTTP（§3.2）。入口は {@code public override void Main()}（基底 MachineScript）。 */

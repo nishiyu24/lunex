@@ -36,9 +36,11 @@ public final class Symbol {
     Scope functionScope;
     /** クラスのメンバー（フィールド・const・メソッド。PC-1）。 */
     boolean member;
-    /** static のメソッド。 */
+    /** static のメソッド・フィールド・プロパティ。 */
     boolean isStatic;
-    /** readonly のフィールド（初期値のほかでは代入できない）。 */
+    /** 自動プロパティ（値はフィールドと同じモジュールの枠に入る。PC-6i）。 */
+    boolean autoProperty;
+    /** readonly のフィールドと {@code { get; }} のプロパティ（初期値のほかでは代入できない）。 */
     boolean readonlyField;
     /** foreach の変数（C# と同じく代入できない）。 */
     boolean iterationVariable;
@@ -92,14 +94,29 @@ public final class Symbol {
         return member;
     }
 
+    /** 式のプロパティ（{@code int Total => a + b;}。PC-6i）。種類は {@link Kind#FUNCTION}（引数のない関数）で、読むと呼ばれる。 */
+    public boolean computed() {
+        return declaration instanceof Ast.FunctionDecl f && f.property;
+    }
+
+    /** クラスのプロパティ（自動プロパティと式のプロパティ。PC-6i）。 */
+    public boolean property() {
+        return autoProperty || computed();
+    }
+
+    /** 名前を読んだときの値の型（式のプロパティなら結果の型）。 */
+    public Type valueType() {
+        return computed() && type instanceof Type.Function f ? f.result() : type;
+    }
+
     /**
-     * インスタンスのメンバー（フィールドと static でないメソッド。フィールドの初期値・static のメソッドからは使えない）。
+     * インスタンスのメンバー（static でないフィールド・プロパティ・メソッド。フィールドの初期値・static のメソッドからは使えない）。
      * ホストの名前のうち API の入れ物でないもの（{@code Wait}・{@code Fetch}・イベントの {@code Tick}）も、ホストの基底クラスから
      * 継承したインスタンスのメンバーとして扱う（PC-3。C# の基底クラスのメソッド・イベントと同じ）。
      */
     public boolean instanceMember() {
         if (kind == Kind.GLOBAL) return !(type instanceof Type.Opaque o && o.isNamespace()) && !(type instanceof Type.TypeName);
-        return member && (kind == Kind.LOCAL || (kind == Kind.FUNCTION && !isStatic));
+        return member && !isStatic && (kind == Kind.LOCAL || kind == Kind.FUNCTION);
     }
 
     /** クラスのメンバー（フィールド・const・メソッド）かホストの名前。どのメソッドからも引数なしで参照できる。 */

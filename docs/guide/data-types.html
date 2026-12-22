@@ -127,7 +127,7 @@
 
 <p>Records behave as in C#. Properties never change after creation, so use <code>with</code> to copy a record and change some properties. <code>with</code> also works on host records such as <code>Pos</code>. Two records of the same type are equal when their properties are equal. Arrays, lists, dictionaries and functions inside a record are equal only when they are the same object. A record can contain itself through a nullable property, as in <code>record Node(int Value, Node? Next);</code>. <code>Json.Stringify</code> writes the properties in order, and assigning a <code>dynamic</code> value to a record variable checks and copies each property. A missing property fails with <code>json_type</code> even if it has a default.</p>
 
-<p>A record method can use its own properties and methods, class constants and <code>static</code> methods of the class. Fields, instance methods and host functions of the program belong to the program object, so using one reports <code>instance_from_record</code>. Pass the value as an argument instead. Mark a method <code>public</code> to call it from outside the record. Otherwise the call reports <code>inaccessible_member</code>.</p>
+<p>A record method can use its own properties and methods, class constants and <code>static</code> members of the class. <code>this</code> is the record, as in <code>this with { X = 0 }</code>. Fields, instance methods and host functions of the program belong to the program object, so using one reports <code>instance_from_record</code>. Pass the value as an argument instead. Mark a method <code>public</code> to call it from outside the record. Otherwise the call reports <code>inaccessible_member</code>.</p>
 
 <p>Lunex supports fewer record features than C#:</p>
 <ul>

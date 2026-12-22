@@ -111,7 +111,9 @@ public final class Checker {
     private static final Set<Modifier> METHOD_MODIFIERS = java.util.EnumSet.of(
             Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE, Modifier.STATIC, Modifier.OVERRIDE);
     private static final Set<Modifier> FIELD_MODIFIERS = java.util.EnumSet.of(
-            Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE, Modifier.READONLY);
+            Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE, Modifier.STATIC, Modifier.READONLY);
+    private static final Set<Modifier> PROPERTY_MODIFIERS = java.util.EnumSet.of(
+            Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE, Modifier.STATIC);
     private static final Set<Modifier> CONST_MODIFIERS = java.util.EnumSet.of(
             Modifier.PUBLIC, Modifier.PROTECTED, Modifier.INTERNAL, Modifier.PRIVATE);
     private static final Set<Modifier> CLASS_MODIFIERS = java.util.EnumSet.of(Modifier.PUBLIC, Modifier.INTERNAL);
@@ -185,9 +187,16 @@ public final class Checker {
 
     private Scope scope;
     private FnCtx fn;
-    /** フィールドの初期値を検査している深さと、その文脈（初期値の中で直接の呼び出しを禁じる）。 */
+    /** フィールドの初期値を検査している深さ（中ではインスタンスのメンバーを使えない）。 */
     private int fieldInit;
-    private FnCtx fieldInitFn;
+    /** プログラムの外に働く処理の記録（static の初期値から届くかを {@link #checkStaticInitializers} で調べる。PC-6i）。 */
+    private final Map<Symbol, Reach> reaches = new IdentityHashMap<>();
+    /** 今の本体・初期値の記録（const の値などでは null）。 */
+    private Reach reach;
+    /** まだ初期化していない static のフィールド（書いた順の、今の初期値の分から後ろ）。null にならない参照の型だけ（PC-6i）。 */
+    private final Deque<Symbol> pendingStatics = new ArrayDeque<>();
+    /** 初期値の中で、呼び出しの引数を検査している深さ（引数のラムダは呼び先が動かしうる）。 */
+    private int callDepth;
     private Map<Symbol, Type> narrow = new HashMap<>();
     /** 呼び方の候補を試す間は診断を出さない。 */
     private int quiet;
@@ -236,14 +245,20 @@ public final class Checker {
 
     private void captureProbe(Type expected) {
         Map<String, Probe.Visible> out = new LinkedHashMap<>();
+        boolean viaThis = probeTarget.viaThis;
+        // this. の後はインスタンスのメンバーだけ。this を使えない所（初期値・static）では何も出さない（PC-6i）
+        boolean noThis = fieldInit > 0 || fn.record != null || fn.member != null && Ast.has(fn.member.modifiers, Modifier.STATIC);
         for (Scope s = scope; s != null; s = s.parent) {
             for (Symbol sym : s.names.values()) {
+                if (viaThis && (noThis || !s.global || !sym.instanceMember())) continue;
                 if (out.containsKey(sym.name) || sym.type == null) continue;
                 if (sym.kind != Symbol.Kind.FUNCTION && !sym.initialized) continue; // 宣言より前・初期化中
                 if (fn != null && fn.record != null && sym.instanceMember()) continue; // record からクラスのインスタンスは見えない
                 Type narrowed = narrow.get(sym);
                 if (narrowed == UNASSIGNED) narrowed = null;
-                out.put(sym.name, new Probe.Visible(sym.name, sym.kind, narrowed != null ? narrowed : sym.type, s.global));
+                // プロパティは、読んだときの値の型で見せる（PC-6i）
+                Symbol.Kind kind = sym.property() ? Symbol.Kind.PROPERTY : sym.kind;
+                out.put(sym.name, new Probe.Visible(sym.name, kind, narrowed != null ? narrowed : sym.valueType(), s.global));
             }
         }
         probeResult = new Probe(true, List.copyOf(out.values()), expected, null);
@@ -478,6 +493,8 @@ public final class Checker {
         info.type.define(fields, optional);
         for (Stmt s : r.members) {
             switch (s) {
+                // C# では record のプロパティが ToString() と JSON に出る。Lunex の record の項目は括弧の中だけ（PC-6i）
+                case FunctionDecl f when f.property -> report(DiagCode.RECORD_MEMBER, head(s, 1 + firstWordLength(s)));
                 case FunctionDecl f -> {
                     checkModifiers(f.modifiers, RECORD_METHOD_MODIFIERS);
                     if (f.block != null) report(DiagCode.ATTRIBUTE_PLACE, f.block);
@@ -740,8 +757,7 @@ public final class Checker {
             }
             access |= m.kind().isAccess();
             if (allowed.contains(m.kind())) continue;
-            if (m.kind() == Modifier.STATIC && allowed == FIELD_MODIFIERS) report(DiagCode.STATIC_FIELD, m.span());
-            else report(DiagCode.MODIFIER_NOT_ALLOWED, m.span(), m.kind().text());
+            report(DiagCode.MODIFIER_NOT_ALLOWED, m.span(), m.kind().text());
         }
     }
 
@@ -753,6 +769,14 @@ public final class Checker {
         List<Symbol> functions = new ArrayList<>();
         for (Stmt s : members) hoistMember(s, functions);
         checkConstants(members);
+        for (Stmt s : members) {
+            if (!(s instanceof VarDecl v) || v.kind == VarKind.CONST) continue;
+            for (Declarator d : v.declarators) {
+                Symbol sym = resolutions.get(d.name);
+                if (d.init != null && sym != null && sym.isStatic && sym.type != null && sym.type != Types.ERROR
+                        && !Types.isValueType(sym.type) && !Types.isNullable(sym.type)) pendingStatics.add(sym);
+            }
+        }
         for (Stmt s : members) {
             switch (s) {
                 case VarDecl v -> {
@@ -780,12 +804,93 @@ public final class Checker {
         }
         for (Symbol f : functions) ensureFunction(f);
         checkRecordBodies();
+        checkStaticInitializers(members);
+    }
+
+    // ---- static の初期値（PC-6i） ----
+
+    /**
+     * 本体・初期値 1 つが、プログラムの外に働く処理（{@code Console.WriteLine} など）へ届くか。
+     *
+     * @param host     直接呼ぶ処理（最初の 1 つ。なければ null）
+     * @param uses     参照したメソッド・static のフィールドと、最初に参照した所
+     * @param deferred static のフィールドの初期値のうち、作るだけのラムダの本体（フィールドを使う側が動かす）
+     */
+    private static final class Reach {
+        Node host;
+        String what;
+        final Map<Symbol, Node> uses = new LinkedHashMap<>();
+        Reach deferred;
+    }
+
+    private void hostEffect(Node at, String what) {
+        if (reach == null || reach.host != null) return;
+        reach.host = at;
+        reach.what = what;
+    }
+
+    /** メソッド・式のプロパティ・static のフィールドを参照した。 */
+    private void use(Symbol sym, Node at) {
+        if (reach != null && (sym.kind == Symbol.Kind.FUNCTION || sym.isStatic)) reach.uses.putIfAbsent(sym, at);
+    }
+
+    /** 呼び先がプログラムの外に働きうるか。自分のメソッドは {@link #use} でたどり、コレクションなどプログラムの中の値の変更は数えない。 */
+    private static boolean actsOutside(Expr callee, Type owner) {
+        if (callee instanceof Ident || owner == null) return false;
+        return owner instanceof Type.Opaque o && !o.name().equals("Array") && !o.name().equals("Random");
+    }
+
+    /**
+     * static の初期値から、プログラムの外に働く処理へ届かないか。.NET では static の初期値は最初に static のフィールドへ触れるまでの
+     * どこかで動く（触れなければ動かないこともある）ので、外から見える処理の順序が C# の仕様では決まらない。
+     */
+    private void checkStaticInitializers(List<Stmt> members) {
+        for (Stmt s : members) {
+            if (!(s instanceof VarDecl v) || v.kind == VarKind.CONST || !Ast.has(v.modifiers, Modifier.STATIC)) continue;
+            for (Declarator d : v.declarators) {
+                Symbol sym = resolutions.get(d.name);
+                Reach start = sym == null ? null : reaches.get(sym);
+                if (start == null) continue;
+                if (start.host != null) {
+                    report(DiagCode.STATIC_INITIALIZER_EFFECT, start.host, start.what);
+                    continue;
+                }
+                for (Map.Entry<Symbol, Node> u : start.uses.entrySet()) {
+                    String what = reachedHost(u.getKey());
+                    if (what == null) continue;
+                    report(DiagCode.STATIC_INITIALIZER_EFFECT, u.getValue(), what);
+                    break;
+                }
+            }
+        }
+    }
+
+    private String reachedHost(Symbol from) {
+        Set<Symbol> seen = new HashSet<>(Set.of(from));
+        Deque<Symbol> todo = new ArrayDeque<>(seen);
+        while (!todo.isEmpty()) {
+            Symbol sym = todo.pop();
+            Reach r = reaches.get(sym);
+            if (r != null && sym.kind != Symbol.Kind.FUNCTION) r = r.deferred; // 初期値そのものは、そのフィールドで調べる
+            if (r == null) continue;
+            if (r.host != null) return r.what;
+            for (Symbol next : r.uses.keySet()) if (seen.add(next)) todo.push(next);
+        }
+        return null;
     }
 
     private void checkMemberInitializer(VarDecl v, Declarator d) {
         fieldInit++;
-        fieldInitFn = fn;
         Scope saved = scope;
+        Reach savedReach = reach;
+        reach = null;
+        if (resolutions.get(d.name) instanceof Symbol sym && sym.isStatic) {
+            reach = new Reach();
+            reach.deferred = new Reach();
+            reaches.put(sym, reach);
+            // 後ろの static は、まだ null（C# も同じ順に調べ、null にならない型でも null の可能性として扱う）
+            for (Symbol later : pendingStatics) narrow.put(later, Types.nullable(later.type));
+        }
         scope = new Scope(saved, false); // 初期値のパターンの変数はその初期値だけ
         try {
             predeclareVariables(d.init);
@@ -793,6 +898,9 @@ public final class Checker {
         } finally {
             fieldInit--;
             scope = saved;
+            reach = savedReach;
+            pendingStatics.forEach(narrow::remove);
+            pendingStatics.remove(resolutions.get(d.name));
         }
     }
 
@@ -817,7 +925,7 @@ public final class Checker {
             while (!stack.isEmpty()) {
                 Node n = stack.pop();
                 n.children().forEach(stack::push);
-                if (!(n instanceof Ident id) || !(scope.lookup(id.name) instanceof Symbol used) || !consts.containsKey(used)) continue;
+                if (!(n instanceof Ident id) || !(lookup(id) instanceof Symbol used) || !consts.containsKey(used)) continue;
                 Boolean done = state.get(used);
                 if (done == null) checkConstant(used, consts, state);
                 else if (!done) report(DiagCode.CONSTANT_CYCLE, id, id.name);
@@ -858,7 +966,7 @@ public final class Checker {
 
     private void hoistMember(Stmt s, List<Symbol> functions) {
         if (s instanceof FunctionDecl f) {
-            checkModifiers(f.modifiers, METHOD_MODIFIERS);
+            checkModifiers(f.modifiers, f.property ? PROPERTY_MODIFIERS : METHOD_MODIFIERS);
             if (f.block != null) checkBlockLabel(f);
             Symbol sym = declare(f.name, Symbol.Kind.FUNCTION, f);
             sym.member = true;
@@ -869,7 +977,12 @@ public final class Checker {
             functions.add(sym);
         } else if (s instanceof VarDecl v) {
             boolean isConst = v.kind == VarKind.CONST;
-            checkModifiers(v.modifiers, isConst ? CONST_MODIFIERS : FIELD_MODIFIERS);
+            boolean isStatic = !isConst && Ast.has(v.modifiers, Modifier.STATIC);
+            checkModifiers(v.modifiers, isConst ? CONST_MODIFIERS : v.property() ? PROPERTY_MODIFIERS : FIELD_MODIFIERS);
+            if (isStatic && decls.shared()) {
+                for (Mod m : v.modifiers) if (m.kind() == Modifier.STATIC) report(DiagCode.STATIC_FIELD, m.span());
+            }
+            if (v.property()) checkAccessors(v);
             if (v.kind == VarKind.VAR) report(DiagCode.VAR_FIELD, head(v, 3));
             Type declared = null;
             if (v.type != null) {
@@ -879,7 +992,10 @@ public final class Checker {
             for (Declarator d : v.declarators) {
                 Symbol sym = declare(d.name, isConst ? Symbol.Kind.CONST : Symbol.Kind.LOCAL, d);
                 sym.member = true;
-                sym.readonlyField = !isConst && Ast.has(v.modifiers, Modifier.READONLY);
+                sym.isStatic = isStatic;
+                sym.autoProperty = d.accessors != null;
+                sym.readonlyField = !isConst && (Ast.has(v.modifiers, Modifier.READONLY)
+                        || d.accessors != null && d.accessors.stream().noneMatch(Ast.Accessor::set));
                 if (sym.readonlyField) sym.reassigned = false;
                 if (declared != null) {
                     // 型を書いたフィールドと const は、宣言の順によらず参照できる
@@ -888,6 +1004,27 @@ public final class Checker {
                 }
             }
         }
+    }
+
+    /** アクセサーの修飾子（C# の CS0273・CS0274・CS0276）: get と set の両方があるときに片方だけ、プロパティより狭く。 */
+    private void checkAccessors(VarDecl v) {
+        List<Ast.Accessor> accessors = v.declarators.get(0).accessors;
+        boolean seen = false;
+        for (Ast.Accessor a : accessors) {
+            if (a.modifiers().isEmpty()) continue;
+            checkModifiers(a.modifiers(), CONST_MODIFIERS);
+            boolean ok = accessors.size() > 1 && !seen && accessRank(a.modifiers()) < accessRank(v.modifiers);
+            if (!ok) report(DiagCode.ACCESSOR_ACCESS, a.modifiers().get(0).span(), a.set() ? "set" : "get");
+            seen = true;
+        }
+    }
+
+    /** 見える範囲の広さ（protected と internal は、どちらがどちらより狭いともいえない）。 */
+    private static int accessRank(List<Mod> mods) {
+        for (Mod m : mods) {
+            if (m.kind().isAccess()) return m.kind() == Modifier.PUBLIC ? 2 : m.kind() == Modifier.PRIVATE ? 0 : 1;
+        }
+        return 0;
     }
 
     /** フィールド 1 つの初期値。省けるのは既定値のある型（int・double・bool・char・enum と null になりうる型）だけ。 */
@@ -916,7 +1053,7 @@ public final class Checker {
         Type.Function entry = decls.entry();
         FunctionDecl main = null;
         for (Stmt s : cls.members) {
-            if (!(s instanceof FunctionDecl f)) continue;
+            if (!(s instanceof FunctionDecl f) || f.property) continue;
             boolean isMain = entry != null && f.name.name.equals(Declarations.ENTRY_NAME) && main == null;
             if (isMain) main = f;
             for (Mod m : f.modifiers) {
@@ -972,13 +1109,23 @@ public final class Checker {
         return sym;
     }
 
+    /** 名前の記号。{@code this.x} はローカル変数を飛ばし、クラスのメンバーとホストの名前から探す（PC-6i）。なければ null。 */
+    private Symbol lookup(Ident id) {
+        if (!id.viaThis) return scope.lookup(id.name);
+        for (Scope s = scope; s != null; s = s.parent) {
+            if (s.global && s.names.get(id.name) instanceof Symbol sym) return sym;
+        }
+        return null;
+    }
+
     private void reportUndeclared(Ident id, boolean assignment) {
-        report(assignment ? DiagCode.ASSIGN_TO_UNDECLARED : DiagCode.UNDECLARED, id, id.name);
+        if (id.viaThis) report(DiagCode.UNKNOWN_PROPERTY, id.nameSpan(), id.name, "this");
+        else report(assignment ? DiagCode.ASSIGN_TO_UNDECLARED : DiagCode.UNDECLARED, id, id.name);
     }
 
     private Type identType(Ident id) {
-        Symbol sym = scope.lookup(id.name);
-        if (sym != null && id == typeNameAllowed && colorColor(sym, typeNameMember) instanceof Symbol type) sym = type;
+        Symbol sym = lookup(id);
+        if (sym != null && id == typeNameAllowed && !id.viaThis && colorColor(sym, typeNameMember) instanceof Symbol type) sym = type;
         if (sym == null) {
             reportUndeclared(id, false);
             return Types.ERROR;
@@ -991,13 +1138,20 @@ public final class Checker {
         }
         if (sym.kind == Symbol.Kind.FUNCTION) {
             if (sym.record != null && id != calleeName) report(DiagCode.RECORD_METHOD_GROUP, id, id.name);
-            return ensureFunction(sym);
+            Type t = ensureFunction(sym);
+            if (!sym.computed()) return t;
+            // 式のプロパティ: 読むと呼ぶ（引数のない関数の呼び出しと同じ規則。PC-6i）
+            if (!((Type.Function) t).observer()) effect(id, DiagCode.OBSERVER_CALL, id.name);
+            invalidateVolatile();
+            return sym.valueType();
         }
         if (!sym.initialized || sym.type == null) {
             report(DiagCode.USE_BEFORE_DECLARATION, id, id.name);
             return Types.ERROR;
         }
         if (sym.patternVariable) checkPatternVariableCapture(id, sym);
+        // dynamic は null の可能性を型で表せないので、まだ初期化していない static は読めなくする
+        if (sym.type == Types.JSON && fieldInit > 0 && reach != null && pendingStatics.contains(sym)) report(DiagCode.POSSIBLY_NULL, id, text(id));
         Type narrowed = narrow.get(sym);
         if (narrowed == UNASSIGNED) {
             report(DiagCode.UNASSIGNED, id, id.name);
@@ -1033,11 +1187,15 @@ public final class Checker {
 
     /** インスタンスのメンバーを、フィールドの初期値・static のメソッドの中で使っていないか。 */
     private void checkMemberAccess(Ident id, Symbol sym) {
-        if (!sym.instanceMember()) return;
-        if (fn != null && fn.record != null) report(DiagCode.INSTANCE_FROM_RECORD, id, id.name, fn.record.name.name);
-        else if (fieldInit > 0) report(DiagCode.FIELD_INITIALIZER_INSTANCE, id, id.name);
+        use(sym, id);
+        if (!sym.instanceMember()) {
+            if (id.viaThis) report(DiagCode.THIS_STATIC_MEMBER, id, id.name);
+            return;
+        }
+        if (fn != null && fn.record != null) report(DiagCode.INSTANCE_FROM_RECORD, id, id.text(), fn.record.name.name);
+        else if (fieldInit > 0) report(DiagCode.FIELD_INITIALIZER_INSTANCE, id, id.text());
         else if (fn != null && fn.member != null && Ast.has(fn.member.modifiers, Modifier.STATIC)) {
-            report(DiagCode.INSTANCE_FROM_STATIC, id, id.name);
+            report(DiagCode.INSTANCE_FROM_STATIC, id, id.text());
         }
     }
 
@@ -1047,6 +1205,12 @@ public final class Checker {
         int savedQuiet = quiet;
         int savedFieldInit = fieldInit;
         Type savedOwner = calleeOwner; // 呼び先の項目（record のメソッド）を調べる途中で、本体の中の呼び出しに書き換えられないように
+        Reach savedReach = reach;
+        // ローカル関数は、それを含むメソッド・初期値の一部として数える
+        if (sym.member || sym.record != null) {
+            reach = new Reach();
+            reaches.put(sym, reach);
+        }
         quiet = 0;
         fieldInit = 0; // フィールドの初期値から参照されても、メソッドの本体は初期値ではない
         try {
@@ -1059,6 +1223,7 @@ public final class Checker {
         } finally {
             quiet = savedQuiet;
             fieldInit = savedFieldInit;
+            reach = savedReach;
             calleeOwner = savedOwner;
         }
     }
@@ -1096,9 +1261,15 @@ public final class Checker {
                 || s.kind == Symbol.Kind.PROPERTY);
     }
 
+    /** まだ初期化していない static の印（null にならない型なのに null になりうる。{@link #pendingStatics}）。 */
+    private static boolean uninitialized(Map.Entry<Symbol, Type> e) {
+        Symbol sym = e.getKey();
+        return sym.isStatic && e.getValue() != UNASSIGNED && sym.type != null && !Types.isNullable(sym.type) && Types.isNullable(e.getValue());
+    }
+
     /** 関数呼び出し・await の後: 代入されうる捕捉変数の絞り込みを外す。 */
     private void invalidateVolatile() {
-        narrow.entrySet().removeIf(e -> e.getValue() != UNASSIGNED && e.getKey().reassigned
+        narrow.entrySet().removeIf(e -> e.getValue() != UNASSIGNED && !uninitialized(e) && e.getKey().reassigned
                 && (e.getKey().owner != fn || fn.assignedInClosures.contains(e.getKey().name)));
     }
 
@@ -1118,12 +1289,16 @@ public final class Checker {
                 out.put(e.getKey(), UNASSIGNED);
                 continue;
             }
-            if (other == null) continue;
+            if (other == null) {
+                if (uninitialized(e)) out.put(e.getKey(), e.getValue());
+                continue;
+            }
             Type u = Types.union(e.getValue(), other);
             if (!u.equals(e.getKey().type)) out.put(e.getKey(), u);
         }
         for (Map.Entry<Symbol, Type> e : b.entrySet()) {
             if (e.getValue() == UNASSIGNED) out.put(e.getKey(), UNASSIGNED);
+            else if (uninitialized(e) && !a.containsKey(e.getKey())) out.put(e.getKey(), e.getValue());
         }
         return out;
     }
@@ -1221,7 +1396,7 @@ public final class Checker {
             types.put(p.type, t);
             params.add(new Type.Param(p.name.name, t, p.defaultValue != null, false));
         }
-        Type ret = resolver.resolveResult(f.returnType);
+        Type ret = f.property ? resolver.resolve(f.returnType) : resolver.resolveResult(f.returnType); // void のプロパティはない
         types.put(f.returnType, ret);
         if (f.async && !(ret instanceof Type.Task) && ret != Types.ERROR) {
             report(DiagCode.ASYNC_RETURN_TYPE, f.returnType);
@@ -1539,11 +1714,11 @@ public final class Checker {
             case NullLit n -> true;
             case ErrorExpr x -> true;
             case Ident id -> {
-                Symbol sym = scope.lookup(id.name);
+                Symbol sym = lookup(id);
                 yield sym != null && sym.kind == Symbol.Kind.CONST;
             }
             case Member m -> !m.optional && m.object instanceof Ident id && !id.parenthesized
-                    && scope.lookup(id.name) instanceof Symbol sym
+                    && lookup(id) instanceof Symbol sym
                     && (sym.type instanceof Type.TypeName || standardConstant(sym, m.property.name) != null || colorColor(sym, m.property.name) != null);
             case Unary u -> isConstant(u.operand);
             case Cast c -> isConstant(c.operand);
@@ -1565,7 +1740,7 @@ public final class Checker {
             case NameOf n -> true;
             case InterpolatedString t -> true;
             case ErrorExpr x -> true;
-            case Ident id -> scope.lookup(id.name) instanceof Symbol sym && (sym.type == null || sym.type == Types.ERROR || isString(sym.type));
+            case Ident id -> lookup(id) instanceof Symbol sym && (sym.type == null || sym.type == Types.ERROR || isString(sym.type));
             case Binary b -> b.op.equals("+") && (isConstantString(b.left) || isConstantString(b.right));
             case Conditional c -> isConstantString(c.then) && isConstantString(c.otherwise);
             default -> false;
@@ -1913,7 +2088,8 @@ public final class Checker {
 
     /** パターンに書いた名前 1 つが型の名前なら、その型（{@code e is Mob}・{@code s is State}）。値の名前なら null。 */
     private Type patternTypeName(Ident id) {
-        Symbol sym = scope.lookup(id.name);
+        if (id.viaThis) return null;
+        Symbol sym = lookup(id);
         if (sym != null) {
             if (!(sym.type instanceof Type.TypeName tn)) return null;
             resolutions.put(id, sym);
@@ -2230,7 +2406,7 @@ public final class Checker {
 
     /** 値を捨てる {@code _}（同じ名前の変数がないとき。C# と同じ）。 */
     private boolean isDiscard(Ident id) {
-        return id.name.equals("_") && !id.parenthesized && scope.lookup("_") == null;
+        return id.name.equals("_") && !id.viaThis && !id.parenthesized && scope.lookup("_") == null;
     }
 
     private List<Runnable> receive(Expr target, Type from, Expr value, Node at, boolean foreach) {
@@ -2491,6 +2667,9 @@ public final class Checker {
             self.initialized = true;
             receivers.put(fd, self);
         }
+        // 初期値で作るだけのラムダの本体は、初期化では動かない（呼び出しの引数なら呼び先が動かしうる）
+        Reach savedReach = reach;
+        if (!declared && callDepth == 0 && reach != null && reach.deferred != null) reach = reach.deferred;
         try {
             // C# 8 から、ラムダ・ローカル関数の引数と中の変数は外側のローカルを隠してよい
             scope = new Scope(defScope, false, true);
@@ -2498,7 +2677,7 @@ public final class Checker {
             narrow = new HashMap<>();
             for (Map.Entry<Symbol, Type> e : outerNarrow.entrySet()) {
                 // 値の入っていないパターンの変数は、ラムダを作る所で値がないので中でも読めない（C# と同じ）
-                if (!e.getKey().reassigned || e.getValue() == UNASSIGNED) narrow.put(e.getKey(), e.getValue());
+                if (!e.getKey().reassigned || e.getValue() == UNASSIGNED || uninitialized(e)) narrow.put(e.getKey(), e.getValue());
             }
             // 引数
             List<Type.Param> params = new ArrayList<>();
@@ -2592,6 +2771,7 @@ public final class Checker {
             if (declared) result = contextual.result();
             return new Type.Function(List.of(), params, result, observer || !ctx.effects);
         } finally {
+            reach = savedReach;
             scope = savedScope;
             fn = savedFn;
             narrow = savedNarrow;
@@ -2961,6 +3141,14 @@ public final class Checker {
                 }
                 yield t;
             }
+            case Ast.ThisExpr t -> {
+                // クラスのプログラムの型は値の型として持たないので、this を値にできるのは record のメソッドの中だけ
+                if (fn.record == null) {
+                    report(DiagCode.THIS_VALUE, t);
+                    yield Types.ERROR;
+                }
+                yield types.get(fn.record);
+            }
             case NumberLit n -> {
                 if (!n.integer) {
                     if (Double.isInfinite(n.value)) report(DiagCode.DOUBLE_OUT_OF_RANGE, n, n.raw);
@@ -3069,6 +3257,7 @@ public final class Checker {
             case Await a -> {
                 Type t = value(a.operand);
                 effect(a, DiagCode.OBSERVER_CALL, "await");
+                hostEffect(a, "await");
                 invalidateVolatile();
                 if (t instanceof Type.Task task) yield task.result();
                 if (t != Types.ERROR) report(DiagCode.AWAIT_NOT_TASK, a.operand, show(t));
@@ -3377,7 +3566,7 @@ public final class Checker {
      */
     private Type.Event peekEvent(Expr target) {
         if (target instanceof Ident id) {
-            Symbol sym = scope.lookup(id.name);
+            Symbol sym = lookup(id);
             return sym != null && sym.type instanceof Type.Event ev ? ev : null;
         }
         if (!(target instanceof Member m)) return null;
@@ -3404,7 +3593,7 @@ public final class Checker {
         String name;
         switch (a.target) {
             case Ident id -> {
-                Symbol sym = scope.lookup(id.name);
+                Symbol sym = lookup(id);
                 resolutions.put(id, sym);
                 checkMemberAccess(id, sym);
                 types.put(id, ev);
@@ -3426,6 +3615,7 @@ public final class Checker {
         // -= は C# と同じく、同じハンドラー（同じメソッドか、同じ所で作ったラムダ）の最後の 1 つを外す。なければ何もしない
         checkAssignable(a.value, ev.handler());
         effect(a, DiagCode.OBSERVER_CALL, text(a.target) + " " + a.op);
+        hostEffect(a, text(a.target) + " " + a.op);
         return Types.VOID;
     }
 
@@ -3439,7 +3629,7 @@ public final class Checker {
     private Type assignTarget(Expr target, Node at) {
         switch (target) {
             case Ident id -> {
-                Symbol sym = scope.lookup(id.name);
+                Symbol sym = lookup(id);
                 if (sym == null) {
                     reportUndeclared(id, true);
                     return Types.ERROR;
@@ -3452,6 +3642,14 @@ public final class Checker {
                 }
                 if (sym.kind == Symbol.Kind.PROPERTY) {
                     report(DiagCode.RECORD_INIT_ONLY, id, id.name, sym.record.name.name);
+                    return Types.ERROR;
+                }
+                if (sym.computed() || sym.autoProperty && sym.readonlyField) {
+                    report(DiagCode.PROPERTY_READ_ONLY, id, id.name);
+                    return Types.ERROR;
+                }
+                if (sym.autoProperty && at instanceof OutArg) {
+                    report(DiagCode.PROPERTY_OUT, id, id.name);
                     return Types.ERROR;
                 }
                 if (!sym.kind.assignable()) {
@@ -3708,6 +3906,7 @@ public final class Checker {
             report(DiagCode.INACCESSIBLE_MEMBER, at, at.name, sym.record.name.name);
         }
         if (!invoked) report(DiagCode.RECORD_METHOD_GROUP, at, at.name);
+        use(sym, at);
         return ensureFunction(sym);
     }
 
@@ -3757,7 +3956,21 @@ public final class Checker {
     }
 
     private Link callLink(Call c) {
-        if (fieldInit > 0 && fieldInitFn == fn) report(DiagCode.FIELD_INITIALIZER_CALL, c);
+        callDepth++;
+        try {
+            return checkCall(c);
+        } finally {
+            callDepth--;
+        }
+    }
+
+    /** 名前が指す自分のメソッド・ローカル関数の宣言（式のプロパティは、読んだ値を呼ぶので含めない）。違えば null。 */
+    private FunctionDecl declaredFunction(Ident name) {
+        Symbol s = name == null ? null : resolutions.get(name);
+        return s != null && s.declaration instanceof FunctionDecl fd && !fd.property ? fd : null;
+    }
+
+    private Link checkCall(Call c) {
         Ident savedProperty = calleeProperty;
         Ident savedName = calleeName;
         calleeProperty = c.callee instanceof Member cm ? cm.property : null;
@@ -3772,7 +3985,7 @@ public final class Checker {
         }
         Type owner = c.callee instanceof Member ? calleeOwner : null;
         Ident target = c.callee instanceof Ident id ? id : c.callee instanceof Member cm ? cm.property : null;
-        if (target != null && resolutions.get(target) instanceof Symbol s && s.declaration() instanceof FunctionDecl fd) {
+        if (declaredFunction(target) instanceof FunctionDecl fd) {
             for (Expr a : c.args) if (a instanceof NamedArg na) namedToParams.add(Map.entry(na.name, fd.params));
         }
         Type ct = callee.own;
@@ -3781,8 +3994,7 @@ public final class Checker {
         boolean observerCallee;
         Map<Symbol, Type> skipped = callee.shorted ? new HashMap<>(narrow) : null;
         // 型のない default を渡せるのは、呼び方が 1 つに決まる自分のメソッドとデリゲートだけ（標準のメソッドは C# の多重定義で曖昧になりうる。PC-6h）
-        boolean own = target != null && resolutions.get(target) instanceof Symbol s && s.declaration() instanceof FunctionDecl
-                || ct instanceof Type.Function df && df.delegate() != null;
+        boolean own = declaredFunction(target) != null || ct instanceof Type.Function df && df.delegate() != null;
         if (!own) {
             for (Expr a : c.args) {
                 DefaultExpr bare = bareDefault(Arguments.value(a));
@@ -3833,7 +4045,10 @@ public final class Checker {
                 if (p.type() == Types.PRINTABLE && isNullLiteral(Arguments.value(c.args.get(i)))) report(DiagCode.NULL_ARGUMENT, c.args.get(i), name);
             }
         }
-        if (!observerCallee) effect(c, DiagCode.OBSERVER_CALL, name);
+        if (!observerCallee) {
+            effect(c, DiagCode.OBSERVER_CALL, name);
+            if (actsOutside(c.callee, owner)) hostEffect(c, name);
+        }
         invalidateVolatile();
         Link out = new Link(result, callee.shorted);
         types.put(c, out.value());
@@ -4405,7 +4620,7 @@ public final class Checker {
     private Type nameOwner(Expr e) {
         if (e instanceof Ident id) {
             if (id == probeTarget) captureProbe(null);
-            Symbol sym = scope.lookup(id.name);
+            Symbol sym = lookup(id);
             if (sym == null) {
                 Type named = namedTypes.get(id.name);
                 if (named == null) reportUndeclared(id, false);
@@ -4416,10 +4631,12 @@ public final class Checker {
                 report(DiagCode.USE_BEFORE_DECLARATION, id, id.name);
                 return Types.ERROR;
             }
+            if (id.viaThis) checkMemberAccess(id, sym); // this を使える所か（nameof でも C# は誤り）
             if (sym.type == null) return Types.ERROR;
-            types.put(id, sym.type);
-            return sym.type;
+            types.put(id, sym.valueType());
+            return sym.valueType();
         }
+        if (e instanceof Ast.ThisExpr) return check(e, null);
         if (!(e instanceof Member m)) return Types.ERROR; // 構文で診断済み
         Type owner = nameOwner(m.object);
         if (owner instanceof Type.TypeName tn) {

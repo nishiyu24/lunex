@@ -249,6 +249,79 @@ class AiAgentTest {
         assertTrue(a.takeObservationRequests().isEmpty(), "同じ観測は 1 度だけ求める");
     }
 
+    /**
+     * 式のプロパティを読む条件（PC-6i）: 中の観測も、値が届くまでやり直す。フィールド・プロパティの値は個体ごとで、保存・復元される。
+     */
+    @Test
+    void conditionsReadPropertiesAndMembersBelongToEachAgent() {
+        AiDefinition def = define("test:members", """
+                public class Program : AiScript {
+                    int Hits { get; set; } = Limit() - 1;
+                    static int Limit() => 3;
+                    Mob? self;
+                    bool Healthy => self != null && !self.HealthBelow(50);
+                    bool Angry => this.Hits > Limit();
+
+                    public override Node Main(Mob mob) {
+                        self = mob;
+                        mob.Command += name => { this.Hits++; };
+                        return Bt.Priority(Bt.When(() => Healthy, Bt.Run(() => mob.LookAround())), Bt.When(() => Angry, Bt.Run(() => mob.LookAround())));
+                    }
+                }
+                """);
+        AiAgent a = agent(def, 1);
+        AiAgent b = agent(def, 2);
+        pass(a, b);
+        pass(a, b);
+        assertFalse(a.condition(0), "値がない間は偽");
+        List<AiAgent.ObsRequest> req = a.takeObservationRequests();
+        assertEquals(1, req.size());
+        a.setObservation(req.get(0).key(), false);
+        pass(a);
+        assertTrue(a.condition(0));
+        assertFalse(a.condition(1));
+        for (int i = 0; i < 2; i++) {
+            a.post("Command", "x");
+            pass(a);
+        }
+        b.post("Command", "x");
+        pass(b);
+        assertTrue(a.condition(1), "2 + 2 > 3");
+        AiAgent again = agent(def, 1, a.save());
+        pass(again);
+        pass(again);
+        assertTrue(again.restored());
+        assertTrue(again.condition(1), "プロパティの値が戻る");
+        b.takeObservationRequests().forEach(r -> b.setObservation(r.key(), false));
+        pass(b);
+        assertFalse(b.condition(1), "もう 1 体は 2 + 1");
+        for (AiAgent x : List.of(a, b, again)) assertEquals(AiAgent.State.ACTIVE, x.state(), x.failure());
+    }
+
+    /** フィールドの初期値の乱数も個体ごとの種で決まる（全部の個体が同じ値にならない。同じ個体なら同じ値）。 */
+    @Test
+    void randomFieldInitializersDifferBetweenAgents() {
+        AiDefinition def = define("test:random_field", """
+                public class Program : AiScript {
+                    readonly int seed = Random.Shared.Next(1000000);
+                    public override Node Main(Mob mob) => Bt.When(() => seed % 2 == 0, Bt.Run(() => mob.LookAround()));
+                }
+                """);
+        List<Boolean> first = new ArrayList<>();
+        List<Boolean> second = new ArrayList<>();
+        for (List<Boolean> out : List.of(first, second)) {
+            for (int n = 1; n <= 16; n++) {
+                AiAgent a = agent(def, n);
+                pass(a);
+                pass(a);
+                assertEquals(AiAgent.State.ACTIVE, a.state(), a.failure());
+                out.add(a.condition(0));
+            }
+        }
+        assertEquals(first, second);
+        assertTrue(first.contains(true) && first.contains(false), first.toString());
+    }
+
     /** 共有 AI のイベントも C# と同じく、登録したハンドラーをすべて呼び、-= で最後の 1 つを外す。全部外すと購読しない。 */
     @Test
     void aiEventsAreMulticastAndRemovedWithMinusEquals() {

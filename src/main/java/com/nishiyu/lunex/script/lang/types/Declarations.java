@@ -45,12 +45,14 @@ public final class Declarations {
     private final Map<String, Type> globals;
     private final Type.Function entry;
     private final String baseClass;
+    private final boolean shared;
 
-    private Declarations(Map<String, Type> namedTypes, Map<String, Type> globals, Type.Function entry, String baseClass) {
+    private Declarations(Map<String, Type> namedTypes, Map<String, Type> globals, Type.Function entry, String baseClass, boolean shared) {
         this.namedTypes = Collections.unmodifiableMap(namedTypes);
         this.globals = Collections.unmodifiableMap(globals);
         this.entry = entry;
         this.baseClass = baseClass;
+        this.shared = shared;
     }
 
     /** 入口のメソッド {@code Main} の形。null なら入口を求めない（部品だけを調べるとき）。 */
@@ -66,9 +68,14 @@ public final class Declarations {
         return baseClass;
     }
 
+    /** 1 つのプログラムを多くの個体が使う（共有 AI）。C# では共有される static のフィールドを、個体ごとの値にできないので誤りにする（PC-6i）。 */
+    public boolean shared() {
+        return shared;
+    }
+
     /** 入口と基底を求めない同じ宣言（メソッドだけを調べるとき）。 */
     public Declarations withoutEntry() {
-        return entry == null ? this : new Declarations(namedTypes, globals, null, null);
+        return entry == null ? this : new Declarations(namedTypes, globals, null, null, shared);
     }
 
     /** 型注釈で使える名前（宣言した型と別名）。 */
@@ -97,6 +104,7 @@ public final class Declarations {
         private final Map<String, Type> globals = new LinkedHashMap<>();
         private Type.Function entry;
         private String baseClass;
+        private boolean shared;
 
         private Builder() {
         }
@@ -114,6 +122,12 @@ public final class Declarations {
             }
             entry = f;
             this.baseClass = baseClass;
+            return this;
+        }
+
+        /** 1 つのプログラムを多くの個体が使う（{@link Declarations#shared}）。 */
+        public Builder shared() {
+            shared = true;
             return this;
         }
 
@@ -227,7 +241,7 @@ public final class Declarations {
         }
 
         public Declarations build() {
-            return new Declarations(new LinkedHashMap<>(namedTypes), new LinkedHashMap<>(globals), entry, baseClass);
+            return new Declarations(new LinkedHashMap<>(namedTypes), new LinkedHashMap<>(globals), entry, baseClass, shared);
         }
 
         Type.Opaque ownerOf(String owner) {

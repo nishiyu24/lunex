@@ -170,14 +170,14 @@ class ScriptTypeTest {
         assertEquals(List.of("1:modifier_not_allowed"), ai(aiClass(" readonly const int N = 0;")));
         assertEquals(List.of("1:modifier_not_allowed"), ai("private class T : AiScript { public override Node Main(Mob mob) { return Bt.Behavior(\"x\"); } }"));
         assertEquals(List.of("2:modifier_not_allowed"), inMain("public int n = 0;"));
-        // フィールド: static は使えない（値は個体ごと）。var は使えない。既定値のない型は初期値が要る
+        // フィールド: 共有 AI では static は使えない（値は個体ごと。PC-6i）。var は使えない。既定値のない型は初期値が要る
         assertEquals(List.of("1:static_field"), ai(aiClass(" static int n = 0;")));
         assertEquals(List.of("1:var_field"), ai(aiClass(" var n = 0;")));
         assertEquals(List.of("1:field_needs_initializer"), ai(aiClass(" string s;")));
         assertEquals(List.of(), ai(aiClass(" int n; double d; bool b; Entity? e; private string s = \"\"; public readonly int r = 1;")));
-        // 初期値はほかのインスタンスのメンバーを読めず、関数を呼べない（const は読める）
+        // 初期値はほかのインスタンスのメンバーを読めない（const と static のメソッドは使える。PC-6i）
         assertEquals(List.of("1:field_initializer_instance"), ai(aiClass(" int a = 1; int b = a + 1;")));
-        assertEquals(List.of("1:field_initializer_call"), ai(aiClass(" int a = One(); static int One() { return 1; }")));
+        assertEquals(List.of(), ai(aiClass(" int a = One(); static int One() { return 1; }")));
         assertEquals(List.of(), ai(aiClass(" const int K = 2; int b = K * 3; int[] list = [K, 1];")));
         // readonly は初期値でだけ値を入れる
         assertEquals(List.of("1:assign_to_readonly"),

@@ -358,19 +358,35 @@ public final class Ast {
             this.declarators = declarators;
         }
 
+        /** 自動プロパティ（{@code int X { get; set; }}）の宣言か（PC-6i）。 */
+        public boolean property() {
+            return declarators.size() == 1 && declarators.get(0).accessors != null;
+        }
+
         @Override
         public List<Node> children() {
             return list(type, declarators);
         }
     }
 
+    /** 自動プロパティのアクセサー 1 つ（{@code get;}・{@code private set;}。PC-6i。構文木の子ではない）。 */
+    public record Accessor(boolean set, List<Mod> modifiers, Span span) {
+    }
+
     public static final class Declarator extends Node {
         public final Ident name;
+        /** 自動プロパティ {@code int X { get; set; }} のアクセサー（書いた順。フィールド・変数なら null。PC-6i）。 */
+        public final List<Accessor> accessors;
         public final Expr init;
 
         public Declarator(Span span, Ident name, Expr init) {
+            this(span, name, null, init);
+        }
+
+        public Declarator(Span span, Ident name, List<Accessor> accessors, Expr init) {
             super(span);
             this.name = name;
+            this.accessors = accessors;
             this.init = init;
         }
 
@@ -410,6 +426,8 @@ public final class Ast {
         public final List<Param> params;
         /** {@link Block} か、{@code =>} の後の式。 */
         public final Node body;
+        /** 式のプロパティ {@code int Total => a + b;}（PC-6i）。引数がなく、名前を読むと本体の式を計算する。 */
+        public final boolean property;
 
         public FunctionDecl(Span span, boolean async, TypeNode returnType, Ident name, List<Param> params, Node body) {
             this(span, List.of(), async, returnType, name, params, body);
@@ -422,7 +440,13 @@ public final class Ast {
 
         public FunctionDecl(Span span, BlockAttribute block, List<Mod> modifiers, boolean async, TypeNode returnType, Ident name,
                             List<Param> params, Node body) {
+            this(span, block, modifiers, async, returnType, name, params, body, false);
+        }
+
+        private FunctionDecl(Span span, BlockAttribute block, List<Mod> modifiers, boolean async, TypeNode returnType, Ident name,
+                             List<Param> params, Node body, boolean property) {
             super(span);
+            this.property = property;
             this.block = block;
             this.modifiers = modifiers;
             this.async = async;
@@ -430,6 +454,11 @@ public final class Ast {
             this.name = name;
             this.params = params;
             this.body = body;
+        }
+
+        /** {@code public int Total => a + b;}（PC-6i）。 */
+        public static FunctionDecl property(Span span, List<Mod> modifiers, TypeNode type, Ident name, Expr body) {
+            return new FunctionDecl(span, null, modifiers, false, type, name, List.of(), body, true);
         }
 
         @Override public Ident name() { return name; }
@@ -769,7 +798,7 @@ public final class Ast {
     // ==================================================================
 
     public abstract static sealed class Expr extends Node
-            permits Ident, NumberLit, StringLit, CharLit, InterpolatedString, BoolLit, NullLit, ArrayLit, NamedArg, OutArg, Lambda,
+            permits Ident, ThisExpr, NumberLit, StringLit, CharLit, InterpolatedString, BoolLit, NullLit, ArrayLit, NamedArg, OutArg, Lambda,
             Unary, Update, Binary, Assign, Conditional, Call, Member, Index, New, Cast, Await, IsPattern, SwitchExpr, WithExpr,
             TupleExpr, DeclExpr, ThrowExpr, NotNull, DefaultExpr, NameOf, FromEnd, RangeExpr, ErrorExpr {
         /** ソースで括弧に囲まれていた。 */
@@ -782,10 +811,45 @@ public final class Ast {
 
     public static final class Ident extends Expr {
         public final String name;
+        /**
+         * {@code this.name} と書いた（PC-6i）。クラスのメンバーとホストから継承した名前だけを指し、同じ名前のローカル変数に隠されない。
+         * 範囲は {@code this.} を含む（名前だけの範囲は {@link #nameSpan}）。
+         */
+        public final boolean viaThis;
 
         public Ident(Span span, String name) {
+            this(span, name, false);
+        }
+
+        public Ident(Span span, String name, boolean viaThis) {
             super(span);
             this.name = name;
+            this.viaThis = viaThis;
+        }
+
+        /** 名前の字句の範囲（{@code this.x} の x）。 */
+        public Span nameSpan() {
+            return viaThis ? new Span(span().end() - name.length(), span().end()) : span();
+        }
+
+        /** 書いたとおりの形（{@code x}・{@code this.x}）。 */
+        public String text() {
+            return viaThis ? "this." + name : name;
+        }
+
+        @Override
+        public List<Node> children() {
+            return List.of();
+        }
+    }
+
+    /**
+     * 値としての {@code this}（PC-6i）。record のメソッドの受け手（{@code this with { … }}・{@code this.X}）。クラスのメンバーの
+     * {@code this.x} は 1 つの {@link Ident}（{@link Ident#viaThis}）で、クラス自身の値としては使えない。
+     */
+    public static final class ThisExpr extends Expr {
+        public ThisExpr(Span span) {
+            super(span);
         }
 
         @Override

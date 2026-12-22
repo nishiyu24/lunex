@@ -6,10 +6,10 @@
 
 | 判断したいこと | 参照先 |
 | --- | --- |
-| 次に何を実装するか | PE・PL・PC-1〜3・PC-5（前倒し）と PC-6a（`enum`）・PC-6b（パターンと `switch` 式）・PC-6c（LINQ の基本）・PC-6d（自分で書く `record`）・PC-6e（タプルと辞書の `foreach`）・PC-6f（書式と数の読み取り）・PC-6g（`try`/`catch`）・PC-6h（`char`・範囲・集まりなどの小物）、[PK-0（ブロックのラベルの書式）](#pk0-rules)、[PH-1（個別モブの観測と出し入れ）](#ph1-rules)、[PI-0（ゲーム内 IDE の編集の層）](#pi0-rules)、[PK-1（ラベルの表示）](#pk1-rules)、[PK-2（自作ブロックの属性）](#pk2-rules)まで実装済み（PH-1 は[実機のクライアントでの確認](#ph1-results)が残る。PI-0 はまだゲームの画面につながっていない）。次は [PC-6i](#pc6-plan)、[PH-2〜4](#ph-plan) の順（2026-12-22 決定。[理由](#plan-next)）。[PC-4〜6 の完了条件](#pc-plan) |
+| 次に何を実装するか | PE・PL・PC-1〜3・PC-5（前倒し）と PC-6a（`enum`）・PC-6b（パターンと `switch` 式）・PC-6c（LINQ の基本）・PC-6d（自分で書く `record`）・PC-6e（タプルと辞書の `foreach`）・PC-6f（書式と数の読み取り）・PC-6g（`try`/`catch`）・PC-6h（`char`・範囲・集まりなどの小物）、[PK-0（ブロックのラベルの書式）](#pk0-rules)、[PH-1（個別モブの観測と出し入れ）](#ph1-rules)、[PI-0（ゲーム内 IDE の編集の層）](#pi0-rules)、[PK-1（ラベルの表示）](#pk1-rules)、[PK-2（自作ブロックの属性）](#pk2-rules)、[PC-6i（クラスのメンバー）](#pc6i-rules)まで実装済み（PH-1 は[実機のクライアントでの確認](#ph1-results)が残る。PI-0 はまだゲームの画面につながっていない）。次は [PH-2〜4](#ph-plan)（2026-12-22 決定。[理由](#plan-next)）。[PC-4〜6 の完了条件](#pc-plan) |
 | 並行して進められる作業は何か | [PG-0](#pg-plan) では Lunex Script のブラウザ実行を検証できる。[P2 の Basic](#p2) は[保存・復旧方式](#pipeline)の決定後に着手できる。 |
 | これから何が変わるか | [ゲーム側の API（PH）](#ph-plan)、[ブロックのラベルと自作ブロック（PK）](#pk-plan)、[補助クラス（PC-7）](#pc7-plan)、[これから足す言語仕様（案）](#next-language-rules) |
-| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)、[PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)、[PC-3 の台帳の API・名前付き引数・イベント](#pc3-rules)、[PC-3 の是正（C# との照合・record・定数）](#pc3-csharp-rules)、[PC-6a の `enum`](#pc6a-rules)、[PC-6b のパターンと `switch` 式](#pc6b-rules)、[PC-6c の LINQ](#pc6c-rules)、[PC-6d の `record` と `with`](#pc6d-rules)、[PC-6e のタプルと分解](#pc6e-rules)、[PC-6f の書式と数の読み取り](#pc6f-rules)、[PC-6g の例外](#pc6g-rules)、[PC-6h の小物（`char`・範囲・集まりなど）](#pc6h-rules)。ブロックのラベルは [PK-0 の書式](#pk0-rules)と [PK-1 の見せ方](#pk1-rules)、隣のブロックと容器は [PH-1 の規則](#ph1-rules)。拡張子は `.cs`。API の C# のクラスは [`docs/csharp/LunexApi.cs`](csharp/LunexApi.cs)、[PK-2 の `[Block]`](#pk2-rules) |
+| 今使える言語仕様はどれか | [PC-1 のクラス・入口・移行手順](#pc1-rules)、[PC-2 の標準ライブラリ・旧名の対応表](#pc2-rules)、[PC-3 の台帳の API・名前付き引数・イベント](#pc3-rules)、[PC-3 の是正（C# との照合・record・定数）](#pc3-csharp-rules)、[PC-6a の `enum`](#pc6a-rules)、[PC-6b のパターンと `switch` 式](#pc6b-rules)、[PC-6c の LINQ](#pc6c-rules)、[PC-6d の `record` と `with`](#pc6d-rules)、[PC-6e のタプルと分解](#pc6e-rules)、[PC-6f の書式と数の読み取り](#pc6f-rules)、[PC-6g の例外](#pc6g-rules)、[PC-6h の小物（`char`・範囲・集まりなど）](#pc6h-rules)。ブロックのラベルは [PK-0 の書式](#pk0-rules)と [PK-1 の見せ方](#pk1-rules)、隣のブロックと容器は [PH-1 の規則](#ph1-rules)。拡張子は `.cs`。API の C# のクラスは [`docs/csharp/LunexApi.cs`](csharp/LunexApi.cs)、[PK-2 の `[Block]`](#pk2-rules)、[PC-6i のクラスのメンバー](#pc6i-rules) |
 | 何を確認してから完了にするか | [実機・ブラウザ・計測の残件](#plan-status) ・ [共通の試験](#plan-gates) ・ [運用ルール](#plan-rules) |
 
 <a id="contents"></a>
@@ -24,7 +24,7 @@
   - [監査](#audit) ・ [設計判断](#decisions) ・ [C# への移行](#pc-plan) ・ [Lunex Playground](#pg-plan) ・ [ゲーム内 IDE](#pi-plan) ・ [ゲーム側の API](#ph-plan) ・ [自作ブロック](#pk-plan) ・ [補助クラス](#pc7-plan) ・ [例](#examples) ・ [構文と型](#language) ・ [標準ライブラリ](#pc2-rules)
   - [実行](#runtime) ・ [共有 AI](#pe5-rules) ・ [マシン](#pl6-rules) ・ [個別プログラム](#pl6b-rules) ・ [隣のブロックと容器](#ph1-rules) ・ [画面](#pl6c-rules)
   - [保存](#persistence) ・ [API](#catalog) ・ [エディタ](#editor) ・ [ブロックの面と編集の層](#pi0-rules) ・ [ラベルの見せ方](#pk1-rules) ・ [自作ブロックの属性](#pk2-rules) ・ [互換性](#migration) ・ [段別の検証](#phases) ・ [事前判断](#open)
-- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history) ・ [PC-3 の変更点とアドオンの移行](#pc3-history) ・ [PC-6a の変更点とアドオンの移行](#pc6a-history) ・ [PC-6b の変更点とアドオンの移行](#pc6b-history) ・ [PC-6c の変更点とアドオンの移行](#pc6c-history) ・ [PC-6d の変更点とアドオンの移行](#pc6d-history) ・ [PC-6e の変更点とアドオンの移行](#pc6e-history) ・ [PC-6f の変更点とアドオンの移行](#pc6f-history) ・ [PC-6g の変更点とアドオンの移行](#pc6g-history) ・ [PC-6h の変更点とアドオンの移行](#pc6h-history) ・ [PK-0 の変更点とアドオンの移行](#pk0-history) ・ [PH-1 の変更点](#ph1-history) ・ [PI-0 の変更点](#pi0-history) ・ [PK-1 の変更点](#pk1-history) ・ [PK-2 の変更点](#pk2-history)
+- **[付録　実装・移行の記録](#history)** ・ [台帳の拡張](#px-howto) ・ [PC-1 の変更点](#pc1-history) ・ [PC-2 の変更点](#pc2-history) ・ [PC-3 の変更点とアドオンの移行](#pc3-history) ・ [PC-6a の変更点とアドオンの移行](#pc6a-history) ・ [PC-6b の変更点とアドオンの移行](#pc6b-history) ・ [PC-6c の変更点とアドオンの移行](#pc6c-history) ・ [PC-6d の変更点とアドオンの移行](#pc6d-history) ・ [PC-6e の変更点とアドオンの移行](#pc6e-history) ・ [PC-6f の変更点とアドオンの移行](#pc6f-history) ・ [PC-6g の変更点とアドオンの移行](#pc6g-history) ・ [PC-6h の変更点とアドオンの移行](#pc6h-history) ・ [PK-0 の変更点とアドオンの移行](#pk0-history) ・ [PH-1 の変更点](#ph1-history) ・ [PI-0 の変更点](#pi0-history) ・ [PK-1 の変更点](#pk1-history) ・ [PK-2 の変更点](#pk2-history) ・ [PC-6i の変更点](#pc6i-history)
 
 ### 読み方
 
@@ -261,6 +261,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | [PI-0](#pi0-results) | ゲーム内 IDE の編集の層 `EditorController`（文書・下書き・解析の予定・元に戻す・保存・根の座標）。ブロックの形の分類、離したときの判定、型の合わない欄を拒むこと。Web エディタと言語の処理を共有する（[変更点](#pi0-history)）。言語・命令・保存形式は変えていない。**画面にはまだつながっていない** | 578 ／ 135 |
 | [PK-1](#pk1-results) | ブロックを日英の言葉で見せる。本体の API すべて・標準ライブラリの静的なもの・主な文と式にラベルが付いた。補間の穴は式の欄。パレットの見出しも言葉になり、`Task` の API は置く所に合わせて `await` が付く（[破壊的変更](#pk1-history)）。言語・命令・保存形式は変えていない | 593 ／ 135 |
 | [PK-2](#pk2-results) | 自作のメソッドに `[Block("…")]` でラベルを付け、呼び出しをラベルの付いたブロックで見せる。パレット、名前の変更、補完、`LunexApi.cs` の `BlockAttribute`（[変更点](#pk2-history)）。ラベルを変えても実行状態を復元できる。言語・命令・保存形式の版は変えていない | 604 ／ 135 |
+| [PC-6i](#pc6i-results) | クラスのメンバー: `this`、自動プロパティと式のプロパティ、`static` のフィールド（共有 AI では誤り）、初期値での関数の呼び出し。初期化の順は C# と同じ（[破壊的変更](#pc6i-history)）。診断 205 個。言語・命令・保存形式の版は変えていない。ブラウザと実機での確認は未実施 | 622 ／ 135 |
 
 <a id="plan-roadmap"></a>
 
@@ -279,10 +280,10 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 | 7 | [PL-6〜7](#phases) | PE-6、撤去は全ホスト移行後 | マシン、個別プログラム、クライアント、対話を Lunex Script で動かし、旧経路と旧ワールドの互換を撤去。PL-6 は 6a マシン（端末・タイマー・マシンのイベントを含む）→ 6b `mechanical` の個別プログラム → 6c 画面（クライアント）・テンプレート・エディタの権限と機能・残り → PL-7 の順 | PL-6a 完了（2026-12-19。[実装結果](#pl6-results)。実機・ブラウザでの確認は残件）。PL-6b 完了（2026-12-19。[実装結果](#pl6b-results)。実機・ブラウザでの確認は残件）。PL-6c 完了（2026-12-19。[実装結果](#pl6c-results)。実機・ブラウザでの確認は残件）。PL-7 完了（2026-12-19。[実装結果](#pl7-results)。実機・ブラウザでの確認は残件） |
 | 8 | [PC-0〜1](#pc-plan) | PL-7、利用者の判断（2026-12-19） | C# の部分集合へ移す設計と、外枠（`.cs`・クラス・`Main`・フィールド） | 完了（2026-12-19。[実装結果](#pc1-results)。ブラウザと実機での確認は残件） |
 | 9 | [PC-2〜5](#pc-plan) | PC-1、各段は順次 | 標準ライブラリと台帳の API を C# の名前と書き方へ（PC-2・3。`json` は `dynamic`、`Math` は C# と同じ丸め、オプションは名前付き引数、イベントは `+=`。[PC-2 の判断](#pc2-decisions)・[PC-3 の判断](#pc3-decisions)）、エディタ・見本・ガイドの追従と実機確認（PC-4）、C# のスタブと Roslyn での照合（PC-5） | PC-2 完了（2026-12-19。[実装結果](#pc2-results)。ブラウザと実機での確認は残件）。PC-3 完了（2026-12-19。[実装結果](#pc3-results)。判断は [B2.5](#pc3-decisions)。ブラウザと実機での確認は残件）。PC-3 の是正と PC-5 の前倒し完了（2026-12-19。[実装結果](#pc3-csharp-results)。判断は [B2.6](#pc3-csharp-decisions)）。次は PC-4 |
-| 10 | [PC-6](#pc6-plan) | PC-5、各小段は順次。PC-4 より先に進める（[B11](#open)。2026-12-20 決定）。PC-6i は PK-0・PH-1・PI-0 の後（2026-12-22 決定） | よく使う C# を足す（`enum`・パターンと `switch` 式・LINQ・自分で書く `record`・タプルと辞書の `foreach`・書式と数の読み取り・`try`/`catch`・小物・クラスのメンバー）。各小段を C# のコンパイラーと .NET 10 で照合する | 設計済み（2026-12-19。[B2.7](#pc6-plan)）。PC-6a 完了（2026-12-20。[実装結果](#pc6a-results)。規則は [B4.9](#pc6a-rules)）。PC-6b 完了（2026-12-20。[実装結果](#pc6b-results)。規則は [B4.10](#pc6b-rules)）。PC-6c 完了（2026-12-20。[実装結果](#pc6c-results)。規則は [B4.11](#pc6c-rules)）。PC-6d 完了（2026-12-22。[実装結果](#pc6d-results)。規則は [B4.12](#pc6d-rules)）。PC-6e 完了（2026-12-22。[実装結果](#pc6e-results)。規則は [B4.13](#pc6e-rules)）。PC-6f 完了（2026-12-22。[実装結果](#pc6f-results)。規則は [B4.14](#pc6f-rules)）。PC-6g 完了（2026-12-22。[実装結果](#pc6g-results)。規則は [B4.15](#pc6g-rules)）。PC-6h 完了（2026-12-22。[実装結果](#pc6h-results)。規則は [B4.16](#pc6h-rules)）。ブラウザと実機での確認は残件。残りは PC-6i（[PK-0・PH-1・PI-0 の後](#plan-next)） |
+| 10 | [PC-6](#pc6-plan) | PC-5、各小段は順次。PC-4 より先に進める（[B11](#open)。2026-12-20 決定）。PC-6i は PK-0・PH-1・PI-0 の後（2026-12-22 決定） | よく使う C# を足す（`enum`・パターンと `switch` 式・LINQ・自分で書く `record`・タプルと辞書の `foreach`・書式と数の読み取り・`try`/`catch`・小物・クラスのメンバー）。各小段を C# のコンパイラーと .NET 10 で照合する | 設計済み（2026-12-19。[B2.7](#pc6-plan)）。PC-6a 完了（2026-12-20。[実装結果](#pc6a-results)。規則は [B4.9](#pc6a-rules)）。PC-6b 完了（2026-12-20。[実装結果](#pc6b-results)。規則は [B4.10](#pc6b-rules)）。PC-6c 完了（2026-12-20。[実装結果](#pc6c-results)。規則は [B4.11](#pc6c-rules)）。PC-6d 完了（2026-12-22。[実装結果](#pc6d-results)。規則は [B4.12](#pc6d-rules)）。PC-6e 完了（2026-12-22。[実装結果](#pc6e-results)。規則は [B4.13](#pc6e-rules)）。PC-6f 完了（2026-12-22。[実装結果](#pc6f-results)。規則は [B4.14](#pc6f-rules)）。PC-6g 完了（2026-12-22。[実装結果](#pc6g-results)。規則は [B4.15](#pc6g-rules)）。PC-6h 完了（2026-12-22。[実装結果](#pc6h-results)。規則は [B4.16](#pc6h-rules)）。ブラウザと実機での確認は残件。残りは PC-6i（[PK-0・PH-1・PI-0 の後](#plan-next)）。PC-6i 完了（2026-12-22。[実装結果](#pc6i-results)。規則は [B4.19](#pc6i-rules)）。小段はすべて実装した |
 | 11 | [PH-1〜4](#ph-plan) | PH-1 は PK-0。ほかは順次 | 個別モブの観測とチェストの出し入れ、エンティティの位置と名前、マシンの時刻・天気・プレイヤー、マシンとモブの通信 | PH-1 は実装済み（2026-12-22。[実装結果](#ph1-results)。規則は [B5.10](#ph1-rules)）。終了条件のうち、実機のクライアントでの確認が残る。PH-2〜4 は未着手（[B2.10](#ph-plan)。名前・上限は案） |
 | 12 | [PK-0〜4](#pk-plan) | PK-0〜2（完了）。PK-4 は PI-2 | 台帳の API と自作のメソッドに付けるブロックのラベル、「ブロックにする」操作、作成の画面 | PK-0 完了（2026-12-22。[実装結果](#pk0-results)。規則は [B8.5](#pk0-rules)）。PK-1 完了（2026-12-22。[実装結果](#pk1-results)。規則は [B8.7](#pk1-rules)）。PK-2 完了（2026-12-22。[実装結果](#pk2-results)。規則は [B4.18](#pk2-rules)）。PK-3 以降は未着手（[B2.11](#pk-plan)。細部は案） |
-| 13 | [PC-7](#pc7-plan) | PC-6i。PC-7c は PK-2（完了） | 補助クラス（複数ファイル）と自作ブロックの共有 | 案（2026-12-22。[B2.12](#pc7-plan)）。未着手 |
+| 13 | [PC-7](#pc7-plan) | PC-6i（完了）。PC-7c は PK-2（完了） | 補助クラス（複数ファイル）と自作ブロックの共有 | 案（2026-12-22。[B2.12](#pc7-plan)）。未着手 |
 | 14 | [PG-0〜5](#pg-plan) | PC-3 の是正・PC-5（完了）。PG-0 は PC-4・6 と並行できる | 本体の言語処理系をブラウザで動かす検証、構文・型検査、実行、編集支援、ガイドとの連携、仮想ホスト | 提案（2026-12-19）。未着手 |
 | 15 | [PI-0〜5](#pi-plan) | PI-0（完了）。PI-1 以降は Enderframe の M6f-7 の配布候補（候補の検証中。[B2.9](#pi-plan)）。PI-2 は PK-1（完了） | Enderframe の上の Scratch 風のブロックと簡易 IDE。編集の層、ブロックの自由配置、文字の編集（C2 → C1）、実行とコンソール、PI-4 で Web エディタを撤去 | 決定（2026-12-20。[B2.9](#pi-plan)）。PI-0 完了（2026-12-22。[実装結果](#pi0-results)。規則は [B8.6](#pi0-rules)）。PI-1 以降は未着手 |
 | 16 | [P2](#p2) | PL-7（完了）、保存・復旧方式の決定 | Basic と A/B の往復 | 未着手（PC と並行できる） |
@@ -297,7 +298,7 @@ PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4・PL-5・P
 1. **PK-0** ラベルの書式。API を足すたびに付けるので、後にするほど付け直しが増える。完了（2026-12-22。[実装結果](#pk0-results)）。
 2. **PH-1** 個別モブの観測と出し入れ。実機での確認まで行い、PC-1 以降の変更をゲームの中で初めて通しで確かめる。実装と自動試験は完了（2026-12-22。[実装結果](#ph1-results)）。実機での確認は残っている。
 3. **PI-0**・**PK-1〜2** 画面によらない編集の層と、ラベルの表示。完了（2026-12-22。[PI-0](#pi0-results)、[PK-1](#pk1-results)、[PK-2](#pk2-results)）。
-4. **PC-6i**、**PH-2〜4**。
+4. **PC-6i** クラスのメンバー。完了（2026-12-22。[実装結果](#pc6i-results)）。次は **PH-2〜4**。
 5. **PI-1〜2**、**PK-3〜4** ゲームの中のブロックの画面。`maid.cs` をブロックだけで組めるかで、両立できたかを判定する。
 6. **PC-7** 共有。PC-4 の残りと PI-3〜5 は、画面がそろった所で行う。
 
@@ -831,8 +832,8 @@ PL-7 の後、利用者から次の依頼があった。「C# のようなもの
 | 基底クラス | `MachineScript`・`MobScript`・`AiScript`・`ScreenScript`（`HostKind.baseClass`）。実体の型はなく、宣言（`Declarations.baseClass`）に名前だけを持つ | ファイルがどのホスト向けかを、書き手と検査の両方が分かる。PC-5 で同じ名前の C# の抽象クラスをスタブとして作る |
 | 入口 | `Main`。`public override` が必須で、`static` は付けない | 基底クラスの抽象メソッドを実装する形にすれば、PC-5 のスタブで C# のコンパイラーが入口の形を検査できる。代償は、C# の `static void Main` と見た目が違うこと |
 | using | `System`・`System.Collections.Generic`・`System.Linq`・`System.Threading.Tasks`・`Lunex` だけを書ける（書かなくても名前は使える）。`using static` と別名は対象外 | C# で書いたファイルを貼れるように受け付ける。名前の解決には使わない（名前空間の区別がまだない） |
-| フィールド | 個体ごと（`static` のフィールドは誤り）。`int`・`double`・`bool`・`T?` は、初期値を書かなければ `0`・`0.0`・`false`・`null`。ほかの型は初期値が要る。初期値ではインスタンスのメンバーを読めず（C# と同じ）、関数を呼べない（C# より厳しい） | AI はモブごとに個体を作るので、`static` の共有は保存と並列の判断を壊す。関数の呼び出しを禁じた理由: 初期化中の観測が次の区間でのやり直し（PE-5 の `NOT_READY`）になったとき、フィールドの初期値が 2 度動かないようにするため。`Main` の中で代入すれば同じことができる |
-| メンバーの解決 | フィールドとメソッドは、宣言の順によらず参照できる。ローカル変数でフィールドを隠してよい（C# と同じ）。`this` はまだない | `this` は PC の後の拡充で入れる。それまでは、隠したフィールドを読めない |
+| フィールド | 個体ごと（`static` は PC-1 では誤り。[PC-6i](#pc6i-rules) で共有 AI のほかは使えるようにした）。`int`・`double`・`bool`・`T?` は、初期値を書かなければ `0`・`0.0`・`false`・`null`。ほかの型は初期値が要る。初期値ではインスタンスのメンバーを読めず（C# と同じ）、関数を呼べない（C# より厳しい。PC-6i で呼べるようにした） | AI はモブごとに個体を作るので、`static` の共有は保存と並列の判断を壊す。関数の呼び出しを禁じた理由: 初期化中の観測が次の区間でのやり直し（PE-5 の `NOT_READY`）になったとき、フィールドの初期値が 2 度動かないようにするため。`Main` の中で代入すれば同じことができる |
+| メンバーの解決 | フィールドとメソッドは、宣言の順によらず参照できる。ローカル変数でフィールドを隠してよい（C# と同じ）。隠したフィールドは `this.` で読む（[PC-6i](#pc6i-rules)） | C# と同じ |
 | 中括弧 | K&R（開き括弧を行末に書く）のまま | Allman（C# の慣例）にすると、全文書・全試験の正規形が変わる。必要なら書式化の設定として後で足す |
 | 文書の囲み | ` ```csharp `（` ```lunex ` から改めた） | GitHub などで C# として色分けされる。試験（`ScriptTestSupport.docExamples`）は ` ```csharp ` の囲みを抜き出す |
 
@@ -860,7 +861,7 @@ PL-7 の後、利用者から次の依頼があった。「C# のようなもの
 - 「C# の部分集合」は、是正で C# のコンパイラーと試験で照合するようにした（[B4.8](#pc3-csharp-rules)）。照合は試験に書いたプログラムだけで、証明ではない。
 - `.cs` のファイルは本物の C# のツールでも開ける。`docs/csharp/LunexApi.cs` をホストごとのプロジェクトに入れれば API の名前が解決する（[B4.8 の弱点](#pc3-csharp-rules)）。Lunex のエディタは C# の言語サービスを使わない。
 - PC-3 は、全ホスト・全文書・アドオンを巻き込む破壊的変更だった（[変更点](#pc3-history)）。アドオンは宣言を書き直して再ビルドする。
-- 部分集合にするために、C# より厳しいまま残る検査がある（フィールドの初期値で関数を呼べないなど）。C# の普通の機能（`this`・`try`）もまだない。「C# なら書けるのに Lunex では書けない」ことは長く残る。
+- 部分集合にするために、C# より厳しいまま残る検査がある（[PC-6i の弱点](#pc6i-rules)など）。「C# なら書けるのに Lunex では書けない」ことは長く残る。
 
 <a id="pc2-decisions"></a>
 
@@ -935,7 +936,7 @@ PC-3 の是正で「Lunex が通すプログラムは C# でもある」こと�
 | PC-6f 書式と数の読み取り（実装済み。[B4.14](#pc6f-rules)・[B10.21](#pc6f-results)） | 補間の書式 `{x:F1}`・幅 `{x,5}`、`ToString` の `N`・`D`・`X`・`P`・`E`、`int.Parse`・`double.Parse`・`int.TryParse(s, out var n)`（`out var` は標準の `TryParse` だけ）、`int.MaxValue`・`MinValue`、`double.NaN`・`PositiveInfinity`・`IsNaN`・`IsInfinity`、`string.Format` | ユーザー定義の書式・カルチャーの指定・`out` を自分の関数で宣言すること | どの書式も .NET 10（InvariantCulture）と同じ文字にする（試験で比べる）。`Parse` の失敗は実行時の誤り（PC-6g から `catch` できる） |
 | PC-6g `try`/`catch`/`finally`/`throw`（実装済み。[B4.15](#pc6g-rules)・[B10.22](#pc6g-results)） | `try`・`catch (KeyNotFoundException e)`・型のない `catch`・`when`・`finally`・`throw;`・`throw new InvalidOperationException("…")`。実行時の誤りを .NET の例外の型に対応させる（`KeyNotFoundException`・`InvalidOperationException`・`ArgumentOutOfRangeException`・`NullReferenceException`・`DivideByZeroException`・`OverflowException`・`FormatException` など）。`e.Message` | 自分で書く例外のクラス、`using` 文（フィルターでの副作用の順は保証しない予定だったが、.NET と同じにできた） | どの誤りを `catch` できるか（予算の超過・保存の失敗・ホストの内部の誤りは捕まえさせない）。`Message` の文字は .NET と同じにしない（Lunex の文言。[B11](#open)）。`await` をまたぐ `try`・`finally` を保存・復元できる形にする（命令と保存形式を上げる） |
 | PC-6h 小物（実装済み。[B4.16](#pc6h-rules)・[B10.23](#pc6h-results)） | `char` と `s[i]`・`'a'`・`char` のメソッド（`IsDigit`・`IsLetter`・`ToUpper`）、`default`・`default(T)`、`nameof`、`!`（null を許す）、逐語的文字列 `@"…"`・生文字列 `"""…"""`、`^1`・範囲 `xs[1..3]`（配列・文字列・`List`。`List` の範囲は `List` を返す。初めは「C# の `List` にはない」と書いていたが、.NET 10 で確かめると使えた）、`HashSet<T>`・`Queue<T>`・`Stack<T>`、`StringBuilder`、`Console.Write` | `long`・`float`・`decimal`・`byte`、`Span<T>` | `char` は新しい値の型（数との変換・連結・比較・辞書の鍵）。範囲は写しを作る（C# と同じ）。新しい集まりは変更の検出と保存を足す |
-| PC-6i クラスのメンバー | `this`、自動プロパティ `{ get; set; }`・`{ get; }`・式のプロパティ `=> …`、`static` のフィールドと `static readonly`、フィールドの初期値で関数を呼ぶこと（今は誤り） | 自分で書くクラスの入れ子・継承・インターフェイス（[以降](#pc-plan)） | 初期化の順（C# の順に合わせる）。`static` のフィールドが共有 AI の個体の間で共有されるか（C# なら共有。共有 AI は個体を隔てたいので、誤りにするか、個体ごとにするかを決める。[B11](#open)） |
+| PC-6i クラスのメンバー（実装済み。[B4.19](#pc6i-rules)・[B10.29](#pc6i-results)） | `this`、自動プロパティ `{ get; set; }`・`{ get; }`・式のプロパティ `=> …`、`static` のフィールドと `static readonly`、フィールドの初期値で関数を呼ぶこと | 自分で書くクラスの入れ子・継承・インターフェイス（[以降](#pc-plan)） | 初期化の順（C# の順に合わせる）。`static` のフィールドが共有 AI の個体の間で共有されるか（C# なら共有。共有 AI は個体を隔てたいので、誤りにするか、個体ごとにするかを決める。[B11](#open)） |
 
 **終わりの判定**
 
@@ -1382,7 +1383,7 @@ using System;
 public class Guard : AiScript {
     const int Radius = 8; // const: int・double・bool・string の定数
     Entity? enemy; // フィールド: 個体ごと。int・double・bool・T? は省くと 0・0.0・false・null
-    string task = "look"; // ほかの型は初期値が要る（初期値で関数は呼べない）
+    string task = "look"; // ほかの型は初期値が要る
 
     public override Node Main(Mob mob) {
         mob.Sense("@monster", radius: Radius, found: e => { enemy = e; }, lost: e => {
@@ -1413,10 +1414,10 @@ public class Guard : AiScript {
 | 外枠 | `using` の後にクラス 1 つ。クラスの外に書けるのは `using` だけ（ほかは `top_level_statement`）。クラスがない（`missing_class`）、2 つ目のクラス（`multiple_classes`）、クラスの後の `using`（`using_after_class`）は誤り。クラスに付けられる修飾子は `public`・`internal`。総称・インターフェイスの実装・入れ子のクラス・`struct`・`interface`・`enum`・`record` は `unsupported_class`。`abstract`・`virtual`・`sealed`・`partial` は `unsupported_keyword`、`namespace` は `unsupported_module` |
 | using | `using 名前空間;` だけを書ける。`using static`・別名・ブロックの中の `using` は誤り。名前空間は `System`・`System.Collections.Generic`・`System.Linq`・`System.Threading.Tasks`・`Lunex`（ほかは `unknown_namespace`）。名前の解決には使わない |
 | 基底 | ホストの基底クラスを 1 つ継承する（ないと `missing_base`、違うと `wrong_base`）。クラスの名前は自由（ひな形は `Program`、見本は `Maid` など） |
-| メンバー | フィールド（型を書いた宣言）・`const`・メソッド。ほかの文は `class_member`。`var` のフィールドは `var_field` |
-| 修飾子 | メソッドは `public`・`protected`・`internal`・`private`・`static`・`override`、フィールドはアクセス修飾子と `readonly`、`const` はアクセス修飾子だけ。同じ修飾子やアクセス修飾子 2 つは `duplicate_modifier`。場所に合わない修飾子（ローカル変数・ローカル関数の修飾子を含む）は `modifier_not_allowed`。アクセス修飾子は検査だけで、動作は変えない（ほかのクラスがないため） |
+| メンバー | フィールド（型を書いた宣言）・`const`・メソッド・プロパティ（[B4.19](#pc6i-rules)）。ほかの文は `class_member`。`var` のフィールドは `var_field` |
+| 修飾子 | メソッドは `public`・`protected`・`internal`・`private`・`static`・`override`、フィールドはアクセス修飾子と `static`・`readonly`、プロパティはアクセス修飾子と `static`、`const` はアクセス修飾子だけ。同じ修飾子やアクセス修飾子 2 つは `duplicate_modifier`。場所に合わない修飾子（ローカル変数・ローカル関数の修飾子を含む）は `modifier_not_allowed`。アクセス修飾子は検査だけで、動作は変えない（ほかのクラスがないため） |
 | Main | `public override` を付け、`static` は付けない（`main_modifiers`）。形はホストの入口と同じ（`main_signature`）。マシンと画面は `void Main()`、モブは `async Task Main(Mob mob)`、AI は `Node Main(Mob mob)`。ないと `missing_main`（クラスの名前を指す）。`override` できるのは `Main` だけ（`override_nothing`） |
-| フィールド | 値は個体ごとで、PL-2 の一番外側の変数と同じモジュールの枠に入る。実行状態と一緒に保存する。書いた順に初期化してから `Main` を呼ぶ。`static` は `static_field`。既定値のない型で初期値を省くと `field_needs_initializer`。初期値からインスタンスのメンバーを読むと `field_initializer_instance`、関数を呼ぶと `field_initializer_call`（`const` は読める）。`readonly` のフィールドには、初期値の後に代入できない（`assign_to_readonly`） |
+| フィールド | 値は個体ごとで、PL-2 の一番外側の変数と同じモジュールの枠に入る。実行状態と一緒に保存する。書いた順に初期化してから `Main` を呼ぶ。`static` は共有 AI でだけ `static_field`。既定値のない型で初期値を省くと `field_needs_initializer`。初期値からインスタンスのメンバーを読むと `field_initializer_instance`（`const` は読める。関数の呼び出しは [B4.19](#pc6i-rules)）。`readonly` のフィールドには、初期値の後に代入できない（`assign_to_readonly`） |
 | static のメソッド | インスタンスのメンバー（フィールドと、`static` でないメソッド）を使えない（`instance_from_static`）。`const`・`static` のメソッド・ホストの名前は使える |
 | 名前 | メンバーは宣言の順によらず参照できる。ローカル変数と引数でメンバーを隠してよい。フィールドの `null` の絞り込みは、後で代入する外側の変数と同じく、関数の呼び出しと `await` の後で外す（上の例の `var target = enemy;`） |
 | 部品の検査 | 入口のない宣言（試験と補完の部品）では、クラスのない関数とフィールドを暗黙のメンバーとして調べる。ゲームのホストはどれも入口を持つので、ファイルでは使えない |
@@ -1673,7 +1674,7 @@ PC-3 の後に、C# と違う所を直した（PC-5 の照合を前倒しした�
 | 試験 | 確かめること |
 | --- | --- |
 | `CSharpCompileTest` | 台帳から作ったクラスが `docs/csharp/LunexApi.cs` と同じ（`LUNEX_UPDATE_SNAPSHOTS=true` で作り直す）。文書の例・同梱の AI・GameTest の AI・`templates.js` のひな形・ホストのひな形・モブの見本（33 本）が、それぞれのホストの名前空間で C# としてコンパイルできる |
-| `CSharpAgreementTest` | 短いプログラムを Lunex と C# の両方で検査し、表と同じ判断になる（是正の時点で 115。どちらも通す 35・どちらも誤り 51・部分集合の外 29。PC-6a で 187、PC-6b で 286、PC-6c で 335、PC-6d で 491、PC-6e で 762、PC-6f で 956、PC-6g で 1144、PC-6h で 1421、PK-2 で 1480）。行が `mob:` で始まればモブの個別プログラム（PC-6b）。行の `@@` の前はクラスのメンバー、`##` の前はクラスの外に書く（PC-6a）。C# のコンパイラは構文の誤りがあると本体の検査をしないので、誤りの出たファイルを除いて組み立て直す |
+| `CSharpAgreementTest` | 短いプログラムを Lunex と C# の両方で検査し、表と同じ判断になる（是正の時点で 115。どちらも通す 35・どちらも誤り 51・部分集合の外 29。PC-6a で 187、PC-6b で 286、PC-6c で 335、PC-6d で 491、PC-6e で 762、PC-6f で 956、PC-6g で 1144、PC-6h で 1421、PK-2 で 1480、PC-6i で 1715）。行が `mob:` で始まればモブの個別プログラム（PC-6b）。行の `@@` の前はクラスのメンバー、`##` の前はクラスの外に書く（PC-6a）。C# のコンパイラは構文の誤りがあると本体の検査をしないので、誤りの出たファイルを除いて組み立て直す |
 | `CSharpRunTest` | 同じプログラムを Lunex と .NET で動かし、出力が同じ（`Dictionary` の順番と列挙の途中の変更、`record` の比較と文字、文字列のメソッド、数の表示と `F` の書式・整数の割り算とあふれ・`Math`、`List` と配列）。`ToUpper`・`ToLower` は U+0000〜U+10FFFF のすべての文字で比べる。LINQ は関数の中で書き出し、呼ぶ順と回数も比べる（PC-6c）。`await` のある例は、.NET の側にも tick の時計を置いて比べる（PC-6g）。`HashSet` の並び順は乱数の操作で比べる（PC-6h） |
 | `ExceptionFlowMatchesDotNetTest` | `try`・`catch`・`when`・`finally`・`throw`・`break`・`continue`・`return`・`await`・LINQ を乱数で入れ子にした 100 のプログラムの出力が .NET と同じ（PC-6g） |
 | `NumbersMatchDotNetTest` | 書式・`Parse`・`TryParse` の約 10 万件（境界の値と乱数で作った値）を Lunex と .NET で計算し、文字が同じ（PC-6f） |
@@ -1853,7 +1854,7 @@ PC-3 の後に、C# と違う所を直した（PC-5 の照合を前倒しした�
 
 **弱点**
 
-- C# の `record` のうち、`static` のメソッド・オーバーロード・本体のプロパティ・`this`・辞書の鍵にすること・メソッドのままの受け渡しは使えない（分解は PC-6e で足した）。座標から値を引く辞書の鍵には、タプル `(w.X, w.Z)` を使う（[B4.13](#pc6e-rules)）。
+- C# の `record` のうち、`static` のメソッド・オーバーロード・本体のプロパティ・辞書の鍵にすること・メソッドのままの受け渡しは使えない（分解は PC-6e、`this` は PC-6i で足した）。座標から値を引く辞書の鍵には、タプル `(w.X, w.Z)` を使う（[B4.13](#pc6e-rules)）。
 - `record` の名前を変える機能がない（型を書いた所をすべて手で直す）。enum と同じ残件。
 - 項目の並び・名前・型を変えると別のプログラムになり、保存した実行状態は `PROGRAM_CHANGED` で復元しない。値を移す仕組みはない。
 - `==` の比較は予算に数えるが、`List.Contains`・`IndexOf`・`Distinct` の中で大きな `record` を比べる手間は数えない。大きな鎖を何千個も調べると、1 命令が長くなる。
@@ -1933,7 +1934,6 @@ PC-3 の後に、C# と違う所を直した（PC-5 の照合を前倒しした�
 
 - 自分で作る書式（`0.00`・`#,##0`）、`C`・`B`・`R`・`G3`、100 以上の桁数、カルチャーの指定はない。
 - C# は、文字列や `bool` に付けた書式を読み飛ばし、`double` の `D3` を実行時の例外にする。Lunex はどちらも検査で誤りにする。enum の書式（`{side:D}`）も使えない（`(int)side` と書く）。
-- フィールドの初期値では `int.Parse`・`TryParse` を呼べない（初期値で関数を呼べない今までの制限）。`Main` で入れる。
 - `out` を自分の関数で宣言することと `ref` はない。配列の要素には `out` で渡せない。値のない `int n;` を渡すこともできない（ローカル変数に初期値が要る今までの規則）。
 - `out var` の変数はローカル関数の中から使えない（パターンの変数と同じ。C# は通す）。
 - `bool.Parse`・`Convert`・`NumberStyles`・`double.Epsilon`・`Int32` のような別名はない。
@@ -2058,7 +2058,7 @@ PC-3 の後に、C# と違う所を直した（PC-5 の照合を前倒しした�
 | --- | --- |
 | `library_shape`・`library_name` | 補助クラスに `Main`・フィールドがある、ファイル名と合わない |
 
-**PC-6i との関係**　`this`・プロパティ・`static readonly`・フィールドの初期値の呼び出しは [B2.7](#pc6-plan) のまま進める。どれも PK・PH の前提ではないので、先に PK-0 と PH-1 を行う。
+**PC-6i との関係**　`this`・プロパティ・`static readonly`・フィールドの初期値の呼び出しは PC-6i で入れた（[B4.19](#pc6i-rules)）。補助クラスの `static` は、共有 AI からも使うので、変更できるものは誤りのままにする。
 
 <a id="pk2-rules"></a>
 
@@ -2123,6 +2123,82 @@ public class Program : MobScript {
 - 引数を足すと、ラベルに書くまで `block_label_missing` の誤りになり、保存できない。引数とラベルを一緒に変える操作は PK-3。
 - ラベルの付いたメソッドを別のメソッドの中へ動かすと、ローカル関数になって `attribute_place` の誤りが付く。`private` などの修飾子と同じ扱いで、動かす前には止めない。
 - C# のコンパイラーは、ラベルの中身（引数の名前と過不足）を調べない。別の IDE で書いた誤りは、Lunex で開くまで分からない。
+
+<a id="pc6i-rules"></a>
+
+#### B4.19 PC-6i で確定した規則: クラスのメンバー（2026-12-22）
+
+決定は [B2.7](#pc6-plan)・[B11](#open)、結果は [B10.29](#pc6i-results)、破壊的変更は [付録](#pc6i-history)。意味は C# と同じにし、同じにできない所は誤りにした（C# より狭い）。C# と同じ判断であることは `CSharpAgreementTest`、実行の結果が同じであることは `CSharpRunTest` で確かめる。
+
+```csharp
+public class Program : MachineScript {
+    static readonly List<string> Names = ["iron", "gold"];
+    static int total = Names.Count; // 初期値で読める・呼べる
+    int count = Start(10);
+    int Limit { get; } = 3; // 読むだけ
+    int Used { get; set; }
+    bool Full => Used >= Limit; // 読むたびに計算する
+
+    static int Start(int value) => value * 2;
+
+    void Add(int count) {
+        this.count += count; // 引数で隠れたフィールドは this. で読み書きする
+        Used++;
+    }
+
+    public override void Main() {
+        while (!Full) {
+            Add(1);
+        }
+        Console.WriteLine($"{count} {total}"); // 23 2
+    }
+}
+```
+
+| 項目 | 規則 |
+| --- | --- |
+| `this.名前` | インスタンスのメンバー（フィールド・プロパティ・メソッドと、継承した `Wait` など）を指す。引数やローカル変数で隠れていても使える。`static` のメンバーと `const` には付けない（C# も誤り）。`static` のメソッドと初期値の中では使えない |
+| 値としての `this` | クラスでは使えない（渡す・比べる・`(this).x`・`this?.x`）。`record` のメソッドの中では、その `record` の値として使える（`this with { X = 1 }`） |
+| `base` | 使えない |
+| 自動プロパティ | `{ get; set; }`・`{ get; }` と初期値。`set` か `get` の片方に、プロパティより狭い修飾子を付けられる（`public int X { get; private set; }`）。`{ get; }` には初期値でだけ値を入れる。既定値のない型は初期値が要る（フィールドと同じ） |
+| 式のプロパティ | `型 名前 => 式;`。引数のないメソッドと同じで、読むたびに計算する。代入はできない |
+| プロパティの制限（C# と同じ） | `out` に渡せない。複合代入と `++` は、`set` があれば使える |
+| 書けないプロパティ | 本体のある `get`・`set`、`init`、`record` の本体のプロパティ（C# では `ToString` や JSON に出る）、メソッドの中のプロパティ |
+| `static` のフィールド | マシン・個別プログラム・画面で使える。`static` の自動プロパティと `static readonly` も同じ。値は個体ごとに 1 つで、ほかの個体とは共有しない。実行状態と一緒に保存する。クラスの名前を付けた `Program.n` は書けない |
+| 共有 AI | `static` のフィールドと自動プロパティは、`static readonly` も含めて誤り（2026-12-20 の決定）。`const`・`static` のメソッド・`static` の式のプロパティは使える |
+| 初期化の順 | C# と同じ。`static` を既定値で埋める → `static` の初期値を書いた順に → インスタンスの初期値を書いた順に → `Main` |
+| 初期値で使えるもの | 関数の呼び出し（`static` のメソッド、`int.Parse` など）と `static` のメンバー。インスタンスのメンバーは使えない（C# と同じ） |
+| 後ろの `static` | 初期値から、まだ値の入っていない後ろの `static` を直接読むと、`null` を許さない型では `possibly_null`（C# の CS8601・CS8602 と同じ所）。関数を通して読んだときは C# でも検査されず、既定値（`null` を許さない型では実行時の誤り）になる |
+| `static` の初期値の制限 | 外に働く処理（`Console.WriteLine`・機械やモブへの指示など）と `await`・イベントの登録は、呼び先の関数の中も含めて誤り（C# より狭い）。C# は `static` の初期値がいつ動くかを決めていないため。作るだけで呼ばないラムダは使える。インスタンスの初期値では使える |
+| 条件の中（共有 AI の観測の関数） | 式のプロパティは、値を読むだけの計算なら使える。代入や `++` を含むものは誤り（メソッドと同じ） |
+| 予算・保存 | 式のプロパティの途中でも中断し、保存・復元して続きから動く。初期値は復元で動き直さない。初期値の計算が長すぎる・失敗するときは起動の失敗になり、`Main` は始まらない |
+| 乱数 | 共有 AI の初期値の `Random` も、個体ごとの種を使う |
+| 中括弧の後の `;` | `int X { get; set; };` と、クラスのメソッドの本体の後の `;` は誤り（C# の CS1597） |
+
+| 診断 | 出す場面 |
+| --- | --- |
+| `unsupported_base` | `base`（`unsupported_this` から改名） |
+| `this_value`・`this_static_member` | クラスの値としての `this`、`this.` の後の `static`・`const` |
+| `property_place`・`property_form`・`property_accessors` | メソッドの中のプロパティ、書けない形、`get` がない・2 つある |
+| `accessor_access` | 片方だけに付けていない、または広い修飾子 |
+| `property_read_only`・`property_out` | `set` のないプロパティへの代入、`out` に渡す |
+| `static_field` | 共有 AI の `static` のフィールド・プロパティ |
+| `static_initializer_effect` | `static` の初期値から外に働く処理 |
+
+| エディタ | 規則 |
+| --- | --- |
+| 補完 | `this.` の後はインスタンスのメンバーだけ。プロパティは値の型で見せる |
+| 名前の変更・切り出し | `this.` を残して名前だけを変え、同じ名前のローカル変数は変えない。初期値のラムダから切り出した関数は `static` になる |
+| ブロック | 「プロパティ Count（int）（読むだけ）を 5 で作る」「プロパティ Full（bool）は …」。根の鍵は `property:名前`。パレットは `property`・`property => …` |
+
+**弱点**
+
+- C# で書けて Lunex で書けないものが残る: クラスの値としての `this`、`Program.X`、本体のある `get`・`set`、`init`、`record` のプロパティ、`protected internal`・`private protected`、コンストラクター。
+- 式のプロパティと `record` の `this.X` は、`!= null` で確かめても絞り込まない（C# は絞り込む）。変数に受けてから確かめる。
+- マシンや個別プログラムの `static` は個体ごと。C# の感覚で「全部のマシンで共有する値」としては使えない。1 つの個体の中では C# と同じに見えるので、誤りにはならず、気付きにくい。
+- 共有 AI では、中身を変えない表も `static readonly` にできない。フィールドにすると個体の数だけ作られる。
+- `static` の初期値の失敗は、C# では `TypeInitializationException` に包まれる。Lunex は元の誤りのまま起動の失敗にする。
+- 共有 AI の初期値で観測を呼ぶと、値がまだないときは起動の失敗になる。観測は `Main` が返す木の条件で使う。
 
 <a id="runtime"></a>
 
@@ -3077,7 +3153,7 @@ Lunex Script 以外の実行の経路と、旧ワールドの互換を消した�
 
 - ブラウザ（Monaco の色分け・クラスのブロックの描画・ひな形）と実機（マシン・モブ・共有 AI を `.cs` で書いて動かす）は確かめていない。
 - PC-1 より前の `.lx` を変換する道具はない（手で直す。[移行の手順](#pc1-rules)）。
-- `this` がないので、ローカル変数で隠したフィールドは読めない。
+- `this` がないので、ローカル変数で隠したフィールドは読めない（PC-6i で足した）。
 - 補完は新しい予約語（`class`・`public`・`override` など）を出すが、どこでも出す（クラスの中かメソッドの中かで絞らない）。`Main` の形やクラスの外枠を組み立てる補完はない。
 
 <a id="pc2-results"></a>
@@ -3662,6 +3738,51 @@ LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#
 - 「ブロックにする」操作と、引数とラベルを一緒に変える操作（[PK-3](#pk-plan)）。
 - 別のプログラムとの共有（[PC-7](#pc7-plan)）。
 
+<a id="pc6i-results"></a>
+
+#### B10.29 PC-6i の実装結果（2026-12-22）
+
+クラスのメンバー（`this`・プロパティ・`static` のフィールド・初期値での呼び出し）を足した。規則は [B4.19](#pc6i-rules)、破壊的変更は [付録](#pc6i-history)。これで PC-6 の小段はすべて実装した。
+
+| 部分 | 変えたこと |
+| --- | --- |
+| 構文 | 自動プロパティ（`Ast.Accessor`）、式のプロパティ（`FunctionDecl.property`）、`this.名前`（`Ident.viaThis`）、`record` の中の `ThisExpr`。誤ったアクセサーは閉じ括弧まで読み飛ばし、続きの誤りを出さない |
+| 検査 | 診断は 197 → 205（9 つ足し、`field_initializer_call` を消し、`unsupported_this` を `unsupported_base` に改名）。`static` の初期値から届く処理を、関数の中までたどって調べる |
+| 実行 | `static` を先に初期化する。式のプロパティは引数のない関数の呼び出し。新しい命令はない |
+| 共有 AI | 乱数の種を、初期値を動かす前に渡す |
+| エディタ | 補完・説明・名前の変更・切り出し・ブロックの言葉・根の鍵・パレット |
+
+言語・コンパイラ・命令形式の版（11）と保存形式（9）は変えていない。B2.7 では「版を上げる小段では保存状態は復元されない」としていたが、上げる理由がなかった。今までのプログラム 581 個を PK-2 の版と今の版で組み立て、プログラムの ID がすべて同じことを確かめた（保存した実行状態はそのまま使える）。
+
+| 試験（件数） | 確認したこと |
+| --- | --- |
+| `CSharpAgreementTest`（行を足した） | 1715 の短いプログラム（どちらも通す 638・どちらも誤り 769・部分集合の外 308）で Lunex と C# の判断が表と同じ |
+| `CSharpRunTest`（1 件を追加） | 8 つのプログラムの表示が .NET 10 と同じ（初期化の順、後ろの `static`、`this` と隠れた名前、プロパティの複合代入、`record` の `this`、例外など） |
+| `ScriptMemberTest`（15 件、新規） | 誤り 1 つに意図した診断とその位置、共有 AI の規則、条件から読めるプロパティ、書式とコメント、入力の途中で落ちないこと、保存・復元、個体ごとの `static`、予算での中断と再開、初期値の失敗、補完・説明・名前の変更・切り出し・ブロック |
+| `AiAgentTest`（2 件を追加） | 条件が式のプロパティの中の観測を待つこと、個体ごとの値と復元、初期値の乱数が個体ごとで再現すること |
+| GameTest `savedStateResumesWithoutRerunningMain`（書き足した） | ブロックを壊して置き直しても、`static` とプロパティの値が続きから動き、初期値は動き直さない |
+
+次の 16 か所をわざと壊すと、試験が落ちることも確かめた: 後ろの `static` の `null` の検査、`static` を既定値で埋めること、`static` とインスタンスの初期化の順、`this.` が指すもの、アクセサーの修飾子の広さ、本体の後の `;`、作るだけのラムダの扱い、プロパティの副作用、共有 AI の `static`、乱数の種、名前の変更、`this.` の補完、切り出し、書式化、「読むだけ」の表示、説明の位置。
+
+**見つけた誤り**　C# と比べて 3 つ見つけ、直した。(1) クラスのメソッドの本体の後の `;` を通していた（PC-1 から）。(2) まだ初期化していない後ろの `static` を読む式を通していた（この小段で書いた検査の抜け）。(3) 共有 AI のフィールドの初期値で `Random` を使うと、どの個体も同じ値になるところだった（種を渡すのが初期化の後だったため。初期値で関数を呼べるようになって初めて表に出る）。
+
+**終了条件**
+
+| 条件（[B2.7](#pc6-plan)） | 結果 |
+| --- | --- |
+| 照合の表と実行の比べ合わせ | 合格 |
+| 保存・復元・予算・共有 AI の試験 | 合格 |
+| GameTest を 3 回続けて合格 | 3 回とも 135 件すべて合格 |
+| エディタとガイドの追従 | [言語ガイド](guide/language.html#members)と[データの型](guide/data-types.html)に書いた。ブラウザでの確認は残件 |
+| PC-6 全体: 部分集合の外に残るのが「入れないもの」と「以降」だけ | **文字どおりには満たさない**。残る 308 行には、それらのほかに、各小段で C# より狭くすると決めた規則（B4.9〜B4.16・B4.18・B4.19 の弱点に書いたもの）が含まれる。すべて誤りとして示し、C# と違う結果になるものはない |
+
+**件数**　単体試験は 622 件（ほかに計測用の 2 件を既定で飛ばす。照合の試験は .NET 10 SDK のある環境で動いた）。`./gradlew runGameTestServer` は 135 件すべて合格した。`./gradlew assemble`・`./gradlew runData`（生成物に差分なし）・`node src/test/js/lunex_script_check.mjs`（22 項目）も通った。
+
+**残件**
+
+- ブラウザのエディタと、ゲームの中での確認。
+- 上の「文字どおりには満たさない」の行のうち、よく使うものを足すかは、使ってみて決める。
+
 <a id="open"></a>
 
 ### B11. 着手前に決めること
@@ -3693,6 +3814,7 @@ LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#
 | PI-0 中 | 式を取り去った欄に何を残すか、型の合う・合わないの決め方、中の関数と変数を何もない所で離したとき、名前の重なり、元に戻す 1 段の単位、下書きの分け方 | 実装で決めた（2026-12-22、[B8.6](#pi0-rules)。利用者には確かめていない）。その型の簡単な値を残す（なければ取り去れない）。置いた後の型検査で決める。中の関数は根になり、中の変数は消える。パレットの型を書いた変数はフィールドになる。名前には番号を付ける。変えるなら、画面を作る PI-2 の前がよい |
 | PK-1 中 | ラベルの文言、受け手との間の語、言葉にしない構文の範囲、切り替えの単位、待たない `Task` の表示 | 実装で決めた（2026-12-22、[B8.7](#pk1-rules)。利用者には確かめていない）。「の」と「が」を挟む。四則演算・比較と値のメソッドはコードの形のまま。切り替えは画面全体。文言は台帳を直すだけで変えられ、保存した実行状態にも影響しない |
 | PK-2 中 | 属性の書き方をどこまで許すか、ラベルの誤りで保存を止めるか、パレットの置き場所と置くときの値、版を上げるか | 実装で決めた（2026-12-22、[B4.18](#pk2-rules)。利用者には確かめていない）。`[Block("…")]` の 1 つの書き方だけで、ラベルの誤りは保存できない誤り。パレットの先頭に分けて出す。命令列が同じなので版は上げない。広げるのは後からできるが、狭めると書いたプログラムが壊れる |
+| PC-6i 中 | 値としての `this`、書けるプロパティの形、`record` のプロパティ、マシンなどの `static` の範囲、`static` の初期値で許す処理、`static readonly` も共有 AI で誤りにするか、版を上げるか | 実装で決めた（2026-12-22、[B4.19](#pc6i-rules)。利用者には確かめていない。共有 AI の `static` を誤りにすることだけは 2026-12-20 の決定）。クラスの値としての `this` と本体のある `get`・`set` は使えない。`static` は個体ごと。`static` の初期値から外に働く処理は誤り。`static readonly` も中身（リストなど）は変えられるので、共有 AI では誤り。命令列が同じなので版は上げない。どれも後から広げられる |
 | PH-2 前 | 消えたエンティティの `Position` | 未決。`Pos?` を推奨する（検査器が確認を求める。ブロックでは [PK](#pk-plan) の初心者向けのブロックで隠す）。`Health` が 0 を返す今の規則とは揃わない |
 | PH-3 前 | チャットを受ける範囲と許可 | 未決。サーバーの設定で許し（既定は無効）、範囲の中の人の、決まった記号で始まる発言だけを渡す案を推奨する |
 | PH-4 前 | `Radio` の範囲と上限、合言葉のほかに相手を絞るか | 未決。マシンとモブの持ち主を記録していないので、持ち主では絞れない。必要なら持ち主の記録から設計する |
@@ -3708,7 +3830,7 @@ LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#
 | PC-6b 中 | 範囲の外のパターン、C# が警告で通す所、`dynamic` のパターン、破棄の場所、パターンの変数の範囲とローカル関数、`switch` 式の型、網羅に null が要るか | 実装で決めた（2026-12-20、[B4.10](#pc6b-rules)。利用者には確かめていない）。プロパティ・位置・リスト・`var` は範囲の外。C# の警告（網羅しない・必ず偽の型の判定）は誤り。`dynamic` は型のパターンだけ。破棄は `switch` 式の腕全体だけ。範囲は C# と同じで、ローカル関数からは使えない。型は C# の最適な共通の型か渡し先の型。null は流れの解析で決める（C# と同じ） |
 | PC-6a 中 | `enum` を書ける場所、値に書けるもの、同じ値の項目、名前の衝突、`0` からの変換、型変換の読み方、見える範囲、名前の変更 | 実装で決めた（2026-12-20、[B4.9](#pc6a-rules)。利用者には確かめていない）。クラスの中だけ、値は数と演算子の定数だけ、同じ値と台帳の名前との衝突は誤り、`0` からの暗黙の変換はない（C# より狭い）。型変換の読み方と見える範囲は C# と同じ。名前の変更は断る |
 | PG-0 終了時 | TeaVM と WebAssembly を採用するか、検査と実行をどこまで公開するか | [試作結果の判断基準](#pg-plan)は JVM 版との一致、対応ブラウザ、配布サイズと起動時間。実行に差が残る場合は、一致を確認できた検査機能から公開する案を検討する |
-| PC-6 前 | PC-4 との順番。LINQ を遅延評価にするか（PC-6c）。網羅しない `switch` 式（PC-6b）。タプルの要素への代入（PC-6e）。`catch` できる誤りと `Message` の文言（PC-6g）。`static` のフィールドを共有 AI でどう扱うか（PC-6i）。`Direction` を `enum` にするか（PC-6a） | 決定済み（2026-12-20、[B2.7](#pc6-plan)）。利用者は推奨案を採り、順番だけは PC-6a から始めることを選んだ（PC-4 は PC-6 の後）。PC-6a〜PC-6h は実装した（[B10.16](#pc6a-results)・[B10.17](#pc6b-results)・[B10.18](#pc6c-results)・[B10.19](#pc6d-results)・[B10.20](#pc6e-results)・[B10.21](#pc6f-results)・[B10.22](#pc6g-results)・[B10.23](#pc6h-results)）。当時の推奨案: 順番は PC-4 を先に（PC-1〜3 と是正の変更をブラウザと実機で確かめてから足す）。LINQ は C# と同じ遅延評価（結果を C# と同じにするため。代償は保存の仕組みの複雑さ）。網羅しない `switch` 式は誤り（C# は警告と実行時の例外。Lunex は警告を持たないので狭い方に寄せる）。タプルの要素への代入は誤り（値の共有が見えないように）。`catch` できるのは .NET の例外に当たる実行時の誤りだけで、`Message` は Lunex の文言。共有 AI の `static` のフィールドは誤り（個体を隔てる約束を守る）。`Direction` は `enum` にする（`switch` で使えるため。アドオンは書き直す） |
+| PC-6 前 | PC-4 との順番。LINQ を遅延評価にするか（PC-6c）。網羅しない `switch` 式（PC-6b）。タプルの要素への代入（PC-6e）。`catch` できる誤りと `Message` の文言（PC-6g）。`static` のフィールドを共有 AI でどう扱うか（PC-6i）。`Direction` を `enum` にするか（PC-6a） | 決定済み（2026-12-20、[B2.7](#pc6-plan)）。利用者は推奨案を採り、順番だけは PC-6a から始めることを選んだ（PC-4 は PC-6 の後）。PC-6a〜PC-6i は実装した（[B10.16](#pc6a-results)・[B10.17](#pc6b-results)・[B10.18](#pc6c-results)・[B10.19](#pc6d-results)・[B10.20](#pc6e-results)・[B10.21](#pc6f-results)・[B10.22](#pc6g-results)・[B10.23](#pc6h-results)・[B10.29](#pc6i-results)）。当時の推奨案: 順番は PC-4 を先に（PC-1〜3 と是正の変更をブラウザと実機で確かめてから足す）。LINQ は C# と同じ遅延評価（結果を C# と同じにするため。代償は保存の仕組みの複雑さ）。網羅しない `switch` 式は誤り（C# は警告と実行時の例外。Lunex は警告を持たないので狭い方に寄せる）。タプルの要素への代入は誤り（値の共有が見えないように）。`catch` できるのは .NET の例外に当たる実行時の誤りだけで、`Message` は Lunex の文言。共有 AI の `static` のフィールドは誤り（個体を隔てる約束を守る）。`Direction` は `enum` にする（`switch` で使えるため。アドオンは書き直す） |
 
 ---
 
@@ -3718,7 +3840,7 @@ LINQ の基本を足した。規則は [B4.11](#pc6c-rules)、決定は [B2.7](#
 
 [目次に戻る](#contents) ・ [移行台帳](#plan-retire) ・ [工程表](#plan-roadmap)
 
-[P0](#p0) ・ [P1](#p1) ・ [PB](#pb) ・ [PX](#px) ・ [PT](#pt) ・ [PE-0〜4](#pe-history) ・ [PL-0〜1](#pl-history) ・ [PL-3](#pl3-history) ・ [PL-4](#pl4-history) ・ [PL-5](#pl5-history) ・ [PE-5](#pe5-history) ・ [PE-6](#pe6-history) ・ [PL-6a](#pl6-history) ・ [PL-6b](#pl6b-history) ・ [PL-6c](#pl6c-history) ・ [PL-7](#pl7-history) ・ [PC-1](#pc1-history) ・ [PK-0](#pk0-history) ・ [PH-1](#ph1-history) ・ [PI-0](#pi0-history) ・ [PK-1](#pk1-history) ・ [PK-2](#pk2-history)
+[P0](#p0) ・ [P1](#p1) ・ [PB](#pb) ・ [PX](#px) ・ [PT](#pt) ・ [PE-0〜4](#pe-history) ・ [PL-0〜1](#pl-history) ・ [PL-3](#pl3-history) ・ [PL-4](#pl4-history) ・ [PL-5](#pl5-history) ・ [PE-5](#pe5-history) ・ [PE-6](#pe6-history) ・ [PL-6a](#pl6-history) ・ [PL-6b](#pl6b-history) ・ [PL-6c](#pl6c-history) ・ [PL-7](#pl7-history) ・ [PC-1](#pc1-history) ・ [PK-0](#pk0-history) ・ [PH-1](#ph1-history) ・ [PI-0](#pi0-history) ・ [PK-1](#pk1-history) ・ [PK-2](#pk2-history) ・ [PC-6i](#pc6i-history)
 
 この付録は、PT までは 2026-12-16、PE-0〜4 と PL-0〜3 は 2026-12-18、PL-4〜7 と PE-5・PE-6 は 2026-12-19 時点の破壊的変更・試験記録を抜粋したもの。各段の実装には後続の段で置き換えたものがある。以後の作業は[移行台帳](#plan-retire)を参照する。旧稿の調査メモと段別の全作業記録は `git show df59db6:docs/COMPILATION_SPEC.md` で参照できる。
 
@@ -4473,3 +4595,20 @@ PT-0 で、Goal 方式のまま先にシナリオを書いて走らせた（Game
 | `Ast.FunctionDecl` | `block` が増えた。今までの構築子も残した |
 | `EditorEngine.Analyzed(source, analysis, tree, view)` | 最後に `List<BlockPalette.Item> own` |
 | 解析と操作の応答の JSON | `blocks` を求めたとき、`own`（パレットの項目と同じ形）が付く |
+
+<a id="pc6i-history"></a>
+
+### PC-6i　クラスのメンバー
+
+結果は [B10.29](#pc6i-results)、規則は [B4.19](#pc6i-rules)。今までのプログラムの実行状態は、そのまま使える。アドオンの API の宣言は変わらない。
+
+| 変更前 | 変更後 |
+| :--- | :--- |
+| クラスのメソッドの本体の後の `;`（`void F() { };`）を通していた | `unexpected_token`（C# の CS1597）。`;` を消す |
+| 診断 `unsupported_this` | `unsupported_base`（`base` だけ）。クラスの値としての `this` は `this_value` |
+| 診断 `field_initializer_call` | なくした（初期値で関数を呼べる）。`static` の初期値から外に働く処理だけ `static_initializer_effect` |
+| `static_field` はどのホストでも出た | 共有 AI だけ |
+| `get`・`set` は普通の名前 | 今も名前に使える（アクセサーの中でだけ特別） |
+| `ScriptInstance.create(…)` の後に `setRandomSeed(seed)` | `create(…, seed)` で渡す。`setRandomSeed` は消した |
+| `Declarations.Builder` | 共有 AI の宣言は `.shared()` を付ける（`ScriptLedger` が付ける。自分で宣言を組み立てる試験だけが対象） |
+| `Ast.Declarator`・`Ast.Ident`・`Ast.FunctionDecl` | `accessors`・`viaThis`・`property` が増えた。`this.x` の位置は `this.` を含み、名前だけの位置は `nameSpan()` |

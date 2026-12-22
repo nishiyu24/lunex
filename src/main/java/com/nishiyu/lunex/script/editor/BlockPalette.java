@@ -97,10 +97,16 @@ public final class BlockPalette {
         String code = i.statement() != null ? (i.task() ? "await " : "") + i.statement() : "var x = " + i.expression() + ";";
         Source source = Source.of("class Title {\nasync Task Run() {\nwhile (true) {\n" + code + "\n}\n}\n}\n");
         LunexScript.Analysis a = LunexScript.analyze(source, decls.withoutEntry());
-        if (a.syntax().hasErrors()) return null; // 文として置けないひな形（record）
+        int depth = 3; // クラス → メソッド → while
+        if (a.syntax().hasErrors()) { // 文として置けないひな形（プロパティ・record）はクラスのメンバーとして読む
+            source = Source.of("class Title {\n" + code + "\n}\n");
+            a = LunexScript.analyze(source, decls.withoutEntry());
+            if (a.syntax().hasErrors()) return null;
+            depth = 1;
+        }
         BlockTree tree = BlockTree.of(a.syntax());
         BlockView.View v = BlockView.build(tree, a.check());
-        for (int depth = 0; depth < 3; depth++) v = body(v).items().get(0); // クラス → メソッド → while
+        for (int d = 0; d < depth; d++) v = body(v).items().get(0);
         v = body(v).items().get(0);
         if (i.statement() == null) {
             v = v.rows().get(0).stream().filter(BlockView.Slot.class::isInstance).map(p -> ((BlockView.Slot) p).child()).findFirst().orElseThrow();
@@ -185,6 +191,10 @@ public final class BlockPalette {
         out.add(stmt("function", "function", "function", "void helper() {\n}", "関数を作る（引数と戻り値の型を書く）",
                 "Defines a function (write the parameter and return types)"));
         out.add(stmt("function", "function", "function → int", "int compute(int x) {\n    return x;\n}", "値を返す関数", "Function returning a value"));
+        out.add(stmt("variable", "variable", "property", "int Count { get; set; }", "名前で読み書きする値（クラスの中に置く）",
+                "Value read and written by name (place it inside the class)"));
+        out.add(stmt("variable", "variable", "property => …", "int Total => 0;", "読むたびに計算する値（クラスの中に置く）",
+                "Value computed each time it is read (place it inside the class)"));
         out.add(stmt("function", "class", "record", "record Point(int X, int Y);", "項目をまとめた値の型を作る（クラスの中に置く。new Point(1, 2) で作る）",
                 "Declares a type grouping values (place it inside the class; create one with new Point(1, 2))"));
         if (decls.globals().containsKey("Console")) {

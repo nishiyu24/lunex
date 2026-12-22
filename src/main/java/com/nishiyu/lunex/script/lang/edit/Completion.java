@@ -66,6 +66,8 @@ public final class Completion {
             "return", "var", "const", "new", "async", "await", "true", "false", "null",
             // PC-1: 外枠とメンバー
             "using", "class", "public", "private", "protected", "internal", "static", "readonly", "override",
+            // PC-6i: this と自動プロパティ
+            "this", "get", "set",
             // PC-6: 型の宣言・パターン・with
             "enum", "record", "is", "with",
             // PC-6f: out の引数
@@ -107,7 +109,7 @@ public final class Completion {
         Probe probe = target == null ? Probe.NONE : Checker.probe(parsed, decls, target);
 
         // w with { | } は、その record の項目だけ（PC-6d）
-        List<Item> items = member ? members(probe) : probe.receiver() instanceof Type.Obj o ? properties(o)
+        List<Item> items = target != null && target.viaThis ? thisMembers(probe) : member ? members(probe) : probe.receiver() instanceof Type.Obj o ? properties(o)
                 : names(probe, decls, parsed.program());
         return new Result(replace, items, member);
     }
@@ -128,6 +130,14 @@ public final class Completion {
     // ------------------------------------------------------------------
     // 候補を集める
     // ------------------------------------------------------------------
+
+    /** {@code this.} の後: クラスのインスタンスのメンバーと、ホストから継承した名前（PC-6i）。 */
+    private static List<Item> thisMembers(Probe probe) {
+        List<Item> out = new ArrayList<>();
+        for (Probe.Visible v : probe.visible()) out.add(new Item(v.name(), kindOf(v), Types.display(v.type()), null, false));
+        out.sort(Comparator.comparingInt((Item i) -> rank(i.kind())).thenComparing(Item::label));
+        return out;
+    }
 
     private static List<Item> members(Probe probe) {
         if (!probe.reached() || probe.receiver() == null) return List.of();
@@ -233,10 +243,10 @@ public final class Completion {
     /** 並べる順: 手元の名前 → 関数 → 定数 → ホストの名前 → 型 → 予約語。 */
     private static int rank(ItemKind k) {
         return switch (k) {
-            case LOCAL, PARAMETER -> 0;
+            case LOCAL, PARAMETER, PROPERTY -> 0;
             case FUNCTION -> 1;
             case CONSTANT -> 2;
-            case GLOBAL, NAMESPACE, PROPERTY, METHOD, EVENT -> 3;
+            case GLOBAL, NAMESPACE, METHOD, EVENT -> 3;
             case TYPE -> 4;
             case KEYWORD -> 5;
         };
@@ -306,7 +316,7 @@ public final class Completion {
     static Ast.Ident findProbe(Ast.Node root, int start) {
         Ast.Node[] found = new Ast.Node[1];
         walk(root, n -> {
-            if (found[0] == null && n instanceof Ast.Ident id && id.name.equals(PROBE) && id.span().start() == start) found[0] = id;
+            if (found[0] == null && n instanceof Ast.Ident id && id.name.equals(PROBE) && id.nameSpan().start() == start) found[0] = id;
         });
         return (Ast.Ident) found[0];
     }

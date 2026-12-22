@@ -283,6 +283,14 @@ public final class BlockView {
                 modifiers(r, v.modifiers);
                 varDecl(v, r);
             }
+            case FunctionDecl f when f.property -> {
+                // 式のプロパティ（PC-6i）: 値を読む名前なので、変数の仲間として見せる
+                cat = "variable";
+                modifiers(r, f.modifiers);
+                r.add(type(f.returnType));
+                r.add(new Var(f.name.name, tree.id(f.name), "field", typeOf(f.name), scopeOfFunction(f)[0], scopeOfFunction(f)[1]));
+                r.op("=>").add(slot("body", (Expr) f.body));
+            }
             case FunctionDecl f -> {
                 cat = "function";
                 if (f.block != null) {
@@ -415,6 +423,15 @@ public final class BlockView {
             if (i > 0) r.punct(",");
             String kind = v.kind == VarKind.CONST ? "const" : field ? "field" : "local";
             r.add(new Var(d.name.name, tree.id(d.name), kind, typeOf(d.name), scope[0], scope[1]));
+            if (d.accessors != null) {
+                // 自動プロパティ（PC-6i）
+                r.punct("{");
+                for (Ast.Accessor a : d.accessors) {
+                    modifiers(r, a.modifiers());
+                    r.kw(a.set() ? "set" : "get").punct(";");
+                }
+                r.punct("}");
+            }
             if (d.init != null) r.op("=").add(slot("init", d.init));
         }
     }
@@ -439,8 +456,8 @@ public final class BlockView {
     private String typeOf(Ident name) {
         if (check == null) return null;
         Symbol sym = check.resolutions().get(name);
-        if (sym == null || sym.type() == null || sym.type() == Types.ERROR) return null;
-        return Types.display(sym.type());
+        if (sym == null || sym.valueType() == null || sym.valueType() == Types.ERROR) return null;
+        return Types.display(sym.valueType());
     }
 
     /** 変数の宣言を参照できる範囲: 宣言の文の後から、並びの終わり（ブロックの閉じ括弧の前）まで。 */
@@ -484,7 +501,8 @@ public final class BlockView {
     /** {@code a.b.c} のように名前だけでできた式の文字（そうでなければ null）。 */
     static String dotted(Expr e) {
         if (e.parenthesized) return null;
-        if (e instanceof Ident id) return id.name;
+        if (e instanceof Ident id) return id.text();
+        if (e instanceof Ast.ThisExpr) return "this";
         if (e instanceof Member m && !m.optional) {
             String left = dotted(m.object);
             return left == null ? null : left + "." + m.property.name;
@@ -498,8 +516,12 @@ public final class BlockView {
         switch (e) {
             case Ident id -> {
                 Symbol sym = check == null ? null : check.resolutions().get(id);
-                cat = sym != null && (sym.kind() == Symbol.Kind.FUNCTION || sym.kind() == Symbol.Kind.GLOBAL) ? "call" : "variable";
-                r.add(new Name(id.name, tree.id(id), "ref"));
+                cat = sym != null && (sym.kind() == Symbol.Kind.FUNCTION && !sym.computed() || sym.kind() == Symbol.Kind.GLOBAL) ? "call" : "variable";
+                r.add(new Name(id.text(), tree.id(id), "ref"));
+            }
+            case Ast.ThisExpr t -> {
+                cat = "variable";
+                r.add(new Name("this", tree.id(t), "ref"));
             }
             case NumberLit n -> {
                 cat = "value";

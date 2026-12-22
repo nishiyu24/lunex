@@ -453,6 +453,7 @@ public final class ScriptLedger {
             }
         }
         b.entry(ctx.host().entry(), ctx.host().baseClass());
+        if (ctx.host() == HostKind.AI) b.shared();
         return b.build();
     }
 
