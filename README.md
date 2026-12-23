@@ -7,6 +7,8 @@ Read [Lunex Docs](https://nishiyu24.github.io/lunex/) for scripting guides, exam
 For offline use, open [docs/guide/index.html](docs/guide/index.html) in your browser.
 The [design and implementation plan](docs/DESIGN_PLAN.md) is available in Japanese.
 
+> **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
+
 ---
 
 ### Key Features
