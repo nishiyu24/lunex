@@ -3,7 +3,9 @@
 Enderframe から切り離した時点の、Enderframe 依存コードの退避場所です。
 このディレクトリはビルド対象外（どの sourceSet にも含まれない）です。
 
-Enderframe の API が固まったら、ここを参照して UI 連携を再実装してください。
+ゲーム内 IDE（PI-1a）は、ここのコードを使わずに `script/editor/ide/` に新しく作りました。残っているのは、スクリーンブロック・ポータブルスクリーン・AR グラスの描画（PI-1b。`docs/DESIGN_PLAN.md` の B10.37）です。
+
+ここのコードが使う旧レンダラの API（`WebRenderCore`・`UIElement`・`WebAnimator` など）は、今の Enderframe にはありません。そのままでは戻せないので、`Surfaces`・`WebSessionProvider` などの公開 API で書き直してください。
 本体側の該当ファイルは仮置き実装（バニラ描画 / 内容を保持するだけのスタブ）に置き換えてあります。
 
 パッケージは本体の 5 領域（`common`・`bio`・`machine`・`network`・`script`）の構成に合わせてあり、本体側の同名クラスと同じ位置にあります。

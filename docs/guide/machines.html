@@ -77,7 +77,7 @@
 <ol>
   <li>Place a machine frame next to a simple machine and type <code>/assemble</code> in the machine’s terminal. The buttons that start a file program are on the assembled mainframe. Afterwards, using the machine opens the <strong>Mainframe Overview</strong> instead of the terminal.</li>
   <li>Type <code>/edit</code> in the terminal. On an assembled mainframe, the <strong>Edit</strong> button in the overview opens the same editor. Start with the <a href="language.html#starter">hello program</a>.</li>
-  <li>Save the file in <code>&lt;game&gt;/&lt;workspaceDir&gt;/&lt;workspace ID&gt;/</code>. The machine creates a workspace from its ID if necessary. Program disks and <code>Fs.SaveFile</code> can also populate it.</li>
+  <li>Press <strong>Save</strong> or <kbd>Ctrl</kbd>+<kbd>S</kbd>. The server stores the file in <code>&lt;game&gt;/&lt;workspaceDir&gt;/&lt;workspace ID&gt;/</code>. The machine creates a workspace from its ID if necessary. Program disks and <code>Fs.SaveFile</code> can also populate it.</li>
   <li>Select <code>BootProgram</code> or call <code>Machine.SetBootProgram</code>. A blank setting selects <code>startup.cs</code>. Names without an extension receive <code>.cs</code>, including files imported from a program disk.</li>
   <li>In the overview, select <strong>Mainframe Core</strong> in the parts list and press <strong>Start VM</strong> or <strong>Stop VM</strong>, or send <code>boot</code>, <code>stop</code> or <code>reboot</code> remotely. The status returns to STOPPED when the program finishes. Press <strong>Terminal</strong> in the overview to read its output. Boot compiles the selected program each time. The terminal shows up to five errors with their line and column if compilation fails.</li>
 </ol>
@@ -92,7 +92,7 @@
 <tr><td><code>1 + 2</code></td><td>Prints <code>3</code> like <code>Console.WriteLine(1 + 2)</code>. Arrays, lists, dictionaries and objects print as JSON through <code>Json.Stringify</code>.</td></tr>
 <tr><td><code>Machine.SetLabel("miner")</code></td><td>Runs a statement. The terminal accepts an omitted final semicolon.</td></tr>
 <tr><td><code>int a = 1;</code> then <code>a</code> on another line</td><td>The second line fails. Each line runs as a separate program.</td></tr>
-<tr><td><code>/edit</code> or <code>/edit miner</code></td><td>Opens the boot program or a named file and binds the editor to this machine.</td></tr>
+<tr><td><code>/edit</code> or <code>/edit miner</code></td><td>Opens the boot program or a named file in the in-game editor for this machine.</td></tr>
 <tr><td><code>/help</code>, <code>/clear</code>, <code>/assemble</code>, <code>/exit</code></td><td>Runs a terminal command.</td></tr>
 <tr><td><code>/wipe</code></td><td>Stops the program and running lines, then clears the terminal.</td></tr>
 </tbody></table></div>
@@ -101,9 +101,24 @@
 
 <h3 id="access">Workspace access</h3>
 
-<p>The editor offers templates and completions. After <code>/edit</code>, the list reflects this machine’s parts and permissions. An unbound page assumes all capabilities, so boot checks remain decisive.</p>
+<h3 id="ide">In-game editor</h3>
 
-<p>Operators at level 2 or above and the single-player owner can edit workspaces. Other players must open the machine in game during the current server session. Opening another player’s private machine grants no access. If you see “You cannot edit this workspace” after a restart, open the machine in game again. The browser file list is available only when the client and server share a JVM, as in single-player or for the LAN host.</p>
+<p>The editor opens inside Minecraft for machine programs, client screen scripts, mob programs and shared AIs. It lists the workspace files on the left and problems below the text. Checks use this machine’s parts and permissions.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Action</th><th>How</th></tr></thead>
+<tbody>
+<tr><td>Create a file</td><td>Press <strong>New</strong>, enter a name such as <code>miner</code> or <code>lib/tools</code> and choose the kind of program. A name without an extension receives <code>.cs</code>.</td></tr>
+<tr><td>Save</td><td><strong>Save</strong> or <kbd>Ctrl</kbd>+<kbd>S</kbd>. Saving formats the program. A file with syntax errors is not saved. If someone else saved first, choose whether to overwrite their version or load it.</td></tr>
+<tr><td>Go to a problem</td><td>Select it in the list below the text.</td></tr>
+<tr><td>Undo and redo</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>.</td></tr>
+<tr><td>Indent</td><td><kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd>.</td></tr>
+<tr><td>Close</td><td><strong>Close</strong>, or press <kbd>Esc</kbd> twice while typing. Unsaved text stays as a draft until you quit the game.</td></tr>
+<tr><td>Use blocks or completions</td><td>Save, then press <strong>Blocks (browser)</strong>. The in-game editor has neither yet. The browser editor needs <code>enableWebServer</code>.</td></tr>
+</tbody></table></div>
+
+
+<p>Operators at level 2 or above and the single-player owner can edit workspaces. Other players must open the machine in game during the current server session. Opening another player’s private machine grants no access. If you see “You cannot edit this workspace” after a restart, open the machine in game again. The in-game editor also lists files on a dedicated server. The browser file list is available only when the client and server share a JVM, as in single-player or for the LAN host.</p>
 
 <h2 id="targets">Targets and directions</h2>
 

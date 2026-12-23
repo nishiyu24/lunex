@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.network.PacketProgramStore;
 import com.nishiyu.lunex.network.ServerProgramData;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
 import com.nishiyu.lunex.script.ScriptLedger;
@@ -53,7 +54,6 @@ public class LocalWebSocketServer {
 
     /** 結び付けたホストの機能と権限。 */
     public record Capabilities(java.util.Set<String> features, java.util.Set<com.nishiyu.lunex.script.lang.decl.Permission> permissions) {
-        public static final Capabilities NONE = new Capabilities(java.util.Set.of(), java.util.Set.of());
     }
     /** エディタの種類ごとの、有効な接続。 */
     private static final Map<VmKind, Connection> ACTIVE = new ConcurrentHashMap<>();
@@ -117,14 +117,6 @@ public class LocalWebSocketServer {
     public static void handleProgramResponse(String name, String data) {
         CompletableFuture<String> future = pendingRequests.remove(name);
         if (future != null) future.complete(data);
-    }
-
-    /**
-     * サーバーからの応答（{@code file_content}・{@code save_result}）のうち、Lunex Script の要求（要求 ID 付き）への応答を受け取る。
-     * 受け取ったら true（旧来の名前で待つ経路には渡さない）。
-     */
-    public static boolean handleServerReply(CompoundTag payload) {
-        return PacketProgramStore.complete(payload);
     }
 
     public static void setActiveVm(VmKind kind, String vmId, String workspaceId, String lockedFile, String defaultFile) {

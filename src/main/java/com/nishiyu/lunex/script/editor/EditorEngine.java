@@ -193,6 +193,11 @@ public final class EditorEngine {
         return host == null || host == ctx.host() ? ctx : new ScriptLedger.Context(host, ctx.features(), ctx.permissions());
     }
 
+    /** 書いてある基底のクラスのホスト（補助クラスなど、決まらなければ null）。 */
+    static HostKind hostOf(String text) {
+        return hostOf(Parser.parse(Source.of(text)));
+    }
+
     private static HostKind hostOf(Parser.Result parsed) {
         var c = parsed.program().classDecl();
         if (c == null || c.base == null) return null;

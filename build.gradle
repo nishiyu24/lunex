@@ -51,6 +51,26 @@ repositories {
         name = 'GeckoLib'
         url 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
     }
+    // Enderframe と Bulix（未公開。scripts/enderframe-repo.sh が gradle.properties の版で作る。DESIGN_PLAN.md B §8.8）
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Enderframe'
+                url = file('.enderframe/repo')
+            }
+        }
+        filter {
+            includeGroup 'com.nishiyu.enderframelib'
+            includeGroup 'io.github.bulixengine'
+        }
+    }
+}
+
+// 置き場所がない・版が違うときは、依存の解決の分かりにくい失敗の代わりに、作り方を出して止める
+def enderframeStamp = providers.fileContents(layout.projectDirectory.file('.enderframe/stamp')).asText.getOrElse('')
+if (enderframeStamp != "${enderframe_commit} ${enderframe_version} ${bulix_version}".toString()) {
+    throw new GradleException('Enderframe の成果物がないか、gradle.properties の版と違います。先に「bash scripts/enderframe-repo.sh」を実行してください。\n'
+            + 'The Enderframe artifacts are missing or outdated. Run "bash scripts/enderframe-repo.sh" first.')
 }
 
 base {
@@ -176,6 +196,13 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
+    // ==== 必須の前提 MOD: Enderframe（ゲーム内 IDE。PI-1）====
+    // エンジン（Bulix）は Enderframe の JAR が内包しているので、実行時は MOD の JAR だけを載せる（2 つ載せると型が二重になる）
+    implementation("com.nishiyu.enderframelib:enderframelib:${enderframe_version}") { transitive = false }
+    compileOnly "io.github.bulixengine:bulix-core:${bulix_version}"
+    testCompileOnly "io.github.bulixengine:bulix-core:${bulix_version}"
+    // ===================================================
+
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:19.+"
     runtimeOnly "mezz.jei:jei-1.21.1-neoforge:19.+"
     // ===================================================
@@ -203,6 +230,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_name               : mod_name,
             mod_license            : mod_license,
             mod_version            : mod_version,
+            enderframe_version     : enderframe_version,
     ]
     inputs.properties replaceProperties
     expand replaceProperties

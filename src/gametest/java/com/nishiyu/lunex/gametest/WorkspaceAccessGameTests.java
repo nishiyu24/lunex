@@ -7,9 +7,11 @@ import com.nishiyu.lunex.bio.entity.ModBehaviors;
 import com.nishiyu.lunex.bio.entity.MobInteractHandler;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
+import com.nishiyu.lunex.network.ProgramPackets;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.network.WorkspaceAccess;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
+import com.nishiyu.lunex.script.ai.AiDefinitions;
 import com.nishiyu.lunex.script.editor.ScriptEditorService;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.machine.MachineConsole;
@@ -100,6 +102,50 @@ public class WorkspaceAccessGameTests {
         helper.assertTrue(ProgramSync.read(server, ws, "b.cs").equals("b"), "拡張子のない名前は .lx（PL-6c）");
         send(player, "delete_program", program(ws + "/a.cs", null));
         helper.assertTrue(ProgramSync.read(server, ws, "a.cs").isEmpty(), "消す");
+        helper.succeed();
+    }
+
+    private static List<String> names(ServerPlayer player, String workspace) {
+        CompoundTag ask = new CompoundTag();
+        ask.putString("workspace", workspace);
+        ask.putString("requestId", "r1");
+        CompoundTag reply = AppMessageC2SPacket.filesReply(player, ask);
+        if (!reply.getString("requestId").equals("r1")) throw new IllegalStateException("要求 ID がない");
+        return reply.contains("error") ? List.of("error:" + reply.getString("error")) : ProgramPackets.readNames(reply);
+    }
+
+    private static String delete(ServerPlayer player, String fullName) {
+        CompoundTag reply = AppMessageC2SPacket.deleteReply(player, program(fullName, null));
+        return reply.getString("status").equals("saved") ? "ok" : reply.getString("reason");
+    }
+
+    /** ゲーム内 IDE（PI-1）の一覧と消去。読み書きと同じ人だけで、結果を返す。 */
+    @GameTest(template = TEMPLATE)
+    public static void theIdeListsAndDeletesFilesWithTheSameRules(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        String ws = workspace("ide");
+        ProgramSync.save(server, ws, "b.cs", "b", null);
+        ProgramSync.save(server, ws, "page.html", "<p>", null);
+        ProgramSync.save(server, ws, "lib/T.cs", "t", null);
+        helper.assertTrue(names(player, ws).equals(List.of("error:permission")), "開いていない人には見せない");
+        helper.assertTrue(delete(player, ws + "/b.cs").equals("permission"), "開いていない人は消せない");
+        helper.assertTrue(ProgramSync.read(server, ws, "b.cs").equals("b"), "残っている");
+
+        WorkspaceAccess.grant(player, ws);
+        helper.assertTrue(names(player, ws).equals(List.of("b.cs", "lib/", "lib/T.cs", "page.html")), "すべての種類のファイルと、フォルダー: " + names(player, ws));
+        helper.assertTrue(delete(player, ws + "/../x.cs").equals("bad_name"), "外を指す名前");
+        helper.assertTrue(delete(player, ws + "/b.cs").equals("ok"), "消す");
+        helper.assertTrue(delete(player, ws + "/b.cs").equals("ok"), "もうないファイルも成功");
+        helper.assertTrue(!names(player, ws).contains("b.cs"), "一覧から消える");
+
+        // 共有 AI: 見るのは誰でも、消すのは OP だけ
+        String ai = "gametest_ide_" + UUID.randomUUID().toString().substring(0, 8) + ".cs";
+        helper.assertTrue(AiDefinitions.saveWorldFile(server, ai, ScriptEditorService.template(HostKind.AI), null).status().equals("saved"), "AI の定義を置く");
+        helper.assertTrue(names(player, AiDefinitions.FOLDER).contains(ai), "AI の一覧");
+        helper.assertTrue(delete(player, AiDefinitions.FOLDER + "/" + ai).equals("permission"), "OP でなければ消せない");
+        helper.assertTrue(names(player, AiDefinitions.FOLDER).contains(ai), "残っている");
+        AiDefinitions.deleteWorldFile(server, ai);
         helper.succeed();
     }
 

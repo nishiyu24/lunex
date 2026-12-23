@@ -62,38 +62,14 @@ class EditorControllerTest {
         }
     }
 
-    private static final class Files implements EditorFiles.Backend {
-        final List<String> deleted = new ArrayList<>();
-
-        @Override
-        public Map<String, List<String>> workspaces() {
-            return Map.of("ws1", List.of("a.cs"));
-        }
-
-        @Override
-        public String load(String fullName) {
-            return "";
-        }
-
-        @Override
-        public void save(String fullName, String text) {
-        }
-
-        @Override
-        public void delete(String fullName) {
-            deleted.add(fullName);
-        }
-    }
-
     private final Desk desk = new Desk();
-    private final ScriptEditorServiceTest.MemoryStore store = new ScriptEditorServiceTest.MemoryStore();
-    private final Files files = new Files();
+    private final MemoryStore store = new MemoryStore();
     private final EditorDrafts drafts = new EditorDrafts();
     private final List<String> events = new ArrayList<>();
     private EditorController editor = controller("world");
 
     private EditorController controller(String scope) {
-        EditorController c = new EditorController(new EditorController.Services(ENGINE, store, new EditorFiles(files), drafts, desk.worker::add,
+        EditorController c = new EditorController(new EditorController.Services(ENGINE, store, drafts, desk.worker::add,
                 desk.ui::add, desk::later, RootLayout.ESTIMATE, 200), new EditorSession(EditorSession.Kind.MACHINE, "ws1", ""), scope);
         c.setListener((doc, change) -> events.add(change.name()));
         return c;
@@ -594,7 +570,6 @@ class EditorControllerTest {
     @Test
     void openingFollowsTheSessionRulesAndTheLatestRequest() {
         assertEquals("bad_name", done(editor.open("ws1/../x.cs", "")).reason());
-        assertEquals("not_lunex_script", done(editor.open("ws1/x.txt", "")).reason());
         assertEquals("outside_workspace", done(editor.open("ws2/x.cs", "")).reason());
         assertEquals("host_not_allowed", done(editor.open(DOC, "mob")).reason());
         store.files.put(DOC, TWO);
@@ -608,10 +583,95 @@ class EditorControllerTest {
         assertEquals("locked", done(editor.open(DOC, "")).reason());
         assertEquals("unknown_document", done(editor.apply(DOC, new BlockEdit.Delete(1))).reason());
         assertEquals("unknown_document", done(editor.save(DOC)).reason());
-        assertFalse(editor.delete("ws1/../x.cs"));
-        assertTrue(editor.delete(DOC));
-        assertEquals(List.of(DOC), files.deleted);
-        assertEquals(Map.of("ws1", List.of("a.cs")), editor.files());
+    }
+
+    @Test
+    void filesAreListedAndDeletedWithAnAnswer() {
+        store.files.putAll(Map.of(DOC, TWO, "ws1/page.html", "<p>", "ws2/x.cs", TWO));
+        assertEquals(new EditorController.Listed(List.of("a.cs", "page.html"), ""), done(editor.files()), "このワークスペースだけ");
+        assertEquals("bad_name", done(editor.delete("ws1/../x.cs")));
+        assertEquals("outside_workspace", done(editor.delete("ws2/x.cs")));
+
+        open();
+        editor.edit(DOC, TWO + "\n");
+        assertEquals(java.util.Set.of(DOC), editor.drafts());
+        store.hang = true;
+        CompletableFuture<String> lost = editor.delete(DOC);
+        CompletableFuture<EditorController.Listed> unlisted = editor.files();
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while ((!lost.isDone() || !unlisted.isDone()) && System.nanoTime() < end) desk.settle();
+        assertEquals("unknown", lost.join());
+        assertEquals("load_failed", unlisted.join().reason());
+        assertNotNull(editor.document(DOC), "消せたか分からない間は、文書も下書きも残す");
+        assertEquals(java.util.Set.of(DOC), editor.drafts());
+        store.hang = false;
+        store.refuseDelete = "permission";
+        assertEquals("permission", done(editor.delete(DOC)));
+        assertNotNull(editor.document(DOC), "断られたら、文書も下書きも残す");
+        assertEquals(java.util.Set.of(DOC), editor.drafts());
+        store.refuseDelete = "";
+
+        assertEquals("", done(editor.delete(DOC)));
+        assertNull(editor.document(DOC));
+        assertEquals(java.util.Set.of(), editor.drafts());
+        assertEquals(List.of("page.html"), done(editor.files()).names());
+
+        CompletableFuture<EditorController.Listed> old = editor.files();
+        editor.retarget("ws2", "");
+        assertEquals("stale", done(old).reason(), "一覧を待つ間に対象が変わった");
+        assertEquals(List.of("x.cs"), done(editor.files()).names());
+    }
+
+    @Test
+    void plainTextFilesAreSavedWithTheSameRevisionRule() {
+        store.files.put("ws1/page.html", "<p>one</p>");
+        EditorController.Document d = done(editor.open("ws1/page.html", "")).doc();
+        assertTrue(d.isPlain());
+        assertNull(d.host());
+        assertEquals(List.of(), events, "解析しない");
+        editor.edit("ws1/page.html", "<p>two</p>  ");
+        desk.advance(EditorController.ANALYZE_DELAY_MS);
+        assertTrue(desk.worker.isEmpty());
+        assertTrue(done(editor.save("ws1/page.html")).ok());
+        assertEquals("<p>two</p>  ", store.files.get("ws1/page.html"), "書式化しない");
+        assertFalse(d.isDirty());
+
+        editor.edit("ws1/page.html", "mine");
+        store.files.put("ws1/page.html", "theirs");
+        EditorController.SaveResult r = done(editor.save("ws1/page.html"));
+        assertEquals("conflict", r.reason());
+        assertEquals("theirs", store.files.get("ws1/page.html"), "ほかの人の保存を黙って消さない");
+        editor.acceptRevision("ws1/page.html", r.revision());
+        assertTrue(done(editor.save("ws1/page.html")).ok());
+        assertEquals("mine", store.files.get("ws1/page.html"));
+        assertTrue(editor.undo("ws1/page.html"));
+        assertEquals("<p>two</p>  ", d.text());
+
+        EditorController.Opened fresh = done(editor.open("ws1/new.json", ""));
+        assertTrue(fresh.isNew());
+        assertEquals("", fresh.doc().text());
+    }
+
+    @Test
+    void theHostComesFromTheBaseClassUnlessNamed() {
+        store.files.put("ws1/panel.cs", ScriptEditorService.template(com.nishiyu.lunex.script.lang.decl.HostKind.SCREEN));
+        store.files.put(DOC, TWO);
+        assertEquals("screen", done(editor.open("ws1/panel.cs", "")).doc().host().id());
+        assertEquals(List.of(), editor.document("ws1/panel.cs").diagnostics());
+        assertEquals("machine", done(editor.open(DOC, "")).doc().host().id());
+        assertEquals("machine", done(editor.open("ws1/panel.cs", "machine")).doc().host().id(), "指定があればそのとおり");
+
+        store.files.put("lunex_ai/guard.cs", ScriptEditorService.template(com.nishiyu.lunex.script.lang.decl.HostKind.AI));
+        store.files.put("mob1/a.cs", ScriptEditorService.template(com.nishiyu.lunex.script.lang.decl.HostKind.MOB));
+        EditorController mob = new EditorController(new EditorController.Services(ENGINE, store, drafts, desk.worker::add, desk.ui::add, desk::later,
+                RootLayout.ESTIMATE, 200), new EditorSession(EditorSession.Kind.ENTITY, "mob1", ""), "world");
+        assertEquals("mob", done(mob.open("mob1/a.cs", "")).doc().host().id());
+        assertEquals("outside_workspace", done(mob.open("lunex_ai/guard.cs", "")).reason(), "対象を切り替えてから開く");
+        mob.retarget("lunex_ai", "");
+        EditorController.Document guard = done(mob.open("lunex_ai/guard.cs", "")).doc();
+        assertEquals("ai", guard.host().id());
+        assertEquals(List.of(), guard.diagnostics());
+        assertEquals("ai", done(mob.open("lunex_ai/new.cs", "")).doc().host().id());
     }
 
     @Test
@@ -696,7 +756,7 @@ class EditorControllerTest {
         ExecutorService worker = Executors.newFixedThreadPool(3);
         LinkedBlockingQueue<Runnable> ui = new LinkedBlockingQueue<>();
         try {
-            EditorController c = new EditorController(new EditorController.Services(ENGINE, store, new EditorFiles(files), drafts, worker, ui::add,
+            EditorController c = new EditorController(new EditorController.Services(ENGINE, store, drafts, worker, ui::add,
                     (task, delay) -> {
                         boolean[] cancelled = {false}; // 描画のスレッドだけが触る
                         CompletableFuture.delayedExecutor(delay / 30, TimeUnit.MILLISECONDS).execute(() -> ui.add(() -> {

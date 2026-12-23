@@ -1,9 +1,7 @@
 package com.nishiyu.lunex.bio.menu.bioentity;
 
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
-import com.nishiyu.lunex.common.client.ClientUtil;
 import com.nishiyu.lunex.common.util.GuiRenderUtils;
-import com.nishiyu.lunex.network.web.LocalWebSocketServer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -266,8 +264,8 @@ public class BioFileManagerTab implements IMachineTab {
         }
 
         // モブ（個別プログラム）と共有 AI には機能・権限がない（PL-6c で補完と検査をそれに合わせた）
-        LocalWebSocketServer.setActiveVm(com.nishiyu.lunex.network.web.VmKind.ENTITY, vmId, workspaceId, "", targetFile, LocalWebSocketServer.Capabilities.NONE);
-        ClientUtil.launchEditor("entity.html");
+        com.nishiyu.lunex.script.editor.ide.IdeScreen.open(new com.nishiyu.lunex.script.editor.ide.IdeTarget(
+                com.nishiyu.lunex.script.editor.EditorSession.Kind.ENTITY, vmId, workspaceId, targetFile, java.util.Set.of(), java.util.Set.of()));
     }
 
     @Override

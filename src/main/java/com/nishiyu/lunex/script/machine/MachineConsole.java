@@ -34,7 +34,7 @@ public final class MachineConsole {
                 host.system("  /clear    - Clear the screen");
                 host.system("  /wipe     - Stop the program and wipe the terminal");
                 host.system("  /assemble - Attempt to assemble the mainframe");
-                host.system("  /edit [file] - Open this machine's programs in the browser editor");
+                host.system("  /edit [file] - Open this machine's programs in the editor");
                 host.system("  /exit     - Close the terminal");
                 host.system("  Lunex Script: one statement or expression per line (e.g. 1 + 2, machine.getLabel())");
             }

@@ -78,6 +78,9 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             case "editor_request_sources":
                 PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "file_sources", sourcesReply(player, payload)));
                 break;
+            case "editor_request_files":
+                PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "file_names", filesReply(player, payload)));
+                break;
             case "sync_programs":
                 PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "save_result", saveAllReply(player, payload)));
                 break;
@@ -90,7 +93,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         }
     }
 
-    private String resolveWorkspaceId(ServerPlayer player, CompoundTag tag) {
+    private static String resolveWorkspaceId(ServerPlayer player, CompoundTag tag) {
         if (tag.contains("workspaceId") && !tag.getString("workspaceId").isEmpty()) {
             return tag.getString("workspaceId");
         }
@@ -451,7 +454,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
     }
 
     /** {@code ワークスペース/名前}（位置・エンティティ・ID の指定がなければ先頭の区切りをワークスペースとして読む）。 */
-    private String[] resolveProgram(ServerPlayer player, CompoundTag tag) {
+    private static String[] resolveProgram(ServerPlayer player, CompoundTag tag) {
         String pName = tag.getString("programName");
         String wsId = resolveWorkspaceId(player, tag);
         if (!tag.contains("pos") && !tag.contains("workspaceId") && pName.contains("/")) {
@@ -574,13 +577,45 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
     }
 
     private void handleDeleteProgram(ServerPlayer player, CompoundTag tag) {
+        CompoundTag reply = deleteReply(player, tag);
+        if (tag.contains("requestId")) PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "save_result", reply));
+    }
+
+    /** 消して、結果を返す（PI-1。形は保存の結果と同じ）。消してよい人は保存するときと同じ。 */
+    public static CompoundTag deleteReply(ServerPlayer player, CompoundTag tag) {
         String[] target = resolveProgram(player, tag);
-        if (isAiWorkspace(target)) {
-            if (player.hasPermissions(2)) com.nishiyu.lunex.script.ai.AiDefinitions.deleteWorldFile(player.getServer(), target[1]);
-            return;
+        boolean ai = isAiWorkspace(target);
+        String reason = "";
+        if (!(ai ? player.hasPermissions(2) : com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, target[0]))) {
+            reason = "permission";
+        } else if (ai ? com.nishiyu.lunex.script.ai.AiDefinitions.idOfWorldFile(target[1]) == null : ProgramSync.normalize(target[0], target[1]) == null) {
+            reason = "bad_name";
+        } else if (!(ai ? com.nishiyu.lunex.script.ai.AiDefinitions.deleteWorldFile(player.getServer(), target[1])
+                : ProgramSync.delete(player.getServer(), target[0], target[1]))) {
+            reason = "io_error";
         }
-        if (!com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, target[0])) return;
-        ProgramSync.delete(player.getServer(), target[0], target[1]);
+        CompoundTag reply = new CompoundTag();
+        reply.putString("requestId", tag.getString("requestId"));
+        reply.putString("status", reason.isEmpty() ? "saved" : "rejected");
+        reply.putString("reason", reason);
+        return reply;
+    }
+
+    /** ワークスペースのファイルの名前（ゲーム内 IDE の一覧。PI-1）。読んでよい人は 1 つのファイルを読むときと同じ。 */
+    public static CompoundTag filesReply(ServerPlayer player, CompoundTag tag) {
+        String ws = tag.getString("workspace");
+        boolean ai = com.nishiyu.lunex.script.ai.AiDefinitions.FOLDER.equals(ws);
+        CompoundTag reply;
+        if (!ai && !com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, ws)) {
+            reply = new CompoundTag();
+            reply.putString("error", "permission");
+        } else {
+            reply = com.nishiyu.lunex.network.ProgramPackets.names(ai
+                    ? com.nishiyu.lunex.script.ai.AiDefinitions.worldSources(player.getServer()).stream().map(com.nishiyu.lunex.script.lang.Source::name).toList()
+                    : ProgramSync.names(ws));
+        }
+        reply.putString("requestId", tag.getString("requestId"));
+        return reply;
     }
 
     private String enforceValidExtension(String fileName) {

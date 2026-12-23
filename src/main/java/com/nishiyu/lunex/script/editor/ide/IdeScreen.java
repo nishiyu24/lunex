@@ -1,0 +1,156 @@
+package com.nishiyu.lunex.script.editor.ide;
+
+import com.nishiyu.enderframelib.client.gui.AbstractEnderScreen;
+import com.nishiyu.lunex.common.Config;
+import com.nishiyu.lunex.common.client.ClientUtil;
+import com.nishiyu.lunex.network.PacketProgramStore;
+import com.nishiyu.lunex.network.web.LocalWebSocketServer;
+import com.nishiyu.lunex.network.web.VmKind;
+import com.nishiyu.lunex.script.ScriptLedger;
+import com.nishiyu.lunex.script.editor.EditorController;
+import com.nishiyu.lunex.script.editor.EditorDrafts;
+import com.nishiyu.lunex.script.editor.EditorEngine;
+import com.nishiyu.lunex.script.editor.EditorSession;
+import com.nishiyu.lunex.script.editor.ScriptEditorService;
+import com.nishiyu.lunex.script.lang.edit.RootLayout;
+import io.github.bulixengine.web.Window;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.storage.LevelResource;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+
+/**
+ * ゲーム内 IDE の画面（PI-1。DESIGN_PLAN.md B §8.8）: Enderframe の画面に {@link IdePage} を載せる。クライアントだけで使う。
+ *
+ * <p>{@link IdePage} は View の論理のスレッドで動く。Minecraft に触る処理は {@link Minecraft#execute} へ渡す。
+ */
+public final class IdeScreen extends AbstractEnderScreen {
+
+    /** 解析と、画面を閉じた後の処理。 */
+    private static final Executor WORKER = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "lunex-ide");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final EditorEngine ENGINE = new EditorEngine(ScriptLedger::fromRegistries);
+    /** 保存していない下書き（ゲームを終えるまで残る）。 */
+    private static final EditorDrafts DRAFTS = new EditorDrafts();
+    private static final PacketProgramStore STORE = new PacketProgramStore();
+
+    private final IdeTarget target;
+    private final String scope;
+    private final Locale locale;
+    private final IdeUi ui = new IdeUi(task -> onView(w -> task.run()), WORKER);
+    private boolean stopped;
+    /** 論理のスレッドだけが触る。 */
+    private IdePage page;
+
+    private IdeScreen(IdeTarget target, String scope, Locale locale) {
+        super(Component.literal(IdeText.TITLE.get(locale)), "lunex_ide_" + UUID.randomUUID(), 0, 0);
+        this.target = target;
+        this.scope = scope;
+        this.locale = locale;
+    }
+
+    /** 開く（クライアントのスレッドから。開いている入れ物の画面は閉じる）。 */
+    public static void open(IdeTarget target) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        if (mc.player.containerMenu != mc.player.inventoryMenu) mc.player.closeContainer();
+        mc.setScreen(new IdeScreen(target, scope(mc), mc.options.languageCode.startsWith("ja") ? Locale.JAPANESE : Locale.ENGLISH));
+    }
+
+    /** つないでいる先（下書きを分ける）。 */
+    private static String scope(Minecraft mc) {
+        if (mc.getSingleplayerServer() != null) return "world:" + mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+        return "server:" + (mc.getCurrentServer() == null ? "" : mc.getCurrentServer().ip);
+    }
+
+    @Override
+    protected String buildInitialHtml() {
+        return IdePage.html();
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        onView(w -> ui.now(() -> attach(w)));
+    }
+
+    private void attach(Window window) {
+        if (page != null) return; // 大きさが変わったときも init が呼ばれる
+        EditorController editor = new EditorController(new EditorController.Services(ENGINE, STORE, DRAFTS, WORKER, ui, IdePage.timer(window, ui),
+                RootLayout.ESTIMATE, ScriptEditorService.STORE_TIMEOUT_MS), target.session(), scope);
+        page = new IdePage(window, ui, editor, target, new Shell(), locale);
+        page.start();
+    }
+
+    private final class Shell implements IdePage.Shell {
+        @Override
+        public boolean openInBrowser(String workspace, String path) {
+            if (!Config.ENABLE_WEB_SERVER.get()) return false;
+            boolean entity = target.kind() == EditorSession.Kind.ENTITY;
+            Minecraft.getInstance().execute(() -> {
+                LocalWebSocketServer.setActiveVm(entity ? VmKind.ENTITY : VmKind.MACHINE, target.vmId(), workspace, "", path,
+                        new LocalWebSocketServer.Capabilities(target.features(), target.permissions()));
+                ClientUtil.launchEditor(entity ? "entity.html" : "machine.html");
+            });
+            return true;
+        }
+
+        @Override
+        public void copy(String text) {
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> mc.keyboardHandler.setClipboard(text));
+        }
+
+        @Override
+        public void close() {
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                if (mc.screen == IdeScreen.this) onClose();
+            });
+        }
+    }
+
+    /** F5（頁の読み直し）は、書いている途中の画面を消すので使わない。 */
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_F5) return true;
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public void onClose() {
+        stop();
+        super.onClose();
+    }
+
+    /** 閉じずに別の画面へ替わったとき（切断など）も、下書きを残してセッションを片付ける。 */
+    @Override
+    public void removed() {
+        boolean replaced = !stopped;
+        stop();
+        if (replaced) uiSupport.closeScreen(true);
+        super.removed();
+    }
+
+    private void stop() {
+        if (stopped) return;
+        stopped = true;
+        ui.detach(() -> {
+            if (page == null) return;
+            boolean unsaved = page.hasUnsaved();
+            page.stop();
+            Minecraft mc = Minecraft.getInstance();
+            if (unsaved) mc.execute(() -> {
+                if (mc.player != null) mc.player.displayClientMessage(Component.literal(IdeText.DRAFTS_KEPT.get(locale)), true);
+            });
+        });
+    }
+}

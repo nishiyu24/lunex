@@ -26,5 +26,15 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
+      # Enderframe is not published yet: build the commit pinned in gradle.properties (docs/DESIGN_PLAN.md B8.8)
+      - name: Restore the Enderframe repository
+        uses: actions/cache@v4
+        with:
+          path: .enderframe
+          key: enderframe-${{ hashFiles('gradle.properties', 'scripts/enderframe-repo.sh') }}
+
+      - name: Build the Enderframe repository
+        run: bash scripts/enderframe-repo.sh
+
       - name: Build with Gradle
         run: ./gradlew build

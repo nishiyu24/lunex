@@ -76,6 +76,7 @@ li + li { margin-top: .5rem; }
 ol, ul { padding-left: 1.5rem; }
 li::marker { color: var(--accent); font-weight: 700; }
 .note { padding: .95rem 1.25rem; border-left: .24rem solid var(--accent); background: var(--wash); max-width: none; }
+kbd { font: .86em/1.4 Consolas, "SFMono-Regular", monospace; border: 1px solid currentColor; border-radius: .25em; padding: 0 .3em; }
 code { font: .92em/1.5 Consolas, "SFMono-Regular", monospace; background: var(--wash); padding: .06em .22em; border-radius: .22em; }
 pre, .scroll { overflow: auto; margin: 1.25rem 0; border-radius: .6rem; }
 pre { background: var(--night); color: #ddf8ed; padding: 1.3rem; font-size: .99rem; line-height: 1.5; tab-size: 4; }

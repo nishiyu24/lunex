@@ -1,6 +1,7 @@
 package com.nishiyu.lunex.script.editor;
 
 import com.nishiyu.lunex.common.util.ProgramFiles;
+import com.nishiyu.lunex.script.ai.AiDefinitions;
 import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.decl.Permission;
@@ -102,7 +103,20 @@ public final class EditorSession {
         String[] parts = ProgramFiles.split(docId);
         if (parts == null || parts[1].endsWith("/")) throw new EditorRefusal(docId, "bad_name", docId);
         if (!ProgramFiles.isLunexScript(parts[1])) throw new EditorRefusal(docId, "not_lunex_script", docId);
-        if (!parts[0].equals(workspace)) throw new EditorRefusal(docId, "outside_workspace", workspace);
+        return inside(docId, parts);
+    }
+
+    /** {@link #resolve} と同じで、{@code .cs} 以外の文字のファイルも開ける（ゲーム内 IDE。PI-1）。 */
+    String[] resolveFile(String docId) {
+        String[] parts = ProgramFiles.split(docId);
+        if (parts == null || parts[1].endsWith("/")) throw new EditorRefusal(docId, "bad_name", docId);
+        return inside(docId, parts);
+    }
+
+    private String[] inside(String docId, String[] parts) {
+        // 共有 AI の定義は個体のワークスペースに置かないので、エンティティのページからはいつでも開ける（読み書きの可否はサーバーが決める）
+        boolean ai = kind == Kind.ENTITY && lockedFile.isEmpty() && parts[0].equals(AiDefinitions.FOLDER);
+        if (!ai && !parts[0].equals(workspace)) throw new EditorRefusal(docId, "outside_workspace", workspace);
         if (!lockedFile.isEmpty() && !parts[1].equals(lockedFile)) throw new EditorRefusal(docId, "locked", lockedFile);
         return parts;
     }
@@ -112,6 +126,13 @@ public final class EditorSession {
         if (name.isEmpty()) return kind.hosts().get(0);
         for (HostKind h : kind.hosts()) if (h.id().equals(name)) return h;
         throw new EditorRefusal(docId, "host_not_allowed", name);
+    }
+
+    /** ホストを指定せずに開いたときのホスト: 共有 AI の置き場所なら ai、ほかは基底のクラス（このセッションで開けるもの）、なければ既定（PI-1）。 */
+    HostKind hostFor(String workspace, String text) {
+        if (workspace.equals(AiDefinitions.FOLDER) && kind.hosts().contains(HostKind.AI)) return HostKind.AI;
+        HostKind written = EditorEngine.hostOf(text);
+        return written != null && written != HostKind.AI && kind.hosts().contains(written) ? written : kind.hosts().get(0);
     }
 
     /** 編集対象を切り替えた回数。 */

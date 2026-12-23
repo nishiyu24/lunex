@@ -44,7 +44,7 @@ class LunexScriptJsTest {
     /** 試験の文字を Java で解析した応答と、マシンのパレット。 */
     private static Path blocksFixture() throws IOException {
         com.nishiyu.lunex.script.ScriptLedger ledger = com.nishiyu.lunex.script.ScriptLedger.fromRegistries();
-        ScriptEditorServiceTest.MemoryStore store = new ScriptEditorServiceTest.MemoryStore();
+        MemoryStore store = new MemoryStore();
         ScriptEditorService service = new ScriptEditorService(() -> ledger, store);
         EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws", "");
         com.google.gson.JsonObject open = new com.google.gson.JsonObject();

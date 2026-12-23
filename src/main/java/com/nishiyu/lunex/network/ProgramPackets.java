@@ -52,6 +52,19 @@ public final class ProgramPackets {
         return out;
     }
 
+    /** ファイルの名前の一覧（PI-1）。 */
+    public static CompoundTag names(List<String> names) {
+        CompoundTag out = new CompoundTag();
+        ListTag list = new ListTag();
+        for (String n : names) list.add(net.minecraft.nbt.StringTag.valueOf(n));
+        out.put("names", list);
+        return out;
+    }
+
+    public static List<String> readNames(CompoundTag tag) {
+        return tag.getList("names", Tag.TAG_STRING).stream().map(Tag::getAsString).toList();
+    }
+
     /** まとめて保存する要求（大きすぎて送れなければ null）。 */
     @Nullable
     public static CompoundTag changes(String workspace, List<ProgramSync.Change> changes) {

@@ -32,6 +32,9 @@ bin/
 ### Mac OS ###
 .DS_Store
 
+### Enderframe の成果物（scripts/enderframe-repo.sh） ###
+.enderframe/
+
 ### Minecraft Modding ###
 run/
 !**/src/**/run/

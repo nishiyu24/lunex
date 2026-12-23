@@ -47,7 +47,7 @@ class EditorLibraryTest {
     private static final String PANEL = program("ScreenScript", "Console.WriteLine(Storage.Max);");
     private static final String OTHER = program("MachineScript", "Console.WriteLine(1);");
 
-    private final ScriptEditorServiceTest.MemoryStore store = new ScriptEditorServiceTest.MemoryStore();
+    private final MemoryStore store = new MemoryStore();
     private final ArrayDeque<Runnable> work = new ArrayDeque<>();
     private final EditorDrafts drafts = new EditorDrafts();
     private EditorController editor;
@@ -55,26 +55,7 @@ class EditorLibraryTest {
     @BeforeEach
     void setUp() {
         store.files.putAll(Map.of("ws1/a.cs", USER, "ws1/panel.cs", PANEL, "ws1/other.cs", OTHER, "ws1/lib/Storage.cs", STORAGE));
-        editor = new EditorController(new EditorController.Services(ENGINE, store, new EditorFiles(new EditorFiles.Backend() {
-            @Override
-            public Map<String, List<String>> workspaces() {
-                return Map.of();
-            }
-
-            @Override
-            public String load(String fullName) {
-                return "";
-            }
-
-            @Override
-            public void save(String fullName, String text) {
-            }
-
-            @Override
-            public void delete(String fullName) {
-                store.files.remove(fullName);
-            }
-        }), drafts, work::add, work::add, (task, delay) -> {
+        editor = new EditorController(new EditorController.Services(ENGINE, store, drafts, work::add, work::add, (task, delay) -> {
             work.add(task);
             return () -> work.remove(task);
         }, RootLayout.ESTIMATE, 200), new EditorSession(EditorSession.Kind.MACHINE, "ws1", ""), "world");
@@ -207,7 +188,7 @@ class EditorLibraryTest {
         assertTrue(done(editor.save("ws1/a.cs")).ok());
         assertEquals(List.of(), user.diagnostics());
 
-        editor.delete("ws1/lib/Storage.cs");
+        assertEquals("", done(editor.delete("ws1/lib/Storage.cs")));
         settle();
         assertFalse(user.diagnostics().isEmpty(), "消すと、使っているプログラムは誤りになる");
     }
@@ -373,7 +354,7 @@ class EditorLibraryTest {
         LunexScript.Analysis a = ENGINE.analyze(target("ws1", HostKind.MACHINE, "other.cs", new Source("lib/Storage.cs", store.files.get("ws1/lib/Storage.cs"))), store.files.get("ws1/other.cs"), false).analysis();
         assertFalse(a.hasErrors());
 
-        editor.delete("ws1/lib/Storage.cs");
+        assertEquals("", done(editor.delete("ws1/lib/Storage.cs")));
         settle();
         assertEquals(List.of(), user.ownBlocks(), "消すとパレットからも消える");
     }

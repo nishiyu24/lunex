@@ -57,7 +57,7 @@ public final class EditorController {
      * @param ui      描画のスレッド
      * @param metrics 根の高さ（描く前なら {@link RootLayout#ESTIMATE}）
      */
-    public record Services(EditorEngine engine, ScriptEditorService.ProgramStore store, EditorFiles files, EditorDrafts drafts,
+    public record Services(EditorEngine engine, ScriptEditorService.ProgramStore store, EditorDrafts drafts,
                            Executor worker, Executor ui, Timer timer, RootLayout.Metrics metrics, long storeTimeoutMs) {
     }
 
@@ -159,8 +159,18 @@ public final class EditorController {
             return id;
         }
 
+        /** ホスト（{@code .cs} 以外の文字のファイルなら null）。 */
         public HostKind host() {
             return host;
+        }
+
+        /** {@code .cs} 以外の文字のファイルか（解析・ブロック・書式化をしない。PI-1）。 */
+        public boolean isPlain() {
+            return host == null;
+        }
+
+        public String path() {
+            return path;
         }
 
         public String text() {
@@ -293,7 +303,10 @@ public final class EditorController {
      * サーバーから読んで開く（開いていれば読み直す）。下書きがあれば下書きの文字と座標で開き、{@code restoredDraft} を返す
      * （捨てるなら {@link #reload}）。なければ、根は自動で並べる。ないファイルはホストのひな形から始める。
      *
-     * @param host ホストの名前（空なら既定）
+     * <p>{@code .cs} 以外の文字のファイル（{@code .html} など）も同じように開ける。下書き・元に戻す・版を比べる保存は同じで、解析と書式化を
+     * しない（PI-1）。
+     *
+     * @param host ホストの名前（空なら、書いてある基底のクラスか、置き場所で決める。{@link EditorSession#hostFor}）
      */
     public CompletableFuture<Opened> open(String docId, String host) {
         return load(docId, host, true);
@@ -302,16 +315,17 @@ public final class EditorController {
     /** 下書きを捨てて、保存されている内容を読み直す。読めなければ、下書きも今の文字もそのまま。 */
     public CompletableFuture<Opened> reload(String docId) {
         Document doc = documents.get(docId);
-        return load(docId, doc == null ? "" : doc.host.id(), false);
+        return load(docId, doc == null || doc.host == null ? "" : doc.host.id(), false);
     }
 
     private CompletableFuture<Opened> load(String docId, String hostName, boolean keepDraft) {
         String[] target;
-        HostKind host;
+        HostKind named;
         try {
             if (session.isClosed()) return CompletableFuture.completedFuture(Opened.failed("session_closed"));
-            target = session.resolve(docId);
-            host = session.hostNamed(hostName, docId);
+            target = session.resolveFile(docId);
+            if (!target[0].equals(session.workspace())) return CompletableFuture.completedFuture(Opened.failed("outside_workspace")); // 補助クラスは 1 つの置き場所で探す
+            named = hostName.isEmpty() ? null : session.hostNamed(hostName, docId);
         } catch (EditorRefusal r) {
             return CompletableFuture.completedFuture(Opened.failed(r.reason));
         }
@@ -325,17 +339,19 @@ public final class EditorController {
             opening.remove(docId);
             if (error != null || loaded == null) return Opened.failed(isPermission(error) ? "permission" : "load_failed");
             setFiles(EditorEngine.usable(target[0], both.getValue()), docId);
-            return opened(docId, target, host, loaded, keepDraft);
+            return opened(docId, target, named, loaded, keepDraft);
         }, services.ui);
     }
 
-    private Opened opened(String docId, String[] target, HostKind host, ScriptEditorService.Loaded loaded, boolean keepDraft) {
+    private Opened opened(String docId, String[] target, HostKind named, ScriptEditorService.Loaded loaded, boolean keepDraft) {
         drop(docId);
         EditorDrafts.Draft draft = keepDraft ? services.drafts.get(scope, docId) : null;
         boolean restored = draft != null && !draft.text().equals(loaded.text());
         if (!restored) services.drafts.remove(scope, docId);
         boolean isNew = !restored && loaded.text().isEmpty();
-        String text = restored ? draft.text() : isNew ? ScriptEditorService.template(host, target[1]) : loaded.text();
+        HostKind host = !ProgramFiles.isLunexScript(target[1]) ? null
+                : named != null ? named : session.hostFor(target[0], restored ? draft.text() : loaded.text());
+        String text = restored ? draft.text() : !isNew ? loaded.text() : host == null ? "" : ScriptEditorService.template(host, target[1]);
         String base = restored ? draft.baseRevision() : loaded.revision();
         Document doc = new Document(docId, target, host, text, loaded.text(), base, restored ? draft.layout() : RootLayout.EMPTY);
         documents.put(docId, doc);
@@ -369,18 +385,48 @@ public final class EditorController {
         listener.changed(doc, Change.CLOSED);
     }
 
-    public Map<String, List<String>> files() {
-        return services.files.workspaces();
+    /** ファイルの一覧。読めなければ {@code reason}（{@code permission}・{@code load_failed}・{@code stale}）。 */
+    public record Listed(List<String> names, String reason) {
     }
 
-    /** ファイルを消すように頼み、文書と下書きも捨てる。名前が規則に合わなければ何もせず false。 */
-    public boolean delete(String docId) {
-        if (!services.files.delete(docId)) return false;
-        close(docId);
-        services.drafts.remove(scope, docId);
-        String prefix = session.workspace() + "/";
-        if (docId.startsWith(prefix)) setFiles(EditorEngine.with(files, docId.substring(prefix.length()), null), docId);
-        return true;
+    /** 編集対象のワークスペースのファイルの名前（名前の順。フォルダーは末尾が {@code /}）。 */
+    public CompletableFuture<Listed> files() {
+        int epoch = session.epoch();
+        String workspace = session.workspace();
+        return bounded(() -> services.store.files(workspace)).handleAsync((names, error) -> {
+            if (session.isClosed() || session.epoch() != epoch) return new Listed(List.of(), "stale");
+            if (error != null || names == null) return new Listed(List.of(), isPermission(error) ? "permission" : "load_failed");
+            return new Listed(names.stream().sorted().toList(), "");
+        }, services.ui);
+    }
+
+    /** 未保存の下書きがある文書の ID（編集対象のワークスペースのもの）。 */
+    public java.util.Set<String> drafts() {
+        return services.drafts.ids(scope, session.workspace() + "/");
+    }
+
+    /**
+     * ファイルを消し、文書と下書きも捨てる。消せなかった・応答がなければ、文書も下書きもそのままで、その理由（{@code bad_name}・
+     * {@code permission}・{@code unknown} など）を返す。消せたら空。
+     */
+    public CompletableFuture<String> delete(String docId) {
+        String[] target;
+        try {
+            target = session.resolveFile(docId);
+        } catch (EditorRefusal r) {
+            return CompletableFuture.completedFuture(r.reason);
+        }
+        if (!target[0].equals(session.workspace())) return CompletableFuture.completedFuture("outside_workspace");
+        int epoch = session.epoch();
+        return bounded(() -> services.store.delete(target[0], target[1])).handleAsync((r, error) -> {
+            if (error != null || r == null) return "unknown";
+            if (!r.saved()) return r.reason();
+            services.drafts.remove(scope, docId);
+            if (session.epoch() != epoch) return "";
+            close(docId);
+            setFiles(EditorEngine.with(files, target[1], null), docId);
+            return "";
+        }, services.ui);
     }
 
     /** ワークスペースの内容を入れ替え、変わっていれば、開いているほかの文書（{@code except} 以外）を調べ直す。 */
@@ -439,6 +485,7 @@ public final class EditorController {
 
     private void analyze(Document doc) {
         cancelTimer(doc);
+        if (doc.isPlain()) return;
         long version = doc.version;
         String text = doc.text;
         services.worker.execute(() -> {
@@ -813,11 +860,24 @@ public final class EditorController {
         doc.history.endTyping();
         String text = doc.text;
         String base = doc.baseRevision;
+        if (doc.isPlain() && text.length() > EditorEngine.MAX_TEXT_LENGTH) {
+            doc.saving = false;
+            return CompletableFuture.completedFuture(SaveResult.refused("too_large"));
+        }
         CompletableFuture<SaveResult> out = new CompletableFuture<>();
         Consumer<Supplier<SaveResult>> reply = r -> services.ui.execute(() -> {
             doc.saving = false;
             out.complete(r.get());
         });
+        if (doc.isPlain()) { // 検査も書式化もしない
+            bounded(() -> services.store.save(doc.workspace, doc.path, text, base)).whenComplete((saved, error) -> reply.accept(() -> {
+                if (error != null || saved == null) return SaveResult.refused("unknown");
+                if (!saved.saved()) return new SaveResult(false, saved.reason(), saved.revision(), List.of(), List.of());
+                saved(doc, text, text, base, saved.revision());
+                return new SaveResult(true, "", saved.revision(), List.of(), List.of());
+            }));
+            return out;
+        }
         bounded(() -> services.store.sources(doc.workspace)).whenCompleteAsync((sources, failed) -> {
             if (failed != null) {
                 reply.accept(() -> SaveResult.refused("load_failed"));

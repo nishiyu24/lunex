@@ -130,7 +130,7 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
         Button editBtn = Button.builder(Component.literal("Edit"), btn -> net.neoforged.neoforge.network.PacketDistributor.sendToServer(
                         new com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.SimpleMachineActionC2SPacket(this.menu.getMasterPos(), "edit", "", "")))
                 .bounds(closeBtnX - 40, closeBtnY, 36, 16).build();
-        editBtn.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open this mainframe's programs in the browser editor")));
+        editBtn.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open this mainframe's programs in the editor")));
         this.addRenderableWidget(editBtn);
 
         // 端末を開く（組み立て後の右クリックはこの画面を開くので、出力と 1 行の実行はここから）

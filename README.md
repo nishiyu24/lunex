@@ -11,6 +11,22 @@ The [design and implementation plan](docs/DESIGN_PLAN.md) is available in Japane
 
 ---
 
+### Requirements
+
+- Minecraft 1.21.1 with NeoForge
+- [Enderframe](https://github.com/nishiyu24/EnderFrameLib) 2.0.0 or later (below 3), on **both** the client and the server. It is not published yet, so for now you build it yourself.
+
+### Building
+
+```sh
+bash scripts/enderframe-repo.sh   # once, and again when gradle.properties pins another Enderframe commit
+./gradlew build
+```
+
+The script builds the pinned Enderframe commit into `.enderframe/repo`. It uses `../EnderFrameLib` if that folder has the commit and GitHub otherwise.
+
+---
+
 ### Key Features
 
 **Scripting & Automation (Lunex Script)**  
@@ -39,7 +55,8 @@ Native support for HTTP requests and WebSocket connections.
 Parse JSON and TXT files directly in-game for real-time data synchronization with external APIs and servers.
 
 **Developer-Friendly Environment**  
-- Built-in Monaco editor with code completion, saving, and integrated API documentation  
+- In-game editor for machine programs, screens, mob programs and shared AIs: syntax colors, checks as you type, drafts and conflict-safe saving  
+- Browser editor (Monaco) with code completion, a block view and integrated API documentation  
 - Templates included for quick start  
 - `async` / `await` and events instead of busy loops; every script runs within a per-tick instruction budget, so a runaway loop does not freeze the server
 

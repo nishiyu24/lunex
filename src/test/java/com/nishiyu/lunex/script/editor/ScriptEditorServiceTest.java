@@ -40,51 +40,6 @@ class ScriptEditorServiceTest {
 
     private static final ScriptLedger LEDGER = ScriptLedger.fromRegistries();
 
-    /** サーバーの {@code ProgramSync} と同じく、版の比較と書き込みを 1 度に行う保存先。 */
-    static final class MemoryStore implements ScriptEditorService.ProgramStore {
-        final Map<String, String> files = new ConcurrentHashMap<>();
-        final List<String> saves = new ArrayList<>();
-        volatile boolean hang;
-
-        @Override
-        public CompletableFuture<ScriptEditorService.Loaded> load(String workspace, String path) {
-            String text = files.getOrDefault(workspace + "/" + path, "");
-            return CompletableFuture.completedFuture(new ScriptEditorService.Loaded(text, ProgramFiles.revision(text)));
-        }
-
-        @Override
-        public synchronized CompletableFuture<ScriptEditorService.Saved> save(String workspace, String path, String text, String baseRevision) {
-            if (hang) return new CompletableFuture<>();
-            String key = workspace + "/" + path;
-            String current = ProgramFiles.revision(files.getOrDefault(key, ""));
-            if (!current.equals(baseRevision)) return CompletableFuture.completedFuture(ScriptEditorService.Saved.conflict(current));
-            files.put(key, text);
-            saves.add(key);
-            return CompletableFuture.completedFuture(ScriptEditorService.Saved.ok(ProgramFiles.revision(text)));
-        }
-
-        @Override
-        public CompletableFuture<List<com.nishiyu.lunex.script.lang.Source>> sources(String workspace) {
-            return CompletableFuture.completedFuture(files.entrySet().stream().filter(e -> e.getKey().startsWith(workspace + "/")).sorted(Map.Entry.comparingByKey())
-                    .map(e -> new com.nishiyu.lunex.script.lang.Source(e.getKey().substring(workspace.length() + 1), e.getValue())).toList());
-        }
-
-        @Override
-        public synchronized CompletableFuture<ScriptEditorService.Saved> saveAll(String workspace, List<ScriptEditorService.FileChange> changes) {
-            if (hang) return new CompletableFuture<>();
-            for (ScriptEditorService.FileChange c : changes) {
-                if (!ProgramFiles.revision(files.getOrDefault(workspace + "/" + c.path(), "")).equals(c.baseRevision())) {
-                    return CompletableFuture.completedFuture(ScriptEditorService.Saved.rejected("conflict:" + c.path()));
-                }
-            }
-            for (ScriptEditorService.FileChange c : changes) {
-                files.put(workspace + "/" + c.path(), c.text());
-                saves.add(workspace + "/" + c.path());
-            }
-            return CompletableFuture.completedFuture(ScriptEditorService.Saved.ok(""));
-        }
-    }
-
     private final MemoryStore store = new MemoryStore();
     private final ScriptEditorService service = new ScriptEditorService(() -> LEDGER, store, 300);
 
@@ -313,6 +268,11 @@ class ScriptEditorServiceTest {
         assertEquals("outside_workspace", reason(service.handle(s, req("script_open", "docId", "other/a.cs"))));
         assertEquals("host_not_allowed", reason(service.handle(s, req("script_open", "docId", "ws1/a.cs", "host", "ai"))), "マシンのページで AI");
         assertEquals("host_not_allowed", reason(service.handle(s, req("script_open", "docId", "ws1/a.cs", "host", "nope"))));
+        // 共有 AI の定義は、モブのワークスペースの外（lunex_ai）にある。エンティティのページからだけ開ける（PI-1 で直した）
+        EditorSession mob = new EditorSession(EditorSession.Kind.ENTITY, "biomob_1", "");
+        assertEquals("script_opened", service.handle(mob, req("script_open", "docId", "lunex_ai/guard.cs", "host", "ai")).get("type").getAsString());
+        assertEquals("outside_workspace", reason(service.handle(mob, req("script_open", "docId", "biomob_2/a.cs", "host", "mob"))));
+        assertEquals("outside_workspace", reason(service.handle(s, req("script_open", "docId", "lunex_ai/guard.cs"))), "マシンのページ");
         EditorSession locked = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "boot.cs");
         assertEquals("locked", reason(service.handle(locked, req("script_open", "docId", "ws1/other.cs"))));
         open(locked, "ws1/boot.cs");

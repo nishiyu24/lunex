@@ -105,6 +105,8 @@ function lunexDocName(fullName) {
 
 /** .cs の文書を開いて編集器に入れる。keepText を渡すと編集中の文字を保つ（名前を入れ替えた・再接続した）。 */
 async function openLunex(fullName, {keepText = null} = {}) {
+    // 共有 AI の置き場所のファイルは、いつも ai として開く（ゲーム内の IDE から開いたとき。PI-1）
+    if (isEntityMode && fullName.startsWith(`${AI_WORKSPACE}/`)) document.getElementById('lunex-host-select').value = "ai";
     fullName = lunexDocName(fullName);
     if (!TextEditor.editorInstance) {
         showToast("The text editor is not ready yet.", "error");

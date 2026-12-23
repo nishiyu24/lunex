@@ -69,6 +69,13 @@ public final class ProgramSync {
                 .sorted(Map.Entry.comparingByKey()).map(e -> new Source(e.getKey(), e.getValue())).toList();
     }
 
+    /** ワークスペースのファイルの名前（{@code .cs} 以外も。フォルダーは末尾が {@code /}。名前の順。PI-1）。 */
+    public static List<String> names(String workspace) {
+        if (!ProgramFiles.isValidWorkspace(workspace)) return List.of();
+        ServerProgramData.load(workspace);
+        return ServerProgramData.getPrograms(workspace).keySet().stream().filter(ProgramFiles::isValidProgram).sorted().toList();
+    }
+
     /** まとめて保存するファイル 1 つ。 */
     public record Change(String name, String code, String baseRevision) {
     }
@@ -123,7 +130,7 @@ public final class ProgramSync {
         return new SaveResult(Status.SAVED, ProgramFiles.revision(code), "");
     }
 
-    /** 消す。規則に合わない名前は消さずに false。 */
+    /** 消す。規則に合わない名前は消さずに false。ファイルを消せなかったときも false。 */
     public static boolean delete(MinecraftServer server, String workspace, String name) {
         String n = normalize(workspace, name);
         if (n == null) return false;
@@ -132,7 +139,8 @@ public final class ProgramSync {
             try {
                 Path file = WorkspaceManager.getBaseDir(server).resolve(workspace).resolve(n);
                 if (Files.exists(file)) Files.delete(file);
-            } catch (IOException ignored) {
+            } catch (IOException e) {
+                return false;
             }
         }
         return true;

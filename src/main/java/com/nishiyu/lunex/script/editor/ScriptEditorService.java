@@ -79,6 +79,12 @@ public final class ScriptEditorService {
 
         /** まとめて保存する。すべての版が基準と同じときだけ、すべてを書く（ファイルをまたぐ名前の変更。PC-7b）。 */
         CompletableFuture<Saved> saveAll(String workspace, List<FileChange> changes);
+
+        /** ワークスペースのファイルの名前（{@code .cs} 以外も。フォルダーは末尾が {@code /}。PI-1）。 */
+        CompletableFuture<List<String>> files(String workspace);
+
+        /** 消す（ないファイルでも成功。PI-1）。 */
+        CompletableFuture<Saved> delete(String workspace, String path);
     }
 
     /** まとめて保存するファイル 1 つ。 */

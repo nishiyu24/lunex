@@ -1,8 +1,6 @@
-package com.nishiyu.lunex.network.web;
+package com.nishiyu.lunex.network;
 
 import com.nishiyu.lunex.common.util.ProgramFiles;
-import com.nishiyu.lunex.network.ProgramPackets;
-import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
 import com.nishiyu.lunex.script.editor.ScriptEditorService;
 import com.nishiyu.lunex.script.lang.Source;
@@ -22,12 +20,12 @@ import java.util.concurrent.TimeUnit;
  * 要求 ID の付いた応答（{@code file_content}・{@code save_result}）で完了する。版の比較はサーバーが行う（{@code ProgramSync}）。
  * 応答が来なければ期限で失敗にし、送り直さない（結果が分からない保存を重ねない）。
  */
-final class PacketProgramStore implements ScriptEditorService.ProgramStore {
+public final class PacketProgramStore implements ScriptEditorService.ProgramStore {
 
     private static final Map<String, CompletableFuture<CompoundTag>> PENDING = new ConcurrentHashMap<>();
 
     /** サーバーからの応答を渡す。要求 ID が待っているものなら true。 */
-    static boolean complete(CompoundTag payload) {
+    public static boolean complete(CompoundTag payload) {
         if (!payload.contains("requestId")) return false;
         CompletableFuture<CompoundTag> f = PENDING.remove(payload.getString("requestId"));
         if (f == null) return false;
@@ -91,6 +89,24 @@ final class PacketProgramStore implements ScriptEditorService.ProgramStore {
             int next = reply.getInt("next");
             return next > from ? sources(workspace, next, found) : CompletableFuture.completedFuture(List.copyOf(found));
         });
+    }
+
+    @Override
+    public CompletableFuture<List<String>> files(String workspace) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("workspace", workspace);
+        return send("editor_request_files", tag).thenApply(reply -> {
+            if (reply.contains("error")) throw new IllegalStateException(reply.getString("error"));
+            return ProgramPackets.readNames(reply);
+        });
+    }
+
+    @Override
+    public CompletableFuture<ScriptEditorService.Saved> delete(String workspace, String path) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("programName", workspace + "/" + path);
+        return send("delete_program", tag).thenApply(reply -> reply.getString("status").equals("saved") ? ScriptEditorService.Saved.ok("")
+                : ScriptEditorService.Saved.rejected(reply.getString("reason")));
     }
 
     @Override
