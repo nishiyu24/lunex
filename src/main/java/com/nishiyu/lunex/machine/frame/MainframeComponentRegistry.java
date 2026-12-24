@@ -1,6 +1,7 @@
 package com.nishiyu.lunex.machine.frame;
 
 import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.block.DatabaseBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.machine.frame.MainframeActionProviders.CrafterActionProvider;
 import com.nishiyu.lunex.machine.frame.MainframeActionProviders.DatabaseActionProvider;
@@ -48,7 +49,7 @@ public class MainframeComponentRegistry {
                 .maxCount(16)
                 .addFeature(MainframeConstants.FEATURE_DATABASE)
                 .addPlacement(MainframeConstants.PLACEMENT_INSIDE)
-                .addResourceCapacity("item", 3000)
+                .addResourceCapacity("item", DatabaseBlockEntity.CAPACITY)
                 .setActionProvider(new DatabaseActionProvider())
                 .build());
 

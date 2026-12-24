@@ -81,6 +81,7 @@ public class LunexLanguageProvider extends LanguageProvider {
     /** グループ名・システムメッセージ。 */
     private void addMessages() {
         addTranslation("itemGroup.lunex", "Lunex", "Lunex");
+        addTranslation("message.lunex.database_not_empty", "This database is not empty, so it was not taken apart.", "中身が入っているので、分解せずに落としました");
         addTranslation("message.lunex.program_stopped", "Program stopped.", "プログラムを停止しました");
         addTranslation("message.lunex.program_empty", "Execution Error: No program registered in Ch %s.", "実行エラー: Ch %s にはプログラムが登録されていません");
         for (WorkspaceFiles.Status s : WorkspaceFiles.Status.values()) {

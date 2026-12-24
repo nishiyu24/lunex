@@ -207,6 +207,7 @@ public final class MainframePanels {
                     long usedItem = master.getCore().resourceUsages.getOrDefault("item", 0L);
                     graphics.drawString(font, "Items: " + usedItem, startX + 5, startY + 50, 0x00E5FF);
                     graphics.drawString(font, "Max:   " + maxItem, startX + 5, startY + 65, 0x00E5FF);
+                    if (db.getUnreadableCount() > 0) graphics.drawString(font, "Unreadable: " + db.getUnreadableCount(), startX + 5, startY + 80, 0xFF5555);
                 }
             }
         }

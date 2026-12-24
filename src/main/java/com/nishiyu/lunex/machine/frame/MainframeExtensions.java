@@ -2,6 +2,7 @@ package com.nishiyu.lunex.machine.frame;
 
 import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.util.ItemMoves;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -10,11 +11,18 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.minecraft.world.level.block.CrafterBlock;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -78,82 +86,55 @@ public final class MainframeExtensions {
             tryAutoCraft(master, crafterAdapter, level);
         }
 
+        /**
+         * 覚えたレシピで 1 回作る。素材がそろわないとき・画面に出した物と違う物ができるとき・できた物の置き場所がないときは、何も変えない。
+         * 素材は番号ではなく「何をいくつ」で選び、取り出しと置くのを {@link MainframeStorage#exchange} で一度に行う（S-4）。
+         */
         private void tryAutoCraft(SimpleMachineBlockEntity master, MainframeAdapterBlockEntity crafterAdapter, Level level) {
-            CompoundTag recipeTag = crafterAdapter.getPersistentData().getCompound("CrafterRecipe");
+            CompoundTag saved = crafterAdapter.getPersistentData().getCompound("CrafterRecipe");
+            Item expected = item(saved.getString("Slot_9"));
+            if (expected == Items.AIR) return;
 
-            String outputId = recipeTag.getString("Slot_9");
-            if (outputId.isEmpty()) return;
-
-            Item outputItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse(outputId));
-            if (outputItem == Items.AIR) return;
-
-            int count = recipeTag.contains("ResultCount") ? recipeTag.getInt("ResultCount") : 1;
-            ItemStack recipeOutput = new ItemStack(outputItem, count);
-
-            Map<Item, Integer> consolidatedReqs = new HashMap<>();
-
+            List<Item> grid = new ArrayList<>();
+            Map<Item, Integer> needs = new LinkedHashMap<>();
             for (int i = 0; i < 9; i++) {
-                String ingredientId = recipeTag.getString("Slot_" + i);
-                if (!ingredientId.isEmpty()) {
-                    Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(ingredientId));
-                    if (item != Items.AIR) {
-                        consolidatedReqs.put(item, consolidatedReqs.getOrDefault(item, 0) + 1);
-                    }
-                }
+                Item item = item(saved.getString("Slot_" + i));
+                grid.add(item);
+                if (item != Items.AIR) needs.merge(item, 1, Integer::sum);
             }
 
-            if (consolidatedReqs.isEmpty()) return;
-
-            if (consumeIngredients(master, consolidatedReqs, true)) {
-                consumeIngredients(master, consolidatedReqs, false);
-
-                ItemStack remain = ItemHandlerHelper.insertItemStacked(master.mainframeStorage, recipeOutput, false);
-
-                if (!remain.isEmpty()) {
-                    Block.popResource(level, master.getBlockPos().above(), remain);
-                }
-
-                master.updateResourceUsages();
-                master.setChanged();
+            Map<Item, Iterator<ItemStack>> picked = new HashMap<>();
+            for (Map.Entry<Item, Integer> need : needs.entrySet()) {
+                List<ItemStack> found = master.mainframeStorage.find(need.getKey(), need.getValue());
+                if (found == null) return;
+                picked.put(need.getKey(), found.iterator());
             }
+            List<ItemStack> cells = grid.stream().map(i -> i == Items.AIR ? ItemStack.EMPTY : picked.get(i).next()).toList();
+
+            CraftingInput input = CraftingInput.of(3, 3, cells);
+            CraftingRecipe recipe = CrafterBlock.getPotentialResults(level, input).map(RecipeHolder::value).orElse(null);
+            if (recipe == null) return;
+            ItemStack result = recipe.assemble(input, level.registryAccess());
+            if (!result.is(expected)) return;
+
+            List<ItemStack> give = new ArrayList<>(List.of(result));
+            for (ItemStack left : recipe.getRemainingItems(input)) if (!left.isEmpty()) give.add(left);
+            master.mainframeStorage.exchange(cells.stream().filter(s -> !s.isEmpty()).toList(), give);
         }
+    }
 
-        private boolean consumeIngredients(SimpleMachineBlockEntity master, Map<Item, Integer> requirements, boolean simulate) {
-            Map<Integer, Integer> extractionPlan = new HashMap<>();
-
-            for (Map.Entry<Item, Integer> entry : requirements.entrySet()) {
-                Item reqItem = entry.getKey();
-                int needed = entry.getValue();
-
-                for (int i = 0; i < master.mainframeStorage.getSlots() && needed > 0; i++) {
-                    ItemStack inSlot = master.mainframeStorage.getStackInSlot(i);
-                    int alreadyPlanned = extractionPlan.getOrDefault(i, 0);
-                    int available = inSlot.getCount() - alreadyPlanned;
-
-                    if (available > 0 && inSlot.is(reqItem)) {
-                        int extract = Math.min(needed, available);
-                        extractionPlan.put(i, alreadyPlanned + extract);
-                        needed -= extract;
-                    }
-                }
-
-                if (needed > 0) return false;
-            }
-
-            if (!simulate) {
-                for (Map.Entry<Integer, Integer> entry : extractionPlan.entrySet()) {
-                    master.mainframeStorage.extractItem(entry.getKey(), entry.getValue(), false);
-                }
-            }
-            return true;
-        }
+    private static Item item(String id) {
+        ResourceLocation key = id.isEmpty() ? null : ResourceLocation.tryParse(id);
+        return key == null ? Items.AIR : BuiltInRegistries.ITEM.get(key);
     }
 
     public static class FurnaceExtension implements IMainframeExtension {
 
         // 1秒(20tick)ごとにまとめてエネルギーを消費する (10/tick * 20 = 200)
         private static final int ENERGY_PER_SECOND = 200;
-        private int tickCounter = 0;
+        /** 「焼いている間も、素材が倉庫にある」しるし（S-4）。ないのに焼いている途中なら、素材は前の版が取り出してある。 */
+        private static final String INPUT_IN_STORAGE = "SmeltInputInStorage";
+        private int tickCounter = 19; // 読み込みの後の最初の tick で、前の版の素材を返す
 
         public FurnaceExtension() { }
 
@@ -184,97 +165,68 @@ public final class MainframeExtensions {
             List<BlockPos> furnaces = master.componentPositions.get("minecraft:furnace");
             if (furnaces == null || furnaces.isEmpty()) return;
 
+            // 焼いている素材は、できあがるまで倉庫に置いたままなので、2 台が同じ 1 個を焼かないように数えておく
+            Map<Item, Integer> claimed = new HashMap<>();
             for (BlockPos pos : furnaces) {
-                if (level.getBlockEntity(pos) instanceof MainframeAdapterBlockEntity adapter) {
-                    CompoundTag data = adapter.getPersistentData();
+                if (!(level.getBlockEntity(pos) instanceof MainframeAdapterBlockEntity adapter)) continue;
+                CompoundTag data = adapter.getPersistentData();
+                returnOldInput(master, adapter);
 
-                    // ターゲットアイテムが設定されていない間は処理を完全にスキップ
-                    if (data.getString("SmeltTarget").isEmpty()) continue;
-
-                    if (data.getBoolean("AutoSmeltActive")) {
-                        processSmelting(master, adapter, level);
-                    }
-                }
+                Item target = item(data.getString("SmeltTarget"));
+                if (target != Items.AIR && data.getBoolean("AutoSmeltActive")) processSmelting(master, adapter, level, target, claimed);
             }
         }
 
-        private void processSmelting(SimpleMachineBlockEntity master, MainframeAdapterBlockEntity adapter, Level level) {
+        /** 前の版は、焼き始めに素材を取り出していた。その 1 個を倉庫へ返して、今の版の形にする。 */
+        private void returnOldInput(SimpleMachineBlockEntity master, MainframeAdapterBlockEntity adapter) {
             CompoundTag data = adapter.getPersistentData();
-            String targetId = data.getString("SmeltTarget");
-            String resultId = data.getString("SmeltResult");
+            if (data.getBoolean(INPUT_IN_STORAGE)) return;
+            Item target = item(data.getString("SmeltTarget"));
+            if (data.getInt("CookTime") > 0 && target != Items.AIR) {
+                ItemMoves.drop(master.getLevel(), master.getBlockPos().above(), master.mainframeStorage.insert(new ItemStack(target), false));
+            }
+            data.putBoolean(INPUT_IN_STORAGE, true);
+            adapter.setChanged();
+        }
 
-            if (targetId.isEmpty()) {
-                resetProgress(adapter, level);
+        /** 1 秒分だけ焼く。素材は、できあがったときに、結果と一度に入れ替える。途中で素材がなくなったら、はじめからになる。 */
+        private void processSmelting(SimpleMachineBlockEntity master, MainframeAdapterBlockEntity adapter, Level level, Item target, Map<Item, Integer> claimed) {
+            CompoundTag data = adapter.getPersistentData();
+            List<ItemStack> inputs = master.mainframeStorage.find(target, claimed.getOrDefault(target, 0) + 1);
+            if (inputs == null) {
+                setProgress(adapter, level, 0);
                 return;
             }
 
+            int total = data.getInt("CookTimeTotal") > 0 ? data.getInt("CookTimeTotal") : 200;
             int cookTime = data.getInt("CookTime");
-            int cookTimeTotal = data.getInt("CookTimeTotal");
-            if (cookTimeTotal <= 0) cookTimeTotal = 200;
-
-            if (cookTime == 0) {
-                Item targetItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse(targetId));
-                if (targetItem == Items.AIR) return;
-
-                boolean extracted = false;
-                for (int i = 0; i < master.mainframeStorage.getSlots(); i++) {
-                    ItemStack stackInSlot = master.mainframeStorage.getStackInSlot(i);
-                    if (!stackInSlot.isEmpty() && stackInSlot.is(targetItem)) {
-                        ItemStack extractedStack = master.mainframeStorage.extractItem(i, 1, false);
-                        if (!extractedStack.isEmpty()) {
-                            extracted = true;
-                            break;
-                        }
-                    }
+            if (cookTime < total) {
+                if (!master.consumeActionEnergy(ENERGY_PER_SECOND)) {
+                    claimed.merge(target, 1, Integer::sum);
+                    return;
                 }
-
-                if (!extracted) return; // 素材がない時は静かに待機する
-
-                cookTime = 1; // タイマースタート
-                data.putInt("CookTime", cookTime);
+                cookTime = Math.min(total, cookTime + 20);
             }
 
-            // ★エネルギーを1秒分まとめて消費する
-            // 毎tick消費すると SimpleMachineBlockEntity 内で毎tick sync() が呼ばれ、UIが猛烈にチカチカするため。
-            boolean hasEnergy = master.consumeActionEnergy(ENERGY_PER_SECOND);
-            if (!hasEnergy) return;
-
-            // 1秒分(20tick)進める
-            cookTime += 20;
-
-            if (cookTime >= cookTimeTotal) {
-                Item resultItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse(resultId));
-                int resultCount = data.contains("SmeltResultCount") ? data.getInt("SmeltResultCount") : 1;
-
-                if (resultItem != Items.AIR) {
-                    ItemStack resultStack = new ItemStack(resultItem, resultCount);
-                    ItemStack remain = ItemHandlerHelper.insertItemStacked(master.mainframeStorage, resultStack, false);
-                    if (!remain.isEmpty()) {
-                        Block.popResource(level, master.getBlockPos().above(), remain);
-                    }
-                }
-
-                data.putInt("CookTime", 0);
-                master.updateResourceUsages();
-                master.setChanged();
-
-                adapter.setChanged();
-                level.sendBlockUpdated(adapter.getBlockPos(), adapter.getBlockState(), adapter.getBlockState(), 3);
-            } else {
-                data.putInt("CookTime", cookTime);
-
-                // プログレスバー更新 (1秒に1回のみフラグ2で安全に部分更新する)
-                adapter.setChanged();
-                level.sendBlockUpdated(adapter.getBlockPos(), adapter.getBlockState(), adapter.getBlockState(), 2);
-            }
+            // 結果の置き場所がなければ、焼けたまま待つ
+            if (cookTime >= total && finish(master, level, inputs.getLast(), item(data.getString("SmeltResult")))) cookTime = 0;
+            else claimed.merge(target, 1, Integer::sum);
+            setProgress(adapter, level, cookTime);
         }
 
-        private void resetProgress(MainframeAdapterBlockEntity adapter, Level level) {
-            if (adapter.getPersistentData().getInt("CookTime") != 0) {
-                adapter.getPersistentData().putInt("CookTime", 0);
-                adapter.setChanged();
-                level.sendBlockUpdated(adapter.getBlockPos(), adapter.getBlockState(), adapter.getBlockState(), 3);
-            }
+        private static boolean finish(SimpleMachineBlockEntity master, Level level, ItemStack in, Item expected) {
+            SingleRecipeInput input = new SingleRecipeInput(in);
+            ItemStack result = level.getRecipeManager().getRecipeFor(RecipeType.SMELTING, input, level)
+                    .map(r -> r.value().assemble(input, level.registryAccess())).orElse(ItemStack.EMPTY);
+            return !result.isEmpty() && result.is(expected) && master.mainframeStorage.exchange(List.of(in), List.of(result));
+        }
+
+        private static void setProgress(MainframeAdapterBlockEntity adapter, Level level, int cookTime) {
+            CompoundTag data = adapter.getPersistentData();
+            if (data.getInt("CookTime") == cookTime) return;
+            data.putInt("CookTime", cookTime);
+            adapter.setChanged();
+            level.sendBlockUpdated(adapter.getBlockPos(), adapter.getBlockState(), adapter.getBlockState(), 2);
         }
     }
 

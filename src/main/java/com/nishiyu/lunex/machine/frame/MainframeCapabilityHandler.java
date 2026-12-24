@@ -33,7 +33,7 @@ public class MainframeCapabilityHandler {
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, typed, (be, side) -> {
             if (be instanceof ProbeBlockEntity probe) {
                 SimpleMachineBlockEntity master = getMaster(probe);
-                if (master != null) return new ProbeItemHandlerWrapper(master.mainframeStorage, probe);
+                if (master != null) return new ProbeItemHandlerWrapper(master.mainframeStorage.port(), probe);
             }
             return null;
         });

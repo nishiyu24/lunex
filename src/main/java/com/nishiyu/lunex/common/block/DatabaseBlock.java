@@ -4,11 +4,12 @@ import com.nishiyu.lunex.common.registry.ModRegistries;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.item.WrenchItem;
+import com.nishiyu.lunex.common.util.ItemMoves;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.Containers;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
@@ -27,7 +28,6 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.phys.BlockHitResult;
-import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
@@ -42,6 +42,9 @@ public class DatabaseBlock extends Block implements EntityBlock {
     public static final BooleanProperty EAST = BlockStateProperties.EAST;
     public static final BooleanProperty WEST = BlockStateProperties.WEST;
     public static final BooleanProperty ASSEMBLED = BooleanProperty.create("assembled");
+
+    /** アイテムに持たせるデータの上限。アイテムのデータは、2 MiB（{@code NbtAccounter} の数え方）を超えるとクライアントが読めない。 */
+    private static final int MAX_ITEM_DATA = 1_500_000;
 
     public DatabaseBlock(Properties properties) {
         super(properties);
@@ -82,11 +85,12 @@ public class DatabaseBlock extends Block implements EntityBlock {
         }
     }
 
+    /** どう壊れても、解体で戻ってきた分も含めて、中身の入ったデータベースを落とす（爆発・{@code Machine.Dig} など）。 */
     @Override
     public void onRemove(@NotNull BlockState state, Level level, @NotNull BlockPos pos, @NotNull BlockState newState, boolean isMoving) {
         if (!level.isClientSide && state.getBlock() != newState.getBlock()) {
-            // 切り出した共通メソッドを呼び出す（爆発などで消滅した際の備え）
             triggerDisassembly(level, pos);
+            if (level.getBlockEntity(pos) instanceof DatabaseBlockEntity db && !db.contentsHandled) dropWithContents(level, pos, db);
         }
         super.onRemove(state, level, pos, newState, isMoving);
     }
@@ -96,16 +100,15 @@ public class DatabaseBlock extends Block implements EntityBlock {
         BlockEntity blockEntity = level.getBlockEntity(pos);
         if (blockEntity instanceof DatabaseBlockEntity db) {
             if (!level.isClientSide) {
-                // 切り出した共通メソッドでマスターの解体を先に行い、安全にネットワークから切り離す
+                // マスターの解体を先に行い、中身を受け取ってから落とす
                 triggerDisassembly(level, pos);
 
-                ItemStack tool = player.getMainHandItem();
-                // Wrenchを持った状態でのスニーク破壊はパーツのばらまき処理、それ以外はNBT保持ドロップ
-                if (tool.getItem() instanceof WrenchItem && player.isShiftKeyDown()) {
-                    handleWrenchDestroy(level, pos, state, db);
-                } else {
-                    handleNormalDestroy(level, pos, state, db);
+                // レンチを持ってスニークで壊すと部品に分ける。中身があるときは分けない（中身の行き場がない）
+                if (player.getMainHandItem().getItem() instanceof WrenchItem && player.isShiftKeyDown()) {
+                    if (db.hasContents()) player.displayClientMessage(Component.translatable("message.lunex.database_not_empty"), true);
+                    else takeApart(level, pos, db);
                 }
+                if (!db.contentsHandled) dropWithContents(level, pos, db);
 
                 // クリエイティブでも確実に出現させ、バニラドロップを防ぐためにブロックを即座に消去する
                 level.levelEvent(player, 2001, pos, Block.getId(state));
@@ -116,20 +119,22 @@ public class DatabaseBlock extends Block implements EntityBlock {
         return super.playerWillDestroy(level, pos, state, player);
     }
 
-    protected void handleWrenchDestroy(Level level, BlockPos pos, BlockState state, DatabaseBlockEntity db) {
-        ItemStackHandler upgrades = db.upgradeHandler;
-        for (int i = 0; i < upgrades.getSlots(); i++) {
-            Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), upgrades.getStackInSlot(i));
-        }
-        ItemStack frameStack = new ItemStack(ModRegistries.MACHINE_FRAME_ITEM.get());
-        ItemEntity frameEntity = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, frameStack);
-        frameEntity.setDefaultPickUpDelay();
-        level.addFreshEntity(frameEntity);
+    private static void takeApart(Level level, BlockPos pos, DatabaseBlockEntity db) {
+        db.contentsHandled = true;
+        for (int i = 0; i < db.upgradeHandler.getSlots(); i++) ItemMoves.drop(level, pos, db.upgradeHandler.getStackInSlot(i));
+        ItemMoves.drop(level, pos, new ItemStack(ModRegistries.MACHINE_FRAME_ITEM.get()));
     }
 
-    protected void handleNormalDestroy(Level level, BlockPos pos, BlockState state, DatabaseBlockEntity db) {
-        ItemStack stack = new ItemStack(this.asItem());
+    private void dropWithContents(Level level, BlockPos pos, DatabaseBlockEntity db) {
+        db.contentsHandled = true;
         CompoundTag beTag = db.saveWithoutMetadata(level.registryAccess());
+        if (beTag.sizeInBytes() > MAX_ITEM_DATA) {
+            // 送れる大きさを超えると、近くのプレイヤーの接続が切れる。読めるアイテムは、チェストのようにそのまま落とす
+            for (int i = 0; i < db.items().slots(); i++) ItemMoves.drop(level, pos, db.extractItem(i, Integer.MAX_VALUE, false));
+            beTag = db.saveWithoutMetadata(level.registryAccess());
+        }
+        beTag.remove("MainframeMasterPos"); // 親機が見つからなかったとき。置き直した先では意味がない
+        ItemStack stack = new ItemStack(this.asItem());
         BlockItem.setBlockEntityData(stack, db.getType(), beTag);
 
         ItemEntity itemEntity = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
@@ -143,8 +148,7 @@ public class DatabaseBlock extends Block implements EntityBlock {
         if (be instanceof DatabaseBlockEntity db) {
             if (player.isShiftKeyDown() && stack.getItem() instanceof WrenchItem) {
                 if (!level.isClientSide) {
-                    handleNormalDestroy(level, pos, state, db);
-                    level.removeBlock(pos, false);
+                    level.removeBlock(pos, false); // 中身ごと落とすのは onRemove
                 }
                 return ItemInteractionResult.sidedSuccess(level.isClientSide);
             }

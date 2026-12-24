@@ -17,7 +17,7 @@ import java.util.Locale;
 
 /**
  * マシンの端末の操作（{@code SimpleMachineActionC2SPacket}。PL-6）。1 行の実行・消去・{@code /wipe}・{@code /help}・
- * {@code /assemble}・書き出し（プリンターのディスク）・{@code /edit}（ブラウザのエディタをこのマシンに結び付けて開く。PL-6c）・
+ * {@code /assemble}・倉庫の整頓（{@code /tidy}。S-4）・書き出し（プリンターのディスク）・{@code /edit}（ブラウザのエディタをこのマシンに結び付けて開く。PL-6c）・
  * 組み立て後の端末を開く（Overview の「Terminal」）・公開と非公開の切り替え（{@code /private}。S-3）。
  *
  * <p>受ける操作は {@code ClientOperations}、だれがどこからできるかは {@link OperationAccess} が決める。ここでは確かめない。
@@ -43,6 +43,7 @@ public final class MachineConsole {
                 host.system("  /clear    - Clear the screen");
                 host.system("  /wipe     - Stop the program and wipe the terminal");
                 host.system("  /assemble - Attempt to assemble the mainframe");
+                host.system("  /tidy     - Compact the storage slots");
                 host.system("  /edit [file] - Open this machine's programs in the editor");
                 host.system("  /private [on|off] - Who can use this machine");
                 host.system("  /exit     - Close the terminal");
@@ -54,6 +55,14 @@ public final class MachineConsole {
                 } else if (level != null && !MainframeScanner.attemptFormMainframe(level, machine.getBlockPos(), player)) {
                     host.system("§cFailed to assemble mainframe. Invalid structure.§r");
                 }
+            }
+            case "tidy" -> {
+                if (!machine.isMainframeMaster) {
+                    host.system("§cNo storage. Assemble a mainframe first.§r");
+                    break;
+                }
+                machine.mainframeStorage.tidy();
+                host.system("§a[System] Storage tidied. Slots have moved.§r");
             }
             case "edit" -> openEditor(machine, host, player, payload);
             case "private" -> setPrivate(machine, host, player, payload);

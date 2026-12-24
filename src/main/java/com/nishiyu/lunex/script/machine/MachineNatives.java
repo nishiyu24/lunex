@@ -9,12 +9,14 @@ import com.nishiyu.lunex.common.block.ProbeBlockEntity;
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.block.SpeakerBlockEntity;
+import com.nishiyu.lunex.common.util.ItemMoves;
 import com.nishiyu.lunex.common.util.LoadedChunks;
 import com.nishiyu.lunex.common.util.TargetUtil;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import com.nishiyu.lunex.machine.frame.MainframeCore;
+import com.nishiyu.lunex.machine.frame.MainframeStorage;
 import com.nishiyu.lunex.network.mcnet.DeviceAPIRegistry;
 import com.nishiyu.lunex.network.mcnet.MCNetUtil;
 import com.nishiyu.lunex.network.mcnet.ScreenSession;
@@ -55,7 +57,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper;
 
 import java.nio.charset.StandardCharsets;
@@ -67,6 +68,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -276,8 +278,8 @@ final class MachineNatives implements ScriptLedger.Binder {
             if (!level.isEmptyBlock(pos) && !level.getBlockState(pos).canBeReplaced()) return false;
             ItemStack stack = m.mainframeStorage.getStackInSlot(slot - 1);
             if (stack.isEmpty() || !(stack.getItem() instanceof BlockItem blockItem)) return false;
-            level.setBlockAndUpdate(pos, blockItem.getBlock().defaultBlockState());
-            m.mainframeStorage.extractItem(slot - 1, 1, false);
+            if (!level.setBlockAndUpdate(pos, blockItem.getBlock().defaultBlockState())) return false;
+            ItemMoves.copyToPlaced(level, pos, m.mainframeStorage.extractItem(slot - 1, 1, false));
             m.setChanged();
             return true;
         });
@@ -372,18 +374,19 @@ final class MachineNatives implements ScriptLedger.Binder {
         return level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
     }
 
-    private static String dbKey(DatabaseBlockEntity db, int slot) {
-        if (slot < 1 || slot > db.itemCounts.size()) return null;
-        return (String) db.itemCounts.keySet().toArray()[slot - 1];
+    private static String itemName(ItemStack stack) {
+        return stack.isEmpty() ? "empty" : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    }
+
+    /** {@link ItemMoves#move} で行き先も戻り先もなくなった分。倉庫に入れ、それも入らなければ落とす。 */
+    private static Consumer<ItemStack> spill(SimpleMachineBlockEntity m) {
+        return s -> ItemMoves.drop(m.getLevel(), m.getBlockPos().above(), m.mainframeStorage.insert(s, false));
     }
 
     private static int inventoryCount(NativeCall c, String target, int slot) {
         SimpleMachineBlockEntity m = machine(c);
         DatabaseBlockEntity db = database(m, target);
-        if (db != null) {
-            String key = dbKey(db, slot);
-            return key == null ? 0 : clampInt(db.itemCounts.get(key));
-        }
+        if (db != null) return clampInt(db.items().count(slot - 1));
         IItemHandler inv = inventory(m, target);
         if (inv == null || slot < 1 || slot > inv.getSlots()) return 0;
         return inv.getStackInSlot(slot - 1).getCount();
@@ -392,21 +395,17 @@ final class MachineNatives implements ScriptLedger.Binder {
     private static String inventoryName(NativeCall c, String target, int slot) {
         SimpleMachineBlockEntity m = machine(c);
         DatabaseBlockEntity db = database(m, target);
-        if (db != null) {
-            String key = dbKey(db, slot);
-            return key == null ? "empty" : db.itemIds.get(key);
-        }
+        if (db != null) return itemName(db.items().get(slot - 1));
         IItemHandler inv = inventory(m, target);
         if (inv == null || slot < 1 || slot > inv.getSlots()) return "empty";
-        ItemStack stack = inv.getStackInSlot(slot - 1);
-        return stack.isEmpty() ? "empty" : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        return itemName(inv.getStackInSlot(slot - 1));
     }
 
     private void inventory() {
         fn("Inventory.GetInventorySize", c -> {
             SimpleMachineBlockEntity m = machine(c);
             DatabaseBlockEntity db = database(m, c.stringArg(0));
-            if (db != null) return db.itemCounts.size();
+            if (db != null) return db.items().slots();
             IItemHandler inv = inventory(m, c.stringArg(0));
             return inv != null ? inv.getSlots() : 0;
         });
@@ -447,7 +446,9 @@ final class MachineNatives implements ScriptLedger.Binder {
             List<Map<String, Object>> out = new ArrayList<>();
             DatabaseBlockEntity db = database(m, c.stringArg(0));
             if (db != null) {
-                for (Map.Entry<String, Long> e : db.itemCounts.entrySet()) out.add(item(db.itemIds.get(e.getKey()), clampInt(e.getValue())));
+                for (int i = 0; i < db.items().slots(); i++) {
+                    if (db.items().count(i) > 0) out.add(item(itemName(db.items().get(i)), clampInt(db.items().count(i))));
+                }
             } else {
                 IItemHandler inv = inventory(m, c.stringArg(0));
                 if (inv != null) {
@@ -467,10 +468,8 @@ final class MachineNatives implements ScriptLedger.Binder {
             List<Map<String, Object>> out = new ArrayList<>();
             DatabaseBlockEntity db = database(m, target);
             if (db != null) {
-                int slot = 1;
-                for (Map.Entry<String, String> e : db.itemIds.entrySet()) {
-                    if (e.getValue().equals(name)) out.add(match(target, slot, clampInt(db.itemCounts.getOrDefault(e.getKey(), 0L))));
-                    slot++;
+                for (int i = 0; i < db.items().slots(); i++) {
+                    if (db.items().count(i) > 0 && itemName(db.items().get(i)).equals(name)) out.add(match(target, i + 1, clampInt(db.items().count(i))));
                 }
             } else {
                 IItemHandler inv = inventory(m, target);
@@ -492,67 +491,43 @@ final class MachineNatives implements ScriptLedger.Binder {
             if (inv == null) return false;
             int slots = inv.getSlots();
             if (from < 1 || from > slots || to < 1 || to > slots || from == to || amount <= 0) return false;
-            ItemStack sim = inv.extractItem(from - 1, amount, true);
-            if (sim.isEmpty()) return false;
-            ItemStack rest = inv.insertItem(to - 1, sim, false);
-            int moved = sim.getCount() - rest.getCount();
-            if (moved <= 0) return false;
-            inv.extractItem(from - 1, moved, false);
-            m.setChanged();
-            return true;
+            return ItemMoves.move(inv, from - 1, amount, inv, to - 1, spill(m)) > 0;
         });
         fn("Inventory.PushItem", c -> {
             SimpleMachineBlockEntity m = machine(c);
             String target = c.stringArg(0);
             int slot = c.intArg(1), amount = c.intArg(2);
-            IItemHandler storage = m.mainframeStorage;
+            MainframeStorage storage = m.mainframeStorage;
             if (amount <= 0 || slot < 1 || slot > storage.getSlots()) return false;
-            ItemStack sim = storage.extractItem(slot - 1, amount, true);
-            if (sim.isEmpty()) return false;
             DatabaseBlockEntity db = database(m, target);
             if (db != null) {
-                int inserted = sim.getCount() - db.insertItem(sim.copy(), true).getCount();
-                if (inserted <= 0) return false;
-                db.insertItem(storage.extractItem(slot - 1, inserted, false), false);
-                m.setChanged();
+                ItemStack offered = storage.extractItem(slot - 1, amount, true);
+                int fits = offered.getCount() - db.insertItem(offered, true).getCount();
+                if (fits <= 0) return false;
+                db.insertItem(storage.extractItem(slot - 1, fits, false), false);
                 return true;
             }
             IItemHandler inv = inventory(m, target);
-            if (inv == null) return false;
-            int inserted = sim.getCount() - ItemHandlerHelper.insertItem(inv, sim, false).getCount();
-            if (inserted <= 0) return false;
-            storage.extractItem(slot - 1, inserted, false);
-            m.setChanged();
-            return true;
+            // port() のスロット 0 は入口なので、倉庫の 1 始まりの番号と同じになる
+            return inv != null && ItemMoves.move(storage.port(), slot, amount, inv, ItemMoves.ANY, spill(m)) > 0;
         });
         fn("Inventory.PullItem", c -> {
             SimpleMachineBlockEntity m = machine(c);
             String target = c.stringArg(0);
             int slot = c.intArg(1), amount = c.intArg(2);
-            IItemHandler storage = m.mainframeStorage;
+            MainframeStorage storage = m.mainframeStorage;
             if (amount <= 0) return false;
             DatabaseBlockEntity db = database(m, target);
             if (db != null) {
-                String key = dbKey(db, slot);
-                if (key == null) return false;
-                String id = db.itemIds.get(key);
-                ItemStack sim = db.extractItem(id, amount, true);
-                if (sim.isEmpty()) return false;
-                int accepted = sim.getCount() - ItemHandlerHelper.insertItem(storage, sim.copy(), true).getCount();
-                if (accepted <= 0) return false;
-                ItemHandlerHelper.insertItem(storage, db.extractItem(id, accepted, false), false);
-                m.setChanged();
+                ItemStack offered = db.extractItem(slot - 1, amount, true);
+                int fits = offered.getCount() - storage.insert(offered, true).getCount();
+                if (fits <= 0) return false;
+                storage.insert(db.extractItem(slot - 1, fits, false), false);
                 return true;
             }
             IItemHandler inv = inventory(m, target);
             if (inv == null || slot < 1 || slot > inv.getSlots()) return false;
-            ItemStack sim = inv.extractItem(slot - 1, amount, true);
-            if (sim.isEmpty()) return false;
-            int inserted = sim.getCount() - ItemHandlerHelper.insertItem(storage, sim, false).getCount();
-            if (inserted <= 0) return false;
-            inv.extractItem(slot - 1, inserted, false);
-            m.setChanged();
-            return true;
+            return ItemMoves.move(inv, slot - 1, amount, storage.port(), ItemMoves.ANY, spill(m)) > 0;
         });
     }
 

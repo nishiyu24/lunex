@@ -8,7 +8,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.inventory.Slot;
@@ -232,7 +231,7 @@ public final class MainframeBottomTabs {
             }
         }
 
-        private List<DisplayItem> getDisplayItems(NonNullList<ItemStack> items) {
+        private List<DisplayItem> getDisplayItems(List<ItemStack> items) {
             List<DisplayItem> list = new ArrayList<>();
             for (int i = 0; i < items.size(); i++) {
                 ItemStack stack = items.get(i);

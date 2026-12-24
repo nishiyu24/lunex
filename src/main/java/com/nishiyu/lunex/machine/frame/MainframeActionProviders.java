@@ -74,7 +74,7 @@ public final class MainframeActionProviders {
                         int index = Integer.parseInt(parts[0]);
                         int button = Integer.parseInt(parts[1]);
                         ItemStack carried = player.containerMenu.getCarried();
-                        MainframeItemHandler handler = machine.mainframeStorage;
+                        MainframeStorage handler = machine.mainframeStorage;
 
                         if (index >= 0 && index < handler.getStacks().size()) {
                             ItemStack target = handler.getStacks().get(index);
@@ -86,7 +86,7 @@ public final class MainframeActionProviders {
                                 if (ItemStack.isSameItemSameComponents(carried, target)) {
                                     int insertAmount = (button == 0) ? carried.getCount() : 1;
                                     ItemStack toInsert = carried.copyWithCount(insertAmount);
-                                    ItemStack remainder = handler.insertItem(0, toInsert, false);
+                                    ItemStack remainder = handler.insert(toInsert, false);
                                     carried.shrink(insertAmount - remainder.getCount());
                                     player.containerMenu.setCarried(carried.isEmpty() ? ItemStack.EMPTY : carried);
                                 }
@@ -104,12 +104,12 @@ public final class MainframeActionProviders {
                 try {
                     int button = Integer.parseInt(payload);
                     ItemStack carried = player.containerMenu.getCarried();
-                    MainframeItemHandler handler = machine.mainframeStorage;
+                    MainframeStorage handler = machine.mainframeStorage;
 
                     if (!carried.isEmpty()) {
                         int insertAmount = (button == 0) ? carried.getCount() : 1;
                         ItemStack toInsert = carried.copyWithCount(insertAmount);
-                        ItemStack remainder = handler.insertItem(0, toInsert, false);
+                        ItemStack remainder = handler.insert(toInsert, false);
                         carried.shrink(insertAmount - remainder.getCount());
                         player.containerMenu.setCarried(carried.isEmpty() ? ItemStack.EMPTY : carried);
                         player.containerMenu.broadcastChanges();
@@ -292,15 +292,12 @@ public final class MainframeActionProviders {
                     return true;
 
                 case "clear_crafter_recipe":
-                    if (be instanceof MainframeAdapterBlockEntity adapter) {
-                        CompoundTag clearOrig = adapter.getOriginalNbt();
-                        if (clearOrig != null) {
-                            clearOrig.remove("Items");
-                            adapter.setOriginalBlock(adapter.getOriginalState(), clearOrig);
-                            adapter.setChanged();
-                            notifyMaster(adapter, level);
-                        }
-                    }
+                    // 消すのは覚えたレシピだけ。元のクラフターに入っていたアイテムは消さない（S-4）
+                    be.getPersistentData().remove("CrafterRecipe");
+                    be.getPersistentData().putBoolean("AutoCraftActive", false);
+                    be.setChanged();
+                    level.sendBlockUpdated(be.getBlockPos(), be.getBlockState(), be.getBlockState(), 3);
+                    notifyMaster(be, level);
                     return true;
             }
             return false;

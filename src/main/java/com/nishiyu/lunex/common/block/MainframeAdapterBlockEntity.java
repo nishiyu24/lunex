@@ -2,7 +2,7 @@ package com.nishiyu.lunex.common.block;
 
 import com.nishiyu.lunex.common.registry.ModRegistries;
 
-import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.util.ItemMoves;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -10,6 +10,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.world.Container;
+import net.minecraft.world.Containers;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
@@ -52,19 +57,36 @@ public class MainframeAdapterBlockEntity extends BlockEntity implements IMainfra
         return this.originalState;
     }
 
+    /** 元のブロックに、中身ごと戻す。 */
     public void restoreOriginalBlock() {
-        if (this.level != null && !this.level.isClientSide && this.originalState != null) {
-            // 元のバニラブロックに戻す
-            this.level.setBlock(this.worldPosition, this.originalState, 3);
+        if (this.level == null || this.level.isClientSide || this.originalState == null) return;
+        BlockState state = this.originalState;
+        CompoundTag nbt = this.originalNbt;
+        this.originalState = null; // 置き換えで呼ばれる onRemove が、落とさないように
+        this.originalNbt = null;
+        this.level.setBlock(this.worldPosition, state, 3);
+        if (nbt == null) return;
+        BlockEntity restored = this.level.getBlockEntity(this.worldPosition);
+        if (restored != null) restored.loadWithComponents(nbt, this.level.registryAccess());
+    }
 
-            // アイテムなどの内部データを復元する
-            if (this.originalNbt != null) {
-                BlockEntity restoredBe = this.level.getBlockEntity(this.worldPosition);
-                if (restoredBe != null) {
-                    restoredBe.loadWithComponents(this.originalNbt, this.level.registryAccess());
-                }
-            }
+    /** 元のブロックと、その中身を落とす（このブロックが壊れたとき）。戻した後なら何もしない。 */
+    void dropOriginalBlock() {
+        if (this.level == null || this.originalState == null) return;
+        BlockState state = this.originalState;
+        CompoundTag nbt = this.originalNbt;
+        this.originalState = null;
+        this.originalNbt = null;
+        ItemStack block = new ItemStack(state.getBlock());
+        BlockEntity original = nbt != null && state.getBlock() instanceof EntityBlock e ? e.newBlockEntity(this.worldPosition, state) : null;
+        if (original != null) {
+            original.setLevel(this.level);
+            original.loadWithComponents(nbt, this.level.registryAccess());
+            // 中身の取り出し方が分からないものは、データごとアイテムに持たせる
+            if (original instanceof Container c) Containers.dropContents(this.level, this.worldPosition, c);
+            else BlockItem.setBlockEntityData(block, original.getType(), nbt.copy());
         }
+        ItemMoves.drop(this.level, this.worldPosition, block);
     }
 
     // エラーが出ていた解体通知メソッドを実装

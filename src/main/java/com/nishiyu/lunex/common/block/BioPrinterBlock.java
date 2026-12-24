@@ -1,5 +1,6 @@
 package com.nishiyu.lunex.common.block;
 
+import com.nishiyu.lunex.common.util.ItemMoves;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction; // 追加
 import net.minecraft.world.InteractionResult;
@@ -69,6 +70,14 @@ public class BioPrinterBlock extends Block implements EntityBlock {
                 BioPrinterBlockEntity.tick(lvl, pos, st, printer);
             }
         };
+    }
+
+    @Override
+    public void onRemove(@NotNull BlockState state, @NotNull Level level, @NotNull BlockPos pos, @NotNull BlockState newState, boolean isMoving) {
+        if (!level.isClientSide && !state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof BioPrinterBlockEntity printer) {
+            ItemMoves.drop(level, pos, printer.itemHandler.getStackInSlot(0));
+        }
+        super.onRemove(state, level, pos, newState, isMoving);
     }
 
     @Override

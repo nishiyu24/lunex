@@ -3,14 +3,15 @@ package com.nishiyu.lunex.common.block;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 
 import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.util.ItemMoves;
 import com.nishiyu.lunex.common.util.LoadedChunks;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import com.nishiyu.lunex.machine.frame.MainframeExtensions.IMainframeExtension;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeExtensionRegistry;
 import com.nishiyu.lunex.machine.frame.MainframeCore;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
-import com.nishiyu.lunex.machine.frame.MainframeItemHandler;
 import com.nishiyu.lunex.machine.frame.MainframeScanner;
+import com.nishiyu.lunex.machine.frame.MainframeStorage;
 import com.nishiyu.lunex.machine.frame.MainframeStructure;
 import com.nishiyu.lunex.machine.frame.MainframeCore.IResourceProvider;
 import com.nishiyu.lunex.network.mcnet.IMCNetDevice;
@@ -87,10 +88,9 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
 
     public final DynamicEnergyStorage energyStorage = new DynamicEnergyStorage(1000000);
 
-    public final MainframeItemHandler mainframeStorage = new MainframeItemHandler() {
+    public final MainframeStorage mainframeStorage = new MainframeStorage() {
         @Override
-        protected void onContentsChanged(int slot) {
-            super.onContentsChanged(slot);
+        protected void onContentsChanged() {
             updateResourceUsages();
             setChanged();
             if (level != null && !level.isClientSide) {
@@ -171,10 +171,6 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
     public void setWorkspaceId(String id) { this.core.setWorkspaceId(id); }
     public CompoundTag getPersistentData() { return this.core.persistentData; }
 
-    public boolean isValidSlot(int slot) {
-        return slot >= 1 && slot <= this.mainframeStorage.getSlots();
-    }
-
     public void updateResourceUsages() {
         if (level == null || level.isClientSide) return;
 
@@ -202,16 +198,7 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         applyStructure(MainframeStructure.scan(level, worldPosition, parts));
 
         for (BlockPos partPos : this.mainframeParts) {
-            BlockEntity be = level.getBlockEntity(partPos);
-            if (be instanceof com.nishiyu.lunex.common.block.DatabaseBlockEntity db) {
-                java.util.List<ItemStack> recoveredItems = db.extractAllItems();
-                for (ItemStack stack : recoveredItems) {
-                    ItemStack remainder = this.mainframeStorage.insertItem(0, stack, false);
-                    if (!remainder.isEmpty()) {
-                        net.minecraft.world.Containers.dropItemStack(level, partPos.getX(), partPos.getY(), partPos.getZ(), remainder);
-                    }
-                }
-            }
+            if (level.getBlockEntity(partPos) instanceof DatabaseBlockEntity db) takeIn(db);
         }
 
         updateResourceUsages();
@@ -228,6 +215,15 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
 
         this.setChanged();
         this.sync();
+    }
+
+    /** 部品のデータベースの中身を倉庫へ移す。入りきらない分と読めない項目は、データベースに残す。 */
+    private void takeIn(DatabaseBlockEntity db) {
+        for (int i = 0; i < db.items().slots(); i++) {
+            ItemStack all = db.extractItem(i, Integer.MAX_VALUE, true);
+            int fits = all.getCount() - this.mainframeStorage.insert(all, true).getCount();
+            if (fits > 0) this.mainframeStorage.insert(db.extractItem(i, fits, false), false);
+        }
     }
 
     /** 今の構成（保存してあったもの、または最後に組み立てたもの）。 */
@@ -316,12 +312,9 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
 
         MainframeScanner.updateMainframeVisuals(level, this.mainframeParts, false);
 
-        List<com.nishiyu.lunex.common.block.DatabaseBlockEntity> databases = new ArrayList<>();
+        List<DatabaseBlockEntity> databases = new ArrayList<>();
         for (BlockPos partPos : this.mainframeParts) {
-            BlockEntity be = level.getBlockEntity(partPos);
-            if (be instanceof com.nishiyu.lunex.common.block.DatabaseBlockEntity db) {
-                databases.add(db);
-            }
+            if (level.getBlockEntity(partPos) instanceof DatabaseBlockEntity db) databases.add(db);
         }
 
         databases.sort((d1, d2) -> {
@@ -330,33 +323,15 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
             return Integer.compare(p1, p2);
         });
 
-        if (!databases.isEmpty()) {
-            List<ItemStack> allItems = new ArrayList<>();
-            for (ItemStack stack : this.mainframeStorage.getStacks()) {
-                if (!stack.isEmpty()) {
-                    allItems.add(stack.copy());
-                }
+        // 倉庫の中身をデータベースへ戻し、入りきらない分だけを落とす。読めないものは落とせないので、先頭のデータベースが原文のまま引き取る
+        if (!databases.isEmpty()) this.mainframeStorage.takeUnreadable().forEach(databases.getFirst()::keepUnreadable);
+        for (ItemStack stack : this.mainframeStorage.takeAll()) {
+            ItemStack rest = stack;
+            for (DatabaseBlockEntity db : databases) {
+                if (rest.isEmpty()) break;
+                rest = db.insertItem(rest, false);
             }
-            this.mainframeStorage.getStacks().clear();
-
-            for (ItemStack stack : allItems) {
-                ItemStack remainder = stack;
-                for (com.nishiyu.lunex.common.block.DatabaseBlockEntity db : databases) {
-                    if (remainder.isEmpty()) break;
-                    remainder = db.insertItem(remainder, false);
-                }
-
-                if (!remainder.isEmpty()) {
-                    net.minecraft.world.Containers.dropItemStack(level, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(), remainder);
-                }
-            }
-        } else {
-            for (ItemStack stack : this.mainframeStorage.getStacks()) {
-                if (!stack.isEmpty()) {
-                    net.minecraft.world.Containers.dropItemStack(level, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(), stack);
-                }
-            }
-            this.mainframeStorage.getStacks().clear();
+            ItemMoves.drop(level, worldPosition, rest);
         }
 
         for (BlockPos pos : this.mainframeParts) {

@@ -106,6 +106,7 @@
   "message.lunex.arglasses.failed_ip": "[ARGlasses] IPアドレスの完全枯渇により登録に失敗しました。",
   "message.lunex.arglasses.please_register": "[ARGlasses] ルーターを右クリックしてIPアドレスを登録してください。",
   "message.lunex.arglasses.registered": "[ARGlasses] 登録完了 - IP: %s",
+  "message.lunex.database_not_empty": "中身が入っているので、分解せずに落としました",
   "message.lunex.file.bad_name": "この名前は使えません。",
   "message.lunex.file.conflict": "ファイルがほかで変更されています。",
   "message.lunex.file.exists": "同じ名前のファイルかフォルダーがあります。",

@@ -144,6 +144,7 @@
 <tr><td>A shared AI cannot use the radio</td><td>Machines and mob programs <a href="machines.html#radio">can</a>. A mob program can pass a message on to its own shared AI with <code>mob.SendCommand</code>.</td></tr>
 <tr><td>A mob program cannot listen to chat</td><td>A machine can, <a href="machines.html#chat">if the server allows it</a>.</td></tr>
 <tr><td>You cannot declare your own classes</td><td>Use <a href="data-types.html#records">records</a> and <a href="data-types.html#tuples">tuples</a>, and keep changing state in fields of the program.</td></tr>
+<tr><td>A machine program cannot look into its own mainframe storage</td><td>Slot numbers <a href="machines.html#slots">stay the same</a>, so keep track of what the program pulled. <code>Database.GetUsedCount("self")</code> returns the total. To inspect items by slot, push them into a chest or a separate database first.</td></tr>
 <tr><td>A speaker that is part of a mainframe makes no sound</td><td>Keep it as the part that enables <code>Speaker</code>, and place a second speaker next to the simple machine. Play sounds on that one, for example with <code>"self:north"</code>.</td></tr>
 <tr><td>Screen scripts do not run in this build</td><td>See <a href="machines.html#screens">Client screen scripts</a>.</td></tr>
 </tbody></table></div>

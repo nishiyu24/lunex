@@ -2,6 +2,7 @@ package com.nishiyu.lunex.bio.entity.bt;
 
 import com.nishiyu.lunex.script.lang.decl.Param;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
+import com.nishiyu.lunex.common.util.ItemMoves;
 import com.nishiyu.lunex.bio.entity.bt.Blackboard.Type;
 import com.nishiyu.lunex.bio.entity.bt.BtNode.Resource;
 import com.nishiyu.lunex.bio.entity.bt.BtNodeSpec.Builder;
@@ -915,6 +916,7 @@ public final class BtActions {
                         ItemStack stack = mob.inventory.getItem(i);
                         if (stack.is(item) && !stack.isEmpty()) {
                             if (!placeWithEvent(mob, pos, block.defaultBlockState())) return false;
+                            ItemMoves.copyToPlaced(mob.level(), pos, stack);
                             stack.shrink(1);
                             mob.swing(InteractionHand.MAIN_HAND, true);
                             return true;
@@ -928,7 +930,7 @@ public final class BtActions {
     private static boolean placeWithEvent(CustomBioMobEntity mob, BlockPos pos, BlockState state) {
         if (!(mob.level() instanceof ServerLevel level)) return false;
         BlockSnapshot snapshot = BlockSnapshot.create(level.dimension(), level, pos);
-        level.setBlock(pos, state, 3);
+        if (!level.setBlock(pos, state, 3)) return false;
         if (EventHooks.onBlockPlace(mob, snapshot, Direction.UP)) {
             snapshot.restore();
             return false;

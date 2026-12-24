@@ -3,6 +3,7 @@ package com.nishiyu.lunex.common.block;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 
 import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.util.ItemMoves;
 import com.nishiyu.lunex.common.util.LoadedChunks;
 import com.nishiyu.lunex.machine.frame.MainframeExtensions.IMainframeExtension;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
@@ -21,6 +22,7 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -32,6 +34,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNetDevice, IMainframePart {
 
@@ -79,7 +82,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
 
         String filter = be.getPersistentData().getString("NBTFilter");
 
-        IItemHandler wrappedItemStorage = processItem ? new MainframeCapabilityHandler.ProbeItemHandlerWrapper(master.mainframeStorage, be) : null;
+        IItemHandler wrappedItemStorage = processItem ? new MainframeCapabilityHandler.ProbeItemHandlerWrapper(master.mainframeStorage.port(), be) : null;
         IEnergyStorage wrappedEnergyStorage = processEnergy ? new MainframeCapabilityHandler.ProbeEnergyStorageWrapper(master.energyStorage, be) : null;
 
         for (Direction dir : Direction.values()) {
@@ -89,10 +92,11 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
             if (processItem && wrappedItemStorage != null) {
                 IItemHandler neighborItemHandler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos.relative(dir), dir.getOpposite());
                 if (neighborItemHandler != null) {
+                    Consumer<ItemStack> spill = s -> ItemMoves.drop(level, pos, master.mainframeStorage.insert(s, false));
                     if ("IN".equals(mode)) {
-                        transferItems(neighborItemHandler, wrappedItemStorage, filter);
+                        transferItems(neighborItemHandler, wrappedItemStorage, filter, spill);
                     } else if ("OUT".equals(mode)) {
-                        transferItems(wrappedItemStorage, neighborItemHandler, filter);
+                        transferItems(wrappedItemStorage, neighborItemHandler, filter, spill);
                     }
                 }
             }
@@ -118,7 +122,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
         }
     }
 
-    private static void transferItems(IItemHandler from, IItemHandler to, String filter) {
+    private static void transferItems(IItemHandler from, IItemHandler to, String filter, Consumer<ItemStack> spill) {
         boolean isNbtFilter = filter != null && filter.startsWith("{") && filter.endsWith("}");
         String searchStr = isNbtFilter ? filter.substring(1, filter.length() - 1) : filter;
 
@@ -139,17 +143,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
                 }
             }
 
-            net.minecraft.world.item.ItemStack extracted = from.extractItem(i, stackInSlot.getCount(), true);
-            if (extracted.isEmpty()) continue;
-
-            net.minecraft.world.item.ItemStack remainder = net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(to, extracted, true);
-            int amountToMove = extracted.getCount() - remainder.getCount();
-
-            if (amountToMove > 0) {
-                net.minecraft.world.item.ItemStack actuallyExtracted = from.extractItem(i, amountToMove, false);
-                net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(to, actuallyExtracted, false);
-                break;
-            }
+            if (ItemMoves.move(from, i, stackInSlot.getCount(), to, ItemMoves.ANY, spill) > 0) break;
         }
     }
 

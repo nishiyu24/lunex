@@ -1,8 +1,6 @@
 package com.nishiyu.lunex.common.block;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
@@ -47,16 +45,9 @@ public class MainframeAdapterBlock extends Block implements EntityBlock {
     @Override
     public void onRemove(@NotNull BlockState state, @NotNull Level level, @NotNull BlockPos pos, @NotNull BlockState newState, boolean isMoving) {
         if (state.getBlock() != newState.getBlock()) {
-            BlockEntity be = level.getBlockEntity(pos);
-            if (be instanceof MainframeAdapterBlockEntity adapter) {
-                if (newState.isAir() && !level.isClientSide) {
-                    BlockState originalState = adapter.getOriginalState();
-                    if (originalState != null && !originalState.isAir()) {
-                        ItemStack dropStack = new ItemStack(originalState.getBlock().asItem());
-                        ItemEntity drop = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, dropStack);
-                        level.addFreshEntity(drop);
-                    }
-                }
+            if (!level.isClientSide && level.getBlockEntity(pos) instanceof MainframeAdapterBlockEntity adapter) {
+                // 解体が先だと、壊した所に元のブロックが戻ってしまう
+                adapter.dropOriginalBlock();
                 adapter.notifyMasterDisassembly();
             }
             super.onRemove(state, level, pos, newState, isMoving);

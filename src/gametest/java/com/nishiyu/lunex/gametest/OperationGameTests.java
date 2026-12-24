@@ -482,7 +482,10 @@ public class OperationGameTests {
         ServerLevel level = helper.getLevel();
         ChunkPos first = GameTestArena.farChunk(helper);
         level.setChunkForced(first.x, first.z, true);
-        helper.runAfterDelay(20, () -> {
+        // 強制読み込みで使えるようになるのは、2 つ隣まで。途中で始めると、残りの読み込みが探索のせいに見える
+        helper.startSequence().thenWaitUntil(() -> {
+            for (ChunkPos c : ChunkPos.rangeClosed(first, 2).toList()) helper.assertTrue(GameTestArena.loaded(level, c) != null, "読み込みが終わった: " + c);
+        }).thenIdle(5).thenExecute(() -> {
             // 使えるチャンクの東の端まで LAN ケーブルを引く
             int last = first.x;
             while (GameTestArena.loaded(level, new ChunkPos(last + 1, first.z)) != null) last++;

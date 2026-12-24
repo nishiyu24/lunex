@@ -318,6 +318,7 @@ final class OperationSamples {
         terminal("wipe", "", logged);
         terminal("help", "", OperationSamples::machine);
         terminal("assemble", "", OperationSamples::machine);
+        terminal("tidy", "", OperationSamples::machine);
         terminal("edit", "", OperationSamples::machine);
         terminal("private", "on", OperationSamples::machine);
         terminal("terminal", "", mainframe(null));
@@ -369,17 +370,12 @@ final class OperationSamples {
         overview(probe, "set_nbt_filter", "x", null);
         Consumer<Scene> recipe = s -> {
             new CrafterActionProvider().handleAction("set_crafter_recipe", "0:minecraft:oak_log", part(s), s.level, s.player.player);
-            s.machine.mainframeStorage.insertItem(0, new ItemStack(Items.OAK_LOG, 4), false);
+            s.machine.mainframeStorage.insert(new ItemStack(Items.OAK_LOG, 4), false);
         };
         overview(Blocks.CRAFTER, "set_crafter_recipe", "0:minecraft:oak_log", null);
         overview(Blocks.CRAFTER, "toggle_autocraft", "", recipe);
         overview(Blocks.CRAFTER, "force_craft", "", recipe);
-        overview(Blocks.CRAFTER, "clear_crafter_recipe", "", s -> {
-            var adapter = (com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity) part(s);
-            CompoundTag nbt = adapter.getOriginalNbt() == null ? new CompoundTag() : adapter.getOriginalNbt();
-            nbt.put("Items", new net.minecraft.nbt.ListTag());
-            adapter.setOriginalBlock(adapter.getOriginalState(), nbt);
-        });
+        overview(Blocks.CRAFTER, "clear_crafter_recipe", "", recipe);
         overview(Blocks.FURNACE, "set_furnace_target", "minecraft:raw_iron", null);
         overview(Blocks.FURNACE, "toggle_autosmelt", "",
                 s -> new FurnaceActionProvider().handleAction("set_furnace_target", "minecraft:raw_iron", part(s), s.level, s.player.player));

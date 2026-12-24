@@ -34,7 +34,10 @@
         <li><a href="#access">Workspace access</a></li>
       </ul></li>
       <li><a href="#targets">Targets and directions</a></li>
-      <li><a href="#storage">Watch storage</a></li>
+      <li><a href="#storage">Watch storage</a>
+      <ul>
+        <li><a href="#slots">Storage slots</a></li>
+      </ul></li>
       <li><a href="#redstone">React to redstone</a></li>
       <li><a href="#world">React to time, weather and players</a>
       <ul>
@@ -96,6 +99,7 @@
 <tr><td><code>/edit</code> or <code>/edit miner</code></td><td>Opens the boot program or a named file in the in-game editor for this machine.</td></tr>
 <tr><td><code>/help</code>, <code>/clear</code>, <code>/assemble</code>, <code>/exit</code></td><td>Runs a terminal command.</td></tr>
 <tr><td><code>/wipe</code></td><td>Stops the program and running lines, then clears the terminal.</td></tr>
+<tr><td><code>/tidy</code></td><td>Merges stacks and closes the gaps in a mainframe’s storage. See <a href="#slots">Storage slots</a>.</td></tr>
 <tr><td><code>/private</code>, <code>/private on</code>, <code>/private off</code></td><td>Shows or changes who can use this machine. See <a href="#privacy">Private machines</a>.</td></tr>
 </tbody></table></div>
 
@@ -186,6 +190,17 @@
     }
 }
 </code></pre>
+
+<h3 id="slots">Storage slots</h3>
+
+<p>An assembled mainframe keeps its items in one storage. Each installed database adds room for 3000 items. <code>Inventory.PullItem</code> puts items into this storage and <code>Inventory.PushItem</code> takes them out by slot number. The number of an item does not change when another slot becomes empty. New items use the empty slots first. Only <code>/tidy</code> in the terminal and taking the mainframe apart renumber them.</p>
+
+<ul>
+  <li>Automatic crafting uses items without a name, damage or enchantments first. It waits when an ingredient is missing or the result does not fit, and it returns containers such as buckets.</li>
+  <li>A furnace takes its input when the result is ready. Until then the item stays in the storage.</li>
+  <li>When you break a database, the mainframe comes apart and the database drops with its contents. A sneaking player with a wrench takes only an empty database apart. A database with an unusually large amount of item data scatters its items instead.</li>
+  <li>The overview shows <strong>Unreadable</strong> in red for items it cannot load, for example after a mod was removed. They stay saved and take up room. They return when the mod is installed again.</li>
+</ul>
 
 <h2 id="redstone">React to redstone</h2>
 

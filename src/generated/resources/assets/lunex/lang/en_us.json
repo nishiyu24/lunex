@@ -106,6 +106,7 @@
   "message.lunex.arglasses.failed_ip": "[ARGlasses] Registration failed due to IP address depletion.",
   "message.lunex.arglasses.please_register": "[ARGlasses] Please right-click a router to register an IP address.",
   "message.lunex.arglasses.registered": "[ARGlasses] Registration complete - IP: %s",
+  "message.lunex.database_not_empty": "This database is not empty, so it was not taken apart.",
   "message.lunex.file.bad_name": "This name cannot be used.",
   "message.lunex.file.conflict": "The file was changed elsewhere.",
   "message.lunex.file.exists": "A file or folder with this name already exists.",

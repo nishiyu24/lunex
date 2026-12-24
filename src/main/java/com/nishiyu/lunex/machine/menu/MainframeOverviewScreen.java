@@ -455,7 +455,8 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
         contentY += 18;
 
         // アイテムストレージ
-        guiGraphics.drawString(this.font, "§lItem Storage", contentX, contentY, 0xFF61AFEF);
+        int unreadable = master.mainframeStorage.getUnreadableItems();
+        guiGraphics.drawString(this.font, "§lItem Storage" + (unreadable > 0 ? "§r §c(Unreadable: " + unreadable + ")" : ""), contentX, contentY, 0xFF61AFEF);
         contentY += 11;
         long itemsStored = master.mainframeStorage.getTotalItems();
         long itemsMax = master.mainframeStorage.getCapacity();

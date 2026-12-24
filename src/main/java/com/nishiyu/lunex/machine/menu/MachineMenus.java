@@ -87,7 +87,7 @@ public final class MachineMenus {
                     if (!level.isClientSide) {
                         net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(masterPos);
                         if (be instanceof com.nishiyu.lunex.common.block.SimpleMachineBlockEntity master) {
-                            ItemStack remainder = net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(master.mainframeStorage, itemstack1, false);
+                            ItemStack remainder = master.mainframeStorage.insert(itemstack1, false);
 
                             if (remainder.getCount() != itemstack1.getCount()) {
                                 itemstack1.setCount(remainder.getCount());

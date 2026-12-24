@@ -120,7 +120,7 @@ public class VirtualStorage {
                     mTag = data.getString("MainframeNetworkTag");
                 }
 
-                IItemHandler smHandler = sm.mainframeStorage;
+                IItemHandler smHandler = sm.mainframeStorage.port();
                 InventoryNode node = new InventoryNode(devicePos, devicePos, smHandler, mTag);
                 inventoryCache.put(devicePos, node);
                 allPhysicalNodes.add(node);
@@ -396,7 +396,7 @@ public class VirtualStorage {
 
         for (DatabaseNode srcNode : allDigitalNodes) {
             if (remaining <= 0) break;
-            ItemStack extractedSim = srcNode.db.extractItem(itemName, remaining, true);
+            ItemStack extractedSim = srcNode.extract(itemName, remaining, true);
             if (!extractedSim.isEmpty()) {
                 int extractable = extractedSim.getCount();
                 for (DatabaseNode targetNode : targetDigitalNodes) {
@@ -404,7 +404,7 @@ public class VirtualStorage {
                     ItemStack leftover = targetNode.db.insertItem(extractedSim.copy(), true);
                     int accepted = extractedSim.getCount() - leftover.getCount();
                     if (accepted > 0) {
-                        targetNode.db.insertItem(srcNode.db.extractItem(itemName, accepted, false), false);
+                        targetNode.db.insertItem(srcNode.extract(itemName, accepted, false), false);
                         remaining -= accepted;
                         extractable -= accepted;
                         success = true;
@@ -416,7 +416,7 @@ public class VirtualStorage {
                         ItemStack leftover = ItemHandlerHelper.insertItem(targetNode.handler, extractedSim.copy(), true);
                         int accepted = extractedSim.getCount() - leftover.getCount();
                         if (accepted > 0) {
-                            ItemHandlerHelper.insertItem(targetNode.handler, srcNode.db.extractItem(itemName, accepted, false), false);
+                            ItemHandlerHelper.insertItem(targetNode.handler, srcNode.extract(itemName, accepted, false), false);
                             remaining -= accepted;
                             extractable -= accepted;
                             success = true;
@@ -530,10 +530,10 @@ public class VirtualStorage {
 
         for (DatabaseNode srcNode : srcDigital) {
             if (remaining <= 0) break;
-            for (String targetItem : new ArrayList<>(srcNode.db.itemIds.values())) {
+            for (int slot = 0; slot < srcNode.db.items().slots(); slot++) {
                 if (remaining <= 0) break;
 
-                ItemStack extractedSim = srcNode.db.extractItem(targetItem, remaining, true);
+                ItemStack extractedSim = srcNode.db.extractItem(slot, remaining, true);
                 if (extractedSim.isEmpty() || !isItemMatch(extractedSim, rule)) continue;
 
                 int extractable = extractedSim.getCount();
@@ -549,7 +549,7 @@ public class VirtualStorage {
                         continue;
                     }
 
-                    ItemStack actual = srcNode.db.extractItem(targetItem, accepted, false);
+                    ItemStack actual = srcNode.db.extractItem(slot, accepted, false);
                     if (dst.dNode != null) dst.dNode.db.insertItem(actual, false);
                     else insertIntoSlots(dst.handler, actual, false, rule);
 
@@ -983,11 +983,22 @@ public class VirtualStorage {
             this.tag = tag;
         }
 
+        private static String id(DatabaseBlockEntity db, int slot) {
+            return net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(db.items().get(slot).getItem()).toString();
+        }
+
+        /** その種類の、最初の項目から取り出す。 */
+        ItemStack extract(String itemName, int amount, boolean simulate) {
+            for (int i = 0; i < db.items().slots(); i++) {
+                if (db.items().count(i) > 0 && id(db, i).equals(itemName)) return db.extractItem(i, amount, simulate);
+            }
+            return ItemStack.EMPTY;
+        }
+
         public boolean updateDeltaAndCheck(VirtualStorage storage, boolean silent) {
             Map<String, Integer> currentCounts = new HashMap<>();
-            for (Map.Entry<String, String> entry : db.itemIds.entrySet()) {
-                long count = db.itemCounts.getOrDefault(entry.getKey(), 0L);
-                if (count > 0) currentCounts.put(entry.getValue(), (int) count);
+            for (int i = 0; i < db.items().slots(); i++) {
+                if (db.items().count(i) > 0) currentCounts.merge(id(db, i), (int) db.items().count(i), Integer::sum);
             }
 
             if (!snapshot.equals(currentCounts)) {

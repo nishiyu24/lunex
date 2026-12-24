@@ -182,6 +182,8 @@ public class MainframeScanner {
                 if (partBe != null) {
                     // 自動作業台などの中身(インベントリ)を保持するためにNBTを退避
                     originalTag = partBe.saveWithoutMetadata(level.registryAccess());
+                    // 残したまま置き換えると、元のブロックが中身を落とし、退避した分と二重になる
+                    level.removeBlockEntity(partPos);
                 }
 
                 // アダプターブロックへ強制置換 (BlockStateごと置き換える)

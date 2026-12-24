@@ -45,7 +45,7 @@ public final class ClientOperations {
 
     static {
         add(Target.TERMINAL, Short.MAX_VALUE, "execute");
-        add(Target.TERMINAL, SHORT, "clear", "wipe", "help", "assemble", "edit", "private", "terminal", "unknown_cmd", "export");
+        add(Target.TERMINAL, SHORT, "clear", "wipe", "help", "assemble", "tidy", "edit", "private", "terminal", "unknown_cmd", "export");
         add(Target.PROBE, SHORT, "toggle_visible", "toggle_face", "set_name");
         add(Target.BIO_PRINTER, SHORT, "toggle_trait", "toggle_behavior", "select_ai");
         add(Target.MOB, SHORT, "request_bio_info", "set_private", "toggle_debug", "clear_error", "label", "appearance", "open_inventory", "release_grid",

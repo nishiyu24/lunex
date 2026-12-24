@@ -137,7 +137,7 @@ public class SimpleMachineScreen extends AbstractContainerScreen<SimpleMachineMe
         // 端末の 1 行は Lunex Script（PL-6）。言語の標準の名前と、サーバーが送るこのマシンで使える関数（台帳から作る）
         List<String> list = new ArrayList<>(List.of(
                 "Console.WriteLine(\"\")", "Json.Parse(\"\")", "Json.Stringify()", "Math.Floor()", "Random.Shared.Next()",
-                "/help", "/clear", "/wipe", "/edit", "/assemble", "/private", "/exit"
+                "/help", "/clear", "/wipe", "/edit", "/assemble", "/tidy", "/private", "/exit"
         ));
 
         if (this.minecraft != null && this.minecraft.level != null) {
@@ -405,6 +405,9 @@ public class SimpleMachineScreen extends AbstractContainerScreen<SimpleMachineMe
                 break;
             case "/private":
                 PacketDistributor.sendToServer(new SimpleMachineActionC2SPacket(this.menu.blockPos, "private", "", parts.length > 1 ? parts[1] : ""));
+                break;
+            case "/tidy":
+                PacketDistributor.sendToServer(new SimpleMachineActionC2SPacket(this.menu.blockPos, "tidy", "", ""));
                 break;
             case "/assemble":
                 PacketDistributor.sendToServer(new SimpleMachineActionC2SPacket(this.menu.blockPos, "assemble", "", ""));
