@@ -1,11 +1,9 @@
 package com.nishiyu.lunex.gametest;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.common.block.ProbeBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
-import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.script.machine.MachineHost;
 import com.nishiyu.lunex.script.machine.MachineScripts;
@@ -22,6 +20,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -187,14 +186,10 @@ public class MachineScriptGameTests {
                     }
                 }
                 """);
-        // メインフレームの組み立ての代わりに、プローブの機能を持つ親機にする
-        m.isMainframeMaster = true;
-        m.getCore().activeFeatures.add(MainframeConstants.FEATURE_PROBE);
+        // 親機・フレーム・プローブの 3 つを並べて組み立てる
+        GameTestArena.assemble(helper, helper.absolutePos(POS), new BlockPos(0, 0, -2), BlockPos.ZERO, Map.of(new BlockPos(0, 0, -2), ModRegistries.PROBE_BLOCK.get()));
         helper.setBlock(POS.west(), Blocks.REDSTONE_BLOCK);
         BlockPos probePos = POS.north(2);
-        helper.setBlock(probePos, ModRegistries.PROBE_BLOCK.get());
-        ProbeBlockEntity probe = (ProbeBlockEntity) helper.getBlockEntity(probePos);
-        probe.setMasterPos(helper.absolutePos(POS));
         MachineHost h = m.getCore().script();
         helper.assertTrue(h.start(""), "起動した: " + h.log());
         // プローブが入力の基準を取ってから、東の面に赤石を置く

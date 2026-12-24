@@ -434,6 +434,8 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
             return;
         }
 
+        guiGraphics.enableScissor(x + 1, y + 1, x + width - 1, y + height - 1); // 小さい窓では、下の内訳が枠からはみ出す
+
         // コアステータス
         guiGraphics.drawString(this.font, "§lMainframe Status", contentX, contentY, 0xFF89B4FA);
         contentY += 12;
@@ -441,7 +443,7 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
         contentY += 11;
         guiGraphics.drawString(this.font, "Core Pos: §7" + this.menu.getMasterPos().toShortString(), contentX + 6, contentY, 0xFFCDD6F4);
         contentY += 11;
-        guiGraphics.drawString(this.font, "Total Blocks: §f" + (master.mainframeParts.size() + 1), contentX + 6, contentY, 0xFFCDD6F4);
+        guiGraphics.drawString(this.font, "Total Blocks: §f" + master.mainframeParts.size(), contentX + 6, contentY, 0xFFCDD6F4);
         contentY += 16;
 
         // エネルギー
@@ -461,13 +463,13 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
         contentY += 18;
 
         // 有効機能
-        guiGraphics.drawString(this.font, "§lActive Features (" + master.getCore().activeFeatures.size() + ")", contentX, contentY, 0xFFC678DD);
+        guiGraphics.drawString(this.font, "§lActive Features (" + master.getCore().features().size() + ")", contentX, contentY, 0xFFC678DD);
         contentY += 11;
-        if (master.getCore().activeFeatures.isEmpty()) {
+        if (master.getCore().features().isEmpty()) {
             guiGraphics.drawString(this.font, "§7None", contentX + 6, contentY, 0xFFA6ADC8);
             contentY += 12;
         } else {
-            String features = String.join(", ", master.getCore().activeFeatures);
+            String features = String.join(", ", master.getCore().features());
             if (this.font.width(features) > contentW) {
                 features = this.font.plainSubstrByWidth(features, contentW - 10) + "...";
             }
@@ -498,14 +500,14 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
         contentY += 13;
 
         // コンポーネント内訳
-        if (!master.componentCounts.isEmpty()) {
+        if (!master.componentPositions.isEmpty()) {
             guiGraphics.drawString(this.font, "§lComponents Breakdown", contentX, contentY, 0xFF61AFEF);
             contentY += 11;
             int col = 0;
-            for (Map.Entry<String, Integer> entry : master.componentCounts.entrySet()) {
+            for (Map.Entry<String, List<BlockPos>> entry : new java.util.TreeMap<>(master.componentPositions).entrySet()) {
                 ResourceLocation res = ResourceLocation.tryParse(entry.getKey());
                 String blockName = (res != null) ? res.getPath() : entry.getKey();
-                String countStr = "• " + blockName + ": " + entry.getValue();
+                String countStr = "• " + blockName + ": " + entry.getValue().size();
                 guiGraphics.drawString(this.font, countStr, contentX + 6 + (col % 2) * 100, contentY, 0xFFCDD6F4);
                 if (col % 2 == 1) {
                     contentY += 10;
@@ -513,6 +515,7 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
                 col++;
             }
         }
+        guiGraphics.disableScissor();
     }
 
     private void renderFallbackPartPanel(GuiGraphics guiGraphics, int x, int y, int width, int height) {

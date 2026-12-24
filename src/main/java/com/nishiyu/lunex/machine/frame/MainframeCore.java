@@ -16,17 +16,29 @@ public class MainframeCore {
     // クライアント同期用のログ・サジェスト
     public final List<String> clientTerminalLog = new ArrayList<>();
     public final List<String> clientSuggestions = new ArrayList<>();
-    /** クライアント: サーバーで動いているか・機能・権限（エディタと画面の表示に使う）。 */
+    /** クライアント: サーバーで動いているか・権限（エディタと画面の表示に使う）。 */
     public boolean clientRunning;
-    public final Set<String> clientScriptFeatures = new HashSet<>();
     public final Set<String> clientScriptPermissions = new HashSet<>();
 
-    // マルチブロックによって有効化された機能（使える Lunex Script の名前は台帳がこの機能から決める）
-    public final Set<String> activeFeatures = new HashSet<>();
+    /** 部品が持つ機能（使える Lunex Script の名前は台帳がこの機能から決める）。書くのは、組み立てと読み込みを行う {@link SimpleMachineBlockEntity} だけ。 */
+    private Set<String> features = Set.of();
+
+    public Set<String> features() {
+        return features;
+    }
+
+    public boolean hasFeature(String feature) {
+        return features.contains(feature);
+    }
+
+    /** 組み立て・読み込み・解体の結果を入れる（{@link SimpleMachineBlockEntity} だけが呼ぶ）。 */
+    public void setFeatures(Collection<String> next) {
+        features = Collections.unmodifiableSet(new TreeSet<>(next));
+    }
 
     /** 有効な機能で使える Lunex Script の名前空間（台帳から派生。表示用）。 */
     public List<String> activeScriptApis() {
-        return com.nishiyu.lunex.script.machine.MachineScripts.namespaces(Set.copyOf(activeFeatures), clientPermissions());
+        return com.nishiyu.lunex.script.machine.MachineScripts.namespaces(features, clientPermissions());
     }
 
     /** クライアント: サーバーから届いた権限（{@code ScriptPermissions}）。読めない名前は無視する。 */

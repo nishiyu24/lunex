@@ -67,6 +67,7 @@
 <tr><td>A mob does not start</td><td>Read <code>LastError</code> in the mob settings and check that the mob has <strong>Program Control</strong>. See <a href="mob-programs.html#setup">Choose a program</a>.</td></tr>
 <tr><td>A shared AI does nothing</td><td>Run <code>/lunex ai status &lt;mob&gt;</code>, then check the <a href="shared-ai.html#limits">shared AI table</a>.</td></tr>
 <tr><td>A program stays stopped after loading a world</td><td>The file or a helper class it uses changed, or the saved state could not be restored. See recovery for <a href="machines.html#save">machines</a> or <a href="mob-programs.html#recovery">mobs</a> before you restart it.</td></tr>
+<tr><td>A machine stops when you walk away</td><td>Its program pauses while the machine’s chunk is not ticking or a part’s chunk is not loaded, and continues when you return. See <a href="machines.html#save">Saving and recovery</a>.</td></tr>
 <tr><td>A name from the API is not found</td><td>The part or permission is missing. The <a href="api.html">API reference</a> states what each name needs.</td></tr>
 <tr><td>The program ends at once</td><td><code>Main</code> returned with no waits or event subscriptions. Subscribe to an event or start an <code>async</code> loop. See <a href="language.html#tasks">Events and tasks</a>.</td></tr>
 </tbody></table></div>
@@ -141,6 +142,7 @@
 <tr><td>A shared AI cannot use the radio</td><td>Machines and mob programs <a href="machines.html#radio">can</a>. A mob program can pass a message on to its own shared AI with <code>mob.SendCommand</code>.</td></tr>
 <tr><td>A mob program cannot listen to chat</td><td>A machine can, <a href="machines.html#chat">if the server allows it</a>.</td></tr>
 <tr><td>You cannot declare your own classes</td><td>Use <a href="data-types.html#records">records</a> and <a href="data-types.html#tuples">tuples</a>, and keep changing state in fields of the program.</td></tr>
+<tr><td>A speaker that is part of a mainframe makes no sound</td><td>Keep it as the part that enables <code>Speaker</code>, and place a second speaker next to the simple machine. Play sounds on that one, for example with <code>"self:north"</code>.</td></tr>
 <tr><td>Screen scripts do not run in this build</td><td>See <a href="machines.html#screens">Client screen scripts</a>.</td></tr>
 </tbody></table></div>
 

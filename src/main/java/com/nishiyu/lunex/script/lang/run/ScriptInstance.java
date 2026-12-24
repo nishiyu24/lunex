@@ -116,6 +116,10 @@ public final class ScriptInstance {
     private record Unobserved(ScriptTask task, int thrown) {
     }
 
+    /** この tick は飛ばす（{@link ScriptScheduler} が書く）。 */
+    boolean paused;
+    /** 保存する状態が変わったか（{@link #takeChanged}）。 */
+    private boolean changed;
     /** {@link #runReady}・{@link #invoke} の入れ子の深さ。 */
     private int running;
     /** 実行した命令の累計（{@link #invoke} と {@link #runReady}。所有スレッドだけが書く）。 */
@@ -231,6 +235,7 @@ public final class ScriptInstance {
      */
     public InvokeResult invoke(Object function, Object... args) {
         if (stopped) return new InvokeResult(false, null, new ScriptError(RuntimeCode.STOPPED));
+        changed = true;
         running++;
         try {
             return invokeInner(function, args);
@@ -348,6 +353,16 @@ public final class ScriptInstance {
         return errorCount;
     }
 
+    /**
+     * 前に呼んでから、保存する状態が変わったか。何かを実行した・時間待ちが減った・届いたものがあるときに true。
+     * 時刻だけが進んだときは数えない（プログラムからは見えないので、戻っても結果が同じ）。
+     */
+    public boolean takeChanged() {
+        boolean out = changed || hasPendingIntake();
+        changed = false;
+        return out;
+    }
+
     /** 動いている（完了していない）タスクの数。 */
     public int liveTasks() {
         return fibers.size();
@@ -432,6 +447,7 @@ public final class ScriptInstance {
     void beginTick() {
         if (stopped) return;
         clock++;
+        if (!timers.isEmpty() || hasPendingIntake()) changed = true;
         while (!timers.isEmpty() && timers.first().deadline <= clock) {
             ScriptTask t = timers.pollFirst();
             if (t.state != ScriptTask.State.PENDING) continue;
@@ -503,6 +519,7 @@ public final class ScriptInstance {
      */
     long runReady(long allowance) {
         if (stopped) return 0;
+        if (!ready.isEmpty()) changed = true;
         running++;
         try {
             return runReadyInner(allowance);

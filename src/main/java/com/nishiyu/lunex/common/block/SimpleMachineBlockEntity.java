@@ -3,8 +3,7 @@ package com.nishiyu.lunex.common.block;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeComponentData;
-import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry;
+import com.nishiyu.lunex.common.util.LoadedChunks;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import com.nishiyu.lunex.machine.frame.MainframeExtensions.IMainframeExtension;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeExtensionRegistry;
@@ -12,11 +11,11 @@ import com.nishiyu.lunex.machine.frame.MainframeCore;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
 import com.nishiyu.lunex.machine.frame.MainframeItemHandler;
 import com.nishiyu.lunex.machine.frame.MainframeScanner;
+import com.nishiyu.lunex.machine.frame.MainframeStructure;
 import com.nishiyu.lunex.machine.frame.MainframeCore.IResourceProvider;
 import com.nishiyu.lunex.network.mcnet.IMCNetDevice;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -24,8 +23,8 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.energy.EnergyStorage;
@@ -35,16 +34,24 @@ import java.util.*;
 
 public class SimpleMachineBlockEntity extends BlockEntity implements IMainframePart, IMCNetDevice {
 
+    private static final String TAG_FEATURES = "ActiveFeatures";
+
     private MainframeCore core;
     /** getUpdateTag の中（スクリプトの実行状態を書かない）。 */
     private boolean writingUpdateTag;
 
     public boolean isMainframeMaster = false;
     public BlockPos masterPos = null;
+    /** 部品の位置（親機を含む）。書くのはこのクラスだけ。 */
     public final List<BlockPos> mainframeParts = new ArrayList<>();
+    /** 親機と部品のあるチャンク（{@link #partsLoaded} が作る。部品が変わったら null に戻す）。 */
+    private long[] partChunks;
+    /** 読み込んだ構成を、実際の部品と比べ終えたか（{@link #checkStructure}）。 */
+    private boolean structureChecked = true;
+    /** 読み込んだデータに機能が書いてあったか（S-2 より前のデータにはない）。 */
+    private boolean featuresSaved = true;
 
     public int mainframeMachines = 1;
-    public final Map<String, Integer> componentCounts = new HashMap<>();
     public final Map<String, List<BlockPos>> componentPositions = new HashMap<>();
     public final Map<ResourceLocation, IMainframeExtension> extensions = new HashMap<>();
 
@@ -129,7 +136,7 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
 
         if (this.level != null && this.isMainframeMaster) {
             for (BlockPos pos : this.mainframeParts) {
-                BlockEntity be = this.level.getBlockEntity(pos);
+                BlockEntity be = LoadedChunks.blockEntity(this.level, pos);
                 if (be != null && targetStr.equals(be.getPersistentData().getString("NetworkTag"))) {
                     return pos;
                 }
@@ -180,63 +187,19 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         }
     }
 
-    public void rebuildMainframe() {
+    // ==========================================
+    // メインフレームの構成（S-2。DESIGN_PLAN.md A §5.3・B §5.6）
+    // ==========================================
+
+    /**
+     * 組み立てる。{@link MainframeScanner} が形を確かめ、すべての部品に親機の位置を書いた後に呼ぶ。
+     */
+    public void assembleMainframe(List<BlockPos> parts) {
         if (level == null || level.isClientSide) return;
 
-        this.componentCounts.clear();
-        this.componentPositions.clear();
-        this.core.activeFeatures.clear();
-        this.core.resourceCapacities.clear();
-
-        Set<ResourceLocation> requiredExtensions = new HashSet<>();
-
-        for (BlockPos pos : this.mainframeParts) {
-            BlockEntity be = level.getBlockEntity(pos);
-            BlockState originalState = null;
-            if (be instanceof MainframeAdapterBlockEntity adapter) {
-                originalState = adapter.getOriginalState();
-            } else if (be != null) {
-                originalState = level.getBlockState(pos);
-            }
-
-            if (originalState != null) {
-                Block block = originalState.getBlock();
-                String blockId = BuiltInRegistries.BLOCK.getKey(block).toString();
-                this.componentCounts.put(blockId, this.componentCounts.getOrDefault(blockId, 0) + 1);
-                this.componentPositions.computeIfAbsent(blockId, k -> new ArrayList<>()).add(pos);
-
-                MainframeComponentData data = MainframeComponentRegistry.get(block);
-                if (data != null) {
-                    this.core.activeFeatures.addAll(data.getFeatures());
-
-                    for (Map.Entry<String, Long> entry : data.getResourceCapacities().entrySet()) {
-                        this.core.resourceCapacities.put(entry.getKey(), this.core.resourceCapacities.getOrDefault(entry.getKey(), 0L) + entry.getValue());
-                    }
-
-                    requiredExtensions.addAll(data.getExtensions().keySet());
-                }
-            }
-        }
-
-        this.extensions.keySet().retainAll(requiredExtensions);
-        for (ResourceLocation extId : requiredExtensions) {
-            if (!this.extensions.containsKey(extId)) {
-                IMainframeExtension newExt = MainframeExtensionRegistry.createInstance(extId);
-                if (newExt != null) {
-                    this.extensions.put(extId, newExt);
-                }
-            }
-        }
-
-        long baseItemCap = 0L;
-        long baseEnergyCap = this.mainframeMachines * 100L;
-        this.core.resourceCapacities.put("item", this.core.resourceCapacities.getOrDefault("item", 0L) + baseItemCap);
-        this.core.resourceCapacities.put("energy", this.core.resourceCapacities.getOrDefault("energy", 0L) + baseEnergyCap);
-
-        long itemCap = this.core.resourceCapacities.getOrDefault("item", 0L);
-        this.mainframeStorage.updateCapacity((int) Math.min(Integer.MAX_VALUE, itemCap));
-        long energyCap = this.core.resourceCapacities.getOrDefault("energy", 0L);
-        this.energyStorage.setCapacity((int) Math.min(Integer.MAX_VALUE, energyCap));
+        this.isMainframeMaster = true;
+        this.structureChecked = true;
+        applyStructure(MainframeStructure.scan(level, worldPosition, parts));
 
         for (BlockPos partPos : this.mainframeParts) {
             BlockEntity be = level.getBlockEntity(partPos);
@@ -259,10 +222,83 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
 
         if (this.core.script() != null) {
             this.core.script().system("[System] Mainframe assembled.");
-            this.core.script().system("[System] CPUs: " + this.mainframeMachines + ", Item Capacity: " + itemCap);
+            this.core.script().system("[System] CPUs: " + this.mainframeMachines + ", Item Capacity: " + this.mainframeStorage.getCapacity());
             this.core.script().reconfigured();
         }
 
+        this.setChanged();
+        this.sync();
+    }
+
+    /** 今の構成（保存してあったもの、または最後に組み立てたもの）。 */
+    private MainframeStructure structure() {
+        return new MainframeStructure(List.copyOf(this.mainframeParts), this.core.features(), Map.copyOf(this.core.resourceCapacities),
+                Map.copyOf(this.componentPositions), Set.copyOf(this.extensions.keySet()));
+    }
+
+    /** 構成を入れ替える。部品の位置・機能・容量・拡張を書くのは、ここと読み込みと解体だけ。 */
+    private void applyStructure(MainframeStructure next) {
+        this.mainframeParts.clear();
+        this.mainframeParts.addAll(next.parts());
+        this.mainframeMachines = next.parts().size();
+        this.partChunks = null;
+        this.componentPositions.clear();
+        this.componentPositions.putAll(next.positions());
+        this.core.setFeatures(next.features());
+        this.core.resourceCapacities.clear();
+        this.core.resourceCapacities.putAll(next.capacities());
+
+        this.extensions.keySet().retainAll(next.extensions());
+        for (ResourceLocation id : next.extensions()) {
+            if (this.extensions.containsKey(id)) continue;
+            IMainframeExtension ext = MainframeExtensionRegistry.createInstance(id);
+            if (ext != null) this.extensions.put(id, ext);
+        }
+        applyCapacities();
+    }
+
+    private void applyCapacities() {
+        this.mainframeStorage.updateCapacity((int) Math.min(Integer.MAX_VALUE, this.core.resourceCapacities.getOrDefault("item", 0L)));
+        this.energyStorage.setCapacity((int) Math.min(Integer.MAX_VALUE, this.core.resourceCapacities.getOrDefault("energy", 0L)));
+    }
+
+    /**
+     * 親機と部品のチャンクが、すべて使えるか（読み込ませない）。そろっている間だけ、メインフレームの処理とプログラムが進む。
+     * 部品は親機のとなりのチャンクまでにしかないので、親機が tick していれば、部品のチャンクも読み込みの途中にある。
+     */
+    public boolean partsLoaded() {
+        if (this.level == null) return false;
+        if (this.partChunks == null) {
+            Set<Long> chunks = new LinkedHashSet<>();
+            chunks.add(ChunkPos.asLong(this.worldPosition));
+            for (BlockPos p : this.mainframeParts) if (MainframeStructure.inReach(this.worldPosition, p)) chunks.add(ChunkPos.asLong(p));
+            this.partChunks = chunks.stream().mapToLong(Long::longValue).toArray();
+        }
+        for (long c : this.partChunks) if (!LoadedChunks.isLoaded(this.level, ChunkPos.getX(c), ChunkPos.getZ(c))) return false;
+        return true;
+    }
+
+    /** 構成を確かめ終えたか。読み込みの後、部品がそろうまでは false で、プログラムを動かさない。 */
+    public boolean isStructureReady() {
+        return !this.isMainframeMaster || this.structureChecked;
+    }
+
+    /**
+     * 読み込んだ構成を、実際の部品と比べる。違えば実際のほうに合わせて、端末に知らせる。
+     * 機能を書いていない古いデータと、容量の決まりだけが変わったとき（MOD の更新）は、知らせずに作り直す。
+     */
+    private void checkStructure() {
+        if (this.structureChecked || !this.isMainframeMaster) return;
+        this.structureChecked = true;
+        MainframeStructure saved = structure();
+        MainframeStructure actual = MainframeStructure.scan(this.level, this.worldPosition, this.mainframeParts);
+        if (actual.equals(saved)) return;
+        boolean moved = !actual.positions().equals(saved.positions()) || !actual.features().equals(saved.features());
+        applyStructure(actual);
+        updateResourceUsages();
+        for (IMainframeExtension ext : this.extensions.values()) ext.onAssembled(this);
+        if (moved && this.featuresSaved && this.core.script() != null) this.core.script().structureChanged(saved.features(), actual.features());
+        this.featuresSaved = true;
         this.setChanged();
         this.sync();
     }
@@ -336,7 +372,9 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         }
 
         this.isMainframeMaster = false;
+        this.structureChecked = true;
         this.mainframeParts.clear();
+        this.partChunks = null;
         this.mainframeMachines = 1;
 
         this.core.resourceCapacities.clear();
@@ -345,9 +383,8 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         this.mainframeStorage.updateCapacity(0);
         this.energyStorage.setCapacity(0);
 
-        this.componentCounts.clear();
         this.componentPositions.clear();
-        this.core.activeFeatures.clear();
+        this.core.setFeatures(Set.of());
 
         this.setChanged();
         this.sync();
@@ -362,8 +399,9 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
     public static void tick(Level level, BlockPos pos, BlockState state, SimpleMachineBlockEntity entity) {
         if (level.isClientSide || entity.core == null || entity.core.isDisposed()) return;
 
-        if (entity.isMainframeMaster) {
-            if (entity.core.activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)) {
+        if (entity.isMainframeMaster && entity.partsLoaded()) {
+            entity.checkStructure();
+            if (entity.core.hasFeature(MainframeConstants.FEATURE_ROUTER)) {
                 entity.core.virtualStorage.tick(level);
             }
             for (IMainframeExtension ext : entity.extensions.values()) {
@@ -397,6 +435,10 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
             CompoundTag capTag = new CompoundTag();
             for (Map.Entry<String, Long> entry : this.core.resourceCapacities.entrySet()) capTag.putLong(entry.getKey(), entry.getValue());
             tag.put("ResourceCapacities", capTag);
+
+            ListTag features = new ListTag();
+            for (String f : this.core.features()) features.add(StringTag.valueOf(f));
+            tag.put(TAG_FEATURES, features);
 
             CompoundTag usageTag = new CompoundTag();
             for (Map.Entry<String, Long> entry : this.core.resourceUsages.entrySet()) usageTag.putLong(entry.getKey(), entry.getValue());
@@ -457,13 +499,12 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         }
 
         updateDataFromTag(tag);
+        this.featuresSaved = tag.contains(TAG_FEATURES);
+        this.structureChecked = !this.isMainframeMaster;
         // 実行状態はサーバーの保存データにだけある（クライアントへの更新には載せない）
         if (tag.contains("LunexScript") && this.core.script() != null) this.core.script().load(tag);
 
-        long itemCap = this.core.resourceCapacities.getOrDefault("item", 0L);
-        this.mainframeStorage.updateCapacity((int) Math.min(Integer.MAX_VALUE, itemCap));
-        long energyCap = this.core.resourceCapacities.getOrDefault("energy", 0L);
-        this.energyStorage.setCapacity((int) Math.min(Integer.MAX_VALUE, energyCap));
+        applyCapacities();
 
         if (tag.contains("MasterPos")) this.masterPos = BlockPos.of(tag.getLong("MasterPos"));
         if (tag.contains("MainframeStorage")) {
@@ -515,10 +556,7 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         CompoundTag tag = pkt.getTag();
         if (tag != null) {
             updateDataFromTag(tag);
-            long itemCap = this.core.resourceCapacities.getOrDefault("item", 0L);
-            this.mainframeStorage.updateCapacity((int) Math.min(Integer.MAX_VALUE, itemCap));
-            long energyCap = this.core.resourceCapacities.getOrDefault("energy", 0L);
-            this.energyStorage.setCapacity((int) Math.min(Integer.MAX_VALUE, energyCap));
+            applyCapacities();
         }
     }
 
@@ -536,11 +574,6 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
             for (int i = 0; i < suggestTag.size(); i++) this.core.clientSuggestions.add(suggestTag.getString(i));
         }
         if (tag.contains("ScriptRunning")) this.core.clientRunning = tag.getBoolean("ScriptRunning");
-        if (tag.contains("ScriptFeatures")) {
-            this.core.clientScriptFeatures.clear();
-            ListTag l = tag.getList("ScriptFeatures", 8);
-            for (int i = 0; i < l.size(); i++) this.core.clientScriptFeatures.add(l.getString(i));
-        }
         if (tag.contains("ScriptPermissions")) {
             this.core.clientScriptPermissions.clear();
             ListTag l = tag.getList("ScriptPermissions", 8);
@@ -563,7 +596,15 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
             for (String key : usageTag.getAllKeys()) this.core.resourceUsages.put(key, usageTag.getLong(key));
         }
 
+        if (tag.contains(TAG_FEATURES)) {
+            ListTag list = tag.getList(TAG_FEATURES, 8);
+            List<String> features = new ArrayList<>();
+            for (int i = 0; i < list.size(); i++) features.add(list.getString(i));
+            this.core.setFeatures(features);
+        }
+
         if (tag.contains("MainframeParts")) {
+            this.partChunks = null;
             this.mainframeParts.clear();
             for (long l : tag.getLongArray("MainframeParts")) this.mainframeParts.add(BlockPos.of(l));
         }

@@ -12,6 +12,7 @@ import java.util.List;
  *       1 タスクは {@link Limits#taskBudget()} まで</li>
  *   <li>全体の予算を使い切ったら、まだ進めていない個体を次の tick の先頭に回す（使い切ること自体は誤りにしない）</li>
  * </ol>
+ * ホストが {@link ScriptHost#paused()} の個体は、時刻も進めずに飛ばす。
  */
 public final class ScriptScheduler {
 
@@ -54,7 +55,10 @@ public final class ScriptScheduler {
     public void tick() {
         tick++;
         instances.removeIf(ScriptInstance::isStopped);
-        for (ScriptInstance inst : instances) inst.beginTick();
+        for (ScriptInstance inst : instances) {
+            inst.paused = inst.host().paused();
+            if (!inst.paused) inst.beginTick();
+        }
         long budget = limits.tickBudget();
         long used = 0;
         int n = instances.size();
@@ -71,6 +75,7 @@ public final class ScriptScheduler {
                 break;
             }
             ScriptInstance inst = instances.get(idx);
+            if (inst.paused) continue;
             used += inst.runReady(Math.min(limits.instanceBudget(), budget - used));
         }
         cursor = next;

@@ -9,7 +9,6 @@ import com.nishiyu.lunex.common.Config;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
-import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.script.machine.MachineHost;
 import com.nishiyu.lunex.script.mob.MobHost;
@@ -62,7 +61,7 @@ public class ServerWorldGameTests {
     // 準備
     // ==========================================
 
-    /** プローブ（ネットワークのタグ {@code tag}）を持つメインフレームの代わりのマシン。まだ起動しない。 */
+    /** 親機・フレーム・プローブ（ネットワークのタグ {@code tag}）の 3 つを並べたメインフレーム。まだ起動しない。 */
     private static SimpleMachineBlockEntity machine(GameTestHelper helper, String tag, String code) {
         helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
         SimpleMachineBlockEntity m = (SimpleMachineBlockEntity) helper.getBlockEntity(POS);
@@ -70,13 +69,8 @@ public class ServerWorldGameTests {
         m.getCore().setWorkspaceId(ws);
         m.getCore().setProgramName("startup.cs");
         ProgramSync.save(ws, "startup.cs", code, null);
-        m.isMainframeMaster = true;
-        m.getCore().activeFeatures.add(MainframeConstants.FEATURE_PROBE);
-        helper.setBlock(PROBE, ModRegistries.PROBE_BLOCK.get());
-        ProbeBlockEntity probe = (ProbeBlockEntity) helper.getBlockEntity(PROBE);
-        probe.setMasterPos(helper.absolutePos(POS));
-        probe.setNetworkTag(tag);
-        m.mainframeParts.add(helper.absolutePos(PROBE));
+        GameTestArena.assemble(helper, helper.absolutePos(POS), PROBE.subtract(POS), BlockPos.ZERO, Map.of(PROBE.subtract(POS), ModRegistries.PROBE_BLOCK.get()));
+        ((ProbeBlockEntity) helper.getBlockEntity(PROBE)).setNetworkTag(tag);
         return m;
     }
 

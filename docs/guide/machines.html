@@ -396,6 +396,10 @@
 
 <p>World saves store the program’s fields, variables, waits and subscriptions in machine NBT. Loading resumes execution. An outstanding HTTP request returns an <code>Interrupt</code> failure.</p>
 
+<p>A program runs only while the game ticks the machine’s chunk and every chunk that holds a part of the mainframe is loaded. Otherwise it pauses: <code>Wait</code> does not count down, and events and radio messages that arrive are dropped. It continues when the chunks are back. Until all parts have loaded, the terminal shows <strong>Waiting for the parts to load</strong> and the machine refuses to start a program or run a line. Your saved progress is kept.</p>
+
+<p>If parts are missing after loading, for example because a tool edited the world, the mainframe uses the parts that are there and the terminal lists the features it lost. A program that needs a lost feature stays stopped.</p>
+
 <p>If the file or a <a href="language.html#helpers">helper class</a> it uses changed, or if the file disappeared, held a value that could not be saved or was saved by an older Lunex version, the machine stays stopped. Check the terminal for the reason. The saved data remains in NBT until the next boot. A manual restart runs <code>Main</code> again and may repeat item transfers.</p>
 
 <ul>

@@ -9,6 +9,14 @@ public interface ScriptHost {
     default void log(String text) {
     }
 
+    /**
+     * 今は進めてはいけないか（ホストの置き場所が読み込まれていないなど）。true の間は時刻も進まず、時間待ちは減らない。
+     * {@link ScriptScheduler} が tick ごとに 1 度聞く。
+     */
+    default boolean paused() {
+        return false;
+    }
+
     /** 実行時の誤り（起きた処理で 1 度だけ）。 */
     default void reportError(ScriptError error) {
     }

@@ -104,7 +104,7 @@ public class ProgramDiskItem extends Item {
         if (!result.ok()) return failed(player, Component.translatable(result.status().translationKey()));
         WorkspaceManager.updateAccessTime(workspace);
 
-        boolean router = machine.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER);
+        boolean router = machine.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER);
         player.displayClientMessage(Component.translatable(router ? MSG_INSTALLED_ROUTER : MSG_INSTALLED_MACHINE, result.name()).withStyle(ChatFormatting.GREEN), true);
         level.playSound(null, pos, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, SoundSource.BLOCKS, 1.0F, 1.2F);
         if (!player.isCreative()) {

@@ -107,7 +107,7 @@ public class MCNetUtil {
             for (BlockPos p : connected) {
                 if (level.getBlockEntity(p) instanceof SimpleMachineBlockEntity sm
                         && sm.isMainframeMaster
-                        && sm.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)) { // ★修正
+                        && sm.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) { // ★修正
                     routersToUpdate.add(p);
                 }
             }
@@ -179,7 +179,7 @@ public class MCNetUtil {
 
     public static boolean registerPortableDevice(Level level, SimpleMachineBlockEntity router, ItemStack stack, Player player, String deviceType, String msgRegistered, String msgFailedIp, String msgDhcpDisabled) {
         // ★修正: getCore() 経由に変更
-        if (!router.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)) {
+        if (!router.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
             if (player != null) {
                 player.displayClientMessage(Component.translatable(msgDhcpDisabled).withStyle(net.minecraft.ChatFormatting.RED), true);
             }

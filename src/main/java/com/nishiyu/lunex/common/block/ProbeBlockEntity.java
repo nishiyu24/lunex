@@ -3,6 +3,7 @@ package com.nishiyu.lunex.common.block;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 
 import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.util.LoadedChunks;
 import com.nishiyu.lunex.machine.frame.MainframeExtensions.IMainframeExtension;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
 import com.nishiyu.lunex.machine.frame.MainframeCapabilityHandler;
@@ -64,7 +65,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
         if (!state.getValue(com.nishiyu.lunex.common.block.ProbeBlock.ASSEMBLED) || !be.isDetected || be.mainframeMasterPos == null) return;
         if (level.getGameTime() % 20L != 0L) return;
 
-        BlockEntity masterBe = level.getBlockEntity(be.mainframeMasterPos);
+        BlockEntity masterBe = LoadedChunks.blockEntity(level, be.mainframeMasterPos); // 親機のチャンクを読み込ませない
         if (!(masterBe instanceof SimpleMachineBlockEntity master) || !master.isMainframeMaster) return;
 
         String mode = be.getPersistentData().getString("IOMode");
@@ -159,7 +160,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
     public void checkRedstoneInputs() {
         if (this.level == null || this.level.isClientSide) return;
         com.nishiyu.lunex.script.machine.MachineHost host = null;
-        if (this.mainframeMasterPos != null && this.level.getBlockEntity(this.mainframeMasterPos) instanceof SimpleMachineBlockEntity master
+        if (this.mainframeMasterPos != null && LoadedChunks.blockEntity(this.level, this.mainframeMasterPos) instanceof SimpleMachineBlockEntity master
                 && master.getCore() != null) host = master.getCore().script();
         for (Direction dir : Direction.values()) {
             int power = this.level.getSignal(this.worldPosition.relative(dir), dir);

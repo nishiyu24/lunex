@@ -67,6 +67,9 @@ final class ScriptRunner implements ScriptHost {
     Function<RestoredOp, Pending> restorePolicy = op -> new Interrupt();
     final List<RestoredOp> restoredOps = new ArrayList<>();
 
+    /** ホストの置き場所が使えないふりをする（S-2）。 */
+    boolean away;
+
     final Limits limits;
     final Natives natives;
     final ScriptScheduler scheduler;
@@ -187,6 +190,11 @@ final class ScriptRunner implements ScriptHost {
     }
 
     // ---- ScriptHost ----
+
+    @Override
+    public boolean paused() {
+        return away;
+    }
 
     @Override
     public void log(String text) {

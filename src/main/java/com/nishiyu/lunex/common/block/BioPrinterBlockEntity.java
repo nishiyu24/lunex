@@ -48,8 +48,22 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
         }
     };
 
-    // ★ 変更箇所：第2引数（最大受け入れ量）を 1000 に制限
-    public final EnergyStorage energyStorage = new EnergyStorage(100000, 1000, 100000);
+    /** 1 回に受け取れるのは 1,000 FE まで。 */
+    public final EnergyStorage energyStorage = new EnergyStorage(100000, 1000, 100000) {
+        @Override
+        public int receiveEnergy(int amount, boolean simulate) {
+            int received = super.receiveEnergy(amount, simulate);
+            if (received > 0 && !simulate) setChanged();
+            return received;
+        }
+
+        @Override
+        public int extractEnergy(int amount, boolean simulate) {
+            int extracted = super.extractEnergy(amount, simulate);
+            if (extracted > 0 && !simulate) setChanged();
+            return extracted;
+        }
+    };
 
     public final ContainerData dataAccess = new ContainerData() {
         @Override
@@ -348,7 +362,8 @@ public class BioPrinterBlockEntity extends BlockEntity implements MenuProvider {
             for (int i = 0; i < choices.size(); i++) this.aiChoices.add(choices.getString(i));
         }
 
-        if (tag.contains("Energy")) this.energyStorage.receiveEnergy(tag.getInt("Energy"), false);
+        // 受け取りの上限（1 回 1,000 FE）を通さずに戻す（S-2）
+        if (tag.contains("Energy", Tag.TAG_INT)) this.energyStorage.deserializeNBT(registries, tag.get("Energy"));
         if (tag.contains("Inventory")) this.itemHandler.deserializeNBT(registries, tag.getCompound("Inventory"));
 
         this.materialCounts.clear();

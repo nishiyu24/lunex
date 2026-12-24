@@ -801,4 +801,80 @@ class ScriptTaskTest {
         byte[] second = a.inst.save();
         assertArrayEquals(first, second);
     }
+
+    // ---- 止まる・保存が要る（S-2） ----
+
+    private static final String TWO_WAITS = """
+            public class Program : MachineScript {
+                public override async Task Main() {
+                    Ping += n => Console.WriteLine($"ping {n}");
+                    await Wait(5);
+                    Console.WriteLine("five");
+                    await Wait(5);
+                    Console.WriteLine("ten");
+                }
+            }
+            """;
+
+    @Test
+    void aPausedInstanceKeepsItsRemainingWait() {
+        ScriptRunner plain = ScriptRunner.start(TWO_WAITS);
+        plain.ticks(20);
+        ScriptRunner r = ScriptRunner.start(TWO_WAITS);
+        r.ticks(3);
+        long clock = r.inst.clock();
+        long used = r.inst.instructions();
+        r.away = true;
+        r.ticks(100);
+        assertEquals(clock, r.inst.clock(), "止まっている間は時刻も進まない");
+        assertEquals(used, r.inst.instructions());
+        assertEquals(List.of(), r.logs);
+        r.away = false;
+        r.ticks(20);
+        assertEquals(plain.timeline, r.timeline, "止まらなかったときと同じ時刻に、同じことをする");
+        assertEquals(List.of("five", "ten"), r.logs);
+    }
+
+    @Test
+    void aPausedInstanceDoesNotHoldBackTheOthers() {
+        ScriptRunner stuck = ScriptRunner.start("public class Program : MachineScript {\npublic override void Main() {\n    while (true) {\n    }\n}\n}\n", SMALL);
+        ScriptRunner other = new ScriptRunner(SMALL);
+        other.program = ScriptRunner.compile(TWO_WAITS);
+        other.inst = ScriptInstance.create(other.program, other.natives, other, SMALL);
+        other.inst.start();
+        ScriptScheduler s = new ScriptScheduler(SMALL);
+        s.add(stuck.inst);
+        s.add(other.inst);
+        stuck.away = true;
+        long before = stuck.inst.instructions();
+        for (int i = 0; i < 40; i++) s.tick();
+        assertEquals(before, stuck.inst.instructions(), "止まっている個体は、予算を使わない");
+        assertEquals(List.of("five", "ten"), other.logs);
+    }
+
+    @Test
+    void onlyProgressNeedsSaving() {
+        ScriptRunner r = ScriptRunner.start(TWO_WAITS);
+        r.ticks(1);
+        assertTrue(r.inst.takeChanged(), "Main が動いた");
+        assertFalse(r.inst.takeChanged(), "読んだら戻る");
+        r.ticks(1);
+        assertTrue(r.inst.takeChanged(), "待ち時間が減った");
+        r.away = true;
+        r.ticks(5);
+        assertFalse(r.inst.takeChanged(), "止まっている間は変わらない");
+        r.away = false;
+        r.ticks(20);
+        assertEquals(List.of("five", "ten"), r.logs);
+        r.inst.takeChanged();
+        r.ticks(10);
+        assertFalse(r.inst.takeChanged(), "イベントを待つだけなら変わらない");
+        r.dispatch("Ping", 1);
+        assertTrue(r.inst.takeChanged(), "届いたものは、まだ動いていなくても保存する");
+        r.ticks(1);
+        assertTrue(r.inst.takeChanged(), "イベントの関数が動いた");
+        r.ticks(1);
+        assertFalse(r.inst.takeChanged());
+        assertEquals(List.of("five", "ten", "ping 1"), r.logs);
+    }
 }

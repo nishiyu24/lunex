@@ -173,7 +173,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     player.displayClientMessage(net.minecraft.network.chat.Component.literal("§e[System] Error history cleared.§r"), true);
                     break;
                 case "update_dhcp":
-                    if (master.isMainframeMaster && master.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)) {
+                    if (master.isMainframeMaster && master.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
                         String[] updateParts = arg.split("\\|");
                         if (updateParts.length >= 2) {
                             String mac = updateParts[0];
@@ -196,7 +196,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     }
                     break;
                 case "remove_dhcp":
-                    if (!arg.isEmpty() && master.isMainframeMaster && master.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)) {
+                    if (!arg.isEmpty() && master.isMainframeMaster && master.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
                         CompoundTag leases = master.getCore().persistentData.contains("DHCPLeases") ? master.getCore().persistentData.getCompound("DHCPLeases") : new CompoundTag();
                         String ipToRemove = leases.getString(arg);
                         leases.remove(arg);
@@ -220,7 +220,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     }
                     break;
                 case "set_wan_target":
-                    if (master.isMainframeMaster && master.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)) {
+                    if (master.isMainframeMaster && master.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
                         master.getCore().persistentData.putString("WAN_Target", arg);
                         master.setChanged();
                         master.sync();

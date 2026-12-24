@@ -22,6 +22,9 @@ import java.util.*;
 
 public class MainframeScanner {
 
+    /** 組み立てられる大きさ（一辺のブロックの数）。 */
+    public static final int MAX_SIZE = 9;
+
     public static void updateMainframeVisuals(Level level, List<BlockPos> parts, boolean assembled) {
         for (BlockPos partPos : parts) {
             BlockState state = level.getBlockState(partPos);
@@ -96,7 +99,7 @@ public class MainframeScanner {
         int sizeY = maxY - minY + 1;
         int sizeZ = maxZ - minZ + 1;
 
-        if (sizeX > 9 || sizeY > 9 || sizeZ > 9) {
+        if (sizeX > MAX_SIZE || sizeY > MAX_SIZE || sizeZ > MAX_SIZE) {
             logToVM(master, "§c最大サイズ(9x9x9)を超過しています: " + sizeX + "x" + sizeY + "x" + sizeZ + "§r");
             return false;
         }
@@ -168,11 +171,6 @@ public class MainframeScanner {
             }
         }
 
-        master.isMainframeMaster = true;
-        master.mainframeParts.clear();
-        master.mainframeParts.addAll(validParts);
-        master.mainframeMachines = validParts.size();
-
         // 3. 確定処理: マスターの紐づけと、外部ブロックのアダプターへの動的置換
         for (BlockPos partPos : validParts) {
             BlockState partState = level.getBlockState(partPos);
@@ -202,7 +200,7 @@ public class MainframeScanner {
         }
 
         updateMainframeVisuals(level, validParts, true);
-        master.rebuildMainframe();
+        master.assembleMainframe(validParts);
 
         return true;
     }

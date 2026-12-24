@@ -48,8 +48,8 @@ public class TargetUtil {
         if (!targetStr.matches("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$")) return false;
 
         SimpleMachineBlockEntity router = null;
-        // ★修正: getCore() 経由の activeFeatures でルーターか判定
-        if (sourceBE instanceof SimpleMachineBlockEntity sm && sm.isMainframeMaster && sm.getCore() != null && sm.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)) {
+        // ルーターの機能を持つ親機か
+        if (sourceBE instanceof SimpleMachineBlockEntity sm && sm.isMainframeMaster && sm.getCore() != null && sm.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
             router = sm;
         } else {
             CompoundTag data;
@@ -62,7 +62,7 @@ public class TargetUtil {
             if (data.contains("RouterPos")) {
                 BlockPos routerPos = BlockPos.of(data.getLong("RouterPos"));
                 BlockEntity be = sourceBE.getLevel().getBlockEntity(routerPos);
-                if (be instanceof SimpleMachineBlockEntity sm && sm.isMainframeMaster && sm.getCore() != null && sm.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)) {
+                if (be instanceof SimpleMachineBlockEntity sm && sm.isMainframeMaster && sm.getCore() != null && sm.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
                     router = sm;
                 }
             }

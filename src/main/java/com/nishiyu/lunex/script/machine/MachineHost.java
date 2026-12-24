@@ -2,6 +2,7 @@ package com.nishiyu.lunex.script.machine;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.util.LoadedChunks;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.script.ScriptBundle;
@@ -22,6 +23,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -40,6 +42,7 @@ import java.util.UUID;
  *       動かさず、位置付きの誤りを端末に出す</li>
  *   <li><b>実行</b>: スクリプトはサーバーの tick の終わりに主スレッドで進む（{@link MachineScripts}）。ホストの関数はその場でワールドを読み書きする。
  *       実行時の誤りは起きた処理（{@code Main} かイベントの関数）だけを止め、端末と、起動した人へ通知する</li>
+ *   <li><b>止まる所</b>: 親機が tick しない所にあるか、部品のチャンクが使えない間は進まない（{@link #paused}。S-2）</li>
  *   <li><b>保存</b>: ワールドの保存で実行状態を BE の NBT に書き、読み込み後に続きから動かす（{@code Main} をやり直さない）。戻せないとき
  *       （プログラムが変わった・壊れた・形式が違う）は動かさず、理由を端末に出し、元のデータを次に起動するまで残す（副作用のある {@code Main}
  *       を勝手にやり直さない）</li>
@@ -76,6 +79,8 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     private UUID operator;
     /** 読み込んだが、まだ戻していない実行状態（ワールドを読めるようになってから戻す）。 */
     private CompoundTag pendingRestore;
+    /** 部品を待っていることを、もう端末に出した。 */
+    private boolean waitingShown;
     /** 戻せなかった実行状態（次に起動するまで NBT に残す）。 */
     private CompoundTag rejected;
     private boolean disposed;
@@ -150,7 +155,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     /** このマシンの今の機能（メインフレームの部品）。 */
     public Set<String> features() {
         if (machine.getCore() == null || !machine.isMainframeMaster) return Set.of();
-        return Set.copyOf(new TreeSet<>(machine.getCore().activeFeatures));
+        return machine.getCore().features();
     }
 
     /** このマシンの今の権限（{@link MachineScripts#permissions}）。 */
@@ -206,9 +211,11 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
      * @return 動き始めたら true
      */
     public boolean start(String name) {
+        if (!partsReady()) return false; // 使える名前が決まらない。待っている続きも捨てない
         stop();
         rejected = null;
         pendingRestore = null;
+        markUnsaved();
         String file = fileName(name == null || name.isBlank() ? machine.getCore().getProgramName() : name);
         program = file;
         WorkspaceFiles.Result read = read(file);
@@ -279,6 +286,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         state = State.STOPPED;
         releaseScreens();
         if (was) {
+            markUnsaved(); // 印がないと、読み込みで止める前に戻って動き出す
             info(t("[System] 停止しました", "[System] Stopped"));
             changed();
         }
@@ -325,20 +333,48 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
 
     /** 購読していればイベントを渡す（次のスクリプトの tick に動く）。 */
     public boolean fire(String event, Object... args) {
+        if (paused()) return false; // 止まっている間のイベントは、溜めずに捨てる
         boolean any = false;
         if (instance != null && !instance.isStopped() && instance.isSubscribed(event)) any |= instance.dispatch(event, args);
         for (ScriptInstance c : console) if (!c.isStopped() && c.isSubscribed(event)) any |= c.dispatch(event, args);
         return any;
     }
 
-    /** BE の tick（{@code tick} のイベント）。読み込んだ実行状態があれば、ここで戻す。 */
+    /**
+     * 親機が tick しない所にあるか、部品のチャンクが使えない間は止まる（S-2）。BE がメモリに残っていても、動けば進んだ分が保存されない。
+     * チャンクが使えるかだけでは決めない。プログラムがブロックに触れるとチャンクが 1 tick 引き留められるので、動くこと自体が動き続ける理由になってしまう。
+     */
+    @Override
+    public boolean paused() {
+        Level level = machine.getLevel();
+        return level == null || !level.shouldTickBlocksAt(machine.getBlockPos()) || !machine.partsLoaded();
+    }
+
+    /** 部品を確かめ終えたか。まだなら、待っていることを端末に出す。 */
+    private boolean partsReady() {
+        if (machine.isStructureReady()) return true;
+        info(t("[System] 部品の読み込みを待っています。そろってからやり直してください", "[System] Waiting for the parts to load. Try again when they are loaded"));
+        changed();
+        return false;
+    }
+
+    /** BE の tick（{@code tick} のイベント）。読み込んだ実行状態があれば、部品がそろってから、ここで戻す。 */
     public void tick() {
-        if (pendingRestore != null && machine.getLevel() != null) restore();
+        if (pendingRestore != null && machine.getLevel() != null) {
+            if (machine.isStructureReady()) {
+                restore();
+            } else if (!waitingShown) {
+                waitingShown = true;
+                info(t("[System] 部品の読み込みを待っています", "[System] Waiting for the parts to load"));
+                changed();
+            }
+        }
         if (state == State.RUNNING) fire("Tick");
     }
 
     /** スクリプトの tick の後（{@link MachineScripts#tick}）。終わったプログラム・端末の行を外し、端末をクライアントへ送る。 */
     void afterTick() {
+        if (instance != null && instance.takeChanged()) markUnsaved();
         if (state == State.RUNNING && instance != null && (instance.isStopped() || idle(instance))) {
             // main が終わり、購読・待ちも残っていない
             MachineScripts.remove(instance);
@@ -381,7 +417,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     public boolean execute(String line) {
         info("> " + line);
         String body = line.strip();
-        if (body.isEmpty()) return false;
+        if (body.isEmpty() || !partsReady()) return false;
         if (console.size() >= MAX_CONSOLE) {
             error(t("端末で動いている行が多すぎます（上限 " + MAX_CONSOLE + "）。/wipe で止められます", "Too many console lines are running (limit " + MAX_CONSOLE + "). /wipe stops them"));
             return false;
@@ -456,6 +492,8 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         stop();
         history.clear();
         rejected = null;
+        pendingRestore = null;
+        markUnsaved();
         log.clear();
         info(t("[System] 止めて消去しました", "[System] Stopped and wiped"));
         changed();
@@ -469,13 +507,24 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         changed();
     }
 
+    /** 読み込みの後の確認で、部品が保存したときと違っていた。構成は、もう実際の部品に合わせてある（S-2）。 */
+    public void structureChanged(Set<String> before, Set<String> after) {
+        Set<String> lost = new TreeSet<>(before);
+        lost.removeAll(after);
+        Set<String> gained = new TreeSet<>(after);
+        gained.removeAll(before);
+        String detail = (lost.isEmpty() ? "" : t("。なくなった機能: ", "; lost: ") + String.join(", ", lost))
+                + (gained.isEmpty() ? "" : t("。増えた機能: ", "; gained: ") + String.join(", ", gained));
+        error(t("[System] 部品が、保存したときから変わっていたので、今ある部品に合わせました", "[System] The parts have changed since the last save; using the parts that are there now") + detail);
+    }
+
     // ==========================================
     // 無線（PH-4）
     // ==========================================
 
     @Override
     public Object radioWorld() {
-        return machine.isRemoved() ? null : machine.getLevel();
+        return machine.isRemoved() || paused() ? null : machine.getLevel();
     }
 
     @Override
@@ -580,6 +629,11 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     // 保存と復元
     // ==========================================
 
+    /** 実行状態が変わったので、チャンクの保存が要る。毎 tick 呼ぶので、隣のブロックへは知らせない（{@code setChanged} は知らせる）。 */
+    private void markUnsaved() {
+        if (machine.getLevel() != null && !machine.isRemoved()) LoadedChunks.markUnsaved(machine.getLevel(), machine.getBlockPos());
+    }
+
     /** BE の保存。動いていれば実行状態を書く。 */
     public void save(CompoundTag out) {
         CompoundTag tag = new CompoundTag();
@@ -608,6 +662,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         program = tag.getString("Program");
         rejected = tag.contains("Rejected", Tag.TAG_COMPOUND) ? tag.getCompound("Rejected").copy() : null;
         pendingRestore = tag.getBoolean("Running") ? tag.copy() : null;
+        waitingShown = false;
     }
 
     private void restore() {
@@ -665,7 +720,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
                         + "）。止めたままにします。起動し直すと Main から始まります",
                 "[System] Could not resume " + tag.getString("Program") + " (" + reason + (detail == null || detail.isEmpty() ? "" : ": " + detail)
                         + "). It stays stopped; starting it again runs Main from the beginning"));
-        machine.setChanged();
+        markUnsaved();
     }
 
     /** 戻せなかった理由（なければ空）。 */
@@ -677,7 +732,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     // クライアントへの同期
     // ==========================================
 
-    /** 端末の行・補完・機能と権限を BE の更新の NBT に書く（クライアントの画面とエディタが使う）。 */
+    /** 端末の行・補完・権限を BE の更新の NBT に書く（クライアントの画面とエディタが使う。機能は構成と一緒に送る）。 */
     public void writeClientData(CompoundTag tag) {
         ListTag logTag = new ListTag();
         for (String line : log) logTag.add(StringTag.valueOf(line));
@@ -685,9 +740,6 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         ListTag suggest = new ListTag();
         for (String s : suggestions()) suggest.add(StringTag.valueOf(s));
         tag.put("Suggestions", suggest);
-        ListTag feats = new ListTag();
-        for (String f : features()) feats.add(StringTag.valueOf(f));
-        tag.put("ScriptFeatures", feats);
         ListTag perms = new ListTag();
         for (Permission p : permissions()) perms.add(StringTag.valueOf(p.name()));
         tag.put("ScriptPermissions", perms);

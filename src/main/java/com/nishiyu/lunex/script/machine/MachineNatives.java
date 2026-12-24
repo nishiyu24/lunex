@@ -703,11 +703,11 @@ final class MachineNatives implements ScriptLedger.Binder {
 
     private static SimpleMachineBlockEntity router(SimpleMachineBlockEntity m) {
         if (m.getLevel() == null || m.getCore() == null) return null;
-        if (m.isMainframeMaster && m.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)) return m;
+        if (m.isMainframeMaster && m.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) return m;
         CompoundTag d = beData(m);
         if (d.contains("RouterPos")) {
             BlockEntity be = m.getLevel().getBlockEntity(BlockPos.of(d.getLong("RouterPos")));
-            if (be instanceof SimpleMachineBlockEntity r && r.isMainframeMaster && r.getCore() != null && r.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)) return r;
+            if (be instanceof SimpleMachineBlockEntity r && r.isMainframeMaster && r.getCore() != null && r.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) return r;
         }
         return null;
     }
@@ -987,11 +987,11 @@ final class MachineNatives implements ScriptLedger.Binder {
         SimpleMachineBlockEntity m = machine(c);
         if (m.getCore() == null || target == null || target.isEmpty()) return null;
         if (target.equals("self") || target.equals("localhost")) {
-            return m.isMainframeMaster && m.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER) ? m : null;
+            return m.isMainframeMaster && m.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER) ? m : null;
         }
         BlockPos pos = m.resolveDevice(target);
         if (pos != null && m.getLevel() != null && m.getLevel().getBlockEntity(pos) instanceof SimpleMachineBlockEntity r
-                && r.isMainframeMaster && r.getCore() != null && r.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)) return r;
+                && r.isMainframeMaster && r.getCore() != null && r.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) return r;
         return null;
     }
 
