@@ -184,4 +184,40 @@ class PackageLayoutTest {
                         Set.of(Path.of("bio", "entity", "CustomBioMobEntity.java"))),
                 "Goal を足すのは CustomBioMobEntity#setupAI（FloatGoal と BehaviorTreeRunner）だけ");
     }
+
+    // ==========================================
+    // クライアントから受ける操作（S-3。DESIGN_PLAN.md A §4.2）
+    // ==========================================
+
+    @Test
+    void clientPacketsNeverLookUpTheirTargetThemselves() throws IOException {
+        Path c2s = mainRoot().resolve(Path.of("network", "packet", "c2s"));
+        List<String> offenders = new ArrayList<>();
+        List<String> unchecked = new ArrayList<>();
+        int handlers = 0;
+        try (Stream<Path> s = Files.walk(c2s)) {
+            for (Path p : s.filter(x -> x.toString().endsWith(".java")).toList()) {
+                List<String> code = codeLines(p);
+                for (String line : code) {
+                    if (java.util.regex.Pattern.compile("\\.(getBlockEntity|getBlockState|getChunk|getChunkAt|getEntity|getEntities\\w*)\\((?!\\))").matcher(line).find()) offenders.add(p.getFileName() + ":" + line);
+                }
+                // 処理 1 つ（handle から次の handle まで）ごとに、操作の一覧を通す
+                String[] bodies = String.join("\n", code).split("public (static )?void handle\\(");
+                for (int i = 1; i < bodies.length; i++) {
+                    handlers++;
+                    if (!bodies[i].contains("ClientOperations.accepts")) unchecked.add(p.getFileName() + " の " + i + " つ目");
+                }
+            }
+        }
+        assertEquals(List.of(), offenders, "対象は OperationAccess から受け取る（座標や番号から自分で引くと、チャンクを読み込み、確認も抜ける）");
+        assertEquals(List.of(), unchecked, "操作の一覧（ClientOperations）を通さない処理");
+        long registered = codeLines(mainRoot().resolve(Path.of("network", "NetworkHandler.java"))).stream().filter(l -> l.contains(".playToServer(")).count();
+        assertEquals(registered, handlers, "登録した C2S のパケットの数だけ、処理が見つかる");
+    }
+
+    @Test
+    void ownershipKeysHaveOneOwner() throws IOException {
+        assertEquals(List.of(), offendersOf(java.util.regex.Pattern.compile("\"(OwnerUUID|IsPrivateMode)\""), Set.of(Path.of("common", "util", "Ownership.java"))),
+                "持ち主と非公開の鍵は Ownership だけが読み書きする");
+    }
 }

@@ -1,7 +1,10 @@
 package com.nishiyu.lunex.network.packet.c2s;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.bio.menu.bioprinter.BioPrinterMenu;
+import com.nishiyu.lunex.common.block.BioPrinterBlockEntity;
+import com.nishiyu.lunex.network.ClientOperations;
+import com.nishiyu.lunex.network.ClientOperations.Target;
+import com.nishiyu.lunex.network.OperationAccess;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -34,9 +37,9 @@ public record BioPrinterAiC2SPacket(int containerId, String aiId) implements Cus
 
     public static void handle(BioPrinterAiC2SPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player)) return;
-            if (!(player.containerMenu instanceof BioPrinterMenu menu) || menu.containerId != packet.containerId() || !menu.stillValid(player)) return;
-            menu.blockEntity.selectAi(packet.aiId());
+            if (!(context.player() instanceof ServerPlayer player) || !ClientOperations.accepts(Target.BIO_PRINTER, "select_ai", packet.aiId())) return;
+            BioPrinterBlockEntity printer = OperationAccess.bioPrinter(player, packet.containerId());
+            if (printer != null) printer.selectAi(packet.aiId());
         });
     }
 }

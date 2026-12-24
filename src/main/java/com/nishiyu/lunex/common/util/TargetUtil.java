@@ -61,7 +61,7 @@ public class TargetUtil {
 
             if (data.contains("RouterPos")) {
                 BlockPos routerPos = BlockPos.of(data.getLong("RouterPos"));
-                BlockEntity be = sourceBE.getLevel().getBlockEntity(routerPos);
+                BlockEntity be = LoadedChunks.blockEntity(sourceBE.getLevel(), routerPos);
                 if (be instanceof SimpleMachineBlockEntity sm && sm.isMainframeMaster && sm.getCore() != null && sm.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
                     router = sm;
                 }

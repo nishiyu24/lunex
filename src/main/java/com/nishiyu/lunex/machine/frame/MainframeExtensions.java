@@ -305,6 +305,11 @@ public final class MainframeExtensions {
          */
         default void tick(Level level, SimpleMachineBlockEntity master) {}
 
+        /** クライアントから受ける操作の名前。ここにない名前は {@link #onActionReceived} に届かない（S-3）。 */
+        default java.util.Set<String> actions() {
+            return java.util.Set.of();
+        }
+
         /**
          * 拡張機能専用のカスタムパケットを受け取った際の処理。
          * （※ブロック単位の処理は ActionProvider で行い、こちらは「マシン全体」の処理用です）

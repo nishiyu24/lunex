@@ -36,6 +36,8 @@ public class BioEntitySettingsScreen extends AbstractContainerScreen<BioEntitySe
     // ★追加: サーバーから取得した情報を保持する変数
     public String lastError = "No recent errors.";
     public boolean isPrivateMode = false;
+    /** 持ち主の名前（いなければ空文字）。 */
+    public String owner = "";
     public boolean isDebugLog = false;
 
     public BioEntitySettingsScreen(BioEntitySettingsMenu menu, Inventory playerInventory, Component title) {
@@ -161,9 +163,8 @@ public class BioEntitySettingsScreen extends AbstractContainerScreen<BioEntitySe
         } else {
             this.lastError = "No recent errors.";
         }
-        if (tag.contains("PrivateMode")) {
-            this.isPrivateMode = tag.getBoolean("PrivateMode");
-        }
+        this.isPrivateMode = tag.getBoolean("private");
+        this.owner = tag.getString("owner");
         if (tag.contains("DebugLog")) {
             this.isDebugLog = tag.getBoolean("DebugLog");
         }

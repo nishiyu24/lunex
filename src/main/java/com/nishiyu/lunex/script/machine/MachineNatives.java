@@ -2,7 +2,6 @@ package com.nishiyu.lunex.script.machine;
 
 import com.google.gson.JsonParser;
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.common.Config;
 import com.nishiyu.lunex.common.block.DatabaseBlockEntity;
 import com.nishiyu.lunex.common.block.PrinterBlockEntity;
 import com.nishiyu.lunex.common.block.ProbeBlock;
@@ -10,6 +9,7 @@ import com.nishiyu.lunex.common.block.ProbeBlockEntity;
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.block.SpeakerBlockEntity;
+import com.nishiyu.lunex.common.util.LoadedChunks;
 import com.nishiyu.lunex.common.util.TargetUtil;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
@@ -58,11 +58,6 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper;
 
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.InetAddress;
-import java.net.URI;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -151,7 +146,12 @@ final class MachineNatives implements ScriptLedger.Binder {
         };
     }
 
-    /** 操作の位置。プローブなら有効な最初の面の先。 */
+    /** 使えるチャンクの中の位置ならそのまま。使えなければ、ないのと同じ null（機器の隣は、読み込まれていないことがある）。 */
+    private static BlockPos ifLoaded(Level level, BlockPos pos) {
+        return LoadedChunks.isLoaded(level, pos) ? pos : null;
+    }
+
+    /** 操作の位置。プローブなら有効な最初の面の先。使えるチャンクの中だけ。 */
     static BlockPos actionPos(SimpleMachineBlockEntity machine, String target) {
         Level level = machine.getLevel();
         if (level == null || target == null) return null;
@@ -159,14 +159,14 @@ final class MachineNatives implements ScriptLedger.Binder {
             String[] parts = target.split(":", 2);
             BlockPos base = machine.resolveDevice(parts[0]);
             Direction dir = parseFace(parts[1]);
-            return base != null && dir != null ? base.relative(dir) : null;
+            return base != null && dir != null ? ifLoaded(level, base.relative(dir)) : null;
         }
         BlockPos pos = machine.resolveDevice(target);
         if (pos == null) return null;
         BlockState state = level.getBlockState(pos);
         if (state.getBlock() instanceof ProbeBlock) {
             for (Direction dir : Direction.values()) {
-                if (state.getValue(ProbeBlock.getPropertyByDirection(dir))) return pos.relative(dir);
+                if (state.getValue(ProbeBlock.getPropertyByDirection(dir))) return ifLoaded(level, pos.relative(dir));
             }
         }
         return pos;
@@ -336,7 +336,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             String[] parts = target.split(":", 2);
             BlockPos base = machine.resolveDevice(parts[0]);
             Direction dir = parseFace(parts[1]);
-            return base != null && dir != null ? new TargetInfo(base.relative(dir), dir.getOpposite()) : null;
+            return base != null && dir != null && LoadedChunks.isLoaded(machine.getLevel(), base.relative(dir)) ? new TargetInfo(base.relative(dir), dir.getOpposite()) : null;
         }
         BlockPos pos = machine.resolveDevice(target);
         return pos == null ? null : new TargetInfo(pos, null);
@@ -360,7 +360,7 @@ final class MachineNatives implements ScriptLedger.Binder {
         if (state.getBlock() instanceof ProbeBlock) {
             List<IItemHandlerModifiable> handlers = new ArrayList<>();
             for (Direction dir : Direction.values()) {
-                if (state.getValue(ProbeBlock.getPropertyByDirection(dir))) {
+                if (state.getValue(ProbeBlock.getPropertyByDirection(dir)) && LoadedChunks.isLoaded(level, pos.relative(dir))) {
                     IItemHandler h = level.getCapability(Capabilities.ItemHandler.BLOCK, pos.relative(dir), dir.getOpposite());
                     if (h instanceof IItemHandlerModifiable mod) handlers.add(mod);
                 }
@@ -610,7 +610,7 @@ final class MachineNatives implements ScriptLedger.Binder {
     private static List<DatabaseBlockEntity> databases(SimpleMachineBlockEntity master) {
         List<DatabaseBlockEntity> out = new ArrayList<>();
         if (master.getLevel() == null) return out;
-        for (BlockPos p : master.mainframeParts) if (master.getLevel().getBlockEntity(p) instanceof DatabaseBlockEntity db) out.add(db);
+        for (BlockPos p : master.mainframeParts) if (LoadedChunks.blockEntity(master.getLevel(), p) instanceof DatabaseBlockEntity db) out.add(db);
         return out;
     }
 
@@ -706,7 +706,7 @@ final class MachineNatives implements ScriptLedger.Binder {
         if (m.isMainframeMaster && m.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) return m;
         CompoundTag d = beData(m);
         if (d.contains("RouterPos")) {
-            BlockEntity be = m.getLevel().getBlockEntity(BlockPos.of(d.getLong("RouterPos")));
+            BlockEntity be = LoadedChunks.blockEntity(m.getLevel(), BlockPos.of(d.getLong("RouterPos")));
             if (be instanceof SimpleMachineBlockEntity r && r.isMainframeMaster && r.getCore() != null && r.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) return r;
         }
         return null;
@@ -924,19 +924,21 @@ final class MachineNatives implements ScriptLedger.Binder {
             probe.redstoneOutputs.put(dir, Math.max(0, Math.min(15, c.intArg(2))));
             probe.setChanged();
             probe.getLevel().updateNeighborsAt(probe.getBlockPos(), probe.getBlockState().getBlock());
-            probe.getLevel().updateNeighborsAt(probe.getBlockPos().relative(dir), probe.getBlockState().getBlock());
+            if (LoadedChunks.isLoaded(probe.getLevel(), probe.getBlockPos().relative(dir))) {
+                probe.getLevel().updateNeighborsAt(probe.getBlockPos().relative(dir), probe.getBlockState().getBlock());
+            }
             return true;
         });
         fn("Probe.GetRedstone", c -> {
             Direction dir = ScriptDirections.requireAbsolute(c.arg(1), "Probe.GetRedstone");
             ProbeBlockEntity probe = probeAt(c, c.stringArg(0));
-            if (probe == null || probe.getLevel() == null) return 0;
+            if (probe == null || probe.getLevel() == null || !LoadedChunks.isLoaded(probe.getLevel(), probe.getBlockPos().relative(dir))) return 0;
             return probe.getLevel().getSignal(probe.getBlockPos().relative(dir), dir);
         });
         fn("Probe.GetBlockName", c -> {
             Direction dir = ScriptDirections.requireAbsolute(c.arg(1), "Probe.GetBlockName");
             ProbeBlockEntity probe = probeAt(c, c.stringArg(0));
-            if (probe == null || probe.getLevel() == null) return "minecraft:air";
+            if (probe == null || probe.getLevel() == null || !LoadedChunks.isLoaded(probe.getLevel(), probe.getBlockPos().relative(dir))) return "minecraft:air";
             return BuiltInRegistries.BLOCK.getKey(probe.getLevel().getBlockState(probe.getBlockPos().relative(dir)).getBlock()).toString();
         });
         fn("Redstone.SetRedstoneOutput", c -> {
@@ -973,7 +975,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             String[] parts = target.split(":", 2);
             BlockPos base = m.resolveDevice(parts[0]);
             Direction dir = parseFace(parts[1]);
-            if (base != null && dir != null) return level.getSignal(base.relative(dir), dir);
+            if (base != null && dir != null) return LoadedChunks.isLoaded(level, base.relative(dir)) ? level.getSignal(base.relative(dir), dir) : 0;
         }
         BlockPos pos = m.resolveDevice(target);
         return pos != null ? level.getBestNeighborSignal(pos) : 0;
@@ -1176,11 +1178,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return any || targets.size() == 0;
         });
         fn("Screen.SendFetchResponse", c -> {
-            CompoundTag tag = new CompoundTag();
-            tag.putString("requestId", c.stringArg(0));
-            tag.putString("json", c.stringArg(1));
-            net.neoforged.neoforge.network.PacketDistributor.sendToAllPlayers(
-                    new com.nishiyu.lunex.network.packet.s2c.S2CPackets.AppMessageS2CPacket("global", "fetch_response", tag));
+            host(c).screens().respond(c.stringArg(0), c.stringArg(1));
             return null;
         });
         fn("Screen.BroadcastEvent", c -> {
@@ -1188,8 +1186,8 @@ final class MachineNatives implements ScriptLedger.Binder {
                 CompoundTag tag = new CompoundTag();
                 tag.putString("eventName", c.stringArg(1));
                 tag.putString("json", c.stringArg(2));
-                net.neoforged.neoforge.network.PacketDistributor.sendToAllPlayers(
-                        new com.nishiyu.lunex.network.packet.s2c.S2CPackets.AppMessageS2CPacket(session.getSessionId(), "server_event", tag));
+                var packet = new com.nishiyu.lunex.network.packet.s2c.S2CPackets.AppMessageS2CPacket(session.getSessionId(), "server_event", tag);
+                for (var player : host(c).screens().viewers(session.getSessionId())) net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, packet);
             }
             return null;
         });
@@ -1383,49 +1381,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             op.complete(response(false, 0, "", "HTTP API is disabled in the config"));
             return op.task();
         }
-        Thread.startVirtualThread(() -> op.complete(send(url, method, body, headers)));
+        Thread.startVirtualThread(() -> op.complete(HttpRequests.send(url, method, body, headers)));
         return op.task();
-    }
-
-    /** HTTP を送る（制限: http・https だけ、既定でローカルの宛先を拒む、5 秒の期限）。 */
-    static Map<String, Object> send(String urlStr, String method, String body, Map<String, String> headers) {
-        try {
-            URL url = URI.create(urlStr).toURL();
-            String scheme = url.getProtocol();
-            if (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https")) {
-                return response(false, 0, "", "unsupported protocol: " + scheme);
-            }
-            boolean allowLocal;
-            try {
-                allowLocal = Config.HTTP_ALLOW_LOCAL_IP.get();
-            } catch (IllegalStateException e) {
-                allowLocal = false;
-            }
-            if (!allowLocal) {
-                InetAddress a = InetAddress.getByName(url.getHost());
-                if (a.isAnyLocalAddress() || a.isLoopbackAddress() || a.isLinkLocalAddress() || a.isSiteLocalAddress()) {
-                    return response(false, 0, "", "access to local/private addresses is blocked");
-                }
-            }
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod(method == null || method.isEmpty() ? "GET" : method.toUpperCase(Locale.ROOT));
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(5000);
-            for (Map.Entry<String, String> e : headers.entrySet()) conn.setRequestProperty(e.getKey(), e.getValue());
-            if (body != null && !body.isEmpty() && (conn.getRequestMethod().equals("POST") || conn.getRequestMethod().equals("PUT"))) {
-                conn.setDoOutput(true);
-                try (var os = conn.getOutputStream()) {
-                    os.write(body.getBytes(StandardCharsets.UTF_8));
-                }
-            }
-            int code = conn.getResponseCode();
-            String text = "";
-            try (InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
-                if (is != null) text = new String(is.readNBytes(1 << 20), StandardCharsets.UTF_8);
-            }
-            return response(code < 400, code, text, code < 400 ? "" : "HTTP " + code);
-        } catch (Exception e) {
-            return response(false, 0, "", String.valueOf(e.getMessage()));
-        }
     }
 }

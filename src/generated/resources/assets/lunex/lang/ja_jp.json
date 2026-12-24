@@ -119,6 +119,7 @@
   "message.lunex.portablescreen.failed_ip": "[PortableScreen] IPアドレスの完全枯渇により登録に失敗しました。",
   "message.lunex.portablescreen.please_register": "[PortableScreen] ルーターを右クリックしてIPアドレスを登録してください。",
   "message.lunex.portablescreen.registered": "[PortableScreen] 登録完了 - IP: %s",
+  "message.lunex.private": "非公開です。持ち主は %s です。",
   "message.lunex.program_disk.disk_empty": "このディスクは空です。",
   "message.lunex.program_disk.install_failed": "インストールに失敗しました。%s",
   "message.lunex.program_disk.installed_machine": "マシンにプログラム '%s' をインストールしました。",

@@ -51,6 +51,10 @@ public class BioEntitySettingsMenu extends AbstractContainerMenu {
         return this.isRunningSlot.get() == 1;
     }
 
+    public int getEntityId() {
+        return this.entityId;
+    }
+
     public CustomBioMobEntity getBioMob() {
         net.minecraft.world.entity.Entity e = this.level.getEntity(this.entityId);
         return e instanceof CustomBioMobEntity ? (CustomBioMobEntity) e : null;
@@ -61,9 +65,10 @@ public class BioEntitySettingsMenu extends AbstractContainerMenu {
         return ItemStack.EMPTY;
     }
 
+    /** 離れても使えるが、同じワールドにいる間だけ。 */
     @Override
     public boolean stillValid(@NotNull Player player) {
         CustomBioMobEntity mob = getBioMob();
-        return mob != null && mob.isAlive();
+        return mob != null && mob.canBeUsedBy(player);
     }
 }

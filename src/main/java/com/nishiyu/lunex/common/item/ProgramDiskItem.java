@@ -7,6 +7,7 @@ import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGather
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
+import com.nishiyu.lunex.network.OperationAccess;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.script.machine.MachineConsole;
 import com.nishiyu.lunex.script.machine.MachineHost;
@@ -14,6 +15,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
@@ -98,6 +100,7 @@ public class ProgramDiskItem extends Item {
         if (!(level.getBlockEntity(pos) instanceof SimpleMachineBlockEntity machine) || !machine.isMainframeMaster) {
             return failed(player, Component.translatable(MSG_NOT_A_MAINFRAME));
         }
+        if (player instanceof ServerPlayer serverPlayer && !OperationAccess.mayUseOrTell(machine, serverPlayer)) return InteractionResult.FAIL;
         // 書くのはこのファイルだけ。書けなければディスクは残す（S-1）
         String workspace = MachineConsole.ensureWorkspace(machine);
         WorkspaceFiles.Result result = ProgramSync.files().write(workspace, programName, programCode, null);

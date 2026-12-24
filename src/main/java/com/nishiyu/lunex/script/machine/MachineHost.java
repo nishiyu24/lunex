@@ -601,7 +601,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         }
         if (!linkedScreens.isEmpty() && machine.getLevel() != null) {
             for (var pos : linkedScreens) {
-                if (machine.getLevel().getBlockEntity(pos) instanceof com.nishiyu.lunex.common.block.ScreenBlockEntity sbe) sbe.setLinkedSpeakers(new ArrayList<>());
+                if (com.nishiyu.lunex.common.util.LoadedChunks.blockEntity(machine.getLevel(), pos) instanceof com.nishiyu.lunex.common.block.ScreenBlockEntity sbe) sbe.setLinkedSpeakers(new ArrayList<>());
             }
         }
         linkedScreens.clear();

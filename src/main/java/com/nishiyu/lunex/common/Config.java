@@ -15,7 +15,10 @@ public class Config {
             .define("enableHttpApi", true);
     public static final ModConfigSpec.BooleanValue HTTP_ALLOW_LOCAL_IP = BUILDER
             .comment("Allow HTTP requests to local/private IP addresses (e.g. localhost, 192.168.x.x).",
-                    "Set to false to prevent SSRF (Server-Side Request Forgery) attacks on multiplayer servers.")
+                    "Set to false to prevent SSRF (Server-Side Request Forgery) attacks on multiplayer servers.",
+                    "While false, every address a host name resolves to is checked, and so is the target of every redirect.",
+                    "This is not a complete barrier: a host name can change its address between the check and the connection.",
+                    "If that matters to you, also block the server's outgoing connections with a firewall, or set enableHttpApi to false.")
             .define("httpAllowLocalIp", false);
     public static final ModConfigSpec.BooleanValue ENABLE_CHAT_EVENT = BUILDER
             .comment("Let machine programs receive chat through the ChatReceived event (off by default because it lets machine owners read what players say).",

@@ -22,13 +22,17 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.ChunkDataEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 /**
  * 読み込みの後も続くマシン（S-2。DESIGN_PLAN.md A §10.5）。
@@ -236,6 +240,11 @@ public class WorldReloadGameTests {
                     }
                 }
                 """));
+        // 印の付いたチャンクだけが書かれる。同じ組のほかの試験もワールド全体を保存するので、印が消えていても、書かれていれば付いていた
+        AtomicBoolean written = new AtomicBoolean();
+        Consumer<ChunkDataEvent.Save> onSave = e -> {
+            if (e.getLevel() == level && e.getChunk().getPos().equals(listening)) written.set(true);
+        };
         helper.startSequence()
                 .thenIdle(10)
                 .thenExecute(() -> GameTestArena.saveChunks(level))
@@ -244,12 +253,14 @@ public class WorldReloadGameTests {
                     helper.assertTrue(waits.isRunning() && listens.isRunning(), "どちらも動いている");
                     helper.assertTrue(GameTestArena.loaded(level, waiting).isUnsaved(), "残りの待ち時間が減ったので、保存が要る");
                     helper.assertFalse(GameTestArena.loaded(level, listening).isUnsaved(), "何も変わっていないので、保存しない");
+                    NeoForge.EVENT_BUS.addListener(onSave);
                     listens.fire("NetReceive", "10.0.0.1", 1, "x");
                 })
                 .thenIdle(2)
                 .thenExecute(() -> {
+                    NeoForge.EVENT_BUS.unregister(onSave);
                     helper.assertTrue(logged(listens, "got x"), "届いた: " + listens.log());
-                    helper.assertTrue(GameTestArena.loaded(level, listening).isUnsaved(), "イベントの関数が動いたら、保存が要る");
+                    helper.assertTrue(written.get() || GameTestArena.loaded(level, listening).isUnsaved(), "イベントの関数が動いたら、保存が要る");
                     force(helper, waiting, false);
                     force(helper, listening, false);
                 })

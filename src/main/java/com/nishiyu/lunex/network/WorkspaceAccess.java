@@ -1,8 +1,11 @@
 package com.nishiyu.lunex.network;
 
+import com.nishiyu.lunex.common.util.Ownership;
+import com.nishiyu.lunex.script.ai.AiDefinitions;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.Set;
@@ -16,8 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <ol>
  *   <li>権限 2 以上（OP）</li>
  *   <li>1 人用のワールドの持ち主（LAN に公開したワールドを開いた人も）</li>
- *   <li>ゲームの中でそのワークスペースの持ち主を開いた人（モブの設定画面をタブレットで開いた・マシンの画面を開いた）。サーバーが動いている
- *       間だけ覚える（再起動したら開き直す）</li>
+ *   <li>ゲームの中で、そのワークスペースを使うマシンかモブを開いた人（モブの設定画面をタブレットで開いた・マシンの画面を開いた）。サーバーが
+ *       動いている間だけ覚える（再起動したら開き直す）。非公開のものは持ち主と管理者しか開けず、非公開にすると、ほかの人の分を取り消す</li>
  * </ol>
  *
  * <p>以前（PL-5 まで）は、ワークスペースの名前さえ分かれば誰でも読み書きできた（マルチプレイで他人のプログラムを書き換えられた）。
@@ -40,16 +43,28 @@ public final class WorkspaceAccess {
         GRANTS.computeIfAbsent(player.getUUID(), k -> ConcurrentHashMap.newKeySet()).add(workspace);
     }
 
+    /** 非公開にした: {@code owner} のほかの人が、前に開いて得た許可を取り消す。 */
+    public static void revokeOthers(String workspace, @Nullable UUID owner) {
+        GRANTS.forEach((player, granted) -> {
+            if (!player.equals(owner)) granted.remove(workspace);
+        });
+    }
+
     /** 読み書きしてよいか。 */
     public static boolean canEdit(ServerPlayer player, String workspace) {
         if (player == null) return false;
-        boolean owner = player.getServer() != null && player.getServer().isSingleplayerOwner(player.getGameProfile());
-        return decide(player.hasPermissions(2), owner, GRANTS.getOrDefault(player.getUUID(), Set.of()), workspace);
+        return decide(Ownership.isAdmin(player), GRANTS.getOrDefault(player.getUUID(), Set.of()), workspace);
     }
 
-    /** 規則そのもの（試験用）。 */
-    static boolean decide(boolean operator, boolean singleplayerOwner, Set<String> granted, String workspace) {
-        if (operator || singleplayerOwner) return true;
+    /** 保存・消去してよいか。共有 AI の定義は OP だけ（PE-5）。観戦中は、読めても書けない（S-3）。 */
+    public static boolean canWrite(ServerPlayer player, String workspace) {
+        if (player == null || player.isSpectator()) return false;
+        return AiDefinitions.FOLDER.equals(workspace) ? player.hasPermissions(2) : canEdit(player, workspace);
+    }
+
+    /** 規則そのもの（試験用）。{@code admin} は権限 2 以上か、1 人用のワールドの持ち主。 */
+    static boolean decide(boolean admin, Set<String> granted, String workspace) {
+        if (admin) return true;
         return workspace != null && !workspace.isEmpty() && granted.contains(workspace);
     }
 

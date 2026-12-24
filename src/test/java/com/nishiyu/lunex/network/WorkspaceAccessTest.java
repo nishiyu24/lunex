@@ -10,17 +10,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class WorkspaceAccessTest {
 
     @Test
-    void operatorsAndSingleplayerOwnersMayEditAnyWorkspace() {
-        assertTrue(WorkspaceAccess.decide(true, false, Set.of(), "default"));
-        assertTrue(WorkspaceAccess.decide(false, true, Set.of(), "anything"));
+    void administratorsMayEditAnyWorkspace() {
+        assertTrue(WorkspaceAccess.decide(true, Set.of(), "default"));
     }
 
     @Test
     void othersOnlyWhatTheyOpenedInTheGame() {
-        assertTrue(WorkspaceAccess.decide(false, false, Set.of("biomob_1"), "biomob_1"));
-        assertFalse(WorkspaceAccess.decide(false, false, Set.of("biomob_1"), "biomob_2"));
-        assertFalse(WorkspaceAccess.decide(false, false, Set.of(), "default"), "結び付けていないページの既定のワークスペースも同じ");
-        assertFalse(WorkspaceAccess.decide(false, false, Set.of(""), ""), "空の名前は開いたことにならない");
-        assertFalse(WorkspaceAccess.decide(false, false, Set.of(), null));
+        assertTrue(WorkspaceAccess.decide(false, Set.of("biomob_1"), "biomob_1"));
+        assertFalse(WorkspaceAccess.decide(false, Set.of("biomob_1"), "biomob_2"));
+        assertFalse(WorkspaceAccess.decide(false, Set.of(), "default"), "結び付けていないページの既定のワークスペースも同じ");
+        assertFalse(WorkspaceAccess.decide(false, Set.of(""), ""), "空の名前は開いたことにならない");
+        assertFalse(WorkspaceAccess.decide(false, Set.of(), null));
     }
 }

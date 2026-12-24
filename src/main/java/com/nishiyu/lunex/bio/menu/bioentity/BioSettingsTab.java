@@ -108,6 +108,9 @@ public class BioSettingsTab implements IMachineTab {
 
             GuiRenderUtils.drawToggleButton(guiGraphics, this.screen.getFont(), mouseX, mouseY, x, this.topPos + 134, 55, 16, "Private", isPrivate, false);
             GuiRenderUtils.drawToggleButton(guiGraphics, this.screen.getFont(), mouseX, mouseY, x + 60, this.topPos + 134, 75, 16, "Debug Log", isDebug, false);
+            if (!this.screen.owner.isEmpty()) {
+                GuiRenderUtils.drawScaledString(guiGraphics, this.screen.getFont(), "Owner: " + this.screen.owner, x + 142, this.topPos + 138, GuiRenderUtils.COLOR_TEXT_MUTED, 1.0f);
+            }
 
             GuiRenderUtils.drawScaledString(guiGraphics, this.screen.getFont(), "Admin:", x, this.topPos + 160, GuiRenderUtils.COLOR_TEXT_MUTED, 1.0f);
             GuiRenderUtils.drawCustomButton(guiGraphics, this.screen.getFont(), mouseX, mouseY, x, this.topPos + 172, 65, 16, "Wipe Mem", false, 1.0f, GuiRenderUtils.COLOR_BTN_DANGER, false);
@@ -158,8 +161,8 @@ public class BioSettingsTab implements IMachineTab {
 
                 // Toggles
                 if (GuiRenderUtils.isHovered(mouseX, mouseY, x, this.topPos + 134, 55, 16)) {
-                    this.screen.sendCommand("toggle_private", "");
-                    this.screen.isPrivateMode = !this.screen.isPrivateMode;
+                    // 切り替えられるのは持ち主と OP だけ。表示は、サーバーの返事に合わせる
+                    this.screen.sendCommand("set_private", String.valueOf(!this.screen.isPrivateMode));
                     return true;
                 }
                 if (GuiRenderUtils.isHovered(mouseX, mouseY, x + 60, this.topPos + 134, 75, 16)) {

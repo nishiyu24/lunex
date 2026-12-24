@@ -187,13 +187,13 @@ class MachineNativesTest {
 
     @Test
     void httpRejectsLocalAddressesAndOtherSchemes() {
-        Map<String, Object> local = MachineNatives.send("http://127.0.0.1:1/", "GET", null, Map.of());
+        Map<String, Object> local = HttpRequests.send("http://127.0.0.1:1/", "GET", null, Map.of());
         assertEquals(false, local.get("Ok"));
         assertEquals(0, local.get("Status"));
         assertTrue(((String) local.get("Error")).contains("blocked"), String.valueOf(local.get("Error")));
-        Map<String, Object> lan = MachineNatives.send("http://192.168.0.1/", "GET", null, Map.of());
+        Map<String, Object> lan = HttpRequests.send("http://192.168.0.1/", "GET", null, Map.of());
         assertTrue(((String) lan.get("Error")).contains("blocked"));
-        Map<String, Object> file = MachineNatives.send("file:///etc/passwd", "GET", null, Map.of());
+        Map<String, Object> file = HttpRequests.send("file:///etc/passwd", "GET", null, Map.of());
         assertEquals(false, file.get("Ok"));
         assertTrue(((String) file.get("Error")).contains("unsupported"), String.valueOf(file.get("Error")));
         assertEquals(Set.of("Ok", "Status", "Body", "Error"), local.keySet(), "HttpResponse の形（項目は PascalCase）");

@@ -343,9 +343,9 @@ public final class ScriptModules {
                     .block("{target} を遠くから見たときの色を {argbColor} にする", "set the far-away color of {target} to {argbColor}")
                     .function("LinkSpeakers", "bool (string target, string[] speakers)").doc("スクリーンとスピーカーをリンクし、音声の出力先を変更します。", "Links speakers to the screen and changes where its sound plays.")
                     .block("{target} の音を {speakers} から出す", "play the sound of {target} from {speakers}")
-                    .function("SendFetchResponse", "void (string requestId, string responsePayload)").doc("クライアントからのfetchリクエストに対してレスポンス(JSON文字列など)を返します。", "Answers a fetch request from a client (a JSON string, for example).")
+                    .function("SendFetchResponse", "void (string requestId, string responsePayload)").doc("画面の Fetch に応答（JSON 文字列など）を返します。要求した人だけに、1 回だけ届きます。", "Answers a Fetch from a screen (a JSON string, for example). Only the player who asked receives it, and only once.")
                     .block("要求 {requestId} に {responsePayload} を返す", "answer request {requestId} with {responsePayload}")
-                    .function("BroadcastEvent", "void (string target, string eventName, string payload)").doc("指定したスクリーンの全クライアントへイベントをブロードキャストします。", "Broadcasts an event to every client of the given screen.")
+                    .function("BroadcastEvent", "void (string target, string eventName, string payload)").doc("指定したスクリーンを見ている人だけに、イベントを送ります。", "Sends an event to everyone viewing the given screen.")
                     .block("{target} を見ている全員へイベント {eventName} を中身 {payload} で送る", "send event {eventName} with {payload} to everyone viewing {target}")
                     .build());
 

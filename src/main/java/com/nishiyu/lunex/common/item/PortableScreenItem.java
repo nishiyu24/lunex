@@ -7,6 +7,7 @@ import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGather
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
 import com.nishiyu.lunex.machine.menu.MachineMenus.PortableScreenMenu;
 import com.nishiyu.lunex.network.mcnet.IMCNetDevice;
+import com.nishiyu.lunex.network.OperationAccess;
 import com.nishiyu.lunex.network.mcnet.MCNetUtil;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
@@ -70,6 +71,7 @@ public class PortableScreenItem extends Item implements IMCNetDevice {
         BlockEntity be = level.getBlockEntity(context.getClickedPos());
         // ★修正: getCore() 経由に変更
         if (be instanceof SimpleMachineBlockEntity sm && sm.isMainframeMaster && sm.getCore() != null && sm.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
+            if (context.getPlayer() instanceof ServerPlayer serverPlayer && !OperationAccess.mayUseOrTell(sm, serverPlayer)) return InteractionResult.FAIL;
             MCNetUtil.registerPortableDevice(
                     level, sm, context.getItemInHand(), context.getPlayer(),
                     this.getDeviceType(), MSG_REGISTERED, MSG_FAILED_IP, MSG_DHCP_DISABLED

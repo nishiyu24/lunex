@@ -4,6 +4,7 @@ import com.nishiyu.lunex.common.block.DatabaseBlockEntity;
 import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.util.LoadedChunks;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -24,6 +25,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * メインフレーム部品ごとの UI アクション処理（{@link com.nishiyu.lunex.machine.frame.MainframeActionProviders.IMainframeActionProvider} の実装）。
@@ -34,6 +36,11 @@ public final class MainframeActionProviders {
     }
 
     public static class MachineActionProvider implements IMainframeActionProvider<SimpleMachineBlockEntity> {
+        @Override
+        public Set<String> actions() {
+            return Set.of("start_vm", "stop_vm");
+        }
+
         @Override
         public boolean handleAction(String action, String payload, SimpleMachineBlockEntity be, Level level, ServerPlayer player) {
             if (be.getCore() == null) return false;
@@ -51,6 +58,10 @@ public final class MainframeActionProviders {
     }
 
     public static class SimpleMachineActionProvider implements IMainframeActionProvider<SimpleMachineBlockEntity> {
+        @Override
+        public Set<String> actions() {
+            return Set.of("storage_click", "storage_insert", "set_mainframe_tag");
+        }
 
         @Override
         public boolean handleAction(String action, String payload, SimpleMachineBlockEntity machine, Level level, ServerPlayer player) {
@@ -124,6 +135,11 @@ public final class MainframeActionProviders {
 
     public static class DatabaseActionProvider implements IMainframeActionProvider<DatabaseBlockEntity> {
         @Override
+        public Set<String> actions() {
+            return Set.of("set_priority");
+        }
+
+        @Override
         public boolean handleAction(String action, String payload, DatabaseBlockEntity be, Level level, ServerPlayer player) {
             if ("set_priority".equals(action)) {
                 try {
@@ -140,6 +156,11 @@ public final class MainframeActionProviders {
     }
 
     public static class ScreenActionProvider implements IMainframeActionProvider<ScreenBlockEntity> {
+        @Override
+        public Set<String> actions() {
+            return Set.of("set_screen_mode", "set_screen_filter");
+        }
+
         @Override
         public boolean handleAction(String action, String payload, ScreenBlockEntity be, Level level, ServerPlayer player) {
             if ("set_screen_mode".equals(action)) {
@@ -158,6 +179,11 @@ public final class MainframeActionProviders {
     }
 
     public static class ProbeActionProvider implements IMainframeActionProvider<BlockEntity> {
+        @Override
+        public Set<String> actions() {
+            return Set.of("toggle_active", "toggle_mode", "toggle_target", "set_nbt_filter");
+        }
+
         @Override
         public boolean handleAction(String action, String payload, BlockEntity be, Level level, ServerPlayer player) {
             switch (action) {
@@ -207,6 +233,10 @@ public final class MainframeActionProviders {
     }
 
     public static class CrafterActionProvider implements IMainframeActionProvider<BlockEntity> {
+        @Override
+        public Set<String> actions() {
+            return Set.of("toggle_autocraft", "force_craft", "set_crafter_recipe", "clear_crafter_recipe");
+        }
 
         @Override
         public boolean handleAction(String action, String payload, BlockEntity be, Level level, ServerPlayer player) {
@@ -224,7 +254,7 @@ public final class MainframeActionProviders {
 
                 case "force_craft":
                     if (be instanceof MainframeAdapterBlockEntity adapter && adapter.getMasterPos() != null) {
-                        BlockEntity masterBe = level.getBlockEntity(adapter.getMasterPos());
+                        BlockEntity masterBe = LoadedChunks.blockEntity(level, adapter.getMasterPos());
                         if (masterBe instanceof com.nishiyu.lunex.common.block.SimpleMachineBlockEntity master) {
                             com.nishiyu.lunex.machine.frame.MainframeExtensions.IMainframeExtension ext = master.getExtension(ResourceLocation.parse("lunex:crafter"));
                             if (ext instanceof com.nishiyu.lunex.machine.frame.MainframeExtensions.CrafterExtension crafterExt) {
@@ -240,6 +270,7 @@ public final class MainframeActionProviders {
                         try {
                             int slot = Integer.parseInt(payload.substring(0, colonIndex));
                             String itemId = payload.substring(colonIndex + 1);
+                            if (slot < 0 || slot > 9 || ResourceLocation.tryParse(itemId) == null) return true;
 
                             CompoundTag recipeTag = be.getPersistentData().getCompound("CrafterRecipe");
                             if (itemId.isEmpty()) {
@@ -316,7 +347,7 @@ public final class MainframeActionProviders {
 
         private void notifyMaster(BlockEntity be, Level level) {
             if (be instanceof IMainframePart part && part.getMasterPos() != null) {
-                BlockEntity master = level.getBlockEntity(part.getMasterPos());
+                BlockEntity master = LoadedChunks.blockEntity(level, part.getMasterPos());
                 if (master != null) {
                     master.setChanged();
                 }
@@ -325,6 +356,10 @@ public final class MainframeActionProviders {
     }
 
     public static class FurnaceActionProvider implements IMainframeActionProvider<BlockEntity> {
+        @Override
+        public Set<String> actions() {
+            return Set.of("toggle_autosmelt", "set_furnace_target");
+        }
 
         @Override
         public boolean handleAction(String action, String payload, BlockEntity be, Level level, ServerPlayer player) {
@@ -341,6 +376,7 @@ public final class MainframeActionProviders {
 
                 case "set_furnace_target":
                     String itemId = payload;
+                    if (ResourceLocation.tryParse(itemId) == null) return true;
                     CompoundTag data = be.getPersistentData();
 
                     data.remove("SmeltTarget");
@@ -376,7 +412,7 @@ public final class MainframeActionProviders {
 
         private void notifyMaster(BlockEntity be, Level level) {
             if (be instanceof IMainframePart part && part.getMasterPos() != null) {
-                BlockEntity master = level.getBlockEntity(part.getMasterPos());
+                BlockEntity master = LoadedChunks.blockEntity(level, part.getMasterPos());
                 if (master != null) {
                     master.setChanged();
                 }
@@ -385,8 +421,13 @@ public final class MainframeActionProviders {
     }
 
     public interface IMainframeActionProvider<T extends BlockEntity> {
+        /** クライアントから受ける操作の名前。ここにない名前は {@link #handleAction} に届かない（S-3）。 */
+        Set<String> actions();
+
         /**
-         * @param action クライアントから送信されたアクション名
+         * 操作を行う。呼ばれるのは、このメインフレームの画面を開いていて、使ってよい人の操作だけ。値の中身は、ここで確かめる。
+         *
+         * @param action {@link #actions} のどれか
          * @param payload ペイロードデータ
          * @param be 対象のBlockEntity
          * @param level ワールド

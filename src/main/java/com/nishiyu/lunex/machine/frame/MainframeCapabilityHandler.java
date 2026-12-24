@@ -50,7 +50,7 @@ public class MainframeCapabilityHandler {
     private static SimpleMachineBlockEntity getMaster(BlockEntity be) {
         if (be instanceof SimpleMachineBlockEntity master && master.isMainframeMaster) return master;
         if (be instanceof IMainframePart part && part.getMasterPos() != null && be.getLevel() != null) {
-            BlockEntity masterBe = be.getLevel().getBlockEntity(part.getMasterPos());
+            BlockEntity masterBe = com.nishiyu.lunex.common.util.LoadedChunks.blockEntity(be.getLevel(), part.getMasterPos());
             if (masterBe instanceof SimpleMachineBlockEntity master && master.isMainframeMaster) return master;
         }
         return null;

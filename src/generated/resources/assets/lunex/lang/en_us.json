@@ -119,6 +119,7 @@
   "message.lunex.portablescreen.failed_ip": "[PortableScreen] Registration failed due to IP address depletion.",
   "message.lunex.portablescreen.please_register": "[PortableScreen] Please right-click a router to register an IP address.",
   "message.lunex.portablescreen.registered": "[PortableScreen] Registration complete - IP: %s",
+  "message.lunex.private": "This is private. Its owner is %s.",
   "message.lunex.program_disk.disk_empty": "This disk is empty.",
   "message.lunex.program_disk.install_failed": "Installation failed. %s",
   "message.lunex.program_disk.installed_machine": "Installed program '%s' to the machine.",

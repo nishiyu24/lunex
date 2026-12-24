@@ -10,6 +10,7 @@ import com.nishiyu.lunex.common.item.PortableScreenItem;
 import com.nishiyu.lunex.common.item.ProgramDiskItem;
 import com.nishiyu.lunex.common.item.TabletItem;
 import com.nishiyu.lunex.common.registry.ModRegistries;
+import com.nishiyu.lunex.common.util.Ownership;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.common.block.RouterBlock;
 import net.minecraft.data.DataGenerator;
@@ -72,6 +73,7 @@ public class LunexLanguageProvider extends LanguageProvider {
         new TabletItem.Translations().gatherTranslations(this, locale);
         addMessages();
 
+        scanTranslatableFields(Ownership.class);
         scanTranslatableFields(RouterBlock.class);
         scanTranslatableFields(BioPrinterTranslations.class);
     }

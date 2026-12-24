@@ -2,16 +2,21 @@ package com.nishiyu.lunex.common.block;
 
 import com.nishiyu.lunex.common.registry.ModRegistries;
 
-import com.nishiyu.lunex.machine.frame.MainframeCore;
+import com.nishiyu.lunex.common.util.Ownership;
+import com.nishiyu.lunex.network.OperationAccess;
 import com.nishiyu.lunex.network.mcnet.IMCNetDevice.IMCNetBlock;
 import com.nishiyu.lunex.machine.menu.MachineMenus.MainframeOverviewMenu;
 import com.nishiyu.lunex.machine.menu.MachineMenus.SimpleMachineMenu;
+import com.nishiyu.lunex.script.machine.MachineConsole;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -24,6 +29,7 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 public class SimpleMachineBlock extends Block implements EntityBlock, IMCNetBlock {
 
@@ -136,33 +142,31 @@ public class SimpleMachineBlock extends Block implements EntityBlock, IMCNetBloc
         }
     }
 
+    /** 設置した人が持ち主になる（S-3。壊して置き直したときは、置き直した人）。 */
+    @Override
+    public void setPlacedBy(@NotNull Level level, @NotNull BlockPos pos, @NotNull BlockState state, @Nullable LivingEntity placer, @NotNull ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof SimpleMachineBlockEntity machine) {
+            Ownership.placedBy(machine.getCore().persistentData, placer);
+            machine.setChanged();
+        }
+    }
+
     @Override
     protected @NotNull InteractionResult useWithoutItem(@NotNull BlockState state, Level level, @NotNull BlockPos pos, @NotNull Player player, @NotNull BlockHitResult hitResult) {
-        if (!level.isClientSide()) {
-            if (state.getValue(ASSEMBLED)) {
-                if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
-                    // 画面を開いた人は、このマシンのワークスペースをエディタから読み書きできる（PL-6c）
-                    if (level.getBlockEntity(pos) instanceof SimpleMachineBlockEntity m)
-                        com.nishiyu.lunex.script.machine.MachineConsole.grantOnOpen(m, serverPlayer);
-                    serverPlayer.openMenu(new SimpleMenuProvider(
-                            (id, inventory, p) -> new MainframeOverviewMenu(id, inventory, pos),
-                            Component.literal("Mainframe Overview")
-                    ), pos);
-                }
-                return InteractionResult.CONSUME;
-            }
+        if (!(player instanceof ServerPlayer serverPlayer) || !(level.getBlockEntity(pos) instanceof SimpleMachineBlockEntity machine)) return InteractionResult.SUCCESS;
+        // ほかの親機の部品になっているなら、親機を開く
+        InteractionResult delegated = machine.delegateToMaster(level, player, hitResult);
+        if (delegated != null) return delegated;
+        if (!OperationAccess.mayUseOrTell(machine, serverPlayer)) return InteractionResult.CONSUME;
 
-            BlockEntity blockEntity = level.getBlockEntity(pos);
-            if (blockEntity instanceof SimpleMachineBlockEntity m) {
-                if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
-                    com.nishiyu.lunex.script.machine.MachineConsole.grantOnOpen(m, serverPlayer);
-                    serverPlayer.openMenu(new SimpleMenuProvider(
-                            (id, inventory, p) -> new SimpleMachineMenu(id, inventory, pos),
-                            Component.literal("Core Terminal")
-                    ), pos);
-                }
-            }
+        // 画面を開いた人は、このマシンのワークスペースをエディタから読み書きできる（PL-6c）
+        MachineConsole.grantOnOpen(machine, serverPlayer);
+        if (state.getValue(ASSEMBLED)) {
+            serverPlayer.openMenu(new SimpleMenuProvider((id, inventory, p) -> new MainframeOverviewMenu(id, inventory, pos), Component.literal("Mainframe Overview")), pos);
+            return InteractionResult.CONSUME;
         }
+        serverPlayer.openMenu(new SimpleMenuProvider((id, inventory, p) -> new SimpleMachineMenu(id, inventory, pos), Component.literal("Core Terminal")), pos);
         return InteractionResult.SUCCESS;
     }
 }

@@ -1,6 +1,7 @@
 package com.nishiyu.lunex.bio.entity;
 
 import com.nishiyu.lunex.common.registry.ModRegistries;
+import com.nishiyu.lunex.common.util.Ownership;
 
 import com.nishiyu.lunex.bio.entity.grid.GridMath;
 import com.nishiyu.lunex.bio.entity.grid.MobEnergyBuffer;
@@ -20,6 +21,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
@@ -100,7 +102,26 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
     public CustomBioMobEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
-        this.inventory = new SimpleContainer(Math.max(this.inventorySize, 0));
+        this.inventory = newInventory(this.inventorySize);
+    }
+
+    /**
+     * 開いたままのインベントリは、モブがいなくなる・作り直される・使えなくなると閉じる。アンロードした後にも取り出せると、
+     * 読み直したときにアイテムが増える。
+     */
+    private SimpleContainer newInventory(int size) {
+        return new SimpleContainer(Math.max(size, 0)) {
+            @Override
+            public boolean stillValid(@NotNull Player player) {
+                return CustomBioMobEntity.this.inventory == this && canBeUsedBy(player);
+            }
+        };
+    }
+
+    /** 設定画面とインベントリを使ってよいか: 生きていて、同じワールドにいて、非公開なら持ち主か管理者（S-3。距離は見ない）。 */
+    public boolean canBeUsedBy(Player player) {
+        return this.isAlive() && player.level() == this.level()
+                && (!(player instanceof ServerPlayer p) || Ownership.mayUse(this.getPersistentData(), p));
     }
 
     public static AttributeSupplier.Builder createBaseAttributes() {
@@ -244,7 +265,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
         this.traitManager.applyStatus(status);
 
         this.inventorySize = GridMath.inventorySize(invSize, this.isMechanical());
-        this.inventory = new SimpleContainer(Math.max(this.inventorySize, 0));
+        this.inventory = newInventory(this.inventorySize);
 
         Objects.requireNonNull(this.getAttribute(Attributes.MAX_HEALTH)).setBaseValue(status.maxHealth());
         this.setHealth((float) status.maxHealth());
@@ -665,7 +686,7 @@ public class CustomBioMobEntity extends PathfinderMob implements Merchant {
 
         int rawSize = tag.contains("InventorySize") ? tag.getInt("InventorySize") : this.inventorySize;
         this.inventorySize = GridMath.inventorySize(rawSize, this.isMechanical());
-        this.inventory = new SimpleContainer(Math.max(this.inventorySize, 0));
+        this.inventory = newInventory(this.inventorySize);
 
         if (tag.contains("Inventory") && this.inventorySize > 0) {
             this.inventory.fromTag(tag.getList("Inventory", 10), this.registryAccess());

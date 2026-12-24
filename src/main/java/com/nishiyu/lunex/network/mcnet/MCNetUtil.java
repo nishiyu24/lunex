@@ -4,6 +4,7 @@ import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConst
 import com.nishiyu.lunex.common.block.LANCableBlock;
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.util.LoadedChunks;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,8 +30,10 @@ public class MCNetUtil {
         return getConnectedDevices(level, startPos, 2048);
     }
 
+    /** LAN ケーブルでつながった機器の位置。使えるチャンクの中だけを探し、読み込みを始めない（S-3）。返す位置も、すべて使える。 */
     public static List<BlockPos> getConnectedDevices(Level level, BlockPos startPos, int maxNodes) {
         List<BlockPos> connectedDevices = new ArrayList<>();
+        if (!LoadedChunks.isLoaded(level, startPos)) return connectedDevices;
         Set<BlockPos> visited = new HashSet<>();
         Queue<BlockPos> queue = new LinkedList<>();
 
@@ -47,7 +50,7 @@ public class MCNetUtil {
             for (Direction dir : Direction.values()) {
                 BlockPos neighborPos = currentPos.relative(dir);
 
-                if (visited.contains(neighborPos)) continue;
+                if (visited.contains(neighborPos) || !LoadedChunks.isLoaded(level, neighborPos)) continue;
 
                 if (currentBlock instanceof LANCableBlock) {
                     LANCableBlock.CableState outState = level.getBlockState(currentPos).getValue(LANCableBlock.PROPERTY_BY_DIRECTION.get(dir));
@@ -82,7 +85,7 @@ public class MCNetUtil {
                         targetPos = sbe.masterPos;
                     }
 
-                    if (!connectedDevices.contains(targetPos)) {
+                    if (!connectedDevices.contains(targetPos) && LoadedChunks.isLoaded(level, targetPos)) {
                         connectedDevices.add(targetPos);
                     }
                 }

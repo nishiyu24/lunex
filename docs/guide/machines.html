@@ -30,6 +30,7 @@
       <li><a href="#boot">Boot a machine</a></li>
       <li><a href="#terminal">Terminal and editor</a>
       <ul>
+        <li><a href="#privacy">Private machines</a></li>
         <li><a href="#access">Workspace access</a></li>
       </ul></li>
       <li><a href="#targets">Targets and directions</a></li>
@@ -95,9 +96,18 @@
 <tr><td><code>/edit</code> or <code>/edit miner</code></td><td>Opens the boot program or a named file in the in-game editor for this machine.</td></tr>
 <tr><td><code>/help</code>, <code>/clear</code>, <code>/assemble</code>, <code>/exit</code></td><td>Runs a terminal command.</td></tr>
 <tr><td><code>/wipe</code></td><td>Stops the program and running lines, then clears the terminal.</td></tr>
+<tr><td><code>/private</code>, <code>/private on</code>, <code>/private off</code></td><td>Shows or changes who can use this machine. See <a href="#privacy">Private machines</a>.</td></tr>
 </tbody></table></div>
 
 <p>Up to four lines can stay active with waits or subscriptions. Exporting to a printer disk combines successful lines in a <code>MachineScript</code> class with a <code>Main</code> method.</p>
+
+<h3 id="privacy">Private machines</h3>
+
+<p>The player who places a machine owns it. A new machine is public, so anyone nearby can open it, run commands and change its programs. Type <code>/private on</code> to limit it to the owner, operators at level 2 or above and the single-player owner. This covers every part of an assembled mainframe. <code>/private off</code> makes it public again.</p>
+
+<p>A machine placed before this version has no owner. The first player to make it private becomes the owner. Privacy does not protect the block itself: another player can still break it. Screens on a private machine still accept input from everyone who can see them.</p>
+
+<p>The terminal, overview, probe and BioPrinter screens close when you walk out of reach.</p>
 
 <h3 id="ide">In-game editor</h3>
 
@@ -136,7 +146,7 @@
 
 <h3 id="access">Workspace access</h3>
 
-<p>Operators at level 2 or above and the single-player owner can edit workspaces. Other players must open the machine in game during the current server session. Opening another player’s private machine grants no access. If you see “You cannot edit this workspace” after a restart, open the machine in game again. The in-game editor also lists files on a dedicated server. The browser file list is available only when the client and server share a JVM, as in single-player or for the LAN host.</p>
+<p>Operators at level 2 or above and the single-player owner can edit workspaces. Other players must open the machine in game during the current server session. Other players cannot open a <a href="#privacy">private machine</a>, and making a machine private removes the access they had. After you open a machine once, you can edit its files from anywhere. Spectators cannot save. If you see “You cannot edit this workspace” after a restart, open the machine in game again. The in-game editor also lists files on a dedicated server. The browser file list is available only when the client and server share a JVM, as in single-player or for the LAN host.</p>
 
 <h2 id="targets">Targets and directions</h2>
 
@@ -363,9 +373,9 @@
 <div class="scroll"><table>
 <thead><tr><th>Operation</th><th>Behavior</th></tr></thead>
 <tbody>
-<tr><td><code>await Fetch(endpoint)</code></td><td>The machine handles <code>FetchRequest</code> and calls <code>Screen.SendFetchResponse(requestId, json)</code>. The client waits for a string until a response arrives or the screen closes.</td></tr>
+<tr><td><code>await Fetch(endpoint)</code></td><td>The machine handles <code>FetchRequest</code> and calls <code>Screen.SendFetchResponse(requestId, json)</code>. The client waits for a string until a response arrives or the screen closes. Only the player who asked receives the response, and only the first one counts.</td></tr>
 <tr><td><code>ScreenAction += (name, value) =&gt; { … };</code></td><td>Runs on a user action such as pressing a button.</td></tr>
-<tr><td><code>ServerEvent += (name, json) =&gt; { … };</code></td><td>Receives events sent with <code>Screen.BroadcastEvent</code>.</td></tr>
+<tr><td><code>ServerEvent += (name, json) =&gt; { … };</code></td><td>Receives events sent with <code>Screen.BroadcastEvent</code>. They reach only players who have the screen loaded nearby, hold it or wear it.</td></tr>
 </tbody></table></div>
 
 <p>The host checks the script first. Output and errors go to the client log. Scripts run at the end of the client tick on the main thread. Reopening a screen starts fresh.</p>
@@ -385,7 +395,7 @@
 <tr><td><code>Screen</code></td><td>Screen (<code>lunex:screen</code>)</td></tr>
 <tr><td><code>Speaker</code></td><td>Speaker (<code>lunex:speaker</code>)</td></tr>
 <tr><td><code>Fs</code></td><td>Machines receive <code>file</code> access to their own workspace. Paths containing <code>..</code>, <code>:</code> or <code>.lifespan</code> are rejected. <code>Fs.ReadFile</code> returns <code>null</code> for a file that is missing, not UTF-8 text or over 4 MiB. <code>Fs.SaveFile</code> returns <code>false</code> if it could not save, and the previous content stays. Each save waits for the disk, so a machine can make at most ten per tick. Save when a value changes, not every tick.</td></tr>
-<tr><td><code>Http</code></td><td>The <code>network</code> permission requires <code>enableHttpApi</code>. Only HTTP and HTTPS are supported, with a five-second timeout. Setting <code>httpAllowLocalIp</code> to false blocks local and LAN addresses.</td></tr>
+<tr><td><code>Http</code></td><td>The <code>network</code> permission requires <code>enableHttpApi</code>. Only HTTP and HTTPS are supported, with a five-second timeout. Local and LAN addresses are blocked, including after a redirect, unless <code>httpAllowLocalIp</code> is true. A request follows up to five redirects and never moves from HTTPS to HTTP.</td></tr>
 <tr><td><code>ChatReceived</code></td><td>The <code>chat</code> permission requires <code>enableChatEvent</code>, which is off by default. See <a href="#chat">Listen to chat</a>.</td></tr>
 <tr><td><code>Commands</code></td><td>The <code>command</code> permission requires the <code>HasCommandUpgrade</code> NBT flag. Commands run at level 4. There is currently no upgrade item.</td></tr>
 </tbody></table></div>

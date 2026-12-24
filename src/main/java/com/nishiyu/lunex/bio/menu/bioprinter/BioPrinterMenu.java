@@ -4,6 +4,7 @@ import com.nishiyu.lunex.common.registry.ModRegistries;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.BioPrinterBlockEntity;
+import com.nishiyu.lunex.network.OperationAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -15,6 +16,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.SlotItemHandler;
 import org.jetbrains.annotations.NotNull;
+
+import java.util.Objects;
 
 public class BioPrinterMenu extends AbstractContainerMenu {
     public final BioPrinterBlockEntity blockEntity;
@@ -82,6 +85,7 @@ public class BioPrinterMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return player.level().getBlockEntity(this.blockEntity.getBlockPos()) instanceof BioPrinterBlockEntity;
+        return !this.blockEntity.isRemoved()
+                && OperationAccess.canStayOpen(Objects.requireNonNull(this.blockEntity.getLevel()), this.blockEntity.getBlockPos(), ModRegistries.BIO_PRINTER_BLOCK.get(), player);
     }
 }

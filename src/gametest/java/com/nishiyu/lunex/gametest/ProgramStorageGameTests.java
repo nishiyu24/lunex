@@ -220,6 +220,14 @@ public class ProgramStorageGameTests {
         return tag;
     }
 
+    /** タブレットで設定画面を開いた人（ファイルも読み書きできる）。 */
+    private static ServerPlayer openWithTablet(GameTestHelper helper, CustomBioMobEntity mob) {
+        ServerPlayer player = TestPlayer.join(helper, mob.position().add(0, 0, 1.5)).player;
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistries.PROGRAMMER_TABLET.get()));
+        player.interactOn(mob, InteractionHand.MAIN_HAND);
+        return player;
+    }
+
     private static void mobCommand(ServerPlayer player, CustomBioMobEntity mob, String command, String arg) {
         CompoundTag tag = new CompoundTag();
         tag.putInt("entityId", mob.getId());
@@ -270,12 +278,11 @@ public class ProgramStorageGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void theMobFileManagerChangesOnlyTheChosenFile(GameTestHelper helper) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
         String ws = workspace("mob");
         try {
             CustomBioMobEntity mob = mob(helper, ws);
+            ServerPlayer player = openWithTablet(helper, mob);
             Map<String, String> before = seed(ws);
-            WorkspaceAccess.grant(player, ws);
             mobCommand(player, mob, "touch", "first");
             helper.assertTrue(Files.exists(folder(ws).resolve("first.cs")), "作った");
             onlyChanged(helper, ws, before, "first.cs");
@@ -387,12 +394,11 @@ public class ProgramStorageGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void theMobFileManagerRenamesDeletesAndExplains(GameTestHelper helper) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
         String ws = workspace("tab");
         try {
             CustomBioMobEntity mob = mob(helper, ws);
+            ServerPlayer player = openWithTablet(helper, mob);
             Map<String, String> before = seed(ws);
-            WorkspaceAccess.grant(player, ws);
             CompoundTag rename = new CompoundTag();
             rename.putInt("entityId", mob.getId());
             rename.putString("command", "rename");

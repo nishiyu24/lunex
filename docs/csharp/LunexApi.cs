@@ -533,12 +533,12 @@ namespace Lunex.MachineApi
         /// Links speakers to the screen and changes where its sound plays.</summary>
         public static bool LinkSpeakers(string target, string[] speakers) => throw null!;
 
-        /// <summary>クライアントからのfetchリクエストに対してレスポンス(JSON文字列など)を返します。
-        /// Answers a fetch request from a client (a JSON string, for example).</summary>
+        /// <summary>画面の Fetch に応答（JSON 文字列など）を返します。要求した人だけに、1 回だけ届きます。
+        /// Answers a Fetch from a screen (a JSON string, for example). Only the player who asked receives it, and only once.</summary>
         public static void SendFetchResponse(string requestId, string responsePayload) => throw null!;
 
-        /// <summary>指定したスクリーンの全クライアントへイベントをブロードキャストします。
-        /// Broadcasts an event to every client of the given screen.</summary>
+        /// <summary>指定したスクリーンを見ている人だけに、イベントを送ります。
+        /// Sends an event to everyone viewing the given screen.</summary>
         public static void BroadcastEvent(string target, string eventName, string payload) => throw null!;
     }
 

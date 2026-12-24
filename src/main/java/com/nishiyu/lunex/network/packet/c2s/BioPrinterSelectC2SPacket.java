@@ -1,7 +1,10 @@
 package com.nishiyu.lunex.network.packet.c2s;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.bio.menu.bioprinter.BioPrinterMenu;
+import com.nishiyu.lunex.common.block.BioPrinterBlockEntity;
+import com.nishiyu.lunex.network.ClientOperations;
+import com.nishiyu.lunex.network.ClientOperations.Target;
+import com.nishiyu.lunex.network.OperationAccess;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -32,10 +35,12 @@ public record BioPrinterSelectC2SPacket(int containerId, boolean trait, Resource
 
     public static void handle(BioPrinterSelectC2SPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player)) return;
-            if (!(player.containerMenu instanceof BioPrinterMenu menu) || menu.containerId != packet.containerId() || !menu.stillValid(player)) return;
-            if (packet.trait()) menu.blockEntity.toggleTrait(packet.id());
-            else menu.blockEntity.toggleBehavior(packet.id());
+            if (!(context.player() instanceof ServerPlayer player)
+                    || !ClientOperations.accepts(Target.BIO_PRINTER, packet.trait() ? "toggle_trait" : "toggle_behavior", packet.id().toString())) return;
+            BioPrinterBlockEntity printer = OperationAccess.bioPrinter(player, packet.containerId());
+            if (printer == null) return;
+            if (packet.trait()) printer.toggleTrait(packet.id());
+            else printer.toggleBehavior(packet.id());
         });
     }
 }

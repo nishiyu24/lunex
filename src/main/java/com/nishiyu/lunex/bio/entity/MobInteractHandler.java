@@ -2,6 +2,7 @@ package com.nishiyu.lunex.bio.entity;
 
 import com.nishiyu.lunex.common.item.TabletItem;
 import com.nishiyu.lunex.bio.menu.bioentity.BioEntitySettingsMenu;
+import com.nishiyu.lunex.common.util.Ownership;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,6 +22,7 @@ public class MobInteractHandler {
         if (stackInHand.getItem() instanceof TabletItem) {
             if (!player.isShiftKeyDown()) {
                 if (!mob.level().isClientSide && player instanceof ServerPlayer serverPlayer) {
+                    if (!mayUseOrTell(mob, serverPlayer)) return InteractionResult.CONSUME;
                     if (mob.workspaceId == null || mob.workspaceId.isEmpty()) {
                         mob.workspaceId = "biomob_" + mob.getUUID().toString().substring(0, 8);
                         WorkspaceManager.initializeWorkspace(mob.workspaceId);
@@ -61,8 +63,16 @@ public class MobInteractHandler {
         return InteractionResult.PASS; // 元の処理へパス
     }
 
-    /** モブのインベントリをチェスト型 UI で開く（サーバー側で呼ぶ）。 */
+    /** 非公開のモブを使ってよい人か。使えなければ、理由を画面の下に出す。 */
+    private static boolean mayUseOrTell(CustomBioMobEntity mob, ServerPlayer player) {
+        if (Ownership.mayUse(mob.getPersistentData(), player)) return true;
+        player.displayClientMessage(Ownership.refusal(mob.getPersistentData(), player), true);
+        return false;
+    }
+
+    /** モブのインベントリをチェスト型 UI で開く（サーバー側で呼ぶ）。非公開なら、持ち主と管理者だけ。 */
     public static void openInventory(CustomBioMobEntity mob, Player player) {
+        if (player instanceof ServerPlayer serverPlayer && !mayUseOrTell(mob, serverPlayer)) return;
         player.openMenu(new SimpleMenuProvider(
                 (id, playerInv, p) -> switch (mob.inventorySize) {
                     case 18 -> new ChestMenu(MenuType.GENERIC_9x2, id, playerInv, mob.inventory, 2);

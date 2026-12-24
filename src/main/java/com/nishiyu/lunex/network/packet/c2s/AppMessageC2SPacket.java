@@ -1,15 +1,17 @@
 package com.nishiyu.lunex.network.packet.c2s;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.network.mcnet.ScreenSessionManager;
 import com.nishiyu.lunex.network.packet.s2c.S2CPackets.AppMessageS2CPacket;
 import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
+import com.nishiyu.lunex.common.util.Ownership;
+import com.nishiyu.lunex.network.ClientOperations;
+import com.nishiyu.lunex.network.ClientOperations.Target;
+import com.nishiyu.lunex.network.OperationAccess;
 import com.nishiyu.lunex.network.ProgramPackets;
+import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.network.packet.s2c.S2CPackets.ErrorToastS2CPacket;
-import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
-import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import com.nishiyu.lunex.network.ProgramSync;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -17,15 +19,11 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public record AppMessageC2SPacket(String sessionId, String action, CompoundTag payload) implements CustomPacketPayload {
@@ -49,21 +47,18 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         });
     }
 
-    /** サーバーの主スレッドで、送ったプレイヤーとして処理する（GameTest からも呼ぶ）。 */
+    /** サーバーの主スレッドで、送ったプレイヤーとして処理する（GameTest からも呼ぶ）。受ける操作は {@link ClientOperations} にあるものだけ。 */
     public void handleFor(ServerPlayer player) {
+        if (action.equals("bio_mob_command")) { // 操作の名前は、値の中の command
+            handleBioMobCommand(player, payload);
+            return;
+        }
+        if (ClientOperations.accepts(Target.SCREEN, action, payload.getString("requestId"), payload.getString("endpoint"), payload.getString("json"))) {
+            ScreenSessionManager.handleFetchRequest(player, sessionId, payload.getString("requestId"), payload.getString("endpoint"), payload.getString("json"));
+            return;
+        }
+        if (!ClientOperations.accepts(Target.WORKSPACE, action)) return;
         switch (action) {
-            case "request_sync":
-                ScreenSessionManager.forceSyncToPlayer(player, sessionId);
-                break;
-            case "fetch_request":
-                ScreenSessionManager.handleFetchRequest(player, sessionId, payload.getString("requestId"), payload.getString("endpoint"), payload.getString("json"));
-                break;
-            case "machine_command":
-                handleMachineCommand(player, payload);
-                break;
-            case "bio_mob_command":
-                handleBioMobCommand(player, payload);
-                break;
             case "editor_request_program":
                 handleEditorRequest(player, payload, "file_content");
                 break;
@@ -82,170 +77,38 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             case "delete_program":
                 handleDeleteProgram(player, payload);
                 break;
-            case "broadcast_event":
-                PacketDistributor.sendToAllPlayers(new AppMessageS2CPacket(sessionId, "server_event", payload));
-                break;
         }
     }
 
-    private static String resolveWorkspaceId(ServerPlayer player, CompoundTag tag) {
-        if (tag.contains("workspaceId") && !tag.getString("workspaceId").isEmpty()) {
-            return tag.getString("workspaceId");
-        }
-        if (tag.contains("pos")) {
-            BlockPos pos = BlockPos.of(tag.getLong("pos"));
-            BlockEntity be = player.level().getBlockEntity(pos);
-            if (be instanceof SimpleMachineBlockEntity sm) {
-                if (sm.getCore().persistentData != null && sm.getCore().persistentData.contains("WorkspaceId")) {
-                    return sm.getCore().persistentData.getString("WorkspaceId");
-                }
-            }
-        }
-        if (tag.contains("entityId")) {
-            int entityId = tag.getInt("entityId");
-            if (player.level() instanceof net.minecraft.server.level.ServerLevel sl) {
-                net.minecraft.world.entity.Entity e = sl.getEntity(entityId);
-                if (e instanceof com.nishiyu.lunex.bio.entity.CustomBioMobEntity bio) {
-                    return bio.workspaceId != null && !bio.workspaceId.isEmpty() ? bio.workspaceId : "default";
-                }
-            }
-        }
-        return "default";
+    /** モブの設定画面に出す値。 */
+    private static void sendMobInfo(ServerPlayer player, CustomBioMobEntity mob) {
+        CompoundTag data = mob.getPersistentData();
+        CompoundTag info = new CompoundTag();
+        info.putString("programName", mob.programName != null ? mob.programName : "");
+        if (data.contains("LastError")) info.putString("lastError", data.getString("LastError"));
+        info.putBoolean("private", Ownership.isPrivate(data));
+        info.putString("owner", Ownership.ownerName(data, player.getServer()));
+        info.putBoolean("DebugLog", data.getBoolean("DebugLog"));
+        PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "bio_info_sync", info));
     }
 
-    private void handleMachineCommand(ServerPlayer player, CompoundTag tag) {
-        BlockPos pos = BlockPos.of(tag.getLong("pos"));
-        String cmd = tag.getString("command").toLowerCase();
-        String arg = tag.getString("arg");
-
-        Level level = player.level();
-        BlockEntity be = level.getBlockEntity(pos);
-
-        if (be instanceof SimpleMachineBlockEntity master) {
-            if (master.getCore().persistentData.getBoolean("IsPrivateMode")) {
-                if (master.getCore().persistentData.contains("OwnerUUID")) {
-                    if (!master.getCore().persistentData.getUUID("OwnerUUID").equals(player.getUUID())) {
-                        player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] You do not have permission to modify this machine.§r"), true);
-                        return;
-                    }
-                }
-            }
-
-            switch (cmd) {
-                case "sync_router":
-                    master.sync();
-                    break;
-                case "boot":
-                    master.getCore().setRunning(true);
-                    master.setChanged();
-                    master.sync();
-                    break;
-                case "stop":
-                case "kill":
-                    master.getCore().setRunning(false);
-                    master.setChanged();
-                    master.sync();
-                    break;
-                case "reboot":
-                    if (master.getCore().script() != null) master.getCore().script().reboot("");
-                    master.setChanged();
-                    master.sync();
-                    break;
-                case "label":
-                    master.getCore().setMachineLabel(arg.startsWith("set ") ? arg.substring(4).trim() : (arg.equals("clear") ? "" : master.getCore().getMachineLabel()));
-                    break;
-                case "toggle_private":
-                    master.getCore().persistentData.putBoolean("IsPrivateMode", Boolean.parseBoolean(arg));
-                    master.setChanged();
-                    master.sync();
-                    break;
-                case "show_error":
-                    if (master.getCore().persistentData.contains("LastError")) {
-                        String errMsg = master.getCore().persistentData.getString("LastError");
-                        PacketDistributor.sendToPlayer(player, new ErrorToastS2CPacket(errMsg));
-                    } else {
-                        player.displayClientMessage(net.minecraft.network.chat.Component.literal("§a[System] No recent errors found.§r"), true);
-                    }
-                    break;
-                case "clear_error":
-                    master.getCore().persistentData.remove("LastError");
-                    master.setChanged();
-                    player.displayClientMessage(net.minecraft.network.chat.Component.literal("§e[System] Error history cleared.§r"), true);
-                    break;
-                case "update_dhcp":
-                    if (master.isMainframeMaster && master.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
-                        String[] updateParts = arg.split("\\|");
-                        if (updateParts.length >= 2) {
-                            String mac = updateParts[0];
-                            String ip = updateParts[1];
-                            String port = updateParts.length >= 3 ? updateParts[2] : "";
-
-                            CompoundTag leases = master.getCore().persistentData.contains("DHCPLeases") ? master.getCore().persistentData.getCompound("DHCPLeases") : new CompoundTag();
-                            leases.putString(mac, ip);
-                            master.getCore().persistentData.put("DHCPLeases", leases);
-
-                            CompoundTag pfTag = master.getCore().persistentData.contains("PortForwards") ? master.getCore().persistentData.contains("PortForwards") ? master.getCore().persistentData.getCompound("PortForwards") : new CompoundTag() : new CompoundTag();
-                            if (!port.isEmpty()) {
-                                pfTag.putString(port, ip);
-                            }
-                            master.getCore().persistentData.put("PortForwards", pfTag);
-
-                            master.setChanged();
-                            master.sync();
-                        }
-                    }
-                    break;
-                case "remove_dhcp":
-                    if (!arg.isEmpty() && master.isMainframeMaster && master.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
-                        CompoundTag leases = master.getCore().persistentData.contains("DHCPLeases") ? master.getCore().persistentData.getCompound("DHCPLeases") : new CompoundTag();
-                        String ipToRemove = leases.getString(arg);
-                        leases.remove(arg);
-                        master.getCore().persistentData.put("DHCPLeases", leases);
-
-                        if (!ipToRemove.isEmpty()) {
-                            CompoundTag pfTag = master.getCore().persistentData.contains("PortForwards") ? master.getCore().persistentData.getCompound("PortForwards") : new CompoundTag();
-                            List<String> keysToRemove = new ArrayList<>();
-                            for (String p : pfTag.getAllKeys()) {
-                                if (pfTag.getString(p).equals(ipToRemove)) {
-                                    keysToRemove.add(p);
-                                }
-                            }
-                            for (String p : keysToRemove) {
-                                pfTag.remove(p);
-                            }
-                            master.getCore().persistentData.put("PortForwards", pfTag);
-                        }
-                        master.setChanged();
-                        master.sync();
-                    }
-                    break;
-                case "set_wan_target":
-                    if (master.isMainframeMaster && master.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
-                        master.getCore().persistentData.putString("WAN_Target", arg);
-                        master.setChanged();
-                        master.sync();
-                    }
-                    break;
-            }
-        }
+    /** 開いている画面に隠れないように、通知で知らせる。 */
+    private static void toast(ServerPlayer player, String en, String ja) {
+        PacketDistributor.sendToPlayer(player, new ErrorToastS2CPacket(player.clientInformation().language().equals("ja_jp") ? ja : en));
     }
 
     /** モブのワークスペースのファイルを読み書きする操作。 */
     private static final java.util.Set<String> FILE_COMMANDS = java.util.Set.of("sync_files", "touch", "rm", "rename", "create_grid_sample");
 
     private void handleBioMobCommand(ServerPlayer player, CompoundTag tag) {
-        int entityId = tag.getInt("entityId");
-        String act = tag.getString("command").toLowerCase();
+        String act = tag.getString("command");
         String dat = tag.getString("arg");
+        if (!ClientOperations.accepts(Target.MOB, act, dat, tag.getString("to"))) return;
 
-        net.minecraft.world.entity.Entity entity = null;
-        if (player.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            entity = serverLevel.getEntity(entityId);
-        }
-
-        if (entity instanceof com.nishiyu.lunex.bio.entity.CustomBioMobEntity bioMob) {
+        CustomBioMobEntity bioMob = OperationAccess.mob(player, tag.getInt("entityId"));
+        if (bioMob != null) {
             String wsId = bioMob.workspaceId != null && !bioMob.workspaceId.isEmpty() ? bioMob.workspaceId : "biomob_" + bioMob.getUUID().toString().substring(0, 8);
-            // ワークスペースのファイルの操作は、読み書きできる人だけ（PL-6c。設定画面をタブレットで開くと読み書きできる）
+            // ファイルの操作は、読み書きできる人だけ（PL-6c。設定画面をタブレットで開くと読み書きできる）
             if (FILE_COMMANDS.contains(act) && !com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, wsId)) {
                 player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] You cannot edit this mob's files. Open its settings with a tablet first.§r"), true);
                 return;
@@ -253,32 +116,23 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
 
             switch (act) {
                 case "request_bio_info":
-                    CompoundTag infoTag = new CompoundTag();
-                    infoTag.putString("programName", bioMob.programName != null ? bioMob.programName : "");
-                    if (bioMob.getPersistentData().contains("LastError")) {
-                        infoTag.putString("lastError", bioMob.getPersistentData().getString("LastError"));
+                    sendMobInfo(player, bioMob);
+                    break;
+
+                case "set_private": {
+                    boolean on = Boolean.parseBoolean(dat);
+                    if (!Ownership.setPrivate(bioMob.getPersistentData(), player, on)) {
+                        toast(player, "Only the owner (" + Ownership.ownerName(bioMob.getPersistentData(), player.getServer()) + ") or an operator can change this.",
+                                "変えられるのは、持ち主（" + Ownership.ownerName(bioMob.getPersistentData(), player.getServer()) + "）と OP だけです。");
+                    } else if (on) {
+                        com.nishiyu.lunex.network.WorkspaceAccess.revokeOthers(wsId, Ownership.owner(bioMob.getPersistentData()));
                     }
-                    infoTag.putBoolean("PrivateMode", bioMob.getPersistentData().getBoolean("PrivateMode"));
-                    infoTag.putBoolean("DebugLog", bioMob.getPersistentData().getBoolean("DebugLog"));
-
-                    PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket(this.sessionId(), "bio_info_sync", infoTag));
+                    sendMobInfo(player, bioMob); // 画面の表示は、サーバーの値に合わせる
                     break;
-
-                case "toggle_private":
-                    boolean curPriv = bioMob.getPersistentData().getBoolean("PrivateMode");
-                    bioMob.getPersistentData().putBoolean("PrivateMode", !curPriv);
-                    break;
+                }
                 case "toggle_debug":
                     boolean curDebug = bioMob.getPersistentData().getBoolean("DebugLog");
                     bioMob.getPersistentData().putBoolean("DebugLog", !curDebug);
-                    break;
-                case "show_error":
-                    if (bioMob.getPersistentData().contains("LastError")) {
-                        String errMsg = bioMob.getPersistentData().getString("LastError");
-                        PacketDistributor.sendToPlayer(player, new ErrorToastS2CPacket(errMsg));
-                    } else {
-                        player.displayClientMessage(net.minecraft.network.chat.Component.literal("§a[System] No recent errors found.§r"), true);
-                    }
                     break;
                 case "clear_error":
                     bioMob.getPersistentData().remove("LastError");
@@ -315,12 +169,6 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                 case "wipe_memory":
                     if (bioMob.script() != null) bioMob.script().wipe();
                     player.displayClientMessage(net.minecraft.network.chat.Component.literal("§e[System] Mob memory wiped successfully.§r"), true);
-                    break;
-                case "set_startup":
-                    bioMob.programName = dat;
-                    break;
-                case "clear_startup":
-                    bioMob.programName = "";
                     break;
                 case "boot":
                 case "reboot": {
@@ -395,16 +243,11 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         return status == null ? reason : status.message(player.clientInformation().language().equals("ja_jp"));
     }
 
-    /** {@code ワークスペース/名前}（位置・エンティティ・ID の指定がなければ先頭の区切りをワークスペースとして読む）。 */
-    private static String[] resolveProgram(ServerPlayer player, CompoundTag tag) {
-        String pName = tag.getString("programName");
-        String wsId = resolveWorkspaceId(player, tag);
-        if (!tag.contains("pos") && !tag.contains("workspaceId") && pName.contains("/")) {
-            int idx = pName.indexOf("/");
-            wsId = pName.substring(0, idx);
-            pName = pName.substring(idx + 1);
-        }
-        return new String[]{wsId, pName};
+    /** {@code programName} の {@code ワークスペース/名前} を分ける。区切りがなければ、ワークスペースは空（どこも指さない）。 */
+    private static String[] resolveProgram(CompoundTag tag) {
+        String name = tag.getString("programName");
+        int slash = name.indexOf('/');
+        return slash < 0 ? new String[]{"", name} : new String[]{name.substring(0, slash), name.substring(slash + 1)};
     }
 
     /** 共有 AI の定義（PE-5）のワークスペース。ワールドのフォルダ {@code lunex_ai} に読み書きし、保存・削除は権限 2 だけ。 */
@@ -418,7 +261,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
 
     /** 1 つのファイルの内容と版。読ませない・読めないときは、理由を {@code error} に入れる（空の内容にしない。S-1）。 */
     public static CompoundTag contentReply(ServerPlayer player, CompoundTag tag) {
-        String[] target = resolveProgram(player, tag);
+        String[] target = resolveProgram(tag);
         boolean ai = isAiWorkspace(target);
         CompoundTag reply = new CompoundTag();
         reply.putString("programName", target[1]);
@@ -461,14 +304,13 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         String status = "rejected";
         String revision = "";
         String reason = "permission";
-        if (com.nishiyu.lunex.script.ai.AiDefinitions.FOLDER.equals(ws)) {
-            if (player.hasPermissions(2)) {
-                com.nishiyu.lunex.script.ai.AiDefinitions.SaveResult r = com.nishiyu.lunex.script.ai.AiDefinitions.saveWorldFiles(player.getServer(), changes);
-                status = r.status();
-                revision = r.revision();
-                reason = r.reason();
-            }
-        } else if (com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, ws)) {
+        boolean allowed = com.nishiyu.lunex.network.WorkspaceAccess.canWrite(player, ws);
+        if (allowed && com.nishiyu.lunex.script.ai.AiDefinitions.FOLDER.equals(ws)) {
+            com.nishiyu.lunex.script.ai.AiDefinitions.SaveResult r = com.nishiyu.lunex.script.ai.AiDefinitions.saveWorldFiles(player.getServer(), changes);
+            status = r.status();
+            revision = r.revision();
+            reason = r.reason();
+        } else if (allowed) {
             ProgramSync.SaveResult r = ProgramSync.saveAll(ws, changes);
             status = r.status().name().toLowerCase(java.util.Locale.ROOT);
             revision = r.revision();
@@ -483,7 +325,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
     }
 
     private void handleSyncProgram(ServerPlayer player, CompoundTag tag) {
-        String[] target = resolveProgram(player, tag);
+        String[] target = resolveProgram(tag);
         String base = tag.contains("baseRevision") ? tag.getString("baseRevision") : null;
         String status, revision, reason;
         String code = ProgramPackets.text(tag, "code");
@@ -491,17 +333,15 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             status = "rejected";
             revision = "";
             reason = "bad_request";
-        } else if (isAiWorkspace(target)) {
-            com.nishiyu.lunex.script.ai.AiDefinitions.SaveResult r = player.hasPermissions(2)
-                    ? com.nishiyu.lunex.script.ai.AiDefinitions.saveWorldFile(player.getServer(), target[1], code, base)
-                    : new com.nishiyu.lunex.script.ai.AiDefinitions.SaveResult("rejected", "", "permission");
-            status = r.status();
-            revision = r.revision();
-            reason = r.reason();
-        } else if (!com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, target[0])) {
+        } else if (!com.nishiyu.lunex.network.WorkspaceAccess.canWrite(player, target[0])) {
             status = "rejected";
             revision = "";
             reason = "permission";
+        } else if (isAiWorkspace(target)) {
+            com.nishiyu.lunex.script.ai.AiDefinitions.SaveResult r = com.nishiyu.lunex.script.ai.AiDefinitions.saveWorldFile(player.getServer(), target[1], code, base);
+            status = r.status();
+            revision = r.revision();
+            reason = r.reason();
         } else {
             ProgramSync.SaveResult result = ProgramSync.save(target[0], target[1], code, base);
             status = result.status().name().toLowerCase(java.util.Locale.ROOT);
@@ -529,10 +369,10 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
 
     /** 消して、結果を返す（PI-1。形は保存の結果と同じ）。消してよい人は保存するときと同じ。 */
     public static CompoundTag deleteReply(ServerPlayer player, CompoundTag tag) {
-        String[] target = resolveProgram(player, tag);
+        String[] target = resolveProgram(tag);
         boolean ai = isAiWorkspace(target);
         String reason = "";
-        if (!(ai ? player.hasPermissions(2) : com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, target[0]))) {
+        if (!com.nishiyu.lunex.network.WorkspaceAccess.canWrite(player, target[0])) {
             reason = "permission";
         } else if (ai) {
             WorkspaceFiles.Result r = com.nishiyu.lunex.script.ai.AiDefinitions.deleteWorldFile(player.getServer(), target[1]);

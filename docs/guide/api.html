@@ -264,8 +264,8 @@
 <tr><th scope="row"><code>void ClearScreen(string target)</code></th><td>Clears everything shown on this screen.</td></tr>
 <tr><th scope="row"><code>void SetLODColor(string target, int argbColor)</code></th><td>Sets the plain color shown when the screen is far away.</td></tr>
 <tr><th scope="row"><code>bool LinkSpeakers(string target, string[] speakers)</code></th><td>Links speakers to the screen and changes where its sound plays.</td></tr>
-<tr><th scope="row"><code>void SendFetchResponse(string requestId, string responsePayload)</code></th><td>Answers a fetch request from a client (a JSON string, for example).</td></tr>
-<tr><th scope="row"><code>void BroadcastEvent(string target, string eventName, string payload)</code></th><td>Broadcasts an event to every client of the given screen.</td></tr>
+<tr><th scope="row"><code>void SendFetchResponse(string requestId, string responsePayload)</code></th><td>Answers a Fetch from a screen (a JSON string, for example). Only the player who asked receives it, and only once.</td></tr>
+<tr><th scope="row"><code>void BroadcastEvent(string target, string eventName, string payload)</code></th><td>Sends an event to everyone viewing the given screen.</td></tr>
 </tbody></table></div>
 <h3 id="machine-speaker">Speaker</h3>
 <p>Requires a <a href="machines.html#apis">Speaker part</a>.</p>

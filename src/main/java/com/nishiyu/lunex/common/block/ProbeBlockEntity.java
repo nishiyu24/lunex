@@ -83,7 +83,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
         IEnergyStorage wrappedEnergyStorage = processEnergy ? new MainframeCapabilityHandler.ProbeEnergyStorageWrapper(master.energyStorage, be) : null;
 
         for (Direction dir : Direction.values()) {
-            BlockEntity neighbor = level.getBlockEntity(pos.relative(dir));
+            BlockEntity neighbor = LoadedChunks.blockEntity(level, pos.relative(dir));
             if (neighbor == null || neighbor instanceof IMainframePart) continue;
 
             if (processItem && wrappedItemStorage != null) {
@@ -179,7 +179,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
     @Nullable
     public <T> T getExtensionCapability(ResourceLocation extensionId) {
         if (this.mainframeMasterPos != null && this.level != null) {
-            BlockEntity masterBe = this.level.getBlockEntity(this.mainframeMasterPos);
+            BlockEntity masterBe = LoadedChunks.blockEntity(this.level, this.mainframeMasterPos);
             if (masterBe instanceof SimpleMachineBlockEntity master && master.isMainframeMaster) {
                 IMainframeExtension ext = master.getExtension(extensionId);
                 if (ext != null) return (T) ext.getCapabilityInstance();
@@ -208,7 +208,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
         CompoundTag data = this.getPersistentData();
         if (data.contains("RouterPos")) {
             BlockPos routerPos = BlockPos.of(data.getLong("RouterPos"));
-            BlockEntity be = this.level.getBlockEntity(routerPos);
+            BlockEntity be = LoadedChunks.blockEntity(this.level, routerPos);
             if (be instanceof SimpleMachineBlockEntity master) {
                 // ★修正: getCore() 経由に変更
                 if (master.getCore().virtualStorage != null) {
@@ -223,7 +223,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
         CompoundTag data = this.getPersistentData();
         if (data.contains("RouterPos")) {
             BlockPos routerPos = BlockPos.of(data.getLong("RouterPos"));
-            BlockEntity be = this.level.getBlockEntity(routerPos);
+            BlockEntity be = LoadedChunks.blockEntity(this.level, routerPos);
             if (be instanceof SimpleMachineBlockEntity master) {
                 // ★修正: getCore() 経由に変更
                 if (master.getCore().virtualStorage != null) {
@@ -242,14 +242,8 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
             CompoundTag data = this.getPersistentData();
             if (data.contains("RouterPos")) {
                 BlockPos routerPos = BlockPos.of(data.getLong("RouterPos"));
-                if (this.level.isLoaded(routerPos)) {
-                    BlockEntity be = this.level.getBlockEntity(routerPos);
-                    if (be instanceof SimpleMachineBlockEntity master) {
-                        // ★修正: getCore() 経由に変更
-                        if (master.getCore().virtualStorage != null) {
-                            master.getCore().virtualStorage.removeDeviceNode(this.getBlockPos());
-                        }
-                    }
+                if (LoadedChunks.blockEntity(this.level, routerPos) instanceof SimpleMachineBlockEntity master && master.getCore().virtualStorage != null) {
+                    master.getCore().virtualStorage.removeDeviceNode(this.getBlockPos());
                 }
             }
         }

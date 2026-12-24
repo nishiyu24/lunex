@@ -2,6 +2,7 @@ package com.nishiyu.lunex.machine.menu;
 
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.block.PrinterBlockEntity;
+import com.nishiyu.lunex.network.OperationAccess;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -27,10 +28,12 @@ public final class MachineMenus {
     public static class SimpleMachineMenu extends AbstractContainerMenu {
 
         public final BlockPos blockPos;
+        private final Level level;
 
         public SimpleMachineMenu(int containerId, Inventory playerInventory, BlockPos pos) {
-            super(ModRegistries.SIMPLE_MACHINE_MENU.get(), containerId); // レジストリに合わせて変更してください
+            super(ModRegistries.SIMPLE_MACHINE_MENU.get(), containerId);
             this.blockPos = pos;
+            this.level = playerInventory.player.level();
         }
 
         @Override
@@ -40,8 +43,7 @@ public final class MachineMenus {
 
         @Override
         public boolean stillValid(Player player) {
-            // プレイヤーがブロックから離れすぎていないかチェック
-            return player.distanceToSqr(this.blockPos.getX() + 0.5, this.blockPos.getY() + 0.5, this.blockPos.getZ() + 0.5) <= 64.0;
+            return OperationAccess.canStayOpen(level, blockPos, ModRegistries.SIMPLE_MACHINE.get(), player);
         }
     }
 
@@ -116,7 +118,7 @@ public final class MachineMenus {
 
         @Override
         public boolean stillValid(@NotNull Player player) {
-            return stillValid(net.minecraft.world.inventory.ContainerLevelAccess.create(level, masterPos), player, ModRegistries.SIMPLE_MACHINE.get());
+            return OperationAccess.canStayOpen(level, masterPos, ModRegistries.SIMPLE_MACHINE.get(), player);
         }
     }
 
@@ -146,7 +148,7 @@ public final class MachineMenus {
 
         @Override
         public boolean stillValid(@NotNull Player player) {
-            return stillValid(net.minecraft.world.inventory.ContainerLevelAccess.create(level, pos), player, ModRegistries.PROBE_BLOCK.get());
+            return OperationAccess.canStayOpen(level, pos, ModRegistries.PROBE_BLOCK.get(), player);
         }
     }
 
@@ -233,7 +235,7 @@ public final class MachineMenus {
 
         @Override
         public boolean stillValid(@NotNull Player player) {
-            return stillValid(net.minecraft.world.inventory.ContainerLevelAccess.create(Objects.requireNonNull(blockEntity.getLevel()), blockEntity.getBlockPos()), player, ModRegistries.PRINTER.get());
+            return OperationAccess.canStayOpen(Objects.requireNonNull(blockEntity.getLevel()), blockEntity.getBlockPos(), ModRegistries.PRINTER.get(), player);
         }
     }
 

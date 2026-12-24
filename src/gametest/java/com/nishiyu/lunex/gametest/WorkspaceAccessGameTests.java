@@ -4,9 +4,9 @@ import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.bio.entity.ModBehaviors;
-import com.nishiyu.lunex.bio.entity.MobInteractHandler;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
+import com.nishiyu.lunex.common.util.Ownership;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.network.ProgramPackets;
 import com.nishiyu.lunex.network.ProgramSync;
@@ -156,16 +156,17 @@ public class WorkspaceAccessGameTests {
         CustomBioMobEntity mob = helper.spawn(ModRegistries.CUSTOM_BIO_MOB.get(), new Vec3(3.5, 2, 3.5));
         mob.initializeMob(List.of(), List.of(), List.of(ModBehaviors.MECHANICAL.getId()), 0, BioMobGenerator.calculateStatus(Map.of(), List.of()));
         mob.workspaceId = workspace("mob");
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        TestPlayer p = TestPlayer.join(helper, Vec3.atBottomCenterOf(helper.absolutePos(POS.south(2))));
+        ServerPlayer player = p.player;
 
-        send(player, "bio_mob_command", mobCommand(mob, "touch", "first"));
+        p.send(new AppMessageC2SPacket("global", "bio_mob_command", mobCommand(mob, "touch", "first")));
         helper.assertTrue(ProgramSync.read(mob.workspaceId, "first.cs").text().isEmpty(), "開く前はファイルを作れない");
 
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistries.PROGRAMMER_TABLET.get()));
-        quietly(() -> MobInteractHandler.handleInteract(mob, player, InteractionHand.MAIN_HAND));
+        player.interactOn(mob, InteractionHand.MAIN_HAND);
         helper.assertTrue(WorkspaceAccess.canEdit(player, mob.workspaceId), "タブレットで設定画面を開くと読み書きできる");
 
-        send(player, "bio_mob_command", mobCommand(mob, "touch", "first"));
+        p.send(new AppMessageC2SPacket("global", "bio_mob_command", mobCommand(mob, "touch", "first")));
         helper.assertTrue(ProgramSync.read(mob.workspaceId, "first.cs").text().equals(ScriptEditorService.template(HostKind.MOB)),
                 "拡張子のない新しいファイルは .cs で、モブのひな形が入る");
         helper.succeed();
@@ -188,8 +189,7 @@ public class WorkspaceAccessGameTests {
         BlockPos other = POS.east(2);
         helper.setBlock(other, ModRegistries.SIMPLE_MACHINE.get());
         SimpleMachineBlockEntity priv = (SimpleMachineBlockEntity) helper.getBlockEntity(other);
-        priv.getCore().persistentData.putBoolean("IsPrivateMode", true);
-        priv.getCore().persistentData.putUUID("OwnerUUID", UUID.randomUUID());
+        Ownership.setPrivate(priv.getCore().persistentData, helper.makeMockServerPlayerInLevel(), true);
         BlockPos abs2 = helper.absolutePos(other);
         quietly(() -> helper.getLevel().getBlockState(abs2).useWithoutItem(helper.getLevel(), player, new BlockHitResult(Vec3.atCenterOf(abs2), Direction.UP, abs2, false)));
         helper.assertTrue(!WorkspaceAccess.canEdit(player, MachineConsole.ensureWorkspace(priv)), "他人の個人用のマシンは開いても読み書きできない");
