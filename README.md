@@ -55,7 +55,7 @@ Native support for HTTP requests and WebSocket connections.
 Parse JSON and TXT files directly in-game for real-time data synchronization with external APIs and servers.
 
 **Developer-Friendly Environment**  
-- In-game editor for machine programs, screens, mob programs and shared AIs: syntax colors, checks as you type, drafts and conflict-safe saving  
+- In-game editor for machine programs, screens, mob programs and shared AIs: drag-and-drop blocks or text, syntax colors, checks as you type, drafts and conflict-safe saving  
 - Browser editor (Monaco) with code completion, a block view and integrated API documentation  
 - Templates included for quick start  
 - `async` / `await` and events instead of busy loops; every script runs within a per-tick instruction budget, so a runaway loop does not freeze the server

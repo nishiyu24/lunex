@@ -20,7 +20,7 @@ class IdeGateTest {
     /** 頁と編集の層は、ゲームの画面なしで試せる（Minecraft の描画・入力・画面に触らない）。 */
     @Test
     void onlyTheScreenTouchesTheClient() throws IOException {
-        for (Class<?> c : List.of(IdePage.class, CodeEditor.class, CodeEdits.class, Highlighter.class, IdeUi.class, IdeText.class, IdeTarget.class, EditorController.class)) {
+        for (Class<?> c : List.of(IdePage.class, CodeEditor.class, CodeEdits.class, Highlighter.class, IdeUi.class, BlockSurface.class, BlockHtml.class, IdeText.class, IdeTarget.class, EditorController.class)) {
             try (InputStream in = c.getResourceAsStream(c.getSimpleName() + ".class")) {
                 String constants = new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
                 for (String banned : List.of("net/minecraft/client/", "com/nishiyu/enderframelib/", "io/github/bulixengine/common/", "io/github/bulixengine/core/")) {
@@ -48,7 +48,7 @@ class IdeGateTest {
         Matcher m = Pattern.compile("\\sid=\"([^\"]+)\"").matcher(html);
         java.util.Set<String> ids = new java.util.HashSet<>();
         while (m.find()) assertTrue(ids.add(m.group(1)), "重なる id: " + m.group(1));
-        assertTrue(ids.containsAll(List.of("save", "undo", "redo", "blocks", "delete", "close", "files", "places", "code", "gutter", "scroll", "problems", "message", "caret")), ids.toString());
+        assertTrue(ids.containsAll(List.of("save", "undo", "redo", "browser", "mode-text", "mode-both", "mode-blocks", "surface", "palette", "delete", "close", "files", "places", "code", "gutter", "scroll", "problems", "message", "caret")), ids.toString());
         assertFalse(html.contains("<script") || html.contains("http://") || html.contains("https://"));
     }
 }

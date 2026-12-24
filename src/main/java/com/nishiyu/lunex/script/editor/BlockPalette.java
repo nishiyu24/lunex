@@ -57,7 +57,41 @@ public final class BlockPalette {
         }
     }
 
+    /** パレットの項目を置く所。 */
+    public enum Place { ANY, STATEMENT, EXPRESSION }
+
     private BlockPalette() {
+    }
+
+    /** 探す: 空白で区切った語をすべて含み、{@code place} に置ける項目（順はそのまま。PI-2）。言葉の見出しは {@code japanese} の言語のものを見る。 */
+    public static List<Item> find(List<Item> items, String query, Place place, boolean japanese) {
+        String[] words = query.strip().toLowerCase(Locale.ROOT).split("\\s+");
+        return items.stream().filter(i -> switch (place) {
+            case ANY -> true;
+            case STATEMENT -> i.statement() != null;
+            case EXPRESSION -> i.expression() != null;
+        }).filter(i -> {
+            String text = (i.label() + " " + i.heading(japanese) + " " + i.group() + " " + groupTitle(i.group(), japanese) + " "
+                    + (japanese ? i.doc().ja() : i.doc().en()) + " " + i.signature()).toLowerCase(Locale.ROOT);
+            for (String w : words) if (!text.contains(w)) return false;
+            return true;
+        }).toList();
+    }
+
+    /** 見出しの言葉（名前空間・型の名前はそのまま）。 */
+    public static String groupTitle(String group, boolean japanese) {
+        return switch (group) {
+            case "own" -> japanese ? "自作ブロック" : "My blocks";
+            case "control" -> japanese ? "制御" : "Control";
+            case "variable" -> japanese ? "変数" : "Variables";
+            case "function" -> japanese ? "関数" : "Functions";
+            case "event" -> japanese ? "イベント" : "Events";
+            case "value" -> japanese ? "値" : "Values";
+            case "operator" -> japanese ? "演算" : "Operators";
+            case "console" -> japanese ? "記録" : "Console";
+            case "global" -> japanese ? "全体" : "Global";
+            default -> group;
+        };
     }
 
     public static List<Item> build(List<ScriptLedger.CatalogEntry> catalog, Declarations decls) {

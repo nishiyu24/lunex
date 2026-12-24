@@ -13,6 +13,7 @@ import io.github.bulixengine.web.Document;
 import io.github.bulixengine.web.Element;
 import io.github.bulixengine.web.Event;
 import io.github.bulixengine.web.EventTarget;
+import io.github.bulixengine.web.HTMLElement;
 import io.github.bulixengine.web.HTMLInputElement;
 import io.github.bulixengine.web.KeyboardEvent;
 import io.github.bulixengine.web.Node;
@@ -40,13 +41,22 @@ final class IdePage {
 
     /** 頁の外へ頼むこと。 */
     interface Shell {
-        /** ブロックの編集（PI-2 まではブラウザ）で開く。ブラウザのエディタが止めてあれば false。 */
+        /** ブラウザのエディタで開く。ブラウザのエディタが止めてあれば false。 */
         boolean openInBrowser(String workspace, String path);
 
         /** クリップボードに入れる（公開の DOM にはまだ口がない）。 */
         void copy(String text);
 
         void close();
+    }
+
+    /** 文書の見せ方（{@code .cs} のほかは、いつも文字だけ）。 */
+    enum Mode { TEXT, BOTH, BLOCKS }
+
+    /** 画面を閉じても残す見せ方（ゲームを終えるまで）。 */
+    static final class Prefs {
+        Mode mode = Mode.TEXT;
+        final BlockSurface.Prefs blocks = new BlockSurface.Prefs();
     }
 
     private static final int MAX_PROBLEMS = 200;
@@ -59,6 +69,8 @@ final class IdePage {
     private final Shell shell;
     private final Locale locale;
     private final CodeEditor code;
+    private final BlockSurface blocks;
+    private final Prefs prefs;
 
     private boolean alive = true;
     /** 表示している置き場所。 */
@@ -74,13 +86,14 @@ final class IdePage {
     private Runnable bannerYes;
     private Runnable bannerNo;
 
-    IdePage(Window window, IdeUi ui, EditorController editor, IdeTarget target, Shell shell, Locale locale) {
+    IdePage(Window window, IdeUi ui, EditorController editor, IdeTarget target, Shell shell, Prefs prefs, Locale locale) {
         this.window = window;
         this.dom = window.getDocument();
         this.ui = ui;
         this.editor = editor;
         this.target = target;
         this.shell = shell;
+        this.prefs = prefs;
         this.locale = locale;
         this.workspace = target.workspace();
         this.code = new CodeEditor(dom, id("scroll"), id("gutter"), id("code"), this::on, new CodeEditor.Listener() {
@@ -91,6 +104,7 @@ final class IdePage {
                 header();
                 fileList();
                 problems();
+                blocks.refresh();
             }
 
             @Override
@@ -113,6 +127,22 @@ final class IdePage {
                 caret();
             }
         });
+        this.blocks = new BlockSurface(dom, this::on, editor, new BlockSurface.Host() {
+            @Override
+            public void message(String text, boolean bad) {
+                IdePage.this.message(text, bad);
+            }
+
+            @Override
+            public String reason(String reason) {
+                return IdeText.blockReason(locale, reason, isAi());
+            }
+
+            @Override
+            public void confirm(String text, Runnable yes) {
+                ask(text, IdeText.B_RENAME_ALL, yes, IdeText.CANCEL, null);
+            }
+        }, prefs.blocks, locale);
     }
 
     /** 頁の HTML。 */
@@ -142,7 +172,10 @@ final class IdePage {
         label("save", IdeText.SAVE);
         label("undo", IdeText.UNDO);
         label("redo", IdeText.REDO);
-        label("blocks", IdeText.BLOCKS);
+        label("browser", IdeText.BROWSER);
+        label("mode-text", IdeText.MODE_TEXT);
+        label("mode-both", IdeText.MODE_BOTH);
+        label("mode-blocks", IdeText.MODE_BLOCKS);
         label("delete", IdeText.DELETE);
         label("close", IdeText.CLOSE);
         label("new", IdeText.NEW);
@@ -155,7 +188,10 @@ final class IdePage {
         click("save", this::save);
         click("undo", () -> step(true));
         click("redo", () -> step(false));
-        click("blocks", this::openInBrowser);
+        click("browser", this::openInBrowser);
+        click("mode-text", () -> mode(Mode.TEXT));
+        click("mode-both", () -> mode(Mode.BOTH));
+        click("mode-blocks", () -> mode(Mode.BLOCKS));
         click("delete", this::askDelete);
         click("close", shell::close);
         click("new", () -> newForm(true));
@@ -170,18 +206,13 @@ final class IdePage {
             newKinds();
         }));
         on(id("files"), "click", e -> choose(e, "data-path", p -> open(p, "", null)));
-        on(id("problems"), "click", e -> choose(e, "data-mark", m -> code.goTo(Math.max(0, code.markAt(Integer.parseInt(m))))));
+        on(id("problems"), "click", e -> choose(e, "data-mark", m -> problem(Integer.parseInt(m))));
         on(id("new-name"), "keydown", e -> {
             String key = ((KeyboardEvent) e).getKey();
             if (key.equals("Enter")) create();
         });
-        on(dom, "keydown", e -> {
-            KeyboardEvent k = (KeyboardEvent) e;
-            if ((k.isCtrlKey() || k.isMetaKey()) && !k.isAltKey() && k.getKey().equalsIgnoreCase("s")) {
-                e.preventDefault();
-                save();
-            }
-        });
+        on(dom, "keydown", e -> key((KeyboardEvent) e));
+        on(dom, "keyup", e -> blocks.modifiers((KeyboardEvent) e, false));
         editor.setListener(this::changed);
         code.clear();
         places();
@@ -200,6 +231,39 @@ final class IdePage {
     /** 未保存の変更があるか（{@link #stop} の前に調べる）。 */
     boolean hasUnsaved() {
         return !editor.drafts().isEmpty();
+    }
+
+    /** Esc を、画面を閉じる前に頁が使うか（どのスレッドからでも読める）。 */
+    boolean wantsEscape() {
+        return blocks.isBusy();
+    }
+
+    /** 運んでいる途中のブロックを戻す・小さい窓を閉じる。 */
+    void escape() {
+        if (alive) blocks.escape();
+    }
+
+    private void key(KeyboardEvent k) {
+        blocks.modifiers(k, true);
+        boolean ctrl = (k.isCtrlKey() || k.isMetaKey()) && !k.isAltKey();
+        String key = k.getKey().toLowerCase(Locale.ROOT);
+        if (ctrl && key.equals("s")) {
+            k.preventDefault();
+            save();
+            return;
+        }
+        if (key.equals("escape")) {
+            if (blocks.escape()) k.preventDefault();
+            return;
+        }
+        // 文字の欄は、それぞれが自分でキーを使う
+        if (k.isDefaultPrevented() || k.getTarget() instanceof Element e && e.closest("#code, input, textarea") != null) return;
+        if (ctrl && (key.equals("z") || key.equals("y"))) {
+            k.preventDefault();
+            step(key.equals("z") && !k.isShiftKey());
+        } else if (!ctrl && blocks.key(k.getKey())) {
+            k.preventDefault();
+        }
     }
 
     private void on(EventTarget at, String type, Consumer<Event> handler) {
@@ -445,7 +509,7 @@ final class IdePage {
             }
             message(IdeText.reason(locale, r.reason(), isAi()), true);
             if (front && !r.diagnostics().isEmpty()) {
-                r.diagnostics().stream().filter(Diagnostic::isError).findFirst().ifPresent(d -> code.goTo(shownOffset(doc.text(), d.span().start())));
+                r.diagnostics().stream().filter(Diagnostic::isError).findFirst().ifPresent(d -> goTo(d, shownOffset(doc.text(), d.span().start())));
             }
         });
     }
@@ -454,7 +518,60 @@ final class IdePage {
         if (shown == null) return;
         if (undo) editor.undo(shown.id());
         else editor.redo(shown.id());
-        code.focus();
+        focus();
+    }
+
+    // ==========================================
+    // 見せ方
+    // ==========================================
+
+    private Mode mode() {
+        return shown == null || shown.isPlain() ? Mode.TEXT : prefs.mode;
+    }
+
+    private void mode(Mode next) {
+        if (shown == null) return;
+        prefs.mode = next;
+        layout();
+        if (mode() == Mode.BLOCKS) focus();
+        else code.goTo(code.selection().focus());
+    }
+
+    /** 見せ方に合わせて、文字の編集器とブロックの面を出し入れする。 */
+    private void layout() {
+        Mode m = mode();
+        visible("work", shown != null);
+        visible("empty", shown == null);
+        visible("modes", shown != null && !shown.isPlain());
+        visible("scroll", m != Mode.BLOCKS);
+        visible("pane", m != Mode.TEXT);
+        id("work").getClassList().toggle("both", m == Mode.BOTH);
+        id("mode-text").getClassList().toggle("on", m == Mode.TEXT);
+        id("mode-both").getClassList().toggle("on", m == Mode.BOTH);
+        id("mode-blocks").getClassList().toggle("on", m == Mode.BLOCKS);
+        blocks.show(shown, m != Mode.TEXT);
+    }
+
+    private void focus() {
+        if (mode() == Mode.BLOCKS) ((HTMLElement) id("surface")).focus();
+        else code.focus();
+    }
+
+    /** 問題の一覧の {@code index} 番目を見せる。 */
+    private void problem(int index) {
+        if (shown == null || index >= shown.diagnostics().size()) return;
+        goTo(shown.diagnostics().get(index), Math.max(0, code.markAt(index)));
+    }
+
+    /** 誤りの所を見せる。ブロックに出せない誤り（構文の誤りなど）は、文字を並べて見せる。 */
+    private void goTo(Diagnostic d, int offset) {
+        boolean block = blocks.reveal(d);
+        if (mode() == Mode.BLOCKS) {
+            if (block) return;
+            prefs.mode = Mode.BOTH;
+            layout();
+        }
+        code.goTo(offset);
     }
 
     // ==========================================
@@ -471,13 +588,16 @@ final class IdePage {
                 code.replace(doc.text());
                 fileList();
                 problems();
+                blocks.refresh();
             }
             case ANALYSIS -> {
                 marks();
                 problems();
+                blocks.refresh();
             }
             case SAVED -> fileList();
-            case LAYOUT, CLOSED -> {
+            case LAYOUT -> blocks.refresh();
+            case CLOSED -> {
             }
         }
         header();
@@ -485,14 +605,14 @@ final class IdePage {
 
     private void show(EditorController.Document doc) {
         shown = doc;
-        visible("scroll", doc != null);
-        visible("empty", doc == null);
         if (doc == null) {
             code.clear();
+            layout();
         } else {
+            layout();
             code.show(doc.text(), !doc.isPlain(), carets.getOrDefault(doc.id(), 0));
             if (doc.isDiagnosed()) marks();
-            code.focus();
+            focus();
         }
         header();
         fileList();
@@ -507,7 +627,7 @@ final class IdePage {
         enable("undo", shown != null && shown.canUndo());
         enable("redo", shown != null && shown.canRedo());
         enable("delete", shown != null);
-        enable("blocks", shown != null && !shown.isPlain());
+        enable("browser", shown != null && !shown.isPlain());
     }
 
     private static IdeText hostLabel(EditorController.Document doc) {
@@ -605,13 +725,13 @@ final class IdePage {
 
     private final Map<String, String> lastHtml = new HashMap<>();
 
-    /** 中身が変わったときだけ入れ替える（1 文字ごとに一覧を作り直さない）。 */
     /** 同じ文字なら触らない（1 文字打つたびに呼ばれるので、組み直しを避ける）。 */
     private void text(String id, String text) {
         Element e = id(id);
         if (!text.equals(e.getTextContent())) e.setTextContent(text);
     }
 
+    /** 中身が変わったときだけ入れ替える（1 文字ごとに一覧を作り直さない）。 */
     private void set(String id, String html) {
         if (html.equals(lastHtml.put(id, html))) return;
         id(id).setInnerHTML(html);

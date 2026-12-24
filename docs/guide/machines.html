@@ -99,8 +99,6 @@
 
 <p>Up to four lines can stay active with waits or subscriptions. Exporting to a printer disk combines successful lines in a <code>MachineScript</code> class with a <code>Main</code> method.</p>
 
-<h3 id="access">Workspace access</h3>
-
 <h3 id="ide">In-game editor</h3>
 
 <p>The editor opens inside Minecraft for machine programs, client screen scripts, mob programs and shared AIs. It lists the workspace files on the left and problems below the text. Checks use this machine’s parts and permissions.</p>
@@ -114,9 +112,29 @@
 <tr><td>Undo and redo</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>.</td></tr>
 <tr><td>Indent</td><td><kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd>.</td></tr>
 <tr><td>Close</td><td><strong>Close</strong>, or press <kbd>Esc</kbd> twice while typing. Unsaved text stays as a draft until you quit the game.</td></tr>
-<tr><td>Use blocks or completions</td><td>Save, then press <strong>Blocks (browser)</strong>. The in-game editor has neither yet. The browser editor needs <code>enableWebServer</code>.</td></tr>
+<tr><td>Edit with blocks</td><td>Press <strong>Blocks</strong>, or <strong>Both</strong> to see the text next to them. See <a href="#blocks">Blocks</a>.</td></tr>
+<tr><td>Use completions</td><td>Save, then press <strong>Open in browser</strong>. The in-game editor has no completions yet. The browser editor needs <code>enableWebServer</code>.</td></tr>
 </tbody></table></div>
 
+<h3 id="blocks">Blocks</h3>
+
+<p>Blocks and text are two views of the same <code>.cs</code> file, so a change in one appears in the other. Each method and field is a separate stack that you can place anywhere. Its position does not affect the program and is not saved with the file. While the text has a syntax error, the blocks show the last correct version and cannot be changed.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Action</th><th>How</th></tr></thead>
+<tbody>
+<tr><td>Add a block</td><td>Drag it from the palette on the right, or click the gap between two statements and search.</td></tr>
+<tr><td>Move a block</td><td>Drag it to a gap or a value slot. Green marks a place where it fits and red one where it does not. Hold <kbd>Ctrl</kbd> while dragging to copy it.</td></tr>
+<tr><td>Delete a block</td><td>Drop it on an empty part of the surface or on the palette, press <strong>✕</strong>, or select it and press <kbd>Delete</kbd>. A value leaves a simple one such as <code>0</code> in its place.</td></tr>
+<tr><td>Choose a value</td><td>Press <strong>▾</strong> next to the slot to pick a variable or a block, or drag a variable name into it.</td></tr>
+<tr><td>Edit as text</td><td>Double-click a value, expression or statement. Press <kbd>Enter</kbd> to apply (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> for several lines) or <kbd>Esc</kbd> to cancel.</td></tr>
+<tr><td>Rename</td><td>Double-click the name where it is declared. The editor asks first if other files use it.</td></tr>
+<tr><td>Extract a function</td><td>Click a statement, <kbd>Shift</kbd>+click another one in the same stack and press <strong>Extract function</strong>.</td></tr>
+<tr><td>Move the view</td><td>Drag the empty surface or use the wheel. <kbd>Ctrl</kbd>+wheel zooms. <strong>Tidy</strong> puts the stacks back in one column.</td></tr>
+<tr><td>Change the labels</td><td><strong>Show as code</strong> replaces the words with C# and <strong>Show as words</strong> brings them back.</td></tr>
+</tbody></table></div>
+
+<h3 id="access">Workspace access</h3>
 
 <p>Operators at level 2 or above and the single-player owner can edit workspaces. Other players must open the machine in game during the current server session. Opening another player’s private machine grants no access. If you see “You cannot edit this workspace” after a restart, open the machine in game again. The in-game editor also lists files on a dedicated server. The browser file list is available only when the client and server share a JVM, as in single-player or for the LAN host.</p>
 

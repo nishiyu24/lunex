@@ -17,7 +17,8 @@ button[disabled] { opacity: 0.45; }
 #top { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: #2b2d31; border-bottom: 1px solid #17181a; }
 #name { font-weight: bold; margin-left: 4px; white-space: nowrap; }
 #host { color: #9aa0aa; margin-right: 8px; white-space: nowrap; }
-#top .gap { flex: 1; }
+#top .space { flex: 1; }
+#modes { display: flex; } #modes button { border-radius: 0; }
 
 #banner { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #4d3f1c; color: #ffe9b0; }
 #banner-text { flex: 1; white-space: pre-wrap; }
@@ -62,14 +63,91 @@ button[disabled] { opacity: 0.45; }
 #message { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #message.bad { color: #ff8f8f; }
 #caret { color: #9aa0aa; white-space: nowrap; }
+/* ブロックの面（PI-2）。HTML の作り方は BlockHtml */
+#work { flex: 1; min-height: 0; display: flex; }
+#work #scroll { min-width: 0; height: 100%; }
+#pane { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; position: relative; border-left: 1px solid #17181a; }
+#tools { display: flex; align-items: center; gap: 4px; padding: 4px 6px; background: #26282c; border-bottom: 1px solid #17181a; }
+#tools button { padding: 1px 8px; white-space: nowrap; }
+#hint { flex: 1; min-width: 0; color: #9aa0aa; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 6px; }
+#note { padding: 3px 10px; background: #4d3f1c; color: #ffe9b0; }
+#stage { flex: 1; min-height: 0; display: flex; }
+#surface { flex: 1; min-width: 0; height: 100%; position: relative; overflow: hidden; background: #1a1b1e; outline: none; user-select: none; }
+#surface.stale { opacity: 0.6; }
+#world { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; }
+.root { position: absolute; width: max-content; }
+.root.lift { pointer-events: none; opacity: 0.85; z-index: 5; }
+.b { position: relative; color: #ffffff; border-radius: 5px; white-space: nowrap; cursor: grab; }
+.st { padding: 3px 6px; border-left: 5px solid rgba(0, 0, 0, 0.3); }
+.ex { display: inline-block; padding: 0 6px; border-radius: 10px; border: 1px solid rgba(0, 0, 0, 0.4); }
+.sh-hat { border-radius: 14px 14px 5px 5px; padding-top: 6px; }
+.ex.sh-boolean { border-radius: 2px; }
+.ex.lone { background: #f1f3f6; color: #1e1f22; }
+.b .row { display: flex; align-items: center; gap: 4px; min-height: 22px; }
+.body { margin: 1px 0 1px 10px; padding: 1px 0 1px 4px; border-left: 3px solid rgba(255, 255, 255, 0.3); background: rgba(0, 0, 0, 0.22); min-width: 80px; }
+.gap { height: 6px; border-radius: 3px; cursor: pointer; }
+.gap:hover { background: rgba(255, 255, 255, 0.35); }
+.gap.on { background: #7ee787; outline: 2px solid #7ee787; }
+.gap.on.no { background: #ff6b6b; outline: 2px solid #ff6b6b; }
+.slot { display: flex; align-items: center; border-radius: 10px; background: rgba(0, 0, 0, 0.18); }
+.slot.none { width: 16px; height: 16px; }
+.slot.on { outline: 2px solid #7ee787; }
+.slot.on.no { outline: 2px solid #ff6b6b; }
+.more { font-size: 10px; padding: 0 4px; color: rgba(255, 255, 255, 0.75); cursor: pointer; }
+.fold, .del { cursor: pointer; color: rgba(255, 255, 255, 0.7); font-size: 11px; padding: 0 2px; }
+.slot > .st > .row > .del { display: none; } /* for の初めの文は消せない */
+.del { margin-left: auto; opacity: 0.35; }
+.del:hover, .fold:hover, .more:hover { color: #ffffff; opacity: 1; }
+.folded { color: rgba(255, 255, 255, 0.75); padding: 0 10px; font-size: 12px; }
+.cm { color: rgba(255, 255, 255, 0.75); font-size: 12px; font-style: italic; white-space: pre; }
+.b .kw { font-weight: bold; } .b .op, .b .punct { color: rgba(255, 255, 255, 0.85); }
+.b .nm, .b .lit { font: 13px/18px monospace; }
+.v { background: #9a3412; border: 1px solid rgba(255, 255, 255, 0.45); border-radius: 9px; padding: 0 7px; font: 13px/18px monospace; }
+.v.k-function { background: rgba(0, 0, 0, 0.25); }
+.df, .dt { color: rgba(255, 255, 255, 0.6); }
+.c-control { background: #9a6412; } .c-variable { background: #b03e0c; } .c-function { background: #a81a50; } .c-event { background: #8f6204; }
+.c-call { background: #2563c4; } .c-operator { background: #15803d; } .c-value { background: #0e7490; } .c-error { background: #7f1d1d; }
+.c-class { background: #475569; } .c-module { background: #56637a; }
+.b.err, .b.warn { background-image: none; text-decoration: none; }
+.b.err { outline: 2px solid #ff6b6b; } .b.warn { outline: 2px solid #e5c35c; }
+.dg { position: absolute; left: -9px; top: -7px; width: 15px; height: 15px; border-radius: 8px; background: #d92d2d; color: #ffffff; font: bold 11px/15px sans-serif; text-align: center; }
+.b.warn > .dg { background: #b58a14; }
+.b.sel { outline: 2px solid #ffffff; }
+.b.away { opacity: 0.4; }
+
+#palette { width: 210px; flex: none; height: 100%; display: flex; flex-direction: column; background: #26282c; border-left: 1px solid #17181a; user-select: none; }
+#work.both #palette { width: 160px; }
+#palette.trash { background: #5c2323; }
+#find, #pop-find, #pop-line, #pop-area { background: #17181a; color: #e4e6ea; border: 1px solid #4a4d55; border-radius: 3px; padding: 3px 6px; font: 13px/18px monospace; }
+#find { margin: 6px; }
+#items { flex: 1; min-height: 0; overflow: auto; padding: 0 6px; }
+.group { color: #9aa0aa; margin: 8px 0 2px 0; }
+.pi { color: #ffffff; border-radius: 5px; padding: 2px 8px; margin: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: grab; }
+.pi.value { border-radius: 11px; }
+#palette .none, #pop .none { color: #9aa0aa; padding: 4px; }
+#help { height: 92px; overflow: auto; padding: 5px 8px; border-top: 1px solid #17181a; color: #b9bec7; font-size: 12px; white-space: pre-wrap; }
+
+#pop { position: absolute; z-index: 20; width: 300px; background: #2b2d31; border: 1px solid #6ea8fe; border-radius: 5px; padding: 6px; }
+#pop-title { color: #9aa0aa; margin-bottom: 4px; }
+#pop-find, #pop-line, #pop-area { width: 100%; }
+#pop-area { height: 150px; white-space: pre; }
+#pop-list { max-height: 230px; overflow: auto; margin-top: 4px; }
+#pop-list .pi { cursor: pointer; }
+#pop-buttons { display: flex; gap: 4px; margin-top: 6px; }
+#ghost { position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; }
+#ghost * { pointer-events: none; }
+#ghost-block { opacity: 0.85; width: max-content; transform-origin: 0 0; }
+#ghost-tip { display: inline-block; margin-top: 4px; background: #17181a; color: #e4e6ea; border: 1px solid #4a4d55; border-radius: 4px; padding: 1px 8px; white-space: nowrap; }
+#ghost-tip.bad { color: #ff8f8f; border-color: #ff6b6b; }
 </style>
 </head>
 <body>
 <div id="top">
   <span id="name"></span><span id="host"></span>
   <button id="save" class="main"></button><button id="undo"></button><button id="redo"></button>
-  <span class="gap"></span>
-  <button id="blocks"></button><button id="delete"></button><button id="close"></button>
+  <span class="space"></span>
+  <span id="modes" class="hidden"><button id="mode-text"></button><button id="mode-both"></button><button id="mode-blocks"></button></span>
+  <button id="browser"></button><button id="delete"></button><button id="close"></button>
 </div>
 <div id="banner" class="hidden"><span id="banner-text"></span><button id="banner-yes"></button><button id="banner-no"></button></div>
 <div id="body">
@@ -85,11 +163,28 @@ button[disabled] { opacity: 0.45; }
   </div>
   <div id="main">
     <div id="empty"></div>
-    <div id="scroll" class="hidden"><div id="gutter"></div><div id="code"></div></div>
+    <div id="work" class="hidden">
+      <div id="scroll"><div id="gutter"></div><div id="code"></div></div>
+      <div id="pane" class="hidden">
+        <div id="tools"><button id="labels"></button><button id="tidy"></button><button id="zoom-out">−</button><button id="zoom"></button><button id="zoom-in">＋</button><button id="extract" disabled></button><span id="hint"></span></div>
+        <div id="note" class="hidden"></div>
+        <div id="stage">
+          <div id="surface" tabindex="0"><div id="world"></div></div>
+          <div id="palette"><input id="find" type="text"><div id="items"></div><div id="help"></div></div>
+        </div>
+        <div id="pop" class="hidden">
+          <div id="pop-title"></div>
+          <input id="pop-find" type="text"><div id="pop-list"></div>
+          <input id="pop-line" type="text"><textarea id="pop-area"></textarea>
+          <div id="pop-buttons"><button id="pop-ok" class="main"></button><button id="pop-cancel"></button></div>
+        </div>
+      </div>
+    </div>
     <div id="problems-head"></div>
     <div id="problems"></div>
   </div>
 </div>
 <div id="status"><span id="message"></span><span id="caret"></span></div>
+<div id="ghost" class="hidden"><div id="ghost-block"></div><div id="ghost-tip" class="hidden"></div></div>
 </body>
 </html>

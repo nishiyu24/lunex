@@ -137,6 +137,10 @@ public final class EditorController {
         private RootLayout layout;
         /** 次の解析で使う座標（元に戻した直後など、まだ表示していない文字のもの。なければ null）。 */
         private RootLayout nextLayout;
+        /** 利用者がまだ根を置いていない（すべて自動の並べ方のまま。{@link EditorController#fit} で並べ直してよい）。 */
+        private boolean arranged;
+        /** 高さの見積もりで置いた根（描いた高さが分かったら置き直す）。 */
+        private final java.util.Set<String> estimated = new java.util.HashSet<>();
         private Runnable cancelTimer;
         private boolean busy;
         private boolean saving;
@@ -153,6 +157,7 @@ public final class EditorController {
             this.baseRevision = baseRevision;
             this.layout = RootLayout.EMPTY;
             this.nextLayout = layout;
+            this.arranged = layout.keys().isEmpty();
         }
 
         public String id() {
@@ -224,6 +229,31 @@ public final class EditorController {
         /** 根の座標（{@link #roots} のすべてにある）。 */
         public RootLayout layout() {
             return layout;
+        }
+
+        /**
+         * ブロックに出す診断（{@link #blocks} の文字のもの）を、付け先のノードごとに分ける（PI-2）。描いていない部品（ラベルで見えない名前など）の
+         * 診断は、最も近い外側の、描いてあるノードに付ける。どこにもなければ入らない（問題の一覧には出る）。
+         *
+         * @param drawn 画面に描いたノードか
+         */
+        public Map<Integer, List<Diagnostic>> blockProblems(java.util.function.IntPredicate drawn) {
+            Map<Integer, List<Diagnostic>> out = new HashMap<>();
+            if (shown == null) return out;
+            for (Diagnostic d : shown.diagnostics()) {
+                int node = blockOf(d, drawn);
+                if (node >= 0) out.computeIfAbsent(node, k -> new ArrayList<>()).add(d);
+            }
+            return out;
+        }
+
+        /** 診断の付け先（{@link #blockProblems} と同じ規則。なければ負）。 */
+        public int blockOf(Diagnostic d, java.util.function.IntPredicate drawn) {
+            if (shown == null) return -1;
+            BlockTree tree = shown.tree();
+            com.nishiyu.lunex.script.lang.syntax.Ast.Node n = tree.node(BlockView.nodeOf(tree, d));
+            while (n != null && !drawn.test(tree.id(n))) n = tree.parent(n);
+            return n == null ? -1 : tree.id(n);
         }
 
         public boolean canUndo() {
@@ -515,7 +545,9 @@ public final class EditorController {
         if (a.tree() == null) return; // 構文が壊れている間は、最後に正しかったブロックと座標を残す
         doc.shown = a;
         doc.shownVersion = doc.version;
-        doc.layout = doc.latestLayout().settle(items(a));
+        RootLayout before = doc.latestLayout();
+        doc.layout = before.settle(items(a));
+        for (String key : doc.layout.keys()) if (before.at(key) == null) doc.estimated.add(key);
         doc.nextLayout = null;
         if (services.drafts.get(scope, doc.id) != null) remember(doc);
     }
@@ -760,7 +792,23 @@ public final class EditorController {
     public void tidy(String docId) {
         Document doc = documents.get(docId);
         if (doc == null || !doc.isCurrent()) return;
+        doc.arranged = true;
         moved(doc, RootLayout.arrange(items(doc.shown)));
+    }
+
+    /**
+     * 描いた根の高さ（鍵 → px）に座標を合わせる（PI-2。描き直した後と、ラベルの表示・折りたたみを切り替えた後に画面が呼ぶ）。
+     *
+     * <p>利用者がまだ根を 1 つも置いていなければ、すべてを自動で並べ直す。置いていれば、見積もりの高さで置いた根を置き直し、左端の列で
+     * 重なった根を下へずらすだけにする。高さの分からない根は見積もりで数える。
+     */
+    public void fit(String docId, Map<String, Integer> heights) {
+        Document doc = documents.get(docId);
+        if (doc == null || doc.shown == null || doc.nextLayout != null) return;
+        List<RootLayout.Item> items = items(doc.shown).stream().map(i -> new RootLayout.Item(i.key(), heights.getOrDefault(i.key(), i.height()))).toList();
+        RootLayout next = doc.arranged ? RootLayout.arrange(items) : doc.layout.without(doc.estimated).spread(items).settle(items);
+        doc.estimated.clear();
+        if (!next.equals(doc.layout)) moved(doc, next);
     }
 
     private void moved(Document doc, RootLayout layout) {
@@ -806,13 +854,18 @@ public final class EditorController {
         if (!isOpen(doc) || doc.version != version) return Edited.refused("stale", ""); // 待つ間の入力を上書きしない
         if (plan.refusal() != null) return plan.refusal();
         if (plan.text() == null) {
+            doc.arranged = false;
+            doc.estimated.remove(plan.placeKey());
             moved(doc, doc.layout.with(plan.placeKey(), plan.at()));
             return Edited.done(false);
         }
         if (plan.text().equals(doc.text)) return Edited.done(false);
         doc.history.operation(doc.text, plan.text(), doc.layout, roots.match());
         RootLayout layout = doc.layout.rekey(roots.match());
-        if (plan.at() != null && !roots.added().isEmpty()) layout = layout.with(roots.added().get(0), plan.at());
+        if (plan.at() != null && !roots.added().isEmpty()) {
+            layout = layout.with(roots.added().get(0), plan.at());
+            doc.arranged = false;
+        }
         doc.nextLayout = layout;
         setText(doc, plan.text());
         accept(doc, after);

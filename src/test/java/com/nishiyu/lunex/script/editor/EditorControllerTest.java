@@ -480,6 +480,35 @@ class EditorControllerTest {
         assertEquals("LAYOUT", events.get(events.size() - 1));
     }
 
+    /** 描いた高さに合わせる（PI-2）。利用者が置くまでは並べ直し、置いた後は重なった左の列だけを下へずらす。 */
+    @Test
+    void rootsAreFittedToTheirDrawnHeights() {
+        store.files.put(DOC, TWO);
+        EditorController.Document d = open();
+        editor.fit(DOC, Map.of("field:count", 100, "method:Main()", 50, "method:Helper(int)", 10));
+        assertEquals(new RootLayout.Point(RootLayout.LEFT, RootLayout.TOP), d.layout().at("field:count"));
+        assertEquals(RootLayout.TOP + 100 + RootLayout.GAP, d.layout().at("method:Main()").y());
+        assertEquals(RootLayout.TOP + 150 + RootLayout.GAP * 2, d.layout().at("method:Helper(int)").y());
+        int n = events.size();
+        editor.fit(DOC, Map.of("field:count", 100, "method:Main()", 50, "method:Helper(int)", 10));
+        assertEquals(n, events.size(), "変わらなければ知らせない");
+        assertFalse(d.isDirty());
+        editor.fit(DOC, Map.of("field:count", 20, "method:Main()", 50));
+        assertEquals(RootLayout.TOP + 20 + RootLayout.GAP, d.layout().at("method:Main()").y(), "縮めば詰める");
+        // 利用者が置いた後
+        place(d, "method:Main()", 400, 30);
+        RootLayout.Point helper = d.layout().at("method:Helper(int)");
+        editor.fit(DOC, Map.of("field:count", 20, "method:Main()", 5000));
+        assertEquals(new RootLayout.Point(400, 30), d.layout().at("method:Main()"));
+        assertEquals(helper, d.layout().at("method:Helper(int)"), "重ならなければ動かさない");
+        editor.fit(DOC, Map.of("field:count", 700));
+        assertEquals(RootLayout.TOP + 700 + RootLayout.GAP, d.layout().at("method:Helper(int)").y());
+        editor.tidy(DOC);
+        editor.fit(DOC, Map.of("field:count", 20));
+        assertEquals(RootLayout.LEFT, d.layout().at("method:Main()").x(), "整頓すれば、また並べ直す");
+        editor.fit("ws1/none.cs", Map.of());
+    }
+
     @Test
     void textFetchedFromTheServerIsLaidOutAutomatically() {
         store.files.put(DOC, TWO);

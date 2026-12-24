@@ -42,13 +42,16 @@ public final class IdeScreen extends AbstractEnderScreen {
     private static final EditorDrafts DRAFTS = new EditorDrafts();
     private static final PacketProgramStore STORE = new PacketProgramStore();
 
+    /** 見せ方（文字・ブロック、言葉・コード）。論理のスレッドだけが触る。 */
+    private static final IdePage.Prefs PREFS = new IdePage.Prefs();
+
     private final IdeTarget target;
     private final String scope;
     private final Locale locale;
     private final IdeUi ui = new IdeUi(task -> onView(w -> task.run()), WORKER);
     private boolean stopped;
-    /** 論理のスレッドだけが触る。 */
-    private IdePage page;
+    /** 論理のスレッドだけが操作する（{@link IdePage#wantsEscape} だけは、ほかからも読む）。 */
+    private volatile IdePage page;
 
     private IdeScreen(IdeTarget target, String scope, Locale locale) {
         super(Component.literal(IdeText.TITLE.get(locale)), "lunex_ide_" + UUID.randomUUID(), 0, 0);
@@ -86,7 +89,7 @@ public final class IdeScreen extends AbstractEnderScreen {
         if (page != null) return; // 大きさが変わったときも init が呼ばれる
         EditorController editor = new EditorController(new EditorController.Services(ENGINE, STORE, DRAFTS, WORKER, ui, IdePage.timer(window, ui),
                 RootLayout.ESTIMATE, ScriptEditorService.STORE_TIMEOUT_MS), target.session(), scope);
-        page = new IdePage(window, ui, editor, target, new Shell(), locale);
+        page = new IdePage(window, ui, editor, target, new Shell(), PREFS, locale);
         page.start();
     }
 
@@ -118,10 +121,18 @@ public final class IdeScreen extends AbstractEnderScreen {
         }
     }
 
-    /** F5（頁の読み直し）は、書いている途中の画面を消すので使わない。 */
+    /**
+     * F5（頁の読み直し）は、書いている途中の画面を消すので使わない。文字の欄を編集している間の Esc は頁に届かないので、ブロックを運んでいる間と
+     * 小さい窓が開いている間は、ここで受けてそれだけをやめる（PI-2）。
+     */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_F5) return true;
+        IdePage p = page;
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE && p != null && p.wantsEscape()) {
+            onView(w -> ui.now(p::escape));
+            return true;
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 

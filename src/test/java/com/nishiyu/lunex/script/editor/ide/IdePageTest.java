@@ -1,40 +1,22 @@
 package com.nishiyu.lunex.script.editor.ide;
 
-import com.nishiyu.lunex.common.util.ProgramFiles;
-import com.nishiyu.lunex.script.ScriptLedger;
-import com.nishiyu.lunex.script.editor.EditorController;
-import com.nishiyu.lunex.script.editor.EditorDrafts;
-import com.nishiyu.lunex.script.editor.EditorEngine;
-import com.nishiyu.lunex.script.editor.EditorSession;
-import com.nishiyu.lunex.script.editor.MemoryStore;
 import com.nishiyu.lunex.script.editor.ScriptEditorService;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.Source;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
-import com.nishiyu.lunex.script.lang.edit.RootLayout;
-import io.github.bulixengine.host.BulixEngine;
-import io.github.bulixengine.platform.window.Clipboard;
 import io.github.bulixengine.host.HostInput;
 import io.github.bulixengine.host.KeyMods;
-import io.github.bulixengine.host.MouseButton;
-import io.github.bulixengine.host.View;
 import io.github.bulixengine.web.DOMRect;
-import io.github.bulixengine.web.Document;
 import io.github.bulixengine.web.Element;
 import io.github.bulixengine.web.HTMLInputElement;
 import io.github.bulixengine.web.Node;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,217 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * ゲーム内 IDE の頁（PI-1。DESIGN_PLAN.md B §8.8）。本物のエンジン（Enderframe が内包する Bulix）の画面なしの View に、キー・文字・
  * マウスを送って確かめる。4 つのホストで、この頁だけで書いて保存できること、途中の状態（競合・下書き・応答なし）で文字を失わないこと。
  */
-class IdePageTest {
-
-    private static final EditorEngine ENGINE = new EditorEngine(ScriptLedger::fromRegistries);
-    private static final int W = 1000;
-    private static final int H = 640;
-
-    private final MemoryStore store = new MemoryStore();
-    private final EditorDrafts drafts = new EditorDrafts();
-    private final ArrayDeque<Runnable> work = new ArrayDeque<>();
-    private final ArrayDeque<Runnable> logic = new ArrayDeque<>();
-    private final ArrayDeque<Runnable> after = new ArrayDeque<>();
-    private final List<String> shellCalls = new ArrayList<>();
-    private Locale locale = Locale.JAPANESE;
-    private long now = 1000;
-    private String clipboard = "";
-    private boolean browser = true;
-    private View view;
-    private IdeUi ui;
-    private IdePage page;
-    private EditorController editor;
-
-    @AfterEach
-    void closeView() {
-        if (view != null) view.close();
-    }
-
-    private static IdeTarget machine(String file) {
-        return new IdeTarget(EditorSession.Kind.MACHINE, "machine_ws1", "ws1", file, Set.of(), Set.of());
-    }
-
-    private static IdeTarget mob(String file) {
-        return new IdeTarget(EditorSession.Kind.ENTITY, "biomob_7", "biomob_1", file, Set.of(), Set.of());
-    }
-
-    private void open(IdeTarget target) {
-        if (view != null) view.close();
-        view = BulixEngine.html(IdePage.html()).size(W, H).manualTime().build();
-        view.input().setClipboard(new Clipboard() {
-            @Override
-            public String get() {
-                return clipboard;
-            }
-
-            @Override
-            public void set(String text) {
-                clipboard = text;
-            }
-        });
-        ui = new IdeUi(logic::add, after::add);
-        editor = new EditorController(new EditorController.Services(ENGINE, store, drafts, work::add, ui, IdePage.timer(view.window(), ui),
-                RootLayout.ESTIMATE, 300), target.session(), "world");
-        page = new IdePage(view.window(), ui, editor, target, new IdePage.Shell() {
-            @Override
-            public boolean openInBrowser(String workspace, String path) {
-                shellCalls.add("browser " + workspace + "/" + path);
-                return browser;
-            }
-
-            @Override
-            public void copy(String text) {
-                clipboard = text;
-            }
-
-            @Override
-            public void close() {
-                shellCalls.add("close");
-            }
-        }, locale);
-        ui.now(page::start);
-        settle();
-    }
-
-    /** 作業と論理のスレッドを、することがなくなるまで動かす（時計は進めない）。 */
-    private void settle() {
-        while (true) {
-            Runnable r = work.poll();
-            if (r == null) r = logic.poll();
-            if (r == null) r = after.poll();
-            if (r == null) break;
-            r.run();
-        }
-        frame(16);
-    }
-
-    private void frame(long ms) {
-        now += ms;
-        view.frame(now, false);
-    }
-
-    /** 入力が止まった後の解析まで進める。 */
-    private void analyzed() {
-        frame(EditorController.ANALYZE_DELAY_MS + 10);
-        settle();
-    }
-
-    private void await(BooleanSupplier done) throws InterruptedException {
-        long end = System.nanoTime() + 10_000_000_000L; // 応答の期限は本物の時計
-        while (!done.getAsBoolean() && System.nanoTime() < end) {
-            settle();
-            Thread.sleep(5);
-        }
-        assertTrue(done.getAsBoolean(), "待っても終わらない");
-    }
-
-    private Document dom() {
-        return view.window().getDocument();
-    }
-
-    private Element id(String id) {
-        return dom().getElementById(id);
-    }
-
-    private String textOf(String id) {
-        return id(id).getTextContent();
-    }
-
-    private boolean isVisible(String id) {
-        for (Element e = id(id); e != null; e = e.getParentElement()) if (e.getClassList().contains("hidden")) return false;
-        return true;
-    }
-
-    private void click(Element e) {
-        frame(16);
-        DOMRect r = e.getBoundingClientRect();
-        assertTrue(r.getWidth() > 0 && r.getHeight() > 0, "見えない要素は押せない: " + e.getOuterHTML());
-        clickAt(r.getX() + r.getWidth() / 2, r.getY() + r.getHeight() / 2);
-    }
-
-    private void clickAt(double x, double y) {
-        view.input().dispatch(HostInput.pointerMove(x, y));
-        view.input().dispatch(HostInput.pointerButton(MouseButton.LEFT, true));
-        view.input().dispatch(HostInput.pointerButton(MouseButton.LEFT, false));
-        settle();
-    }
-
-    private void click(String id) {
-        click(id(id));
-    }
-
-    private void clickFile(String path) {
-        click(dom().querySelector("#files [data-path=\"" + path + "\"]"));
-    }
-
-    private void type(String text) {
-        text.codePoints().forEach(c -> { // Minecraft は 1 文字ずつ渡し、改行はキーで来る
-            if (c == '\n') view.input().dispatch(HostInput.keyDown("Enter", "Enter", 0));
-            else view.input().dispatch(HostInput.text(Character.toString(c)));
-        });
-        settle();
-    }
-
-    private void key(String key, String code, int mods) {
-        view.input().dispatch(HostInput.keyDown(key, code, mods));
-        view.input().dispatch(HostInput.keyUp(key, code, mods));
-        settle();
-    }
-
-    private void key(String key) {
-        key(key, key, 0);
-    }
-
-    private void ctrl(String letter) {
-        key(letter, "Key" + letter.toUpperCase(Locale.ROOT), KeyMods.CONTROL);
-    }
-
-    /** 文書のすべてを {@code text} に打ち直す（自動の字下げが入らないように、行ごとに空白を消してから打つ）。 */
-    private void retype(String text) {
-        ctrl("a");
-        key("Backspace");
-        String[] lines = text.split("\n", -1);
-        for (int i = 0; i < lines.length; i++) {
-            if (i > 0) {
-                key("Enter");
-                key("Home");
-                key("End", "End", KeyMods.SHIFT);
-                key("Delete");
-            }
-            type(lines[i]);
-        }
-    }
-
-    /** DOM に見えている文字（行の {@code <div>} をつないだもの）。 */
-    private String visible() {
-        StringBuilder sb = new StringBuilder();
-        for (Node n = id("code").getFirstChild(); n != null; n = n.getNextSibling()) {
-            if (n != id("code").getFirstChild()) sb.append('\n');
-            sb.append(n.getTextContent());
-        }
-        return sb.toString();
-    }
-
-    /** 見えている文字と文書の文字が同じことを確かめて、返す。 */
-    private String text() {
-        String docId = docId();
-        assertEquals(CodeEditor.normalize(editor.document(docId).text()), visible(), "見えている文字と文書が違う");
-        int lines = visible().split("\n", -1).length;
-        assertEquals(lines, textOf("gutter").split("\n").length, "行番号");
-        return editor.document(docId).text();
-    }
-
-    private String docId() {
-        Element on = dom().querySelector("#files .on");
-        String ws = dom().querySelector("#places .on") == null ? "ws1" : dom().querySelector("#places .on").getAttribute("data-workspace");
-        return ws + "/" + on.getAttribute("data-path");
-    }
-
-    private static String program(String body) {
-        return LunexScript.format(Source.of("public class Program : MachineScript {\npublic override void Main() {\n" + body + "\n}\n}\n"));
-    }
-
-    private static final String HELLO = program("Console.WriteLine(\"hello\");");
+class IdePageTest extends IdePageHarness {
 
     // ==========================================
     // 4 つのホストで、この頁だけで書いて保存する（PI-1 の終了条件）
@@ -760,16 +532,16 @@ class IdePageTest {
         store.files.put("ws1/a.cs", HELLO);
         open(machine("a.cs"));
         type("//\n");
-        click("blocks");
+        click("browser");
         assertEquals(List.of(), shellCalls);
         assertTrue(textOf("message").contains("先に保存"));
         ctrl("s");
-        click("blocks");
+        click("browser");
         click("close");
         assertEquals(List.of("browser ws1/a.cs", "close"), shellCalls);
         assertEquals("", id("message").getClassName());
         browser = false;
-        click("blocks");
+        click("browser");
         assertTrue(textOf("message").contains("enableWebServer"), "設定で止めてあれば、そう伝える");
     }
 
@@ -781,9 +553,9 @@ class IdePageTest {
         assertEquals("Save", textOf("save"));
         assertEquals("Ln 1, Col 1", textOf("caret"));
         for (IdeText t : IdeText.values()) {
-            Object[] args = {"A", "B"};
+            Object[] args = {"‹1›", "‹2›"};
             assertFalse(t.get(Locale.ENGLISH, args).isBlank());
-            assertEquals(t.get(Locale.ENGLISH, args).contains("A"), t.get(Locale.JAPANESE, args).contains("A") , t + " の値の数が日英で違う");
+            for (Object a : args) assertEquals(t.get(Locale.ENGLISH, args).contains(a.toString()), t.get(Locale.JAPANESE, args).contains(a.toString()), t + " の値の数が日英で違う");
         }
     }
 
@@ -810,14 +582,5 @@ class IdePageTest {
         Arrays.sort(times);
         System.out.printf("[IDE] 1000 行で 1 文字: 中央値 %.1f ms・最大 %.1f ms%n", times[30] / 1e6, times[59] / 1e6);
         assertTrue(times[30] < 100_000_000, "1 文字の入力が 0.1 秒を超える"); // 遅い機械でも落ちない緩い上限
-    }
-
-    private void screenshot(String name) throws Exception {
-        Path dir = Path.of("ide-screens");
-        Files.createDirectories(dir);
-        view.frame(now += 16, true);
-        view.writePng(dir.resolve(name + ".png"));
-        assertTrue(Files.size(dir.resolve(name + ".png")) > 1000);
-        System.out.println("[IDE] " + dir.resolve(name + ".png").toAbsolutePath() + " " + ProgramFiles.revision(name).substring(0, 4));
     }
 }

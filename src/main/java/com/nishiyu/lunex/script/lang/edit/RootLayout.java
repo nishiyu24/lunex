@@ -92,6 +92,31 @@ public final class RootLayout {
         return new RootLayout(out);
     }
 
+    /**
+     * 左端の列（自動で置いた根）で、上の根が伸びて重なるようになった根を下へずらす（PI-2）。重ならなければ動かさない。ほかの場所の根は、利用者が
+     * 置いたものなので動かさない。
+     */
+    public RootLayout spread(List<Item> items) {
+        List<Item> column = items.stream().filter(i -> positions.containsKey(i.key()) && positions.get(i.key()).x() == LEFT)
+                .sorted(java.util.Comparator.comparingInt(i -> positions.get(i.key()).y())).toList();
+        Map<String, Point> out = new LinkedHashMap<>(positions);
+        int bottom = Integer.MIN_VALUE;
+        for (Item i : column) {
+            Point p = positions.get(i.key());
+            if (p.y() < bottom) p = new Point(LEFT, bottom + GAP);
+            out.put(i.key(), p);
+            bottom = p.y() + i.height();
+        }
+        return new RootLayout(out);
+    }
+
+    /** {@code keys} の座標を捨てる（{@link #settle} で置き直す）。 */
+    public RootLayout without(Collection<String> keys) {
+        Map<String, Point> out = new LinkedHashMap<>(positions);
+        keys.forEach(out::remove);
+        return new RootLayout(out);
+    }
+
     /** 鍵を付け替える（{@code match}: 前の鍵 → 後の鍵。ない鍵の座標は捨てる）。 */
     public RootLayout rekey(Map<String, String> match) {
         Map<String, Point> out = new LinkedHashMap<>();
