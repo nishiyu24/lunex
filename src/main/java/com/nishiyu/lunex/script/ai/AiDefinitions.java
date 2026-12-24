@@ -2,7 +2,8 @@ package com.nishiyu.lunex.script.ai;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.util.ProgramFiles;
-import com.nishiyu.lunex.network.ProgramSync;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
+import com.nishiyu.lunex.common.util.WorkspaceFiles.Change;
 import com.nishiyu.lunex.script.lang.LunexScript;
 import com.nishiyu.lunex.script.lang.Source;
 import net.minecraft.resources.ResourceLocation;
@@ -22,7 +23,6 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,7 +33,6 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.Stream;
 
 /**
  * 共有 AI の定義の置き場所と読み込み（PE-5）。
@@ -215,26 +214,17 @@ public final class AiDefinitions {
         return s.getWorldPath(LevelResource.ROOT).resolve(FOLDER);
     }
 
+    private static WorkspaceFiles worldStore(MinecraftServer s) {
+        return new WorkspaceFiles(s.getWorldPath(LevelResource.ROOT));
+    }
+
     private static Map<String, String> worldFiles(MinecraftServer s) {
         Map<String, String> out = new TreeMap<>();
-        Path root = worldFolder(s);
-        if (!Files.isDirectory(root)) return out;
-        try (Stream<Path> files = Files.walk(root, 8)) {
-            files.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(LunexScript.FILE_EXTENSION)).forEach(p -> {
-                String rel = root.relativize(p).toString().replace('\\', '/');
-                String id = idOfWorldFile(rel);
-                if (id == null) {
-                    Lunex.LOGGER.warn("[BioMob AI] {} は AI の名前に使えない文字を含むので読みません（小文字・数字・_ - . / だけ）", p);
-                    return;
-                }
-                try {
-                    out.put(id, Files.readString(p, StandardCharsets.UTF_8));
-                } catch (IOException ex) {
-                    Lunex.LOGGER.error("[BioMob AI] {} を読めません: {}", p, ex.toString());
-                }
-            });
-        } catch (IOException ex) {
-            Lunex.LOGGER.error("[BioMob AI] {} を読めません: {}", root, ex.toString());
+        for (WorkspaceFiles.Result r : worldStore(s).readAll(FOLDER, n -> n.endsWith(LunexScript.FILE_EXTENSION))) {
+            String id = idOfWorldFile(r.name());
+            if (id == null) Lunex.LOGGER.warn("[BioMob AI] {} は AI の名前に使えない文字を含むので読みません（小文字・数字・_ - . / だけ）", r.name());
+            else if (!r.ok()) Lunex.LOGGER.error("[BioMob AI] {} を読めません: {}", r.name(), r.status().message(true));
+            else out.put(id, r.text());
         }
         return out;
     }
@@ -247,18 +237,17 @@ public final class AiDefinitions {
         return ResourceLocation.isValidPath(path) && !path.isEmpty() ? WORLD_NAMESPACE + ":" + path : null;
     }
 
-    /** ワールドのフォルダのファイルを読む（ないファイル・使えない名前は空文字）。 */
-    public static String readWorldFile(MinecraftServer s, String name) {
-        if (idOfWorldFile(name) == null) return "";
-        Path p = worldFolder(s).resolve(name);
-        try {
-            return Files.isRegularFile(p) ? Files.readString(p, StandardCharsets.UTF_8) : "";
-        } catch (IOException e) {
-            return "";
-        }
+    /** ワールドのフォルダのファイルを読む。 */
+    public static WorkspaceFiles.Result readWorldFile(MinecraftServer s, String name) {
+        return idOfWorldFile(name) == null ? new WorkspaceFiles.Result(WorkspaceFiles.Status.BAD_NAME, name, "", "") : worldStore(s).read(FOLDER, name);
     }
 
-    /** ワールドのフォルダのすべてのファイル（名前の順。エディタが補助クラスを探すのに使う。PC-7b）。 */
+    /** ワールドのフォルダの定義と補助クラスの一覧（読めないものにも印を付けて出す）。 */
+    public static List<WorkspaceFiles.Entry> worldEntries(MinecraftServer s) {
+        return worldStore(s).list(FOLDER).stream().filter(e -> idOfWorldFile(e.name()) != null).toList();
+    }
+
+    /** ワールドのフォルダの、読めるすべてのファイル（名前の順。エディタが補助クラスを探すのに使う。PC-7b）。 */
     public static List<Source> worldSources(MinecraftServer s) {
         return worldFiles(s).entrySet().stream().map(e -> librarySource(e.getKey(), e.getValue())).toList();
     }
@@ -272,7 +261,7 @@ public final class AiDefinitions {
      * 今の内容の版と同じときだけ書く。誤りのある定義は保存しない（{@code reason = "errors"}）。
      */
     public static SaveResult saveWorldFile(MinecraftServer s, String name, String text, @Nullable String baseRevision) {
-        SaveResult r = saveWorldFiles(s, List.of(new ProgramSync.Change(name, text, baseRevision)));
+        SaveResult r = saveWorldFiles(s, List.of(new Change(name, text, baseRevision)));
         if (r.status().equals("saved")) return new SaveResult("saved", ProgramFiles.revision(text), "");
         return r.status().equals("conflict") ? new SaveResult("conflict", r.revision(), "conflict") : r;
     }
@@ -282,57 +271,37 @@ public final class AiDefinitions {
      * 1 つにでも誤りがあれば、どれも書かない。補助クラスは、それ自身に誤りがなければ保存する（使っている定義の誤りは
      * {@link #problem} に出て、その定義は今の版を使い続ける）。
      */
-    public static SaveResult saveWorldFiles(MinecraftServer s, List<ProgramSync.Change> changes) {
+    public static SaveResult saveWorldFiles(MinecraftServer s, List<Change> changes) {
+        for (Change c : changes) if (idOfWorldFile(c.name()) == null) return new SaveResult("rejected", "", WorkspaceFiles.Status.BAD_NAME.reason());
+        WorkspaceFiles store = worldStore(s);
+        WorkspaceFiles.Result now = store.check(FOLDER, changes);
+        if (!now.ok()) return refused(now);
         Map<String, String> after = worldFiles(s);
-        Map<String, String> before = new LinkedHashMap<>();
-        for (ProgramSync.Change c : changes) {
-            String id = idOfWorldFile(c.name());
-            if (id == null) return new SaveResult("rejected", "", "bad_name");
-            String text = readWorldFile(s, c.name());
-            String now = ProgramFiles.revision(text);
-            if (c.baseRevision() != null && !now.equals(c.baseRevision())) return new SaveResult("conflict", now, "conflict:" + c.name());
-            before.put(c.name(), Files.isRegularFile(worldFolder(s).resolve(c.name())) ? text : null);
-            after.put(id, c.code());
-        }
+        for (Change c : changes) after.put(idOfWorldFile(c.name()), c.text());
         List<Source> libraries = after.entrySet().stream().filter(e -> AiDefinition.isLibrary(e.getKey()))
                 .map(e -> librarySource(e.getKey(), e.getValue())).toList();
-        for (ProgramSync.Change c : changes) {
+        for (Change c : changes) {
             String id = idOfWorldFile(c.name());
-            boolean ok = AiDefinition.isLibrary(id) ? AiLibrary.get().libraryProblem(librarySource(id, c.code()), libraries).isEmpty()
-                    : AiLibrary.get().compile(id, AiDefinition.WORLD, c.code(), libraries, 0).ok();
+            boolean ok = AiDefinition.isLibrary(id) ? AiLibrary.get().libraryProblem(librarySource(id, c.text()), libraries).isEmpty()
+                    : AiLibrary.get().compile(id, AiDefinition.WORLD, c.text(), libraries, 0).ok();
             if (!ok) return new SaveResult("rejected", "", "errors");
         }
-        try {
-            for (ProgramSync.Change c : changes) write(s, c.name(), c.code());
-        } catch (IOException e) {
-            for (Map.Entry<String, String> b : before.entrySet()) { // 途中で書けなかった: 元に戻す
-                try {
-                    if (b.getValue() == null) Files.deleteIfExists(worldFolder(s).resolve(b.getKey()));
-                    else write(s, b.getKey(), b.getValue());
-                } catch (IOException ignored) {
-                }
-            }
-            return new SaveResult("rejected", "", "io_error");
-        }
+        WorkspaceFiles.Result written = store.writeAll(FOLDER, changes);
+        if (!written.ok()) return refused(written);
         rebuild();
         return new SaveResult("saved", "", "");
     }
 
-    private static void write(MinecraftServer s, String name, String text) throws IOException {
-        Path p = worldFolder(s).resolve(name);
-        Files.createDirectories(p.getParent());
-        Files.writeString(p, text, StandardCharsets.UTF_8);
+    private static SaveResult refused(WorkspaceFiles.Result r) {
+        return r.status() == WorkspaceFiles.Status.CONFLICT ? new SaveResult("conflict", r.revision(), "conflict:" + r.name())
+                : new SaveResult("rejected", "", r.status().reason());
     }
 
-    /** ワールドのフォルダのファイルを消して読み直す。 */
-    public static boolean deleteWorldFile(MinecraftServer s, String name) {
-        if (idOfWorldFile(name) == null) return false;
-        try {
-            Files.deleteIfExists(worldFolder(s).resolve(name));
-        } catch (IOException e) {
-            return false;
-        }
-        rebuild();
-        return true;
+    /** ワールドのフォルダのファイルを消して読み直す（ないファイルは {@link WorkspaceFiles.Status#MISSING}）。 */
+    public static WorkspaceFiles.Result deleteWorldFile(MinecraftServer s, String name) {
+        if (idOfWorldFile(name) == null) return new WorkspaceFiles.Result(WorkspaceFiles.Status.BAD_NAME, name, "", "");
+        WorkspaceFiles.Result r = worldStore(s).delete(FOLDER, name);
+        if (r.ok()) rebuild();
+        return r;
     }
 }

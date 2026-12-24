@@ -26,7 +26,7 @@ public final class ClientUtil {
 
             Component title = Component.literal("§c[Lunex] " + (lines.length > 0 ? lines[0] : "Error"));
 
-            // ★変更: トーストの枠は2行分しか入らないため、LineとErrorを繋げて1行にする
+            // Line と Error は繋げて 1 行にする。長い文は枠の中で折り返す
             String descText = message;
             if (lines.length >= 3) {
                 descText = lines[1] + " | " + lines[2];
@@ -36,7 +36,8 @@ public final class ClientUtil {
 
             Component desc = Component.literal(descText);
 
-            mc.getToasts().addToast(new SystemToast(
+            mc.getToasts().addToast(SystemToast.multiline(
+                    mc,
                     SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
                     title,
                     desc

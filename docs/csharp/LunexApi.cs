@@ -197,12 +197,12 @@ namespace Lunex.MachineApi
     public static class Fs
     {
 
-        /// <summary>ファイル全体を文字列で読む（なければ null）。JSON は Json.Parse で読む
-        /// Reads a whole file as a string (null if missing); parse JSON with Json.Parse</summary>
+        /// <summary>ファイル全体を文字列で読む（ない、UTF-8 の文字として読めない、4 MiB を超えるなら null）。JSON は Json.Parse で読む
+        /// Reads a whole file as a string (null if it is missing, not UTF-8 text, or over 4 MiB); parse JSON with Json.Parse</summary>
         public static string? ReadFile(string path) => throw null!;
 
-        /// <summary>ファイルにデータを保存します。
-        /// Saves data to a file.</summary>
+        /// <summary>ファイルに保存する。できなければ false で、前の内容が残る（UTF-8 の文字として読めないファイルには書かない）
+        /// Saves text to a file. If it returns false, the previous content is kept (a file that is not UTF-8 text is never overwritten)</summary>
         public static bool SaveFile(string path, string content) => throw null!;
 
         /// <summary>指定したディレクトリ内のファイルやフォルダの一覧を取得します。
@@ -221,8 +221,8 @@ namespace Lunex.MachineApi
         /// Creates a new directory.</summary>
         public static bool MakeDir(string path) => throw null!;
 
-        /// <summary>指定したファイルまたはディレクトリを削除します。
-        /// Deletes the given file or directory.</summary>
+        /// <summary>ファイルか、空のフォルダーを削除する。できなければ false
+        /// Deletes a file or an empty folder; returns false if it could not</summary>
         public static bool Delete(string path) => throw null!;
     }
 

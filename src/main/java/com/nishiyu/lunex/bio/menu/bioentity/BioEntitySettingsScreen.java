@@ -1,5 +1,6 @@
 package com.nishiyu.lunex.bio.menu.bioentity;
 
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.common.util.GuiRenderUtils;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
@@ -118,11 +119,17 @@ public class BioEntitySettingsScreen extends AbstractContainerScreen<BioEntitySe
     }
 
     public void sendCommand(String action, String data) {
+        sendCommand(action, data, "");
+    }
+
+    /** {@code to} は、名前を変えるときの新しい名前。 */
+    public void sendCommand(String action, String data, String to) {
         if (this.menu.getBioMob() == null) return;
 
         CompoundTag tag = new CompoundTag();
         tag.putString("command", action);
         tag.putString("arg", data != null ? data : "");
+        if (!to.isEmpty()) tag.putString("to", to);
         tag.putInt("entityId", this.menu.getBioMob().getId());
         PacketDistributor.sendToServer(new AppMessageC2SPacket("global", "bio_mob_command", tag));
     }
@@ -143,7 +150,7 @@ public class BioEntitySettingsScreen extends AbstractContainerScreen<BioEntitySe
         return this.imageHeight;
     }
 
-    public void receiveItemFiles(List<String> files) {
+    public void receiveItemFiles(List<WorkspaceFiles.Entry> files) {
         if (this.fileManagerTab != null) this.fileManagerTab.receiveItemFiles(files);
     }
 

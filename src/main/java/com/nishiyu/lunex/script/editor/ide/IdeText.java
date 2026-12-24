@@ -1,5 +1,7 @@
 package com.nishiyu.lunex.script.editor.ide;
 
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
+
 import java.util.Locale;
 
 /** IDE の画面の文言（PI-1。ゲームの言語が日本語なら日本語、ほかは英語）。{@code %s} に値が入る。 */
@@ -35,6 +37,7 @@ enum IdeText {
     NEW_KIND("Kind of .cs file", ".cs の種類"),
     NO_FILE("Choose a file on the left, or make a new one.", "左からファイルを選ぶか、新しく作ってください。"),
     NO_FILES("No files yet.", "ファイルはまだありません。"),
+    UNREADABLE("(not text)", "（読めない）"),
     POSITION("Ln %s, Col %s", "%s 行 %s 列"),
     LOADING("Opening %s…", "%s を開いています…"),
     OPENED("Opened %s.", "%s を開きました。"),
@@ -123,7 +126,6 @@ enum IdeText {
     R_BAD_AI_NAME("AI definitions need a lowercase name such as guard.cs (a-z, 0-9, _, -, ., /).",
             "AI の定義の名前は guard.cs のように小文字にしてください（a-z・0-9・_・-・.・/）。"),
     R_LOAD_FAILED("Could not read it from the server.", "サーバーから読めませんでした。"),
-    R_IO_ERROR("The server could not write the file.", "サーバーがファイルを書けませんでした。"),
     R_TOO_LARGE("The file is too large.", "ファイルが大きすぎます。"),
     R_OTHER("Not done (%s).", "できませんでした（%s）。");
 
@@ -182,9 +184,11 @@ enum IdeText {
             case "permission" -> (ai ? R_PERMISSION_AI : R_PERMISSION).get(locale);
             case "bad_name" -> R_BAD_NAME.get(locale);
             case "load_failed" -> R_LOAD_FAILED.get(locale);
-            case "io_error" -> R_IO_ERROR.get(locale);
             case "too_large" -> R_TOO_LARGE.get(locale);
-            default -> R_OTHER.get(locale, reason);
+            default -> {
+                WorkspaceFiles.Status status = WorkspaceFiles.Status.of(reason); // io_error・unreadable など
+                yield status == null ? R_OTHER.get(locale, reason) : status.message(locale.getLanguage().equals("ja"));
+            }
         };
     }
 }

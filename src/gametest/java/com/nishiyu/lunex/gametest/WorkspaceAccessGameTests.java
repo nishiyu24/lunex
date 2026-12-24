@@ -7,6 +7,7 @@ import com.nishiyu.lunex.bio.entity.ModBehaviors;
 import com.nishiyu.lunex.bio.entity.MobInteractHandler;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.network.ProgramPackets;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.network.WorkspaceAccess;
@@ -69,7 +70,7 @@ public class WorkspaceAccessGameTests {
     private static CompoundTag program(String fullName, String code) {
         CompoundTag tag = new CompoundTag();
         tag.putString("programName", fullName);
-        if (code != null) tag.putString("code", code);
+        if (code != null) ProgramPackets.putText(tag, "code", code);
         return tag;
     }
 
@@ -86,22 +87,22 @@ public class WorkspaceAccessGameTests {
         MinecraftServer server = helper.getLevel().getServer();
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         String ws = workspace("acc");
-        ProgramSync.save(server, ws, "a.cs", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n", null);
+        ProgramSync.save(ws, "a.cs", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n", null);
         helper.assertTrue(!WorkspaceAccess.canEdit(player, ws), "試験のプレイヤーは OP ではなく、まだ開いていない");
 
         send(player, "sync_program", program(ws + "/a.cs", "changed"));
         send(player, "delete_program", program(ws + "/a.cs", null));
-        helper.assertTrue(ProgramSync.read(server, ws, "a.cs").equals("public class Program : MachineScript {\npublic override void Main() {\n}\n}\n"), "読み書きできない人の保存・消去は行わない");
+        helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("public class Program : MachineScript {\npublic override void Main() {\n}\n}\n"), "読み書きできない人の保存・消去は行わない");
 
         WorkspaceAccess.grant(player, ws);
         helper.assertTrue(WorkspaceAccess.canEdit(player, ws), "開いた人は読み書きできる");
         helper.assertTrue(!WorkspaceAccess.canEdit(player, ws + "_other"), "開いたワークスペースだけ");
         send(player, "sync_program", program(ws + "/a.cs", "changed"));
-        helper.assertTrue(ProgramSync.read(server, ws, "a.cs").equals("changed"), "保存する");
+        helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("changed"), "保存する");
         send(player, "sync_program", program(ws + "/b", "b"));
-        helper.assertTrue(ProgramSync.read(server, ws, "b.cs").equals("b"), "拡張子のない名前は .lx（PL-6c）");
+        helper.assertTrue(ProgramSync.read(ws, "b.cs").text().equals("b"), "拡張子のない名前は .lx（PL-6c）");
         send(player, "delete_program", program(ws + "/a.cs", null));
-        helper.assertTrue(ProgramSync.read(server, ws, "a.cs").isEmpty(), "消す");
+        helper.assertTrue(ProgramSync.read(ws, "a.cs").text().isEmpty(), "消す");
         helper.succeed();
     }
 
@@ -111,7 +112,7 @@ public class WorkspaceAccessGameTests {
         ask.putString("requestId", "r1");
         CompoundTag reply = AppMessageC2SPacket.filesReply(player, ask);
         if (!reply.getString("requestId").equals("r1")) throw new IllegalStateException("要求 ID がない");
-        return reply.contains("error") ? List.of("error:" + reply.getString("error")) : ProgramPackets.readNames(reply);
+        return reply.contains("error") ? List.of("error:" + reply.getString("error")) : ProgramPackets.readNames(reply).stream().map(WorkspaceFiles.Entry::name).toList();
     }
 
     private static String delete(ServerPlayer player, String fullName) {
@@ -125,12 +126,12 @@ public class WorkspaceAccessGameTests {
         MinecraftServer server = helper.getLevel().getServer();
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         String ws = workspace("ide");
-        ProgramSync.save(server, ws, "b.cs", "b", null);
-        ProgramSync.save(server, ws, "page.html", "<p>", null);
-        ProgramSync.save(server, ws, "lib/T.cs", "t", null);
+        ProgramSync.save(ws, "b.cs", "b", null);
+        ProgramSync.save(ws, "page.html", "<p>", null);
+        ProgramSync.save(ws, "lib/T.cs", "t", null);
         helper.assertTrue(names(player, ws).equals(List.of("error:permission")), "開いていない人には見せない");
         helper.assertTrue(delete(player, ws + "/b.cs").equals("permission"), "開いていない人は消せない");
-        helper.assertTrue(ProgramSync.read(server, ws, "b.cs").equals("b"), "残っている");
+        helper.assertTrue(ProgramSync.read(ws, "b.cs").text().equals("b"), "残っている");
 
         WorkspaceAccess.grant(player, ws);
         helper.assertTrue(names(player, ws).equals(List.of("b.cs", "lib/", "lib/T.cs", "page.html")), "すべての種類のファイルと、フォルダー: " + names(player, ws));
@@ -158,14 +159,14 @@ public class WorkspaceAccessGameTests {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
 
         send(player, "bio_mob_command", mobCommand(mob, "touch", "first"));
-        helper.assertTrue(ProgramSync.read(server, mob.workspaceId, "first.cs").isEmpty(), "開く前はファイルを作れない");
+        helper.assertTrue(ProgramSync.read(mob.workspaceId, "first.cs").text().isEmpty(), "開く前はファイルを作れない");
 
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistries.PROGRAMMER_TABLET.get()));
         quietly(() -> MobInteractHandler.handleInteract(mob, player, InteractionHand.MAIN_HAND));
         helper.assertTrue(WorkspaceAccess.canEdit(player, mob.workspaceId), "タブレットで設定画面を開くと読み書きできる");
 
         send(player, "bio_mob_command", mobCommand(mob, "touch", "first"));
-        helper.assertTrue(ProgramSync.read(server, mob.workspaceId, "first.cs").equals(ScriptEditorService.template(HostKind.MOB)),
+        helper.assertTrue(ProgramSync.read(mob.workspaceId, "first.cs").text().equals(ScriptEditorService.template(HostKind.MOB)),
                 "拡張子のない新しいファイルは .cs で、モブのひな形が入る");
         helper.succeed();
     }

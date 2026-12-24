@@ -2,6 +2,7 @@ package com.nishiyu.lunex.script.mob;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.script.ScriptErrors;
 import com.nishiyu.lunex.script.ai.EntityRef;
@@ -167,8 +168,8 @@ public final class MobHost implements ScriptHost, com.nishiyu.lunex.script.Radio
         return mob.level().getServer();
     }
 
-    private String read(String file) {
-        return ProgramSync.read(server(), workspace(), file);
+    private WorkspaceFiles.Result read(String file) {
+        return ProgramSync.read(workspace(), file);
     }
 
     /**
@@ -190,12 +191,12 @@ public final class MobHost implements ScriptHost, com.nishiyu.lunex.script.Radio
             error(t("個別プログラムは mechanical のモブだけが動かせます", "Only mechanical mobs can run programs"));
             return false;
         }
-        String text = read(file);
-        if (text.isEmpty()) {
-            error(t("プログラム " + file + " がありません（ワークスペース " + workspace() + "）",
-                    "Program " + file + " not found (workspace " + workspace() + ")"));
+        WorkspaceFiles.Result read = read(file);
+        if (!read.ok()) {
+            error(com.nishiyu.lunex.script.machine.MachineHost.notRead(read, file, workspace()));
             return false;
         }
+        String text = read.text();
         MobScripts.Compiled c = MobScripts.compile(text, ProgramSync.sources(workspace()));
         if (!c.ok()) {
             error(t(file + " に誤りがあるので起動しません:", file + " has errors and was not started:") + "\n  " + String.join("\n  ", c.errors()));
@@ -525,11 +526,12 @@ public final class MobHost implements ScriptHost, com.nishiyu.lunex.script.Radio
             reject(tag, "NOT_MECHANICAL", "");
             return;
         }
-        String text = read(file);
-        if (text.isEmpty()) {
-            reject(tag, "PROGRAM_MISSING", file);
+        WorkspaceFiles.Result read = read(file);
+        if (!read.ok()) {
+            reject(tag, com.nishiyu.lunex.script.machine.MachineHost.rejectCode(read), file);
             return;
         }
+        String text = read.text();
         MobScripts.Compiled c = MobScripts.compile(text, ProgramSync.sources(workspace()));
         if (!c.ok()) {
             reject(tag, "PROGRAM_CHANGED", String.join("; ", c.errors()));

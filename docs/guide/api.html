@@ -123,13 +123,13 @@
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
 <tbody>
-<tr><th scope="row"><code>string? ReadFile(string path)</code></th><td>Reads a whole file as a string (null if missing); parse JSON with Json.Parse</td></tr>
-<tr><th scope="row"><code>bool SaveFile(string path, string content)</code></th><td>Saves data to a file.</td></tr>
+<tr><th scope="row"><code>string? ReadFile(string path)</code></th><td>Reads a whole file as a string (null if it is missing, not UTF-8 text, or over 4 MiB); parse JSON with Json.Parse</td></tr>
+<tr><th scope="row"><code>bool SaveFile(string path, string content)</code></th><td>Saves text to a file. If it returns false, the previous content is kept (a file that is not UTF-8 text is never overwritten)</td></tr>
 <tr><th scope="row"><code>string[] List(string path)</code></th><td>Lists the files and folders in the given directory.</td></tr>
 <tr><th scope="row"><code>bool Exists(string path)</code></th><td>Checks whether a file or folder exists at the given path.</td></tr>
 <tr><th scope="row"><code>bool IsDir(string path)</code></th><td>Checks whether the given path is a directory (folder).</td></tr>
 <tr><th scope="row"><code>bool MakeDir(string path)</code></th><td>Creates a new directory.</td></tr>
-<tr><th scope="row"><code>bool Delete(string path)</code></th><td>Deletes the given file or directory.</td></tr>
+<tr><th scope="row"><code>bool Delete(string path)</code></th><td>Deletes a file or an empty folder; returns false if it could not</td></tr>
 </tbody></table></div>
 <h3 id="machine-http">Http</h3>
 <p>Requires the <a href="machines.html#apis"><code>network</code> permission</a>.</p>

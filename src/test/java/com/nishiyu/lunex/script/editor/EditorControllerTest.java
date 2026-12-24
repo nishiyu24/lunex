@@ -617,7 +617,7 @@ class EditorControllerTest {
     @Test
     void filesAreListedAndDeletedWithAnAnswer() {
         store.files.putAll(Map.of(DOC, TWO, "ws1/page.html", "<p>", "ws2/x.cs", TWO));
-        assertEquals(new EditorController.Listed(List.of("a.cs", "page.html"), ""), done(editor.files()), "このワークスペースだけ");
+        assertEquals(new EditorController.Listed(List.of("a.cs", "page.html"), java.util.Set.of(), ""), done(editor.files()), "このワークスペースだけ");
         assertEquals("bad_name", done(editor.delete("ws1/../x.cs")));
         assertEquals("outside_workspace", done(editor.delete("ws2/x.cs")));
 
@@ -649,6 +649,21 @@ class EditorControllerTest {
         editor.retarget("ws2", "");
         assertEquals("stale", done(old).reason(), "一覧を待つ間に対象が変わった");
         assertEquals(List.of("x.cs"), done(editor.files()).names());
+    }
+
+    @Test
+    void anUnreadableFileIsMarkedAndItsReasonIsShown() {
+        store.files.putAll(Map.of(DOC, TWO, "ws1/old.txt", "?"));
+        store.refuseLoad.put("ws1/old.txt", "unreadable");
+        EditorController.Listed listed = done(editor.files());
+        assertEquals(List.of("a.cs", "old.txt"), listed.names());
+        assertEquals(java.util.Set.of("old.txt"), listed.unreadable());
+        EditorController.Opened refused = done(editor.open("ws1/old.txt", ""));
+        assertFalse(refused.ok());
+        assertEquals("unreadable", refused.reason(), "空の文書として開かない（S-1）");
+        assertNull(editor.document("ws1/old.txt"));
+        store.refuseLoad.put(DOC, "permission");
+        assertEquals("permission", done(editor.open(DOC, "")).reason());
     }
 
     @Test

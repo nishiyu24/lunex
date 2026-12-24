@@ -11,6 +11,7 @@ import com.nishiyu.lunex.common.block.ScreenBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.block.SpeakerBlockEntity;
 import com.nishiyu.lunex.common.util.TargetUtil;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import com.nishiyu.lunex.machine.frame.MainframeCore;
@@ -1260,31 +1261,21 @@ final class MachineNatives implements ScriptLedger.Binder {
         });
     }
 
-    /** マシンのワークスペースのフォルダ（なければマシンの ID で作る）。 */
+    /** ファイルを変える 1 回の費用（命令数）。ディスクに届くまで待つ（1 回に約 1.4 ms）ので、1 台が 1 tick に書ける数を 10 回に抑える（S-1）。 */
+    private static final int FILE_CHANGE_COST = 2_000;
+
+    /** マシンのワークスペースのフォルダ（なければマシンの ID で決める。フォルダは書くときに作る）。 */
     private static Path workspaceDir(NativeCall c) {
-        SimpleMachineBlockEntity m = machine(c);
-        String ws = m.getCore().getWorkspaceId();
-        if (ws.isEmpty() || ws.contains("..") || ws.contains("/") || ws.contains("\\")) {
-            ws = m.getCore().machineId.toString();
-            m.getCore().setWorkspaceId(ws);
-        }
-        var server = m.getLevel() == null ? null : m.getLevel().getServer();
-        Path base = server != null ? WorkspaceManager.getBaseDir(server) : Path.of(Config.WORKSPACE_DIR.get());
-        Path dir = base.resolve(ws).toAbsolutePath().normalize();
-        try {
-            Files.createDirectories(dir);
-        } catch (Exception ignored) {
-        }
-        return dir;
+        return WorkspaceManager.getBaseDir().resolve(MachineConsole.ensureWorkspace(machine(c)));
     }
 
-    /** ワークスペースの中の位置（外を指す名前・{@code .lifespan} は null）。 */
+    /** ワークスペースの中の位置（外を指す名前と、Lunex が自分のために置くファイルは null）。 */
     static Path safePath(Path base, String relative) {
         if (relative == null || relative.contains("..") || relative.contains(":")) return null;
         while (relative.startsWith("/") || relative.startsWith("\\")) relative = relative.substring(1);
         Path target = base.resolve(relative).toAbsolutePath().normalize();
         if (!target.startsWith(base)) return null;
-        if (target.getFileName() != null && target.getFileName().toString().equals(".lifespan")) return null;
+        if (target.getFileName() != null && WorkspaceFiles.isInternal(target.getFileName().toString())) return null;
         return target;
     }
 
@@ -1293,7 +1284,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             Path p = safePath(workspaceDir(c), c.stringArg(0));
             if (p == null || !Files.isRegularFile(p)) return null;
             try {
-                String text = Files.readString(p, StandardCharsets.UTF_8);
+                String text = WorkspaceFiles.readText(p);
                 c.charge(text.length() / 32);
                 return text;
             } catch (Exception e) {
@@ -1301,13 +1292,13 @@ final class MachineNatives implements ScriptLedger.Binder {
             }
         });
         fn("Fs.SaveFile", c -> {
-            Path p = safePath(workspaceDir(c), c.stringArg(0));
+            Path base = workspaceDir(c);
+            Path p = safePath(base, c.stringArg(0));
             String content = c.stringArg(1);
-            if (p == null || content == null) return false;
-            c.charge(content.length() / 32);
+            if (p == null || p.equals(base) || content == null) return false;
+            c.charge(FILE_CHANGE_COST + content.length() / 32);
             try {
-                if (p.getParent() != null) Files.createDirectories(p.getParent());
-                Files.writeString(p, content, StandardCharsets.UTF_8);
+                WorkspaceFiles.writeText(p, content);
                 return true;
             } catch (Exception e) {
                 return false;
@@ -1321,7 +1312,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             try (Stream<Path> s = Files.list(p)) {
                 for (Path x : s.sorted().toList()) {
                     String n = x.getFileName().toString();
-                    if (!n.equals(".lifespan")) out.add(n);
+                    if (!WorkspaceFiles.isInternal(n)) out.add(n);
                 }
             } catch (Exception ignored) {
             }
@@ -1338,6 +1329,7 @@ final class MachineNatives implements ScriptLedger.Binder {
         fn("Fs.MakeDir", c -> {
             Path p = safePath(workspaceDir(c), c.stringArg(0));
             if (p == null) return false;
+            c.charge(FILE_CHANGE_COST);
             try {
                 Files.createDirectories(p);
                 return true;
@@ -1349,6 +1341,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             Path base = workspaceDir(c);
             Path p = safePath(base, c.stringArg(0));
             if (p == null || p.equals(base)) return false;
+            c.charge(FILE_CHANGE_COST);
             try {
                 return Files.deleteIfExists(p);
             } catch (Exception e) {

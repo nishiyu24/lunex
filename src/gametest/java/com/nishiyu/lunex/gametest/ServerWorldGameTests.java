@@ -69,7 +69,7 @@ public class ServerWorldGameTests {
         String ws = "gt_world_" + UUID.randomUUID().toString().substring(0, 8);
         m.getCore().setWorkspaceId(ws);
         m.getCore().setProgramName("startup.cs");
-        ProgramSync.save(helper.getLevel().getServer(), ws, "startup.cs", code, null);
+        ProgramSync.save(ws, "startup.cs", code, null);
         m.isMainframeMaster = true;
         m.getCore().activeFeatures.add(MainframeConstants.FEATURE_PROBE);
         helper.setBlock(PROBE, ModRegistries.PROBE_BLOCK.get());
@@ -91,7 +91,7 @@ public class ServerWorldGameTests {
         mob.initializeMob(List.of(), List.of(), List.of(ModBehaviors.MECHANICAL.getId()), 0, BioMobGenerator.calculateStatus(Map.of(), List.of()));
         mob.workspaceId = "lunex_gametest_mob_" + mob.getUUID().toString().substring(0, 8);
         mob.programName = "test.cs";
-        ProgramSync.save(helper.getLevel().getServer(), mob.workspaceId, "test.cs", code, null);
+        ProgramSync.save(mob.workspaceId, "test.cs", code, null);
         helper.assertTrue(mob.script().start(""), "起動する: " + mob.getPersistentData().getString("LastError"));
         return mob.script();
     }

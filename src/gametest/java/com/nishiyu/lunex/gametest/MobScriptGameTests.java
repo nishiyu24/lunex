@@ -65,7 +65,7 @@ public class MobScriptGameTests {
     private static void program(GameTestHelper helper, CustomBioMobEntity mob, String file, String code) {
         mob.workspaceId = "lunex_gametest_mob_" + mob.getUUID().toString().substring(0, 8);
         mob.programName = file;
-        ProgramSync.save(helper.getLevel().getServer(), mob.workspaceId, file, code, null);
+        ProgramSync.save(mob.workspaceId, file, code, null);
     }
 
     private static MobHost start(GameTestHelper helper, CustomBioMobEntity mob, String code) {
@@ -301,7 +301,7 @@ public class MobScriptGameTests {
         String err = mob.getPersistentData().getString("LastError");
         helper.assertTrue(err.contains("missing.cs"), "拡張子のない名前は .cs を探す: " + err);
 
-        ProgramSync.save(helper.getLevel().getServer(), mob.workspaceId, "bad.cs", "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    Machine.GetLabel();\n}\n}\n", null);
+        ProgramSync.save(mob.workspaceId, "bad.cs", "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    Machine.GetLabel();\n}\n}\n", null);
         helper.assertTrue(!host.start("bad.cs"), "型の誤りがあれば動かさない");
         err = mob.getPersistentData().getString("LastError");
         helper.assertTrue(err.contains("bad.cs") && err.contains("3:"), "位置付きの誤り: " + err);

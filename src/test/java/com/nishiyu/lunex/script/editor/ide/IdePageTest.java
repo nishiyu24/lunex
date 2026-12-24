@@ -408,6 +408,22 @@ class IdePageTest extends IdePageHarness {
     }
 
     @Test
+    void unreadableFilesAreMarkedAndNotOpenedAsEmpty() {
+        store.files.putAll(java.util.Map.of("ws1/a.cs", HELLO, "ws1/old.txt", "?"));
+        store.refuseLoad.put("ws1/old.txt", "unreadable");
+        open(machine("a.cs"));
+        assertTrue(textOf("files").contains("old.txt （読めない）"), textOf("files"));
+        clickFile("old.txt");
+        assertTrue(textOf("message").contains("UTF-8"), textOf("message"));
+        assertEquals("a.cs", textOf("name"), "前の文書のまま");
+        store.refuseLoad.put("ws1/a.cs", "io_error");
+        store.refuseLoad.remove("ws1/old.txt");
+        clickFile("old.txt");
+        clickFile("a.cs");
+        assertTrue(textOf("message").contains("前の内容は残っています"), textOf("message"));
+    }
+
+    @Test
     void unsavedTextComesBackAsADraftAndCanBeDiscarded() {
         store.files.put("ws1/a.cs", HELLO);
         store.files.put("ws1/b.cs", HELLO.replace("hello", "b"));

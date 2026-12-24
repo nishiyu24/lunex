@@ -3,17 +3,15 @@ package com.nishiyu.lunex.network.packet.c2s;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.network.mcnet.ScreenSessionManager;
-import com.nishiyu.lunex.network.ServerProgramData;
 import com.nishiyu.lunex.network.packet.s2c.S2CPackets.AppMessageS2CPacket;
-import com.nishiyu.lunex.common.util.WorkspaceManager;
+import com.nishiyu.lunex.common.util.ProgramFiles;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
+import com.nishiyu.lunex.network.ProgramPackets;
 import com.nishiyu.lunex.network.packet.s2c.S2CPackets.ErrorToastS2CPacket;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.network.ProgramSync;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -27,9 +25,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -236,7 +231,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
     }
 
     /** モブのワークスペースのファイルを読み書きする操作。 */
-    private static final java.util.Set<String> FILE_COMMANDS = java.util.Set.of("sync_files", "touch", "mkdir", "rm", "rename", "request_file", "create_grid_sample");
+    private static final java.util.Set<String> FILE_COMMANDS = java.util.Set.of("sync_files", "touch", "rm", "rename", "create_grid_sample");
 
     private void handleBioMobCommand(ServerPlayer player, CompoundTag tag) {
         int entityId = tag.getInt("entityId");
@@ -317,16 +312,6 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                     bioMob.grid.release();
                     player.displayClientMessage(net.minecraft.network.chat.Component.literal("§e[System] Grid mode released.§r"), true);
                     break;
-                case "create_grid_sample":
-                    if (bioMob.isMechanical()) {
-                        ServerProgramData.load(wsId);
-                        for (var sample : com.nishiyu.lunex.bio.entity.grid.MobGridController.MobGridTemplates.SAMPLES.entrySet()) {
-                            String samplePath = dat + sample.getKey();
-                            if (!isHiddenFile(samplePath)) ServerProgramData.getPrograms(wsId).putIfAbsent(samplePath, sample.getValue());
-                        }
-                        ServerProgramData.save(wsId);
-                    }
-                    break;
                 case "wipe_memory":
                     if (bioMob.script() != null) bioMob.script().wipe();
                     player.displayClientMessage(net.minecraft.network.chat.Component.literal("§e[System] Mob memory wiped successfully.§r"), true);
@@ -352,105 +337,62 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                 case "stop":
                     if (bioMob.script() != null) bioMob.script().stop();
                     break;
-                case "touch":
-                    dat = enforceValidExtension(dat);
-                    if (isHiddenFile(dat)) {
-                        player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] Cannot create files starting with '.'§r"), true);
-                        break;
-                    }
-                    ServerProgramData.getPrograms(wsId).putIfAbsent(dat, com.nishiyu.lunex.common.util.ProgramFiles.isLunexScript(dat)
-                            ? com.nishiyu.lunex.script.editor.ScriptEditorService.template(com.nishiyu.lunex.script.lang.decl.HostKind.MOB) : "");
-                    ServerProgramData.save(wsId);
-                    break;
-                case "mkdir":
-                    if (isHiddenFile(dat)) {
-                        player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] Cannot create folders starting with '.'§r"), true);
-                        break;
-                    }
-                    ServerProgramData.getPrograms(wsId).putIfAbsent(dat, "");
-                    ServerProgramData.save(wsId);
-                    break;
-                case "rm":
-                    if (!dat.isEmpty()) {
-                        boolean removed = false;
-                        if (ServerProgramData.getPrograms(wsId).remove(dat) != null) removed = true;
-
-                        String dirPrefix = dat + "/";
-                        List<String> toRemove = new ArrayList<>();
-                        for (String key : ServerProgramData.getPrograms(wsId).keySet()) {
-                            if (key.equals(dirPrefix) || key.startsWith(dirPrefix)) toRemove.add(key);
-                        }
-                        for (String key : toRemove) {
-                            ServerProgramData.getPrograms(wsId).remove(key);
-                            removed = true;
-                        }
-                        if (removed) ServerProgramData.save(wsId);
-                    }
-                    break;
-                case "rename":
-                    String[] parts = dat.split(" ");
-                    if (parts.length == 2) {
-                        String oldName = parts[0];
-                        String rawNewName = parts[1];
-
-                        boolean isFolder = false;
-                        for (String key : ServerProgramData.getPrograms(wsId).keySet()) {
-                            if (key.equals(oldName + "/") || key.startsWith(oldName + "/")) {
-                                isFolder = true;
-                                break;
-                            }
-                        }
-                        String newName = isFolder ? rawNewName : enforceValidExtension(rawNewName);
-                        if (isHiddenFile(newName)) {
-                            player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c[Error] Cannot create files starting with '.'§r"), true);
-                            break;
-                        }
-                        boolean renamed = false;
-
-                        if (ServerProgramData.getPrograms(wsId).containsKey(oldName)) {
-                            String content = ServerProgramData.getPrograms(wsId).remove(oldName);
-                            ServerProgramData.getPrograms(wsId).put(newName, content);
-                            renamed = true;
-                        }
-
-                        String oldDirPrefix = oldName + "/";
-                        String newDirPrefix = newName + "/";
-                        List<String> keysToRename = new ArrayList<>();
-                        for (String key : ServerProgramData.getPrograms(wsId).keySet()) {
-                            if (key.equals(oldDirPrefix) || key.startsWith(oldDirPrefix)) {
-                                keysToRename.add(key);
-                            }
-                        }
-                        for (String key : keysToRename) {
-                            String content = ServerProgramData.getPrograms(wsId).remove(key);
-                            String newKey = newDirPrefix + key.substring(oldDirPrefix.length());
-                            ServerProgramData.getPrograms(wsId).put(newKey, content);
-                            renamed = true;
-                        }
-
-                        if (renamed) ServerProgramData.save(wsId);
-                    }
-                    break;
-                case "request_file":
-                    dat = enforceValidExtension(dat);
-                    String reqContent = ServerProgramData.getPrograms(wsId).getOrDefault(dat, "");
-                    CompoundTag replyTag = new CompoundTag();
-                    replyTag.putString("programName", dat);
-                    replyTag.putString("content", reqContent);
-                    PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "file_content", replyTag));
-                    break;
             }
 
-            if (act.equals("sync_files") || act.equals("touch") || act.equals("rm") || act.equals("rename") || act.equals("mkdir") || act.equals("create_grid_sample")) {
-                ServerProgramData.load(wsId);
-                List<String> fileList = new ArrayList<>(ServerProgramData.getPrograms(wsId).keySet());
-                CompoundTag listTag = new CompoundTag();
-                ListTag nbtList = new ListTag();
-                for (String f : fileList) nbtList.add(StringTag.valueOf(f));
-                listTag.put("files", nbtList);
-                PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "file_list", listTag));
+            if (FILE_COMMANDS.contains(act)) {
+                boolean samples = act.equals("create_grid_sample");
+                WorkspaceFiles.Result refused = samples && !bioMob.isMechanical() ? null : fileCommand(wsId, act, dat, tag.getString("to"));
+                if (refused != null) refused(player, refused);
+                PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", "file_list", ProgramPackets.names(ProgramSync.files().list(wsId))));
             }
         }
+    }
+
+    /**
+     * モブのファイル管理の操作（{@link #FILE_COMMANDS}）。{@code name} の末尾が {@code /} ならフォルダー、{@code to} は新しい名前。
+     *
+     * @return できなかった理由。できたら null
+     */
+    @org.jetbrains.annotations.Nullable
+    public static WorkspaceFiles.Result fileCommand(String workspace, String command, String name, String to) {
+        WorkspaceFiles files = ProgramSync.files();
+        switch (command) {
+            case "touch" -> { // モブのプログラムには雛形を入れる
+                String text = ProgramFiles.isLunexScript(ProgramFiles.withKnownExtension(name))
+                        ? com.nishiyu.lunex.script.editor.ScriptEditorService.template(com.nishiyu.lunex.script.lang.decl.HostKind.MOB) : "";
+                WorkspaceFiles.Result r = files.create(workspace, name, text);
+                return r.ok() ? null : r;
+            }
+            case "rm" -> {
+                WorkspaceFiles.Result r = files.delete(workspace, name);
+                return r.ok() ? null : r;
+            }
+            case "rename" -> {
+                WorkspaceFiles.Result r = files.rename(workspace, name, to);
+                return r.ok() ? null : r;
+            }
+            case "create_grid_sample" -> { // {@code name} は置くフォルダー。もうある見本には触らない
+                for (var sample : com.nishiyu.lunex.bio.entity.grid.MobGridController.MobGridTemplates.SAMPLES.entrySet()) {
+                    WorkspaceFiles.Result r = files.create(workspace, name + sample.getKey(), sample.getValue());
+                    if (!r.ok() && r.status() != WorkspaceFiles.Status.EXISTS) return r;
+                }
+                return null;
+            }
+            default -> {
+                return null;
+            }
+        }
+    }
+
+    /** ファイルの操作ができなかったら、画面の上に理由を出す（開いている画面に隠れないように、通知で出す）。 */
+    private static void refused(ServerPlayer player, WorkspaceFiles.Result r) {
+        PacketDistributor.sendToPlayer(player, new ErrorToastS2CPacket(r.name() + "\n" + message(player, r.status().reason())));
+    }
+
+    /** 断った理由を、そのプレイヤーの言語の文にする。 */
+    private static String message(ServerPlayer player, String reason) {
+        WorkspaceFiles.Status status = WorkspaceFiles.Status.of(reason);
+        return status == null ? reason : status.message(player.clientInformation().language().equals("ja_jp"));
     }
 
     /** {@code ワークスペース/名前}（位置・エンティティ・ID の指定がなければ先頭の区切りをワークスペースとして読む）。 */
@@ -471,31 +413,30 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
     }
 
     private void handleEditorRequest(ServerPlayer player, CompoundTag tag, String responseAction) {
-        String[] target = resolveProgram(player, tag);
-        if (isAiWorkspace(target)) {
-            boolean ok = com.nishiyu.lunex.script.ai.AiDefinitions.idOfWorldFile(target[1]) != null;
-            String data = ok ? com.nishiyu.lunex.script.ai.AiDefinitions.readWorldFile(player.getServer(), target[1]) : "";
-            CompoundTag replyTag = new CompoundTag();
-            replyTag.putString("programName", target[1]);
-            replyTag.putString("content", data);
-            replyTag.putString("revision", ProgramFiles.revision(data));
-            if (!ok) replyTag.putString("error", "bad_name");
-            if (tag.contains("requestId")) replyTag.putString("requestId", tag.getString("requestId"));
-            PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", responseAction, replyTag));
-            return;
-        }
-        String normalized = ProgramSync.normalize(target[0], target[1]);
-        boolean allowed = com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, target[0]);
-        String data = normalized == null || !allowed ? "" : ProgramSync.read(player.getServer(), target[0], normalized);
+        PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", responseAction, contentReply(player, tag)));
+    }
 
-        CompoundTag replyTag = new CompoundTag();
-        replyTag.putString("programName", normalized == null ? target[1] : normalized);
-        replyTag.putString("content", data);
-        replyTag.putString("revision", ProgramFiles.revision(data));
-        if (normalized == null) replyTag.putString("error", "bad_name");
-        else if (!allowed) replyTag.putString("error", "permission");
-        if (tag.contains("requestId")) replyTag.putString("requestId", tag.getString("requestId"));
-        PacketDistributor.sendToPlayer(player, new AppMessageS2CPacket("global", responseAction, replyTag));
+    /** 1 つのファイルの内容と版。読ませない・読めないときは、理由を {@code error} に入れる（空の内容にしない。S-1）。 */
+    public static CompoundTag contentReply(ServerPlayer player, CompoundTag tag) {
+        String[] target = resolveProgram(player, tag);
+        boolean ai = isAiWorkspace(target);
+        CompoundTag reply = new CompoundTag();
+        reply.putString("programName", target[1]);
+        if (tag.contains("requestId")) reply.putString("requestId", tag.getString("requestId"));
+        if (!ai && !com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, target[0])) {
+            reply.putString("error", "permission");
+            return reply;
+        }
+        WorkspaceFiles.Result r = ai ? com.nishiyu.lunex.script.ai.AiDefinitions.readWorldFile(player.getServer(), target[1]) : ProgramSync.read(target[0], target[1]);
+        if (!r.ok() && r.status() != WorkspaceFiles.Status.MISSING) { // ないファイルは、新しいファイルとして開く
+            reply.putString("error", r.status().reason());
+        } else if (!ProgramPackets.fits(r.text())) {
+            reply.putString("error", WorkspaceFiles.Status.TOO_LARGE.reason());
+        } else {
+            ProgramPackets.putText(reply, "content", r.text());
+            reply.putString("revision", r.revision());
+        }
+        return reply;
     }
 
     /** ワークスペースの {@code .cs} のファイル（エディタが補助クラスを探す。PC-7b）。読んでよい人は 1 つのファイルを読むときと同じ。 */
@@ -507,7 +448,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             reply = new CompoundTag();
             reply.putString("error", "permission");
         } else {
-            reply = com.nishiyu.lunex.network.ProgramPackets.sources(ai ? com.nishiyu.lunex.script.ai.AiDefinitions.worldSources(player.getServer()) : ProgramSync.sources(ws), tag.getInt("from"));
+            reply = ProgramPackets.sources(ai ? com.nishiyu.lunex.script.ai.AiDefinitions.worldSources(player.getServer()) : ProgramSync.sources(ws), tag.getInt("from"));
         }
         reply.putString("requestId", tag.getString("requestId"));
         return reply;
@@ -516,7 +457,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
     /** まとめて保存する（ファイルをまたぐ名前の変更。PC-7b）。書いてよい人は 1 つのファイルを保存するときと同じ。 */
     public static CompoundTag saveAllReply(ServerPlayer player, CompoundTag tag) {
         String ws = tag.getString("workspace");
-        java.util.List<ProgramSync.Change> changes = com.nishiyu.lunex.network.ProgramPackets.readChanges(tag);
+        List<WorkspaceFiles.Change> changes = ProgramPackets.readChanges(tag);
         String status = "rejected";
         String revision = "";
         String reason = "permission";
@@ -528,7 +469,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
                 reason = r.reason();
             }
         } else if (com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, ws)) {
-            ProgramSync.SaveResult r = ProgramSync.saveAll(player.getServer(), ws, changes);
+            ProgramSync.SaveResult r = ProgramSync.saveAll(ws, changes);
             status = r.status().name().toLowerCase(java.util.Locale.ROOT);
             revision = r.revision();
             reason = r.reason();
@@ -545,9 +486,14 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         String[] target = resolveProgram(player, tag);
         String base = tag.contains("baseRevision") ? tag.getString("baseRevision") : null;
         String status, revision, reason;
-        if (isAiWorkspace(target)) {
+        String code = ProgramPackets.text(tag, "code");
+        if (!tag.contains("code", net.minecraft.nbt.Tag.TAG_BYTE_ARRAY)) { // 中身のない要求で、ファイルを空にしない
+            status = "rejected";
+            revision = "";
+            reason = "bad_request";
+        } else if (isAiWorkspace(target)) {
             com.nishiyu.lunex.script.ai.AiDefinitions.SaveResult r = player.hasPermissions(2)
-                    ? com.nishiyu.lunex.script.ai.AiDefinitions.saveWorldFile(player.getServer(), target[1], tag.getString("code"), base)
+                    ? com.nishiyu.lunex.script.ai.AiDefinitions.saveWorldFile(player.getServer(), target[1], code, base)
                     : new com.nishiyu.lunex.script.ai.AiDefinitions.SaveResult("rejected", "", "permission");
             status = r.status();
             revision = r.revision();
@@ -557,7 +503,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             revision = "";
             reason = "permission";
         } else {
-            ProgramSync.SaveResult result = ProgramSync.save(player.getServer(), target[0], target[1], tag.getString("code"), base);
+            ProgramSync.SaveResult result = ProgramSync.save(target[0], target[1], code, base);
             status = result.status().name().toLowerCase(java.util.Locale.ROOT);
             revision = result.revision();
             reason = result.reason();
@@ -572,7 +518,7 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         } else if (!status.equals("saved")) {
             // 版を渡さない保存（.cs 以外の文字のファイル）はブラウザに結果が届かないので、保存しなかったことをチャットで知らせる（PL-7）
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal("§c[Lunex] " + target[0] + "/" + target[1]
-                    + " was not saved (" + (reason.isEmpty() ? status : reason) + ")."));
+                    + " was not saved: " + message(player, reason.isEmpty() ? status : reason)));
         }
     }
 
@@ -588,11 +534,11 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
         String reason = "";
         if (!(ai ? player.hasPermissions(2) : com.nishiyu.lunex.network.WorkspaceAccess.canEdit(player, target[0]))) {
             reason = "permission";
-        } else if (ai ? com.nishiyu.lunex.script.ai.AiDefinitions.idOfWorldFile(target[1]) == null : ProgramSync.normalize(target[0], target[1]) == null) {
-            reason = "bad_name";
-        } else if (!(ai ? com.nishiyu.lunex.script.ai.AiDefinitions.deleteWorldFile(player.getServer(), target[1])
-                : ProgramSync.delete(player.getServer(), target[0], target[1]))) {
-            reason = "io_error";
+        } else if (ai) {
+            WorkspaceFiles.Result r = com.nishiyu.lunex.script.ai.AiDefinitions.deleteWorldFile(player.getServer(), target[1]);
+            if (r.status() != WorkspaceFiles.Status.MISSING) reason = r.status().reason();
+        } else {
+            reason = ProgramSync.delete(target[0], target[1]).reason();
         }
         CompoundTag reply = new CompoundTag();
         reply.putString("requestId", tag.getString("requestId"));
@@ -610,24 +556,9 @@ public record AppMessageC2SPacket(String sessionId, String action, CompoundTag p
             reply = new CompoundTag();
             reply.putString("error", "permission");
         } else {
-            reply = com.nishiyu.lunex.network.ProgramPackets.names(ai
-                    ? com.nishiyu.lunex.script.ai.AiDefinitions.worldSources(player.getServer()).stream().map(com.nishiyu.lunex.script.lang.Source::name).toList()
-                    : ProgramSync.names(ws));
+            reply = ProgramPackets.names(ai ? com.nishiyu.lunex.script.ai.AiDefinitions.worldEntries(player.getServer()) : ProgramSync.files().list(ws));
         }
         reply.putString("requestId", tag.getString("requestId"));
         return reply;
-    }
-
-    private String enforceValidExtension(String fileName) {
-        return ProgramFiles.withKnownExtension(fileName);
-    }
-
-    /** 作れない名前（{@code .} で始まる区切り。PL-4 から {@code ..}・{@code \}・絶対パスなどワークスペースの外を指す名前も）。 */
-    private boolean isHiddenFile(String path) {
-        if (path == null || path.isEmpty()) return false;
-        for (String part : path.split("/")) {
-            if (part.startsWith(".")) return true;
-        }
-        return !ProgramFiles.isValidProgram(path);
     }
 }

@@ -1,6 +1,7 @@
 package com.nishiyu.lunex.script.editor;
 
 import com.nishiyu.lunex.common.util.ProgramFiles;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.Diagnostic;
 import com.nishiyu.lunex.script.lang.Source;
@@ -20,14 +21,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * ゲーム内 IDE の編集の層（PI-0。DESIGN_PLAN.md B §8.6）。開いている文書・下書き・解析の予定・元に戻す・ファイルの操作・根の座標を
@@ -367,7 +369,7 @@ public final class EditorController {
             ScriptEditorService.Loaded loaded = both == null ? null : both.getKey();
             if (session.isClosed() || session.epoch() != epoch || opening.getOrDefault(docId, 0L) != ticket) return Opened.failed("stale");
             opening.remove(docId);
-            if (error != null || loaded == null) return Opened.failed(isPermission(error) ? "permission" : "load_failed");
+            if (error != null || loaded == null) return Opened.failed(ScriptEditorService.reasonOf(error));
             setFiles(EditorEngine.usable(target[0], both.getValue()), docId);
             return opened(docId, target, named, loaded, keepDraft);
         }, services.ui);
@@ -415,18 +417,25 @@ public final class EditorController {
         listener.changed(doc, Change.CLOSED);
     }
 
-    /** ファイルの一覧。読めなければ {@code reason}（{@code permission}・{@code load_failed}・{@code stale}）。 */
-    public record Listed(List<String> names, String reason) {
+    /**
+     * ファイルの一覧。{@code unreadable} は、そのうち文字として読めないもの。一覧を読めなければ {@code reason}（{@code permission}・
+     * {@code load_failed}・{@code stale}）。
+     */
+    public record Listed(List<String> names, Set<String> unreadable, String reason) {
+        static Listed failed(String reason) {
+            return new Listed(List.of(), Set.of(), reason);
+        }
     }
 
     /** 編集対象のワークスペースのファイルの名前（名前の順。フォルダーは末尾が {@code /}）。 */
     public CompletableFuture<Listed> files() {
         int epoch = session.epoch();
         String workspace = session.workspace();
-        return bounded(() -> services.store.files(workspace)).handleAsync((names, error) -> {
-            if (session.isClosed() || session.epoch() != epoch) return new Listed(List.of(), "stale");
-            if (error != null || names == null) return new Listed(List.of(), isPermission(error) ? "permission" : "load_failed");
-            return new Listed(names.stream().sorted().toList(), "");
+        return bounded(() -> services.store.files(workspace)).handleAsync((entries, error) -> {
+            if (session.isClosed() || session.epoch() != epoch) return Listed.failed("stale");
+            if (error != null || entries == null) return Listed.failed(ScriptEditorService.reasonOf(error));
+            return new Listed(entries.stream().map(WorkspaceFiles.Entry::name).sorted().toList(),
+                    entries.stream().filter(e -> !e.text()).map(WorkspaceFiles.Entry::name).collect(Collectors.toSet()), "");
         }, services.ui);
     }
 
@@ -1019,10 +1028,5 @@ public final class EditorController {
             f = CompletableFuture.failedFuture(e);
         }
         return f.orTimeout(services.storeTimeoutMs, TimeUnit.MILLISECONDS);
-    }
-
-    private static boolean isPermission(Throwable e) {
-        Throwable cause = e instanceof CompletionException && e.getCause() != null ? e.getCause() : e;
-        return cause != null && "permission".equals(cause.getMessage());
     }
 }

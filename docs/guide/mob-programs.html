@@ -67,7 +67,7 @@
 
 <ol>
   <li>Give the BioMob the <code>mechanical</code> behavior, displayed as <strong>Program Control</strong>. Other mobs refuse to boot and report the reason in <code>LastError</code>.</li>
-  <li>Open <strong>Files</strong> in the mob settings. The default workspace is <code>biomob_&lt;first 8 UUID characters&gt;</code>. Double-click a file to open it in the <a href="machines.html#ide">in-game editor</a>.</li>
+  <li>Open <strong>Files</strong> in the mob settings. The default workspace is <code>biomob_&lt;first 8 UUID characters&gt;</code>. Double-click a file to open it in the <a href="machines.html#ide">in-game editor</a>. Right-click it to rename or delete it. Files marked <strong>Not text</strong> cannot be opened or booted.</li>
   <li>Create <code>New_File.cs</code> from the template or right-click and choose <strong>Grid Sample</strong> to create <code>grid_miner.cs</code> and <code>ore_miner.cs</code>. Select a startup file with <code>set_startup</code>. A missing extension becomes <code>.cs</code>.</li>
   <li>Select <strong>Boot</strong>. The host compiles the file and calls <code>public override async Task Main(Mob mob)</code> once. The argument identifies the mob running this program.</li>
 </ol>

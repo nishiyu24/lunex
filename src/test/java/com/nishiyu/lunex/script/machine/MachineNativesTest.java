@@ -181,6 +181,7 @@ class MachineNativesTest {
         assertNull(MachineNatives.safePath(base, "C:/Windows/x"));
         assertNull(MachineNatives.safePath(base, ".lifespan"));
         assertNull(MachineNatives.safePath(base, "sub/.lifespan"));
+        assertNull(MachineNatives.safePath(base, "sub/.Lunex-save.tmp"), "Lunex の書きかけ（Windows では大文字でも同じファイル）");
         assertNull(MachineNatives.safePath(base, null));
     }
 

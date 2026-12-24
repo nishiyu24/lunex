@@ -373,9 +373,11 @@ public final class ScriptModules {
                     .describe("マシンのファイル（権限 file が要る）", "Machine files (needs the file permission)")
                     .namespace("Fs")
                     .function("ReadFile", "string? (string path)")
-                    .doc("ファイル全体を文字列で読む（なければ null）。JSON は Json.Parse で読む", "Reads a whole file as a string (null if missing); parse JSON with Json.Parse")
+                    .doc("ファイル全体を文字列で読む（ない、UTF-8 の文字として読めない、4 MiB を超えるなら null）。JSON は Json.Parse で読む",
+                            "Reads a whole file as a string (null if it is missing, not UTF-8 text, or over 4 MiB); parse JSON with Json.Parse")
                     .block("ファイル {path} の中身", "contents of file {path}")
-                    .function("SaveFile", "bool (string path, string content)").doc("ファイルにデータを保存します。", "Saves data to a file.")
+                    .function("SaveFile", "bool (string path, string content)").doc("ファイルに保存する。できなければ false で、前の内容が残る（UTF-8 の文字として読めないファイルには書かない）",
+                            "Saves text to a file. If it returns false, the previous content is kept (a file that is not UTF-8 text is never overwritten)")
                     .block("ファイル {path} に {content} を保存する", "save to file {path} the text {content}")
                     .function("List", "string[] (string path)").doc("指定したディレクトリ内のファイルやフォルダの一覧を取得します。", "Lists the files and folders in the given directory.")
                     .block("フォルダ {path} の中の一覧", "list of entries in folder {path}")
@@ -385,7 +387,7 @@ public final class ScriptModules {
                     .block("{path} がフォルダである", "{path} is a folder")
                     .function("MakeDir", "bool (string path)").doc("新しいディレクトリを作成します。", "Creates a new directory.")
                     .block("フォルダ {path} を作る", "create folder {path}")
-                    .function("Delete", "bool (string path)").doc("指定したファイルまたはディレクトリを削除します。", "Deletes the given file or directory.")
+                    .function("Delete", "bool (string path)").doc("ファイルか、空のフォルダーを削除する。できなければ false", "Deletes a file or an empty folder; returns false if it could not")
                     .block("{path} を削除する", "delete {path}")
                     .build());
 

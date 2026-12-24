@@ -2,6 +2,7 @@ package com.nishiyu.lunex.bio.menu.bioentity;
 
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.common.util.GuiRenderUtils;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -11,6 +12,7 @@ import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import com.nishiyu.lunex.bio.menu.bioentity.BioEntitySettingsScreen.IMachineTab;
@@ -70,7 +72,7 @@ public class BioFileManagerTab implements IMachineTab {
         return this.contextMenu;
     }
 
-    public void receiveItemFiles(List<String> files) {
+    public void receiveItemFiles(List<WorkspaceFiles.Entry> files) {
         this.currentFiles = buildFileTree(this.currentDirectory, files);
         this.isLoadingFiles = false;
         this.loadingTimer = 0;
@@ -82,41 +84,30 @@ public class BioFileManagerTab implements IMachineTab {
         this.screen.sendCommand("sync_files", "");
     }
 
-    private List<TreeItem> buildFileTree(String targetDir, List<String> paths) {
+    private List<TreeItem> buildFileTree(String targetDir, List<WorkspaceFiles.Entry> entries) {
         List<TreeItem> tree = new ArrayList<>();
-        List<String> sortedPaths = new ArrayList<>(paths);
-        sortedPaths.sort(String::compareTo);
+        List<WorkspaceFiles.Entry> sorted = new ArrayList<>(entries);
+        sorted.sort(Comparator.comparing(WorkspaceFiles.Entry::name));
         List<String> dirs = new ArrayList<>();
-        List<String> files = new ArrayList<>();
+        List<TreeItem> files = new ArrayList<>();
         String cur = targetDir;
         if (!cur.isEmpty() && !cur.endsWith("/")) cur += "/";
 
-        for (String p : sortedPaths) {
-            if (p.isEmpty() || p.endsWith(".lifespan")) continue;
-
-            // ★追加: .から始まる隠しファイルやフォルダを除外
-            boolean isHidden = false;
-            for (String part : p.split("/")) {
-                if (part.startsWith(".")) {
-                    isHidden = true;
-                    break;
-                }
-            }
-            if (isHidden) continue;
-
+        for (WorkspaceFiles.Entry e : sorted) { // 隠しファイルは、サーバーが一覧に入れない
+            String p = e.name();
             if (p.startsWith(cur) && !p.equals(cur)) {
                 String rel = p.substring(cur.length());
                 int slashIdx = rel.indexOf('/');
-                if (slashIdx == -1) files.add(rel);
+                if (slashIdx == -1) files.add(new TreeItem(rel, false, e.text()));
                 else {
                     String dirName = rel.substring(0, slashIdx);
                     if (!dirs.contains(dirName)) dirs.add(dirName);
                 }
             }
         }
-        if (!cur.isEmpty()) tree.add(new TreeItem("..", true));
-        for (String d : dirs) tree.add(new TreeItem(d, true));
-        for (String f : files) tree.add(new TreeItem(f, false));
+        if (!cur.isEmpty()) tree.add(new TreeItem("..", true, true));
+        for (String d : dirs) tree.add(new TreeItem(d, true, true));
+        tree.addAll(files);
         return tree;
     }
 
@@ -186,6 +177,7 @@ public class BioFileManagerTab implements IMachineTab {
 
             String typeText;
             if (item.isDir) typeText = item.name.equals("..") ? "Up" : "Folder";
+            else if (!item.isText) typeText = "Not text"; // UTF-8 の文字として読めない（S-1）
             else if (item.name.endsWith(".cs")) typeText = "Lunex Script";
             else if (item.name.endsWith(".html")) typeText = "HTML";
             else if (item.name.endsWith(".css")) typeText = "CSS";
@@ -335,7 +327,7 @@ public class BioFileManagerTab implements IMachineTab {
                     this.lastClickTime = now;
                     this.lastClickedItem = item;
 
-                    if (isDoubleClick && !item.isDir && !item.name.equals("..")) {
+                    if (isDoubleClick && !item.isDir) {
                         launchEditorLinked(this.currentDirectory + item.name);
                         return true;
                     }
@@ -382,7 +374,7 @@ public class BioFileManagerTab implements IMachineTab {
             String path = this.currentDirectory + val;
             if (this.modalAction.equals("touch")) this.screen.sendCommand("touch", path);
             else if (this.modalAction.equals("rename") && this.modalTarget != null) {
-                this.screen.sendCommand("rename", this.currentDirectory + this.modalTarget + " " + path);
+                this.screen.sendCommand("rename", this.currentDirectory + this.modalTarget, path);
             }
             this.refreshFileList();
         }
@@ -413,10 +405,10 @@ public class BioFileManagerTab implements IMachineTab {
             }
             case "Rename" -> {
                 openModal("Rename Target", "rename", item.name);
-                this.modalTarget = item.name;
+                this.modalTarget = item.isDir ? item.name + "/" : item.name;
             }
             case "Delete" -> {
-                this.screen.sendCommand("rm", path);
+                this.screen.sendCommand("rm", item.isDir ? path + "/" : path);
                 if (Objects.requireNonNull(item).name.equals(this.selectedFile)) this.selectedFile = null;
                 this.refreshFileList();
             }
@@ -477,7 +469,8 @@ public class BioFileManagerTab implements IMachineTab {
         if (this.modalInput != null) this.modalInput.setVisible(false);
     }
 
-    public record TreeItem(String name, boolean isDir) {
+    /** {@code isText} は、文字として読めるか（フォルダーは true）。 */
+    public record TreeItem(String name, boolean isDir, boolean isText) {
     }
 
     public static class ContextMenu {
@@ -495,7 +488,7 @@ public class BioFileManagerTab implements IMachineTab {
                 this.options.add("Grid Sample");
             } else {
                 if (target.isDir) this.options.add("Open");
-                else {
+                else if (target.isText) {
                     this.options.add("Edit");
                     this.options.add("Boot");
                 }

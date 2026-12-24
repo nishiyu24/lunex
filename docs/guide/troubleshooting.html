@@ -42,6 +42,7 @@
   <li><a href="troubleshooting.html" aria-current="page">Troubleshooting</a>
     <ul class="toc">
       <li><a href="#stopped">A program does not run</a></li>
+      <li><a href="#files">Files that do not open or save</a></li>
       <li><a href="#editor">Compiler errors</a></li>
       <li><a href="#limits">What you cannot do yet</a></li>
       <li><a href="#csharp">Check with C#</a></li>
@@ -68,6 +69,21 @@
 <tr><td>A program stays stopped after loading a world</td><td>The file or a helper class it uses changed, or the saved state could not be restored. See recovery for <a href="machines.html#save">machines</a> or <a href="mob-programs.html#recovery">mobs</a> before you restart it.</td></tr>
 <tr><td>A name from the API is not found</td><td>The part or permission is missing. The <a href="api.html">API reference</a> states what each name needs.</td></tr>
 <tr><td>The program ends at once</td><td><code>Main</code> returned with no waits or event subscriptions. Subscribe to an event or start an <code>async</code> loop. See <a href="language.html#tasks">Events and tasks</a>.</td></tr>
+</tbody></table></div>
+
+<h2 id="files">Files that do not open or save</h2>
+
+<p>Lunex changes only the file you save, rename or delete. If an operation fails, the file keeps its previous content.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Message</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>The file is not UTF-8 text</td><td>Lunex never opens or overwrites such a file. If it is a program in another encoding, convert it to UTF-8 outside the game. The editor marks it <strong>(not text)</strong>.</td></tr>
+<tr><td>The server could not access the file</td><td>Close other programs that have the file open. Check that the file is not read-only and that the disk has space.</td></tr>
+<tr><td>The file is too large</td><td>Programs can read and save files up to 4 MiB. The editor opens files up to about 1.9 MB.</td></tr>
+<tr><td>A file or folder with this name already exists</td><td>Choose another name. Renaming and creating never replace a file.</td></tr>
+<tr><td>The folder contains files that are not listed</td><td>The folder holds files whose names Lunex does not use, such as names that start with a dot. Check it outside the game before you delete it.</td></tr>
+<tr><td><code>PROGRAM_MISSING</code> or <code>PROGRAM_UNREADABLE</code></td><td>After loading a world, the program could not continue because its file is missing or cannot be read. Restore the file, then see recovery for <a href="machines.html#save">machines</a> or <a href="mob-programs.html#recovery">mobs</a>.</td></tr>
 </tbody></table></div>
 
 <h2 id="editor">Compiler errors</h2>

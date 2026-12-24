@@ -50,7 +50,7 @@ public class RadioGameTests {
         String ws = "gt_radio_" + UUID.randomUUID().toString().substring(0, 8);
         m.getCore().setWorkspaceId(ws);
         m.getCore().setProgramName("startup.cs");
-        ProgramSync.save(helper.getLevel().getServer(), ws, "startup.cs", code, null);
+        ProgramSync.save(ws, "startup.cs", code, null);
         MachineHost h = m.getCore().script();
         helper.assertTrue(h.start(""), "起動した: " + h.log());
         return h;
@@ -66,7 +66,7 @@ public class RadioGameTests {
         mob.energy.setStored(10_000);
         mob.workspaceId = "lunex_gametest_mob_" + mob.getUUID().toString().substring(0, 8);
         mob.programName = "test.cs";
-        ProgramSync.save(helper.getLevel().getServer(), mob.workspaceId, "test.cs", code, null);
+        ProgramSync.save(mob.workspaceId, "test.cs", code, null);
         helper.assertTrue(mob.script().start(""), "起動する: " + mob.getPersistentData().getString("LastError"));
         return mob;
     }

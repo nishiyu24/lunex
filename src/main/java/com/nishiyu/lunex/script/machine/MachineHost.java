@@ -2,6 +2,7 @@ package com.nishiyu.lunex.script.machine;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.script.ScriptBundle;
 import com.nishiyu.lunex.script.ScriptErrors;
@@ -183,10 +184,8 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         return machine.getLevel() == null ? null : machine.getLevel().getServer();
     }
 
-    private String read(String file) {
-        String ws = workspace();
-        if (ws == null || ws.isEmpty()) return "";
-        return ProgramSync.read(server(), ws, file);
+    private WorkspaceFiles.Result read(String file) {
+        return ProgramSync.read(workspace(), file);
     }
 
     /** ワークスペースのファイルを読み直す（補助クラス。PC-7b）。画面のスクリプトの補助クラスも、ここで読んだものを送る。 */
@@ -212,12 +211,12 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         pendingRestore = null;
         String file = fileName(name == null || name.isBlank() ? machine.getCore().getProgramName() : name);
         program = file;
-        String text = read(file);
-        if (text.isEmpty()) {
-            error(t("プログラム " + file + " がありません（ワークスペース " + display(workspace()) + "）",
-                    "Program " + file + " not found (workspace " + display(workspace()) + ")"));
+        WorkspaceFiles.Result read = read(file);
+        if (!read.ok()) {
+            error(notRead(read, file, display(workspace())));
             return false;
         }
+        String text = read.text();
         context = currentContext();
         MachineScripts.Compiled c = MachineScripts.compile(text, readFiles(), context);
         if (!c.ok()) {
@@ -242,6 +241,22 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         info(t("[System] " + file + " を起動しました", "[System] Started " + file));
         changed();
         return true;
+    }
+
+    /** プログラムを読めなかった理由（端末と、モブの LastError）。「ない」と「読めない」を分けて示す。 */
+    public static String notRead(WorkspaceFiles.Result read, String file, String workspace) {
+        return isAbsent(read)
+                ? t("プログラム " + file + " がありません（ワークスペース " + workspace + "）", "Program " + file + " not found (workspace " + workspace + ")")
+                : t("プログラム " + file + " を読めません: ", "Program " + file + " could not be read: ") + read.status().message(locale() == Locale.JAPANESE);
+    }
+
+    private static boolean isAbsent(WorkspaceFiles.Result read) {
+        return read.status() == WorkspaceFiles.Status.MISSING || read.status() == WorkspaceFiles.Status.BAD_NAME;
+    }
+
+    /** 続きから動かせない理由（プログラムを読めなかったとき）。 */
+    public static String rejectCode(WorkspaceFiles.Result read) {
+        return isAbsent(read) ? "PROGRAM_MISSING" : "PROGRAM_UNREADABLE";
     }
 
     private static String display(String ws) {
@@ -605,11 +620,12 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
             reject(tag, "SAVE_FAILED", tag.getString("SaveError"));
             return;
         }
-        String text = read(file);
-        if (text.isEmpty()) {
-            reject(tag, "PROGRAM_MISSING", file);
+        WorkspaceFiles.Result read = read(file);
+        if (!read.ok()) {
+            reject(tag, rejectCode(read), file);
             return;
         }
+        String text = read.text();
         context = currentContext();
         MachineScripts.Compiled c = MachineScripts.compile(text, readFiles(), context);
         if (!c.ok()) {

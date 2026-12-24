@@ -10,6 +10,7 @@ import com.nishiyu.lunex.common.item.PortableScreenItem;
 import com.nishiyu.lunex.common.item.ProgramDiskItem;
 import com.nishiyu.lunex.common.item.TabletItem;
 import com.nishiyu.lunex.common.registry.ModRegistries;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.common.block.RouterBlock;
 import net.minecraft.data.DataGenerator;
 import net.minecraft.data.PackOutput;
@@ -80,6 +81,9 @@ public class LunexLanguageProvider extends LanguageProvider {
         addTranslation("itemGroup.lunex", "Lunex", "Lunex");
         addTranslation("message.lunex.program_stopped", "Program stopped.", "プログラムを停止しました");
         addTranslation("message.lunex.program_empty", "Execution Error: No program registered in Ch %s.", "実行エラー: Ch %s にはプログラムが登録されていません");
+        for (WorkspaceFiles.Status s : WorkspaceFiles.Status.values()) {
+            if (s != WorkspaceFiles.Status.OK) addTranslation(s.translationKey(), s.message(false), s.message(true));
+        }
         addTranslation("message.lunex.program_started", "Program started in Ch %s.", "Ch %s のプログラムを起動しました");
     }
 

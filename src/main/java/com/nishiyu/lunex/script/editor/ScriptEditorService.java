@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.nishiyu.lunex.common.util.ProgramFiles;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.ai.AiDefinition;
 import com.nishiyu.lunex.script.lang.Diagnostic;
@@ -20,6 +21,7 @@ import com.nishiyu.lunex.script.lang.edit.Hover;
 import com.nishiyu.lunex.script.lang.edit.Ranges;
 import com.nishiyu.lunex.script.lang.edit.Refactor;
 import com.nishiyu.lunex.script.lang.edit.SignatureEdit;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -80,11 +82,24 @@ public final class ScriptEditorService {
         /** まとめて保存する。すべての版が基準と同じときだけ、すべてを書く（ファイルをまたぐ名前の変更。PC-7b）。 */
         CompletableFuture<Saved> saveAll(String workspace, List<FileChange> changes);
 
-        /** ワークスペースのファイルの名前（{@code .cs} 以外も。フォルダーは末尾が {@code /}。PI-1）。 */
-        CompletableFuture<List<String>> files(String workspace);
+        /** ワークスペースのファイルとフォルダー（{@code .cs} 以外も。文字として読めないものには印が付く。PI-1・S-1）。 */
+        CompletableFuture<List<WorkspaceFiles.Entry>> files(String workspace);
 
         /** 消す（ないファイルでも成功。PI-1）。 */
         CompletableFuture<Saved> delete(String workspace, String path);
+    }
+
+    /** 保存先が、理由を付けて断った（{@code permission}・{@code unreadable} など）。{@link ProgramStore} の future をこれで失敗にする。 */
+    public static final class StoreRefusal extends RuntimeException {
+        public StoreRefusal(String reason) {
+            super(reason, null, false, false);
+        }
+    }
+
+    /** 保存先の失敗から、利用者に示す理由。保存先が理由を付けていなければ（応答がないなど）{@code load_failed}。 */
+    static String reasonOf(@Nullable Throwable error) {
+        for (Throwable e = error; e != null; e = e.getCause()) if (e instanceof StoreRefusal) return e.getMessage();
+        return "load_failed";
     }
 
     /** まとめて保存するファイル 1 つ。 */
@@ -180,6 +195,7 @@ public final class ScriptEditorService {
         String[] target = session.resolve(docId);
         HostKind host = hostOf(session, req, docId);
         Loaded loaded;
+        String reason = "load_failed";
         try {
             loaded = store.load(target[0], target[1]).get(timeoutMs, TimeUnit.MILLISECONDS);
             List<Source> files = store.sources(target[0]).get(timeoutMs, TimeUnit.MILLISECONDS);
@@ -187,14 +203,11 @@ public final class ScriptEditorService {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             loaded = null;
-        } catch (java.util.concurrent.ExecutionException e) {
-            // サーバーが読ませなかった（PL-6c: ゲームの中でそのマシン・モブを開いていない）
-            if (e.getCause() != null && "permission".equals(e.getCause().getMessage())) throw new EditorRefusal(docId, "permission", target[0]);
-            loaded = null;
         } catch (Exception e) {
             loaded = null;
+            reason = reasonOf(e); // 権限がない（PL-6c）・文字として読めない（S-1）など
         }
-        if (loaded == null) throw new EditorRefusal(docId, "load_failed", "no content");
+        if (loaded == null) throw new EditorRefusal(docId, reason, target[0]);
         EditorSession.Doc doc = new EditorSession.Doc(docId, target[0], target[1], host);
         synchronized (session) {
             if (session.isClosed()) throw new EditorRefusal(docId, "session_closed", session.closeReason());

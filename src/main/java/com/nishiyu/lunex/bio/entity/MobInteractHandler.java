@@ -23,7 +23,7 @@ public class MobInteractHandler {
                 if (!mob.level().isClientSide && player instanceof ServerPlayer serverPlayer) {
                     if (mob.workspaceId == null || mob.workspaceId.isEmpty()) {
                         mob.workspaceId = "biomob_" + mob.getUUID().toString().substring(0, 8);
-                        WorkspaceManager.initializeWorkspace(mob.level().getServer(), mob.workspaceId);
+                        WorkspaceManager.initializeWorkspace(mob.workspaceId);
                     }
                     // 設定画面を開いた人は、このモブのワークスペースをエディタとファイル管理から読み書きできる（PL-6c）
                     com.nishiyu.lunex.network.WorkspaceAccess.grant(serverPlayer, mob.workspaceId);

@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 
@@ -80,6 +81,8 @@ final class IdePage {
     /** 最後に頼んだ「開く」の番号（後の要求が来たら、前の結果を表示しない）。 */
     private long opening;
     private List<String> names = List.of();
+    /** {@link #names} のうち、文字として読めないファイル（印を付けて出す。S-1）。 */
+    private Set<String> unreadable = Set.of();
     private final Map<String, Integer> carets = new HashMap<>();
     /** 新しいファイルのホスト。 */
     private HostKind newHost;
@@ -300,6 +303,7 @@ final class IdePage {
         editor.retarget(next, "");
         workspace = next;
         names = List.of();
+        unreadable = Set.of();
         opening++;
         newForm(false);
         banner(null);
@@ -330,6 +334,7 @@ final class IdePage {
                 return;
             }
             names = r.names();
+            unreadable = r.unreadable();
             fileList();
         });
     }
@@ -352,8 +357,10 @@ final class IdePage {
                 dir = n.substring(0, slash);
                 sb.append("<div class=\"dir\">").append(escape(dir)).append("</div>");
             }
-            sb.append("<div class=\"file").append(slash > 0 ? " in" : "").append(shown != null && shown.path().equals(n) ? " on" : "").append("\" data-path=\"")
-                    .append(escape(n)).append("\">").append(dirty.contains(n) ? "● " : "").append(escape(n.substring(slash))).append("</div>");
+            sb.append("<div class=\"file").append(slash > 0 ? " in" : "").append(shown != null && shown.path().equals(n) ? " on" : "")
+                    .append(unreadable.contains(n) ? " bad" : "").append("\" data-path=\"")
+                    .append(escape(n)).append("\">").append(dirty.contains(n) ? "● " : "").append(escape(n.substring(slash)))
+                    .append(unreadable.contains(n) ? " " + escape(t(IdeText.UNREADABLE)) : "").append("</div>");
         }
         if (all.isEmpty()) sb.append("<div class=\"none\">").append(escape(t(IdeText.NO_FILES))).append("</div>");
         set("files", sb.toString());

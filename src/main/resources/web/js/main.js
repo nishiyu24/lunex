@@ -648,7 +648,7 @@ async function loadSpecificProgram(fullName) {
             console.log(`[Load] Loaded file: ${fullName}`);
             showToast(`Loaded "${fullName}".`, "success");
         } else {
-            showToast(`"${fullName}" not found.`, "error");
+            showToast(`Could not open "${fullName}" (${data.error}).`, "error");
         }
     } catch (e) {
         console.error("Program Load Error:", e);

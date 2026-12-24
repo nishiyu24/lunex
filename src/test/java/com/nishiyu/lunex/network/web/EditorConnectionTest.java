@@ -171,7 +171,7 @@ class EditorConnectionTest {
         @Override
         public String load(String fullName) {
             calls.add("load " + fullName);
-            return "<p>hi</p>";
+            return fullName.endsWith("legacy.txt") ? null : "<p>hi</p>";
         }
 
         @Override
@@ -210,6 +210,10 @@ class EditorConnectionTest {
         assertEquals("ws1/page.html", load.get("programName").getAsString());
         assertEquals("<p>hi</p>", load.get("content").getAsString());
         assertFalse(load.has("error"));
+        JsonObject failed = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"load_file\",\"msgId\":3,\"programName\":\"ws1/legacy.txt\"}"));
+        assertEquals("load_failed", failed.get("error").getAsString());
+        assertFalse(failed.has("content"), "空の内容として開かせない（S-1）");
+        backend.calls.removeLast();
 
         JsonObject save = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"save_file\",\"msgId\":4,\"programName\":\"ws1/page.html\",\"content\":\"x = 1\"}"));
         assertEquals("saved", save.get("type").getAsString());
@@ -238,7 +242,7 @@ class EditorConnectionTest {
             assertEquals("delete_rejected", del.get("type").getAsString(), bad);
             JsonObject load = p.handle(s, VmKind.MACHINE, EditorProtocol.Link.NONE, json("{\"action\":\"load_file\",\"programName\":\"" + bad + "\"}"));
             assertEquals("bad_name", load.get("error").getAsString(), bad);
-            assertEquals("", load.get("content").getAsString());
+            assertFalse(load.has("content"));
         }
         assertEquals(List.of(), backend.calls, "ゲームへは送らない");
         JsonObject unknown = p.handle(s, VmKind.MACHINE, EditorProtocol.Link.NONE, json("{\"action\":\"nope\",\"msgId\":9}"));
@@ -420,7 +424,7 @@ class EditorConnectionTest {
             }
 
             @Override
-            public CompletableFuture<java.util.List<String>> files(String w) {
+            public CompletableFuture<java.util.List<com.nishiyu.lunex.common.util.WorkspaceFiles.Entry>> files(String w) {
                 return new CompletableFuture<>();
             }
 

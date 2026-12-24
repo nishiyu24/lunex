@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.common.util;
 
 import com.nishiyu.lunex.common.Config;
-import net.minecraft.server.MinecraftServer;
+import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.File;
 import java.io.IOException;
@@ -14,34 +14,29 @@ import java.util.Comparator;
 
 public class WorkspaceManager {
     private static final long EXPIRATION_DAYS = 30;
-    private static final String LIFESPAN_FILE = ".lifespan";
+    private static final String LIFESPAN_FILE = WorkspaceFiles.LIFESPAN;
 
-    public static Path getBaseDir(MinecraftServer server) {
-        String dirName = Config.WORKSPACE_DIR.get();
-        return server.getServerDirectory().resolve(dirName);
+    /** ワークスペースのフォルダーが並ぶ場所（ゲームのフォルダーの下。設定 {@code workspaceDirectory}）。場所はここだけで決める（S-1）。 */
+    public static Path getBaseDir() {
+        return FMLPaths.GAMEDIR.get().resolve(Config.WORKSPACE_DIR.get()).toAbsolutePath().normalize();
     }
 
-    public static boolean requiresInitialization(MinecraftServer server, String workspaceId) {
-        if (workspaceId == null || workspaceId.isEmpty()) return false;
-        return !Files.exists(getBaseDir(server).resolve(workspaceId));
-    }
-
-    public static void initializeWorkspace(MinecraftServer server, String workspaceId) {
+    public static void initializeWorkspace(String workspaceId) {
         if (workspaceId == null || workspaceId.isEmpty()) return;
-        Path wsPath = getBaseDir(server).resolve(workspaceId);
+        Path wsPath = getBaseDir().resolve(workspaceId);
         try {
             if (!Files.exists(wsPath)) {
                 Files.createDirectories(wsPath);
             }
-            updateAccessTime(server, workspaceId);
+            updateAccessTime(workspaceId);
         } catch (IOException e) {
             e.printStackTrace();
         }
     }
 
-    public static void updateAccessTime(MinecraftServer server, String workspaceId) {
-        if (server == null || workspaceId == null || workspaceId.isEmpty()) return;
-        Path wsPath = getBaseDir(server).resolve(workspaceId);
+    public static void updateAccessTime(String workspaceId) {
+        if (workspaceId == null || workspaceId.isEmpty()) return;
+        Path wsPath = getBaseDir().resolve(workspaceId);
 
         if (Files.exists(wsPath) && Files.isDirectory(wsPath)) {
             Path lifespanFile = wsPath.resolve(LIFESPAN_FILE);
@@ -60,8 +55,8 @@ public class WorkspaceManager {
         }
     }
 
-    public static void cleanOldWorkspaces(MinecraftServer server) {
-        Path baseDir = getBaseDir(server);
+    public static void cleanOldWorkspaces() {
+        Path baseDir = getBaseDir();
         if (!Files.exists(baseDir) || !Files.isDirectory(baseDir)) return;
 
         Instant threshold = Instant.now().minus(EXPIRATION_DAYS, ChronoUnit.DAYS);
@@ -90,36 +85,6 @@ public class WorkspaceManager {
             });
         } catch (IOException e) {
             e.printStackTrace();
-        }
-    }
-
-    public static void deleteWorkspace(MinecraftServer server, String workspaceId) {
-        if (server == null || workspaceId == null || workspaceId.isEmpty()) return;
-        Path wsPath = getBaseDir(server).resolve(workspaceId);
-
-        if (Files.exists(wsPath) && Files.isDirectory(wsPath)) {
-            try {
-                deleteDirectoryRecursively(wsPath);
-                System.out.println("[Lunex] Manually deleted workspace: " + workspaceId);
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        }
-    }
-
-    // ★ 追加: ワークスペース内の特定ファイルを即座に削除する (ルーターの解体時などに使用)
-    public static void deleteFileInWorkspace(MinecraftServer server, String workspaceId, String fileName) {
-        if (server == null || workspaceId == null || workspaceId.isEmpty() || fileName == null || fileName.isEmpty())
-            return;
-        Path filePath = getBaseDir(server).resolve(workspaceId).resolve(fileName);
-
-        if (Files.exists(filePath) && !Files.isDirectory(filePath)) {
-            try {
-                Files.delete(filePath);
-                System.out.println("[Lunex] Manually deleted file: " + filePath.toString());
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
         }
     }
 

@@ -94,8 +94,8 @@ public final class EditorProtocol {
                 res.addProperty("type", "file_data");
                 res.addProperty("programName", fullName);
                 String content = files.load(fullName);
-                res.addProperty("content", content == null ? "" : content);
-                if (content == null) res.addProperty("error", "bad_name");
+                if (content != null) res.addProperty("content", content);
+                else res.addProperty("error", com.nishiyu.lunex.common.util.ProgramFiles.split(fullName) == null ? "bad_name" : "load_failed");
             }
             case "save_file" -> {
                 String fullName = str(req, "programName");

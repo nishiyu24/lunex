@@ -17,7 +17,7 @@ public final class EditorFiles {
         /** ワークスペース → ファイル名の一覧。 */
         Map<String, List<String>> workspaces();
 
-        /** 内容を読む（待ち切れなければ空文字）。 */
+        /** 内容を読む（読めない・待ち切れないなら null）。 */
         String load(String fullName);
 
         void save(String fullName, String text);
@@ -35,7 +35,7 @@ public final class EditorFiles {
         return backend.workspaces();
     }
 
-    /** 内容。名前が規則に合わなければ null。 */
+    /** 内容。名前が規則に合わないか、読めなければ null。 */
     public String load(String fullName) {
         return ProgramFiles.split(fullName) == null ? null : backend.load(fullName);
     }

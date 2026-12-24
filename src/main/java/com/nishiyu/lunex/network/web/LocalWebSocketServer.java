@@ -5,7 +5,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.network.PacketProgramStore;
-import com.nishiyu.lunex.network.ServerProgramData;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
+import com.nishiyu.lunex.network.ProgramPackets;
+import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.editor.EditorSession;
@@ -309,10 +311,8 @@ public class LocalWebSocketServer {
         @Override
         public Map<String, java.util.List<String>> workspaces() {
             Map<String, java.util.List<String>> out = new java.util.LinkedHashMap<>();
-            for (String ws : ServerProgramData.getAvailableWorkspaces()) {
-                ServerProgramData.load(ws);
-                out.put(ws, java.util.List.copyOf(ServerProgramData.getPrograms(ws).keySet()));
-            }
+            WorkspaceFiles files = ProgramSync.files();
+            for (String ws : files.workspaces()) out.put(ws, files.list(ws).stream().map(WorkspaceFiles.Entry::name).toList());
             return out;
         }
 
@@ -329,7 +329,7 @@ public class LocalWebSocketServer {
                 return future.get(3, TimeUnit.SECONDS);
             } catch (Exception e) {
                 pendingRequests.remove(progName);
-                return "";
+                return null; // 空文字を返すと、空のファイルとして開いて上書きしてしまう
             }
         }
 
@@ -339,7 +339,7 @@ public class LocalWebSocketServer {
             currentLoadedProgramName = progName;
             CompoundTag tag = new CompoundTag();
             tag.putString("programName", fullName);
-            tag.putString("code", code);
+            ProgramPackets.putText(tag, "code", code);
             PacketDistributor.sendToServer(new AppMessageC2SPacket("global", "sync_program", tag));
         }
 

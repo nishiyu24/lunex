@@ -5,13 +5,15 @@ import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider;
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGatherer;
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
-import com.nishiyu.lunex.network.ServerProgramData;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
+import com.nishiyu.lunex.network.ProgramSync;
+import com.nishiyu.lunex.script.machine.MachineConsole;
+import com.nishiyu.lunex.script.machine.MachineHost;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
@@ -22,12 +24,8 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.NotNull;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 
 public class ProgramDiskItem extends Item {
@@ -50,8 +48,11 @@ public class ProgramDiskItem extends Item {
     @Translatable(en = "Overwrote router program with '%s'.", ja = "ルーターのプログラムを '%s' に上書きインストールしました。")
     public static final String MSG_INSTALLED_ROUTER = "message.lunex.program_disk.installed_router";
 
-    @Translatable(en = "Installation failed.", ja = "インストールに失敗しました。")
+    @Translatable(en = "Installation failed. %s", ja = "インストールに失敗しました。%s")
     public static final String MSG_INSTALL_FAILED = "message.lunex.program_disk.install_failed";
+
+    @Translatable(en = "Use it on the core of an assembled mainframe.", ja = "組み立てたメインフレームのコアに使ってください。")
+    public static final String MSG_NOT_A_MAINFRAME = "message.lunex.program_disk.not_a_mainframe";
 
     public ProgramDiskItem(Properties properties) {
         super(properties);
@@ -92,55 +93,29 @@ public class ProgramDiskItem extends Item {
         String programCode = customData.copyTag().getString("ProgramCode");
 
         // 拡張子のない名前は Lunex Script（.cs）
-        programName = com.nishiyu.lunex.script.machine.MachineHost.fileName(programName);
+        programName = MachineHost.fileName(programName);
 
-        BlockEntity be = level.getBlockEntity(pos);
-        boolean installed = false;
-
-        if (be instanceof SimpleMachineBlockEntity sm && sm.isMainframeMaster && level instanceof ServerLevel serverLevel) {
-            // ★修正: getCore() 経由に変更
-            String wsId = sm.getCore().getWorkspaceId();
-            if (wsId == null || wsId.isEmpty()) {
-                wsId = sm.getCore().machineId != null ? sm.getCore().machineId.toString() : java.util.UUID.randomUUID().toString();
-                sm.getCore().setWorkspaceId(wsId);
-            }
-
-            if (installToFileSystem(serverLevel, wsId, programName, programCode)) {
-                ServerProgramData.saveProgram(wsId, programName, programCode);
-                installed = true;
-
-                if (sm.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER)) {
-                    player.displayClientMessage(Component.translatable(MSG_INSTALLED_ROUTER, programName).withStyle(ChatFormatting.GREEN), true);
-                } else {
-                    player.displayClientMessage(Component.translatable(MSG_INSTALLED_MACHINE, programName).withStyle(ChatFormatting.GREEN), true);
-                }
-            }
+        if (!(level.getBlockEntity(pos) instanceof SimpleMachineBlockEntity machine) || !machine.isMainframeMaster) {
+            return failed(player, Component.translatable(MSG_NOT_A_MAINFRAME));
         }
+        // 書くのはこのファイルだけ。書けなければディスクは残す（S-1）
+        String workspace = MachineConsole.ensureWorkspace(machine);
+        WorkspaceFiles.Result result = ProgramSync.files().write(workspace, programName, programCode, null);
+        if (!result.ok()) return failed(player, Component.translatable(result.status().translationKey()));
+        WorkspaceManager.updateAccessTime(workspace);
 
-        if (installed) {
-            level.playSound(null, pos, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, SoundSource.BLOCKS, 1.0F, 1.2F);
-            if (!player.isCreative()) {
-                stack.shrink(1);
-            }
-            return InteractionResult.SUCCESS;
-        } else {
-            player.displayClientMessage(Component.translatable(MSG_INSTALL_FAILED).withStyle(ChatFormatting.RED), true);
-            return InteractionResult.FAIL;
+        boolean router = machine.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER);
+        player.displayClientMessage(Component.translatable(router ? MSG_INSTALLED_ROUTER : MSG_INSTALLED_MACHINE, result.name()).withStyle(ChatFormatting.GREEN), true);
+        level.playSound(null, pos, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, SoundSource.BLOCKS, 1.0F, 1.2F);
+        if (!player.isCreative()) {
+            stack.shrink(1);
         }
+        return InteractionResult.SUCCESS;
     }
 
-    private boolean installToFileSystem(ServerLevel level, String workspaceId, String fileName, String content) {
-        try {
-            WorkspaceManager.initializeWorkspace(level.getServer(), workspaceId);
-            Path workspaceDir = WorkspaceManager.getBaseDir(level.getServer()).resolve(workspaceId);
-            Path filePath = workspaceDir.resolve(fileName);
-
-            Files.writeString(filePath, content);
-            return true;
-        } catch (IOException e) {
-            e.printStackTrace();
-            return false;
-        }
+    private static InteractionResult failed(Player player, Component reason) {
+        player.displayClientMessage(Component.translatable(MSG_INSTALL_FAILED, reason).withStyle(ChatFormatting.RED), true);
+        return InteractionResult.FAIL;
     }
 
     public static class Translations implements ITranslationGatherer {
@@ -152,7 +127,8 @@ public class ProgramDiskItem extends Item {
             provider.addTranslation(MSG_DISK_EMPTY, "This disk is empty.", "このディスクは空です。");
             provider.addTranslation(MSG_INSTALLED_MACHINE, "Installed program '%s' to the machine.", "マシンにプログラム '%s' をインストールしました。");
             provider.addTranslation(MSG_INSTALLED_ROUTER, "Overwrote router program with '%s'.", "ルーターのプログラムを '%s' に上書きインストールしました。");
-            provider.addTranslation(MSG_INSTALL_FAILED, "Installation failed.", "インストールに失敗しました。");
+            provider.addTranslation(MSG_INSTALL_FAILED, "Installation failed. %s", "インストールに失敗しました。%s");
+            provider.addTranslation(MSG_NOT_A_MAINFRAME, "Use it on the core of an assembled mainframe.", "組み立てたメインフレームのコアに使ってください。");
         }
     }
 }

@@ -7,10 +7,10 @@ import com.nishiyu.lunex.bio.entity.ModBehaviors;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.ProgramFiles;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
 import com.nishiyu.lunex.network.ProgramPackets;
 import com.nishiyu.lunex.network.ProgramSync;
-import com.nishiyu.lunex.network.ServerProgramData;
 import com.nishiyu.lunex.network.WorkspaceAccess;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
 import com.nishiyu.lunex.script.ScriptBundle;
@@ -68,8 +68,8 @@ public class HelperClassGameTests {
     }
 
     private static void save(GameTestHelper helper, String ws, String file, String code) {
-        ProgramSync.SaveResult r = ProgramSync.save(helper.getLevel().getServer(), ws, file, code, null);
-        helper.assertTrue(r.status() == ProgramSync.Status.SAVED, file + ": " + r);
+        ProgramSync.SaveResult r = ProgramSync.save(ws, file, code, null);
+        helper.assertTrue(r.status() == ProgramSync.Outcome.SAVED, file + ": " + r);
     }
 
     private static MachineHost machineHost(GameTestHelper helper, String ws, String code) {
@@ -90,10 +90,8 @@ public class HelperClassGameTests {
     }
 
     private static void cleanup(GameTestHelper helper, String ws) {
-        MinecraftServer server = helper.getLevel().getServer();
-        ServerProgramData.workspaces.remove(ws);
         try {
-            var dir = WorkspaceManager.getBaseDir(server).resolve(ws);
+            var dir = WorkspaceManager.getBaseDir().resolve(ws);
             if (Files.exists(dir)) {
                 try (var s = Files.walk(dir)) {
                     s.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
@@ -311,11 +309,11 @@ public class HelperClassGameTests {
 
             String rules = RULES.replace("Near", "Close");
             String guard = ai("TargetRules.Close(3)");
-            ProgramSync.Change a = new ProgramSync.Change(lib, rules, ProgramFiles.revision(RULES));
-            ProgramSync.Change stale = new ProgramSync.Change(def, guard, none);
+            WorkspaceFiles.Change a = new WorkspaceFiles.Change(lib, rules, ProgramFiles.revision(RULES));
+            WorkspaceFiles.Change stale = new WorkspaceFiles.Change(def, guard, none);
             helper.assertTrue(AiDefinitions.saveWorldFiles(s, List.of(a, stale)).reason().equals("conflict:" + def), "版が 1 つ違う");
-            helper.assertTrue(AiDefinitions.readWorldFile(s, lib).equals(RULES), "どれも書かない");
-            ProgramSync.Change b = new ProgramSync.Change(def, guard, ProgramFiles.revision(ai("TargetRules.Near(3)")));
+            helper.assertTrue(AiDefinitions.readWorldFile(s, lib).text().equals(RULES), "どれも書かない");
+            WorkspaceFiles.Change b = new WorkspaceFiles.Change(def, guard, ProgramFiles.revision(ai("TargetRules.Near(3)")));
             helper.assertTrue(AiDefinitions.saveWorldFiles(s, List.of(b)).reason().equals("errors"), "定義だけでは誤りになる");
             helper.assertTrue(AiDefinitions.saveWorldFiles(s, List.of(b, a)).status().equals("saved"), "まとめてなら保存できる");
             helper.assertTrue(AiDefinitions.get("world:" + def.replace(".cs", "")).source().equals(guard), "新しい定義");
@@ -341,13 +339,13 @@ public class HelperClassGameTests {
             save(helper, ws, "a.cs", "A");
             save(helper, ws, "page.html", "<p>");
             helper.assertTrue(ProgramSync.sources(ws).stream().map(Source::name).toList().equals(List.of("a.cs", "lib/Text.cs")), ProgramSync.sources(ws).toString());
-            ProgramSync.Change ok = new ProgramSync.Change("a.cs", "A2", ProgramFiles.revision("A"));
-            helper.assertTrue(ProgramSync.saveAll(s, ws, List.of(ok, new ProgramSync.Change("lib/Text.cs", "T2", "old"))).reason().equals("conflict:lib/Text.cs"), "版が違う");
-            helper.assertTrue(ProgramSync.saveAll(s, ws, List.of(ok, new ProgramSync.Change("../x.cs", "x", ""))).reason().equals("bad_name"), "名前");
-            helper.assertTrue(ProgramSync.saveAll(s, ws, List.of(ok, new ProgramSync.Change("page.html", "x", ProgramFiles.revision("<p>")))).reason().equals("bad_name"), ".cs だけ");
-            helper.assertTrue(ProgramSync.read(s, ws, "a.cs").equals("A"), "どれも書かない");
-            helper.assertTrue(ProgramSync.saveAll(s, ws, List.of(ok, new ProgramSync.Change("lib/Text.cs", "T2", ProgramFiles.revision(TEXT)))).status() == ProgramSync.Status.SAVED, "すべて合えば書く");
-            helper.assertTrue(ProgramSync.read(s, ws, "a.cs").equals("A2") && ProgramSync.read(s, ws, "lib/Text.cs").equals("T2"), "書いた");
+            WorkspaceFiles.Change ok = new WorkspaceFiles.Change("a.cs", "A2", ProgramFiles.revision("A"));
+            helper.assertTrue(ProgramSync.saveAll(ws, List.of(ok, new WorkspaceFiles.Change("lib/Text.cs", "T2", "old"))).reason().equals("conflict:lib/Text.cs"), "版が違う");
+            helper.assertTrue(ProgramSync.saveAll(ws, List.of(ok, new WorkspaceFiles.Change("../x.cs", "x", ""))).reason().equals("bad_name"), "名前");
+            helper.assertTrue(ProgramSync.saveAll(ws, List.of(ok, new WorkspaceFiles.Change("page.html", "x", ProgramFiles.revision("<p>")))).reason().equals("bad_name"), ".cs だけ");
+            helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("A"), "どれも書かない");
+            helper.assertTrue(ProgramSync.saveAll(ws, List.of(ok, new WorkspaceFiles.Change("lib/Text.cs", "T2", ProgramFiles.revision(TEXT)))).status() == ProgramSync.Outcome.SAVED, "すべて合えば書く");
+            helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("A2") && ProgramSync.read(ws, "lib/Text.cs").text().equals("T2"), "書いた");
             helper.assertTrue(ProgramSync.sources("../" + ws).isEmpty(), "外は読まない");
             helper.succeed();
         } finally {
@@ -369,7 +367,7 @@ public class HelperClassGameTests {
             if (!free) {
                 CompoundTag no = AppMessageC2SPacket.sourcesReply(player, ask);
                 helper.assertTrue(no.getString("error").equals("permission") && !no.contains("files"), "開いていないワークスペースは読めない");
-                CompoundTag change = ProgramPackets.changes(ws, List.of(new ProgramSync.Change("f0.cs", "x", ProgramFiles.revision(ProgramSync.read(player.getServer(), ws, "f0.cs")))));
+                CompoundTag change = ProgramPackets.changes(ws, List.of(new WorkspaceFiles.Change("f0.cs", "x", ProgramSync.read(ws, "f0.cs").revision())));
                 helper.assertTrue(AppMessageC2SPacket.saveAllReply(player, change).getString("reason").equals("permission"), "書けない");
             }
             WorkspaceAccess.grant(player, ws);
@@ -387,7 +385,7 @@ public class HelperClassGameTests {
             } while (from > 0);
             helper.assertTrue(parts > 1 && all.size() == 6, parts + " 回、" + all.size() + " 個");
             helper.assertTrue(all.get(5).text().equals("// " + "棚".repeat(50_000) + 5), "中身が欠けない");
-            CompoundTag change = ProgramPackets.changes(ws, List.of(new ProgramSync.Change("f0.cs", "x", ProgramFiles.revision(all.get(0).text()))));
+            CompoundTag change = ProgramPackets.changes(ws, List.of(new WorkspaceFiles.Change("f0.cs", "x", ProgramFiles.revision(all.get(0).text()))));
             helper.assertTrue(AppMessageC2SPacket.saveAllReply(player, change).getString("status").equals("saved"), "開いた人は保存できる");
             helper.assertTrue(!free, "権限のない人の確認をした");
             // 共有 AI の定義は誰でも読めるが、書けるのは権限 2 だけ

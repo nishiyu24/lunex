@@ -60,7 +60,7 @@ public class MobContainerGameTests {
     private static MobHost start(GameTestHelper helper, CustomBioMobEntity mob, String code) {
         mob.workspaceId = "lunex_gametest_box_" + mob.getUUID().toString().substring(0, 8);
         mob.programName = "test.cs";
-        ProgramSync.save(helper.getLevel().getServer(), mob.workspaceId, "test.cs", code, null);
+        ProgramSync.save(mob.workspaceId, "test.cs", code, null);
         MobHost host = mob.script();
         helper.assertTrue(host.start(""), "起動する: " + mob.getPersistentData().getString("LastError"));
         return host;

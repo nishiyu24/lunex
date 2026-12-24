@@ -64,7 +64,7 @@ public final class S2CPackets {
                     // Lunex Script のエディタの要求（要求 ID 付き）への応答（PL-4）
                 } else if ("file_content".equals(action)) {
                     String programName = payload.getString("programName");
-                    String content = payload.getString("content");
+                    String content = payload.contains("error") ? null : com.nishiyu.lunex.network.ProgramPackets.text(payload, "content");
 
                     if (programName == null || programName.isEmpty()) {
                         programName = com.nishiyu.lunex.network.web.LocalWebSocketServer.currentLoadedProgramName;
@@ -73,14 +73,8 @@ public final class S2CPackets {
                     com.nishiyu.lunex.network.web.LocalWebSocketServer.handleProgramResponse(programName, content);
 
                 } else if ("file_list".equals(action)) {
-                    java.util.List<String> list = new java.util.ArrayList<>();
-                    net.minecraft.nbt.ListTag nbtList = payload.getList("files", net.minecraft.nbt.Tag.TAG_STRING);
-                    for (int i = 0; i < nbtList.size(); i++) {
-                        list.add(nbtList.getString(i));
-                    }
-
                     if (Minecraft.getInstance().screen instanceof BioEntitySettingsScreen bioScreen) {
-                        bioScreen.receiveItemFiles(list);
+                        bioScreen.receiveItemFiles(com.nishiyu.lunex.network.ProgramPackets.readNames(payload));
                     }
 
                 } else if ("bio_info_sync".equals(action)) {

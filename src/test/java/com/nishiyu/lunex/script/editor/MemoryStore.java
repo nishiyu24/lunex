@@ -1,6 +1,7 @@
 package com.nishiyu.lunex.script.editor;
 
 import com.nishiyu.lunex.common.util.ProgramFiles;
+import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.script.lang.Source;
 
 import java.util.ArrayList;
@@ -18,8 +19,13 @@ public final class MemoryStore implements ScriptEditorService.ProgramStore {
     /** 空でなければ、この理由で消すのを断る。 */
     public volatile String refuseDelete = "";
 
+    /** 空でなければ、この理由で読むのを断る（一覧では「読めない」と出す）。 */
+    public final Map<String, String> refuseLoad = new ConcurrentHashMap<>();
+
     @Override
     public CompletableFuture<ScriptEditorService.Loaded> load(String workspace, String path) {
+        String refused = refuseLoad.get(workspace + "/" + path);
+        if (refused != null) return CompletableFuture.failedFuture(new ScriptEditorService.StoreRefusal(refused));
         String text = files.getOrDefault(workspace + "/" + path, "");
         return CompletableFuture.completedFuture(new ScriptEditorService.Loaded(text, ProgramFiles.revision(text)));
     }
@@ -57,9 +63,9 @@ public final class MemoryStore implements ScriptEditorService.ProgramStore {
     }
 
     @Override
-    public CompletableFuture<List<String>> files(String workspace) {
+    public CompletableFuture<List<WorkspaceFiles.Entry>> files(String workspace) {
         return hang ? new CompletableFuture<>() : CompletableFuture.completedFuture(files.keySet().stream().filter(k -> k.startsWith(workspace + "/"))
-                .map(k -> k.substring(workspace.length() + 1)).toList());
+                .map(k -> new WorkspaceFiles.Entry(k.substring(workspace.length() + 1), !refuseLoad.containsKey(k))).toList());
     }
 
     @Override

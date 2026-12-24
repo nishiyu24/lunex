@@ -77,7 +77,7 @@
 <ol>
   <li>Place a machine frame next to a simple machine and type <code>/assemble</code> in the machine’s terminal. The buttons that start a file program are on the assembled mainframe. Afterwards, using the machine opens the <strong>Mainframe Overview</strong> instead of the terminal.</li>
   <li>Type <code>/edit</code> in the terminal. On an assembled mainframe, the <strong>Edit</strong> button in the overview opens the same editor. Start with the <a href="language.html#starter">hello program</a>.</li>
-  <li>Press <strong>Save</strong> or <kbd>Ctrl</kbd>+<kbd>S</kbd>. The server stores the file in <code>&lt;game&gt;/&lt;workspaceDir&gt;/&lt;workspace ID&gt;/</code>. The machine creates a workspace from its ID if necessary. Program disks and <code>Fs.SaveFile</code> can also populate it.</li>
+  <li>Press <strong>Save</strong> or <kbd>Ctrl</kbd>+<kbd>S</kbd>. The server stores the file in <code>&lt;game&gt;/&lt;workspaceDir&gt;/&lt;workspace ID&gt;/</code>. The machine creates a workspace from its ID if necessary. Program disks and <code>Fs.SaveFile</code> can also populate it. A program disk is used up only when its program was saved.</li>
   <li>Select <code>BootProgram</code> or call <code>Machine.SetBootProgram</code>. A blank setting selects <code>startup.cs</code>. Names without an extension receive <code>.cs</code>, including files imported from a program disk.</li>
   <li>In the overview, select <strong>Mainframe Core</strong> in the parts list and press <strong>Start VM</strong> or <strong>Stop VM</strong>, or send <code>boot</code>, <code>stop</code> or <code>reboot</code> remotely. The status returns to STOPPED when the program finishes. Press <strong>Terminal</strong> in the overview to read its output. Boot compiles the selected program each time. The terminal shows up to five errors with their line and column if compilation fails.</li>
 </ol>
@@ -107,7 +107,7 @@
 <thead><tr><th>Action</th><th>How</th></tr></thead>
 <tbody>
 <tr><td>Create a file</td><td>Press <strong>New</strong>, enter a name such as <code>miner</code> or <code>lib/tools</code> and choose the kind of program. A name without an extension receives <code>.cs</code>.</td></tr>
-<tr><td>Save</td><td><strong>Save</strong> or <kbd>Ctrl</kbd>+<kbd>S</kbd>. Saving formats the program. A file with syntax errors is not saved. If someone else saved first, choose whether to overwrite their version or load it.</td></tr>
+<tr><td>Save</td><td><strong>Save</strong> or <kbd>Ctrl</kbd>+<kbd>S</kbd>. Saving formats the program. A file with syntax errors is not saved. If someone else saved first, choose whether to overwrite their version or load it. Saving changes only this file. If the server cannot write it, the previous content stays and the editor says why.</td></tr>
 <tr><td>Go to a problem</td><td>Select it in the list below the text.</td></tr>
 <tr><td>Undo and redo</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>.</td></tr>
 <tr><td>Indent</td><td><kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd>.</td></tr>
@@ -384,7 +384,7 @@
 <tr><td><code>Router</code></td><td>Router (<code>lunex:router</code>)</td></tr>
 <tr><td><code>Screen</code></td><td>Screen (<code>lunex:screen</code>)</td></tr>
 <tr><td><code>Speaker</code></td><td>Speaker (<code>lunex:speaker</code>)</td></tr>
-<tr><td><code>Fs</code></td><td>Machines receive <code>file</code> access to their own workspace. Paths containing <code>..</code>, <code>:</code> or <code>.lifespan</code> are rejected.</td></tr>
+<tr><td><code>Fs</code></td><td>Machines receive <code>file</code> access to their own workspace. Paths containing <code>..</code>, <code>:</code> or <code>.lifespan</code> are rejected. <code>Fs.ReadFile</code> returns <code>null</code> for a file that is missing, not UTF-8 text or over 4 MiB. <code>Fs.SaveFile</code> returns <code>false</code> if it could not save, and the previous content stays. Each save waits for the disk, so a machine can make at most ten per tick. Save when a value changes, not every tick.</td></tr>
 <tr><td><code>Http</code></td><td>The <code>network</code> permission requires <code>enableHttpApi</code>. Only HTTP and HTTPS are supported, with a five-second timeout. Setting <code>httpAllowLocalIp</code> to false blocks local and LAN addresses.</td></tr>
 <tr><td><code>ChatReceived</code></td><td>The <code>chat</code> permission requires <code>enableChatEvent</code>, which is off by default. See <a href="#chat">Listen to chat</a>.</td></tr>
 <tr><td><code>Commands</code></td><td>The <code>command</code> permission requires the <code>HasCommandUpgrade</code> NBT flag. Commands run at level 4. There is currently no upgrade item.</td></tr>
