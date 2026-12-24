@@ -137,6 +137,10 @@ neoForge {
             sourceSet = sourceSets.gametest
             loadedMods = [mods."${mod_id}", mods."${mod_id}_gametest"]
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            // 遊ぶためのフォルダー（run/）と分ける。設定やワールドを共有すると、手元と CI で結果が変わり、専用サーバーの run/world も上書きする
+            gameDirectory = project.file('run/gametest')
+            // 動いた件数を数えるための結果（GameTestReport が書き、gradle/test-counts.gradle が読む）
+            systemProperty 'lunex.gametest.report', layout.buildDirectory.file('test-results/gametest/gametest.xml').get().asFile.absolutePath
         }
 
         data {
@@ -284,8 +288,15 @@ tasks.withType(ProcessResources).configureEach {
 // =========================================
 tasks.named('test', Test).configure {
     useJUnitPlatform()
+    // 試験が直接読む、クラスパスの外のファイル。書かないと、文書や見本だけを変えたときに、前の結果を使い回して動かない
+    inputs.files(fileTree('docs'), fileTree('src'), 'README.md', 'build.gradle', 'settings.gradle', 'gradle.properties')
+            .withPropertyName('projectFiles').withPathSensitivity(PathSensitivity.RELATIVE)
+    // dotnet と Node の有無や版は入力に表せないので、CI では必ず動かす
+    outputs.doNotCacheIf('CI では毎回動かす') { System.getenv('CI') == 'true' }
     testLogging {
         events 'passed', 'skipped', 'failed'
         exceptionFormat 'full'
     }
 }
+
+apply from: 'gradle/test-counts.gradle'

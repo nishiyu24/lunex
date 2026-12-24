@@ -1,7 +1,6 @@
 package com.nishiyu.lunex.script.lang;
 
 import com.nishiyu.lunex.script.lang.run.Casing;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -1845,7 +1844,7 @@ class CSharpRunTest {
 
     /** 例を Lunex と .NET で動かし、出力を比べる（例ごとに名前空間を分けて 1 つの C# のプログラムにする）。 */
     static void assertSameAsDotNet(List<String> cases, String name) throws IOException {
-        Assumptions.assumeTrue(DotNet.available(), "dotnet (.NET 10 SDK) がない");
+        DotNet.require();
         // Lunex
         List<List<String>> lunex = new ArrayList<>();
         for (String body : cases) {
@@ -1914,7 +1913,7 @@ class CSharpRunTest {
     /** ToUpper・ToLower は .NET と同じ（すべての文字で、1 文字ずつの対応。InvariantGlobalization）。 */
     @Test
     void casingMatchesDotNetForEveryCharacter() throws IOException {
-        Assumptions.assumeTrue(DotNet.available(), "dotnet (.NET 10 SDK) がない");
+        DotNet.require();
         String cs = """
                 using System.Text;
                 public static class Runner {

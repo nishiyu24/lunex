@@ -99,7 +99,8 @@ public final class ModBehaviors {
             .name("Wander Freely", "Wander Freely")
             .describe("Wanders around freely.", "自由に行動します。")
             .unlockedByDefault()
-            // 平均 120 tick に 1 回歩き出す（バニラの散歩と同じ頻度）。それ以外はプレイヤーを見る・見回す
+            // 1 tick に 1/120 の確率で歩き出す。それ以外はプレイヤーを見る・見回す。見る・見回す間は抽選しないので、歩き出すのは平均で約 190 tick に
+            // 1 回（バニラの散歩は、見回しに割り込んで約 120 tick に 1 回。DESIGN_PLAN.md D-33）
             .tree(Stage.IDLE, selector(
                     sequence(CHANCE.with("p", 1.0 / 120), com.nishiyu.lunex.bio.entity.bt.BtActions.WANDER.with("speed", 1.0)).named("stroll"),
                     lookAtPlayer(),

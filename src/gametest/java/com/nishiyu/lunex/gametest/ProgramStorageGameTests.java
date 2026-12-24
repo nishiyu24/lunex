@@ -49,7 +49,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -73,10 +72,6 @@ public class ProgramStorageGameTests {
     // ==========================================
     // 用意
     // ==========================================
-
-    private static String workspace(String prefix) {
-        return "gt_store_" + prefix + "_" + UUID.randomUUID().toString().substring(0, 8);
-    }
 
     static Path folder(String ws) {
         return FMLPaths.GAMEDIR.get().resolve(Config.WORKSPACE_DIR.get()).resolve(ws);
@@ -163,20 +158,6 @@ public class ProgramStorageGameTests {
         quietly(() -> new AppMessageC2SPacket("global", action, tag).handleFor(player));
     }
 
-    private static void cleanup(String... workspaces) {
-        for (String ws : workspaces) {
-            if (!Files.exists(folder(ws))) continue;
-            try (Stream<Path> s = Files.walk(folder(ws))) {
-                s.sorted(Comparator.reverseOrder()).forEach(p -> {
-                    p.toFile().setWritable(true);
-                    p.toFile().delete();
-                });
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }
-    }
-
     /** 単純なマシンと機械の枠を並べ、端末の {@code /assemble} で組み立てる。 */
     private static SimpleMachineBlockEntity assemble(GameTestHelper helper, ServerPlayer player, String ws) {
         helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
@@ -243,53 +224,41 @@ public class ProgramStorageGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void aDiskChangesOnlyItsOwnFile(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        String ws = workspace("disk");
-        try {
-            SimpleMachineBlockEntity m = assemble(helper, player, ws);
-            Map<String, String> before = seed(ws);
-            helper.assertTrue(useDisk(helper, player, disk("miner", "// miner")) == InteractionResult.SUCCESS, "入れた");
-            helper.assertTrue(m.getCore().getWorkspaceId().equals(ws), "ワークスペースは変わらない");
-            helper.assertTrue(text(ws, "miner.cs").equals("// miner"), "ディスクのプログラム");
-            onlyChanged(helper, ws, before, "miner.cs");
-            helper.succeed();
-        } finally {
-            cleanup(ws);
-        }
+        String ws = GameTestArena.workspace(helper, "gt_store_disk_");
+        SimpleMachineBlockEntity m = assemble(helper, player, ws);
+        Map<String, String> before = seed(ws);
+        helper.assertTrue(useDisk(helper, player, disk("miner", "// miner")) == InteractionResult.SUCCESS, "入れた");
+        helper.assertTrue(m.getCore().getWorkspaceId().equals(ws), "ワークスペースは変わらない");
+        helper.assertTrue(text(ws, "miner.cs").equals("// miner"), "ディスクのプログラム");
+        onlyChanged(helper, ws, before, "miner.cs");
+        helper.succeed();
     }
 
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void theEditorChangesOnlyTheSavedFile(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        String ws = workspace("edit");
-        try {
-            Map<String, String> before = seed(ws);
-            WorkspaceAccess.grant(player, ws);
-            send(player, "sync_program", program(ws + "/startup.cs", "// new"));
-            helper.assertTrue(text(ws, "startup.cs").equals("// new"), "保存した");
-            onlyChanged(helper, ws, before, "startup.cs");
-            send(player, "delete_program", program(ws + "/data.json", null));
-            onlyChanged(helper, ws, before, "startup.cs", "data.json");
-            helper.assertTrue(!Files.exists(folder(ws).resolve("data.json")), "頼まれたファイルは消す");
-            helper.succeed();
-        } finally {
-            cleanup(ws);
-        }
+        String ws = GameTestArena.workspace(helper, "gt_store_edit_");
+        Map<String, String> before = seed(ws);
+        WorkspaceAccess.grant(player, ws);
+        send(player, "sync_program", program(ws + "/startup.cs", "// new"));
+        helper.assertTrue(text(ws, "startup.cs").equals("// new"), "保存した");
+        onlyChanged(helper, ws, before, "startup.cs");
+        send(player, "delete_program", program(ws + "/data.json", null));
+        onlyChanged(helper, ws, before, "startup.cs", "data.json");
+        helper.assertTrue(!Files.exists(folder(ws).resolve("data.json")), "頼まれたファイルは消す");
+        helper.succeed();
     }
 
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void theMobFileManagerChangesOnlyTheChosenFile(GameTestHelper helper) {
-        String ws = workspace("mob");
-        try {
-            CustomBioMobEntity mob = mob(helper, ws);
-            ServerPlayer player = openWithTablet(helper, mob);
-            Map<String, String> before = seed(ws);
-            mobCommand(player, mob, "touch", "first");
-            helper.assertTrue(Files.exists(folder(ws).resolve("first.cs")), "作った");
-            onlyChanged(helper, ws, before, "first.cs");
-            helper.succeed();
-        } finally {
-            cleanup(ws);
-        }
+        String ws = GameTestArena.workspace(helper, "gt_store_mob_");
+        CustomBioMobEntity mob = mob(helper, ws);
+        ServerPlayer player = openWithTablet(helper, mob);
+        Map<String, String> before = seed(ws);
+        mobCommand(player, mob, "touch", "first");
+        helper.assertTrue(Files.exists(folder(ws).resolve("first.cs")), "作った");
+        onlyChanged(helper, ws, before, "first.cs");
+        helper.succeed();
     }
 
     // ==========================================
@@ -299,25 +268,21 @@ public class ProgramStorageGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void aDiskIsUsedUpOnlyWhenItsProgramWasWritten(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(GameType.SURVIVAL); // サーバーの偽のプレイヤーは、いつもクリエイティブ（減らない）
-        String ws = workspace("used");
-        try {
-            assemble(helper, helper.makeMockServerPlayerInLevel(), ws);
-            Map<String, String> before = seed(ws);
-            helper.assertTrue(folder(ws).resolve("startup.cs").toFile().setWritable(false), "書けないファイル");
-            for (String name : new String[]{"legacy.cs", "startup", "../escape", ".hidden"}) {
-                ItemStack stack = disk(name, "// new");
-                helper.assertTrue(useDisk(helper, player, stack) == InteractionResult.FAIL, name + " は断る");
-                helper.assertTrue(stack.getCount() == 1, name + ": ディスクは減らない");
-                onlyChanged(helper, ws, before);
-            }
-            helper.assertTrue(!Files.exists(folder(ws).resolveSibling("escape.cs")), "外へ書かない");
-            ItemStack stack = disk("miner", "// miner");
-            helper.assertTrue(useDisk(helper, player, stack) == InteractionResult.SUCCESS && stack.isEmpty(), "書けたら使い切る");
-            onlyChanged(helper, ws, before, "miner.cs");
-            helper.succeed();
-        } finally {
-            cleanup(ws);
+        String ws = GameTestArena.workspace(helper, "gt_store_used_");
+        assemble(helper, helper.makeMockServerPlayerInLevel(), ws);
+        Map<String, String> before = seed(ws);
+        helper.assertTrue(folder(ws).resolve("startup.cs").toFile().setWritable(false), "書けないファイル");
+        for (String name : new String[]{"legacy.cs", "startup", "../escape", ".hidden"}) {
+            ItemStack stack = disk(name, "// new");
+            helper.assertTrue(useDisk(helper, player, stack) == InteractionResult.FAIL, name + " は断る");
+            helper.assertTrue(stack.getCount() == 1, name + ": ディスクは減らない");
+            onlyChanged(helper, ws, before);
         }
+        helper.assertTrue(!Files.exists(folder(ws).resolveSibling("escape.cs")), "外へ書かない");
+        ItemStack stack = disk("miner", "// miner");
+        helper.assertTrue(useDisk(helper, player, stack) == InteractionResult.SUCCESS && stack.isEmpty(), "書けたら使い切る");
+        onlyChanged(helper, ws, before, "miner.cs");
+        helper.succeed();
     }
 
     private static CompoundTag ask(String key, String value) {
@@ -330,34 +295,30 @@ public class ProgramStorageGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void theEditorIsToldWhyAFileCannotBeOpened(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        String ws = workspace("why");
-        try {
-            Map<String, String> before = seed(ws);
-            CompoundTag closed = AppMessageC2SPacket.contentReply(player, ask("programName", ws + "/startup.cs"));
-            helper.assertTrue(closed.getString("error").equals("permission") && !closed.contains("content"), "開いていない人には読ませない");
-            WorkspaceAccess.grant(player, ws);
+        String ws = GameTestArena.workspace(helper, "gt_store_why_");
+        Map<String, String> before = seed(ws);
+        CompoundTag closed = AppMessageC2SPacket.contentReply(player, ask("programName", ws + "/startup.cs"));
+        helper.assertTrue(closed.getString("error").equals("permission") && !closed.contains("content"), "開いていない人には読ませない");
+        WorkspaceAccess.grant(player, ws);
 
-            CompoundTag bad = AppMessageC2SPacket.contentReply(player, ask("programName", ws + "/legacy.cs"));
-            helper.assertTrue(bad.getString("error").equals("unreadable") && !bad.contains("content"), "空の内容として開かせない: " + bad);
-            CompoundTag markdown = AppMessageC2SPacket.contentReply(player, ask("programName", ws + "/README.md"));
-            helper.assertTrue(ProgramPackets.text(markdown, "content").equals("# notes"), "知らない拡張子: " + markdown);
-            CompoundTag fresh = AppMessageC2SPacket.contentReply(player, ask("programName", ws + "/fresh.cs"));
-            helper.assertTrue(!fresh.contains("error") && fresh.getString("revision").equals(ProgramFiles.revision("")), "ないファイルは新しいファイル");
+        CompoundTag bad = AppMessageC2SPacket.contentReply(player, ask("programName", ws + "/legacy.cs"));
+        helper.assertTrue(bad.getString("error").equals("unreadable") && !bad.contains("content"), "空の内容として開かせない: " + bad);
+        CompoundTag markdown = AppMessageC2SPacket.contentReply(player, ask("programName", ws + "/README.md"));
+        helper.assertTrue(ProgramPackets.text(markdown, "content").equals("# notes"), "知らない拡張子: " + markdown);
+        CompoundTag fresh = AppMessageC2SPacket.contentReply(player, ask("programName", ws + "/fresh.cs"));
+        helper.assertTrue(!fresh.contains("error") && fresh.getString("revision").equals(ProgramFiles.revision("")), "ないファイルは新しいファイル");
 
-            List<WorkspaceFiles.Entry> list = ProgramPackets.readNames(AppMessageC2SPacket.filesReply(player, ask("workspace", ws)));
-            helper.assertTrue(list.stream().filter(e -> !e.text()).map(WorkspaceFiles.Entry::name).toList().equals(List.of("icon.png", "legacy.cs", "old_notes.txt")), "一覧の印: " + list);
-            helper.assertTrue(list.contains(new WorkspaceFiles.Entry("empty/", true)), "空のフォルダー");
+        List<WorkspaceFiles.Entry> list = ProgramPackets.readNames(AppMessageC2SPacket.filesReply(player, ask("workspace", ws)));
+        helper.assertTrue(list.stream().filter(e -> !e.text()).map(WorkspaceFiles.Entry::name).toList().equals(List.of("icon.png", "legacy.cs", "old_notes.txt")), "一覧の印: " + list);
+        helper.assertTrue(list.contains(new WorkspaceFiles.Entry("empty/", true)), "空のフォルダー");
 
-            CompoundTag blind = program(ws + "/legacy.cs", "// new");
-            blind.putString("baseRevision", ProgramFiles.revision(""));
-            send(player, "sync_program", blind);
-            CompoundTag none = program(ws + "/startup.cs", null); // 中身のない要求
-            send(player, "sync_program", none);
-            onlyChanged(helper, ws, before);
-            helper.succeed();
-        } finally {
-            cleanup(ws);
-        }
+        CompoundTag blind = program(ws + "/legacy.cs", "// new");
+        blind.putString("baseRevision", ProgramFiles.revision(""));
+        send(player, "sync_program", blind);
+        CompoundTag none = program(ws + "/startup.cs", null); // 中身のない要求
+        send(player, "sync_program", none);
+        onlyChanged(helper, ws, before);
+        helper.succeed();
     }
 
     /** パケットを送って受け取ったのと同じ（専用サーバーでは、この形で届く）。 */
@@ -370,22 +331,18 @@ public class ProgramStorageGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void aFileOver64KiBSurvivesTheNetwork(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        String ws = workspace("big");
-        try {
-            WorkspaceAccess.grant(player, ws);
-            String big = "// " + "棚".repeat(60_000);
-            quietly(() -> overTheNetwork(helper, new AppMessageC2SPacket("global", "sync_program", program(ws + "/big.cs", big))).handleFor(player));
-            helper.assertTrue(text(ws, "big.cs").equals(big), "保存した");
-            CompoundTag reply = AppMessageC2SPacket.contentReply(player, ask("programName", ws + "/big.cs"));
-            CompoundTag received = overTheNetwork(helper, new AppMessageC2SPacket("global", "x", reply)).payload();
-            helper.assertTrue(ProgramPackets.text(received, "content").equals(big), "読み直した");
+        String ws = GameTestArena.workspace(helper, "gt_store_big_");
+        WorkspaceAccess.grant(player, ws);
+        String big = "// " + "棚".repeat(60_000);
+        quietly(() -> overTheNetwork(helper, new AppMessageC2SPacket("global", "sync_program", program(ws + "/big.cs", big))).handleFor(player));
+        helper.assertTrue(text(ws, "big.cs").equals(big), "保存した");
+        CompoundTag reply = AppMessageC2SPacket.contentReply(player, ask("programName", ws + "/big.cs"));
+        CompoundTag received = overTheNetwork(helper, new AppMessageC2SPacket("global", "x", reply)).payload();
+        helper.assertTrue(ProgramPackets.text(received, "content").equals(big), "読み直した");
 
-            put(ws, "huge.txt", "x".repeat(2_000_000));
-            helper.assertTrue(AppMessageC2SPacket.contentReply(player, ask("programName", ws + "/huge.txt")).getString("error").equals("too_large"), "送れない大きさ");
-            helper.succeed();
-        } finally {
-            cleanup(ws);
-        }
+        put(ws, "huge.txt", "x".repeat(2_000_000));
+        helper.assertTrue(AppMessageC2SPacket.contentReply(player, ask("programName", ws + "/huge.txt")).getString("error").equals("too_large"), "送れない大きさ");
+        helper.succeed();
     }
 
     // ==========================================
@@ -394,39 +351,35 @@ public class ProgramStorageGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void theMobFileManagerRenamesDeletesAndExplains(GameTestHelper helper) {
-        String ws = workspace("tab");
-        try {
-            CustomBioMobEntity mob = mob(helper, ws);
-            ServerPlayer player = openWithTablet(helper, mob);
-            Map<String, String> before = seed(ws);
-            CompoundTag rename = new CompoundTag();
-            rename.putInt("entityId", mob.getId());
-            rename.putString("command", "rename");
-            rename.putString("arg", "data.json");
-            rename.putString("to", "my data.json");
-            send(player, "bio_mob_command", rename);
-            helper.assertTrue(text(ws, "my data.json").equals("{\"n\": 1}"), "空白のある名前へ変える");
-            onlyChanged(helper, ws, before, "data.json", "my data.json");
-            mobCommand(player, mob, "rm", "lib/");
-            helper.assertTrue(!Files.exists(folder(ws).resolve("lib")), "フォルダーを消す");
-            onlyChanged(helper, ws, before, "data.json", "my data.json", "lib/", "lib/Storage.cs");
-            before = contents(ws);
+        String ws = GameTestArena.workspace(helper, "gt_store_tab_");
+        CustomBioMobEntity mob = mob(helper, ws);
+        ServerPlayer player = openWithTablet(helper, mob);
+        Map<String, String> before = seed(ws);
+        CompoundTag rename = new CompoundTag();
+        rename.putInt("entityId", mob.getId());
+        rename.putString("command", "rename");
+        rename.putString("arg", "data.json");
+        rename.putString("to", "my data.json");
+        send(player, "bio_mob_command", rename);
+        helper.assertTrue(text(ws, "my data.json").equals("{\"n\": 1}"), "空白のある名前へ変える");
+        onlyChanged(helper, ws, before, "data.json", "my data.json");
+        mobCommand(player, mob, "rm", "lib/");
+        helper.assertTrue(!Files.exists(folder(ws).resolve("lib")), "フォルダーを消す");
+        onlyChanged(helper, ws, before, "data.json", "my data.json", "lib/", "lib/Storage.cs");
+        before = contents(ws);
 
-            refused(helper, ws, "rename", "startup.cs", "legacy.cs", Status.EXISTS);
-            refused(helper, ws, "rename", "startup.cs", "../x.cs", Status.BAD_NAME);
-            refused(helper, ws, "touch", "startup", "", Status.EXISTS);
-            refused(helper, ws, "touch", ".x", "", Status.BAD_NAME);
-            refused(helper, ws, "rm", "none.cs", "", Status.MISSING);
-            refused(helper, ws, "rm", "", "", Status.BAD_NAME);
-            onlyChanged(helper, ws, before);
-            helper.assertTrue(AppMessageC2SPacket.fileCommand(ws, "create_grid_sample", "", "") == null, "見本を置く");
-            helper.assertTrue(AppMessageC2SPacket.fileCommand(ws, "create_grid_sample", "", "") == null, "もうある見本はそのまま");
-            Map<String, String> after = contents(ws);
-            helper.assertTrue(after.size() > before.size() && after.entrySet().containsAll(before.entrySet()), "ほかは変わらない");
-            helper.succeed();
-        } finally {
-            cleanup(ws);
-        }
+        refused(helper, ws, "rename", "startup.cs", "legacy.cs", Status.EXISTS);
+        refused(helper, ws, "rename", "startup.cs", "../x.cs", Status.BAD_NAME);
+        refused(helper, ws, "touch", "startup", "", Status.EXISTS);
+        refused(helper, ws, "touch", ".x", "", Status.BAD_NAME);
+        refused(helper, ws, "rm", "none.cs", "", Status.MISSING);
+        refused(helper, ws, "rm", "", "", Status.BAD_NAME);
+        onlyChanged(helper, ws, before);
+        helper.assertTrue(AppMessageC2SPacket.fileCommand(ws, "create_grid_sample", "", "") == null, "見本を置く");
+        helper.assertTrue(AppMessageC2SPacket.fileCommand(ws, "create_grid_sample", "", "") == null, "もうある見本はそのまま");
+        Map<String, String> after = contents(ws);
+        helper.assertTrue(after.size() > before.size() && after.entrySet().containsAll(before.entrySet()), "ほかは変わらない");
+        helper.succeed();
     }
 
     private static void refused(GameTestHelper helper, String ws, String command, String name, String to, Status expected) {
@@ -440,7 +393,7 @@ public class ProgramStorageGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void scriptsUseTheSameRulesForFiles(GameTestHelper helper) {
-        String ws = workspace("fs");
+        String ws = GameTestArena.workspace(helper, "gt_store_fs_");
         helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
         MachineHost h = ((SimpleMachineBlockEntity) helper.getBlockEntity(POS)).getCore().script();
         h.machine().getCore().setWorkspaceId(ws);
@@ -469,25 +422,20 @@ public class ProgramStorageGameTests {
             helper.assertTrue(log.contains("save True 2"), "書く: " + log);
             helper.assertTrue(!log.contains(".lunex-save"), "一覧にも出さない: " + log);
             onlyChanged(helper, ws, before, "startup.cs", "data.json");
-            cleanup(ws);
         });
     }
 
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void startingAnUnreadableProgramSaysSo(GameTestHelper helper) {
-        String ws = workspace("run");
-        try {
-            helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
-            MachineHost h = ((SimpleMachineBlockEntity) helper.getBlockEntity(POS)).getCore().script();
-            h.machine().getCore().setWorkspaceId(ws);
-            seed(ws);
-            helper.assertTrue(!h.start("legacy.cs"), "始まらない");
-            helper.assertTrue(h.log().stream().anyMatch(l -> l.contains("UTF-8")), "「ない」ではなく、読めない理由を示す: " + h.log());
-            helper.assertTrue(!h.start("none.cs") && h.log().stream().anyMatch(l -> l.contains("none.cs")), "ないプログラム: " + h.log());
-            helper.succeed();
-        } finally {
-            cleanup(ws);
-        }
+        String ws = GameTestArena.workspace(helper, "gt_store_run_");
+        helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
+        MachineHost h = ((SimpleMachineBlockEntity) helper.getBlockEntity(POS)).getCore().script();
+        h.machine().getCore().setWorkspaceId(ws);
+        seed(ws);
+        helper.assertTrue(!h.start("legacy.cs"), "始まらない");
+        helper.assertTrue(h.log().stream().anyMatch(l -> l.contains("UTF-8")), "「ない」ではなく、読めない理由を示す: " + h.log());
+        helper.assertTrue(!h.start("none.cs") && h.log().stream().anyMatch(l -> l.contains("none.cs")), "ないプログラム: " + h.log());
+        helper.succeed();
     }
 
     @GameTest(template = TEMPLATE, timeoutTicks = 20)

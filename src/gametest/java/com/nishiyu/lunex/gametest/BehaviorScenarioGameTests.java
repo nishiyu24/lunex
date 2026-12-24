@@ -166,7 +166,12 @@ public class BehaviorScenarioGameTests {
         });
     }
 
-    @GameTest(template = TEMPLATE, timeoutTicks = 900)
+    /**
+     * 歩き出しは抽選（1 tick に 1/120）で、見回す間（20〜39 tick）は抽選しないので、歩き出すまでの平均は約 190 tick。前は 900 tick で打ち切り、
+     * 約 1% の回で一度も歩き出さずに失敗した（600 体で 6 体。S-5 で計測）。4,800 tick なら、失敗は 100 億回に 1 回より少ない。動けばそこで終わるので、
+     * ふだんの長さは変わらない。
+     */
+    @GameTest(template = TEMPLATE, timeoutTicks = 4800)
     public static void wanderWalksAround(GameTestHelper helper) {
         CustomBioMobEntity mob = mob(helper, CENTER, "wander");
         Vec3 start = mob.position();

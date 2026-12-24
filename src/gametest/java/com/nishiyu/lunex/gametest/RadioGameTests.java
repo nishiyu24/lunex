@@ -47,7 +47,7 @@ public class RadioGameTests {
     private static MachineHost machine(GameTestHelper helper, BlockPos pos, String code) {
         helper.setBlock(pos, ModRegistries.SIMPLE_MACHINE.get());
         SimpleMachineBlockEntity m = (SimpleMachineBlockEntity) helper.getBlockEntity(pos);
-        String ws = "gt_radio_" + UUID.randomUUID().toString().substring(0, 8);
+        String ws = GameTestArena.workspace(helper, "gt_radio_");
         m.getCore().setWorkspaceId(ws);
         m.getCore().setProgramName("startup.cs");
         ProgramSync.save(ws, "startup.cs", code, null);
@@ -64,7 +64,7 @@ public class RadioGameTests {
         mob.setYBodyRot(yaw);
         mob.setYHeadRot(yaw);
         mob.energy.setStored(10_000);
-        mob.workspaceId = "lunex_gametest_mob_" + mob.getUUID().toString().substring(0, 8);
+        mob.workspaceId = GameTestArena.workspace(helper, "gt_mob_");
         mob.programName = "test.cs";
         ProgramSync.save(mob.workspaceId, "test.cs", code, null);
         helper.assertTrue(mob.script().start(""), "起動する: " + mob.getPersistentData().getString("LastError"));

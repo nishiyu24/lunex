@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * 試験で .NET（{@code dotnet}）の C# コンパイラと実行を使う（PC-3。Lunex Script が C# の部分集合であることを、本物の C# で確かめる）。
- * {@code dotnet} がなければ試験を飛ばす（Node の試験と同じ）。基準は .NET 10（{@code net10.0}）で、
+ * {@code dotnet} がなければ、手元では試験を飛ばし、CI では失敗させる（{@link ExternalTool}）。基準は .NET 10（{@code net10.0}）で、
  * {@code InvariantGlobalization}（文化に依らない文字列の比較・数の書式。Lunex の実行器と同じ前提）。
  */
 public final class DotNet {
@@ -36,8 +36,13 @@ public final class DotNet {
     private DotNet() {
     }
 
+    /** {@code dotnet} の SDK がなければ、試験を飛ばす（CI では失敗させる）。 */
+    public static void require() {
+        if (!available()) ExternalTool.missing("dotnet（.NET 10 SDK）");
+    }
+
     /** {@code dotnet} の SDK が使えるか。 */
-    public static synchronized boolean available() {
+    private static synchronized boolean available() {
         if (available == null) {
             try {
                 Result r = exec(Path.of("."), 60, "dotnet", "--list-sdks");

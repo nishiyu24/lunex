@@ -58,7 +58,7 @@ public class MobContainerGameTests {
     }
 
     private static MobHost start(GameTestHelper helper, CustomBioMobEntity mob, String code) {
-        mob.workspaceId = "lunex_gametest_box_" + mob.getUUID().toString().substring(0, 8);
+        mob.workspaceId = GameTestArena.workspace(helper, "gt_box_");
         mob.programName = "test.cs";
         ProgramSync.save(mob.workspaceId, "test.cs", code, null);
         MobHost host = mob.script();

@@ -63,7 +63,7 @@ public class MobScriptGameTests {
 
     /** ワークスペース（試験ごとに別）にプログラムを書き、モブに設定する。 */
     private static void program(GameTestHelper helper, CustomBioMobEntity mob, String file, String code) {
-        mob.workspaceId = "lunex_gametest_mob_" + mob.getUUID().toString().substring(0, 8);
+        mob.workspaceId = GameTestArena.workspace(helper, "gt_mob_");
         mob.programName = file;
         ProgramSync.save(mob.workspaceId, file, code, null);
     }

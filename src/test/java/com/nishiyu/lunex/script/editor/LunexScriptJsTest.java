@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.script.editor;
 
-import org.junit.jupiter.api.Assumptions;
+import com.nishiyu.lunex.script.lang.ExternalTool;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * ブラウザ側の文書の状態（{@code web/js/lunex-script.js}・PL-4）とブロック表示の状態（{@code lunex-blocks-model.js}・PL-5）を Node で試す。
- * 中身は {@code src/test/js/lunex_script_check.mjs}。Node がなければ飛ばす（CI に Node がない環境のため）。
+ * 中身は {@code src/test/js/lunex_script_check.mjs}。Node がなければ、手元では飛ばし、CI では失敗させる（{@link ExternalTool}）。
  * ブロックの試験には、Java（{@link ScriptEditorService}）が実際に返す解析とパレットを渡す（Java とブラウザで形がずれないように）。
  */
 class LunexScriptJsTest {
@@ -32,7 +32,7 @@ class LunexScriptJsTest {
             pb.environment().put("LUNEX_BLOCKS_FIXTURE", blocksFixture().toString());
             p = pb.start();
         } catch (IOException e) {
-            Assumptions.abort("node が見つからない: " + e.getMessage());
+            ExternalTool.missing("node: " + e.getMessage());
             return;
         }
         String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);

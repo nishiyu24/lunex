@@ -2,7 +2,6 @@ package com.nishiyu.lunex.script.lang.run;
 
 import com.nishiyu.lunex.script.lang.DotNet;
 import com.nishiyu.lunex.script.lang.types.NumberFormat;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -146,7 +145,7 @@ class NumbersMatchDotNetTest {
 
     @Test
     void everyResultIsTheSameAsDotNet() throws IOException {
-        Assumptions.assumeTrue(DotNet.available(), "dotnet (.NET 10 SDK) がない");
+        DotNet.require();
         List<String> cases = new ArrayList<>();
         List<String> actual = new ArrayList<>();
         List<String> shown = new ArrayList<>();

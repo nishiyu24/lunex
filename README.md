@@ -21,9 +21,11 @@ The [design and implementation plan](docs/DESIGN_PLAN.md) is available in Japane
 ```sh
 bash scripts/enderframe-repo.sh   # once, and again when gradle.properties pins another Enderframe commit
 ./gradlew build
+./gradlew runGameTestServer       # in-game tests on a headless server (uses run/gametest)
 ```
 
 The script builds the pinned Enderframe commit into `.enderframe/repo`. It uses `../EnderFrameLib` if that folder has the commit and GitHub otherwise.
+`./gradlew build` also runs the unit tests. The ones that need Node or the .NET 10 SDK are skipped when it is not installed (CI fails instead).
 
 ---
 

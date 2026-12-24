@@ -1,7 +1,6 @@
 package com.nishiyu.lunex.script.lang.run;
 
 import com.nishiyu.lunex.script.lang.DotNet;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -16,7 +15,7 @@ class CharsMatchDotNetTest {
 
     @Test
     void everyCharacterIsTheSameAsDotNet() throws IOException {
-        Assumptions.assumeTrue(DotNet.available(), "dotnet (.NET 10 SDK) がない");
+        DotNet.require();
         String cs = """
                 using System;
                 using System.Text;

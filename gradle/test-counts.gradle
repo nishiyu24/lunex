@@ -1,0 +1,104 @@
+// 試験の件数を数えて出す（S-5。docs/DESIGN_PLAN.md A10.6）。試験が書いた JUnit の形の XML から数えるので、「成功した」ではなく
+// 「何件動いたか」が見える。GitHub Actions では、実行の画面（GITHUB_STEP_SUMMARY）にも同じ表を書く。
+
+// GameTest がこの件数より少ししか動かなければ失敗にする。試験を足したら上げ、消したときだけ下げる
+def gameTestMinimum = 224
+
+abstract class TestCounts extends DefaultTask {
+    @Input
+    abstract Property<String> getTitle()
+
+    /** 結果の XML のフォルダー（なければ 0 件） */
+    @Internal
+    abstract DirectoryProperty getResults()
+
+    /** 内訳の見出し → 試験のクラスの名前に一致する正規表現 */
+    @Input
+    abstract MapProperty<String, String> getGroups()
+
+    /** 動いた件数がこれより少なければ失敗にする（0 なら比べない） */
+    @Input
+    abstract Property<Integer> getMinimum()
+
+    /** 試験の後に空でなければ失敗にするフォルダー */
+    @Internal
+    abstract DirectoryProperty getMustBeEmpty()
+
+    @TaskAction
+    void count() {
+        def cases = []
+        def dir = results.get().asFile
+        if (dir.directory) {
+            dir.listFiles().findAll { it.name.endsWith('.xml') }.sort().each { file ->
+                new groovy.xml.XmlSlurper().parse(file).depthFirst().findAll { it.name() == 'testcase' }.each {
+                    def broken = it.children().find { c -> c.name() in ['failure', 'error'] }
+                    def state = broken.size() > 0 ? 'failed' : it.skipped.size() > 0 ? 'skipped' : 'passed'
+                    cases << [group: it.@classname.text(), name: it.@name.text(), state: state, message: broken.@message.text()]
+                }
+            }
+        }
+        def ran = cases.count { it.state != 'skipped' }
+        def rows = [[title.get() + (minimum.get() > 0 ? "（下限 ${minimum.get()}）" : ''), cases]]
+        groups.get().each { label, pattern -> rows << ["うち ${label}", cases.findAll { it.group =~ pattern }] }
+
+        def table = new StringBuilder("| 試験 | 合格 | 失敗 | 飛ばした |\n| --- | ---: | ---: | ---: |\n")
+        rows.each { label, list ->
+            table << "| ${label} | ${list.count { it.state == 'passed' }} | ${list.count { it.state == 'failed' }} | ${list.count { it.state == 'skipped' }} |\n"
+        }
+        def failed = cases.findAll { it.state == 'failed' }
+        failed.take(50).each {
+            // GameTest のクラスの欄には構造物の名前（lunex:grid_floor）が入るので、出さない
+            def owner = it.group.contains(':') ? '' : it.group.tokenize('.').last() + '.'
+            def reason = (it.message.readLines() ?: [''])[0].take(300)
+            table << "\n- 失敗: `${owner}${it.name}` ${reason.replace('<', '&lt;').replace('|', '\\|')}"
+        }
+        if (failed) table << '\n'
+
+        def problems = []
+        if (ran < minimum.get()) {
+            problems << "${title.get()} が ${ran} 件しか動いていない（下限 ${minimum.get()}）。登録の誤りか、サーバーが途中で止まったかを、ログで確かめる".toString()
+        }
+        if (mustBeEmpty.present) {
+            def left = (mustBeEmpty.get().asFile.list() ?: []).sort()
+            if (left) problems << "試験が ${left.size()} 個のワークスペースを残した（GameTestArena.workspace で作る）: ${left.take(10).join(', ')}".toString()
+        }
+        problems.each { table << "\n**${it}**\n" }
+
+        logger.lifecycle('\n' + table)
+        def summary = System.getenv('GITHUB_STEP_SUMMARY')
+        if (summary) new File(summary).append("${table}\n", 'UTF-8')
+        if (minimum.get() > 0 && ran > minimum.get()) logger.lifecycle("下限より ${ran - minimum.get()} 件多い。gradle/test-counts.gradle の gameTestMinimum を ${ran} に上げる")
+        if (problems) throw new GradleException(problems.join('\n'))
+    }
+}
+
+tasks.register('unitTestCounts', TestCounts) {
+    group = 'verification'
+    description = '単体試験の件数を出す（test の後に自動で動く）'
+    title = '単体試験'
+    results = layout.buildDirectory.dir('test-results/test')
+    groups = ['C# との照合（本物の .NET で確かめる）': /(CSharp|DotNet)\w*$/]
+    minimum = 0 // --tests で絞って動かすことがあるので、下限は置かない
+}
+
+tasks.register('gameTestCounts', TestCounts) {
+    group = 'verification'
+    description = 'GameTest の件数を出し、下限と比べる（runGameTestServer の後に自動で動く）'
+    title = 'GameTest'
+    results = layout.buildDirectory.dir('test-results/gametest')
+    groups = [:]
+    minimum = gameTestMinimum
+    mustBeEmpty = layout.projectDirectory.dir('run/gametest/lunex_programs')
+}
+
+// 前の回の結果とワールドを消し、いつも CI と同じ「何もない」状態から始める。ログと計測の結果は残す
+tasks.register('cleanGameTestRun', Delete) {
+    delete layout.buildDirectory.dir('test-results/gametest'),
+            ['world', 'config', 'lunex_programs'].collect { layout.projectDirectory.dir("run/gametest/$it") }
+}
+
+tasks.named('test') { finalizedBy 'unitTestCounts' }
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    dependsOn 'cleanGameTestRun'
+    finalizedBy 'gameTestCounts'
+}

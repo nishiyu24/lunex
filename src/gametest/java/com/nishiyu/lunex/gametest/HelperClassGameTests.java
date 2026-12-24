@@ -8,7 +8,6 @@ import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
-import com.nishiyu.lunex.common.util.WorkspaceManager;
 import com.nishiyu.lunex.network.ProgramPackets;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.network.WorkspaceAccess;
@@ -29,7 +28,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -81,24 +79,8 @@ public class HelperClassGameTests {
         return m.getCore().script();
     }
 
-    private static String workspace() {
-        return "gt_help_" + UUID.randomUUID().toString().substring(0, 8);
-    }
-
     private static boolean logged(List<String> log, String text) {
         return log.stream().anyMatch(l -> l.contains(text));
-    }
-
-    private static void cleanup(GameTestHelper helper, String ws) {
-        try {
-            var dir = WorkspaceManager.getBaseDir().resolve(ws);
-            if (Files.exists(dir)) {
-                try (var s = Files.walk(dir)) {
-                    s.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
-                }
-            }
-        } catch (Exception ignored) {
-        }
     }
 
     // ==========================================
@@ -107,7 +89,7 @@ public class HelperClassGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void machinesUseHelpersAndIgnoreUnusedBrokenOnes(GameTestHelper helper) {
-        String ws = workspace();
+        String ws = GameTestArena.workspace(helper, "gt_help_");
         save(helper, ws, "lib/Text.cs", TEXT);
         save(helper, ws, "Broken.cs", BROKEN);
         MachineHost h = machineHost(helper, ws, machine("Console.WriteLine(Text.Loud(\"hi\"));\nConsole.WriteLine(Text.At([1], 4));"));
@@ -117,25 +99,23 @@ public class HelperClassGameTests {
             helper.assertTrue(logged(h.log(), "HI!"), h.log().toString());
             helper.assertTrue(logged(h.log(), "LINE!"), h.log().toString());
             helper.assertTrue(logged(h.log(), "lib/Text.cs:5:"), "実行時の誤りの位置にファイルの名前: " + h.log());
-            cleanup(helper, ws);
         });
     }
 
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void aBrokenHelperStopsOnlyTheProgramsThatUseIt(GameTestHelper helper) {
-        String ws = workspace();
+        String ws = GameTestArena.workspace(helper, "gt_help_");
         save(helper, ws, "Broken.cs", BROKEN);
         MachineHost h = machineHost(helper, ws, machine("Console.WriteLine(Broken.F());"));
         helper.assertTrue(!h.start(""), "使っていれば起動しない");
         helper.assertTrue(logged(h.log(), "Broken.cs:2:"), h.log().toString());
         helper.assertTrue(!h.start("Broken.cs"), "補助クラスのファイルは起動できない");
-        cleanup(helper, ws);
         helper.succeed();
     }
 
     /** 続きから動かす: 保存と読み込みの間に補助クラスを変える。 */
     private static void restoreAfter(GameTestHelper helper, String nextHelper, boolean resumes) {
-        String ws = workspace();
+        String ws = GameTestArena.workspace(helper, "gt_help_");
         save(helper, ws, "lib/Text.cs", TEXT);
         MachineHost h = machineHost(helper, ws, machine("int n = 0;\nTick += () => {\n    n = n + 1;\n    Console.WriteLine(Text.Loud(\"t\" + n));\n};"));
         helper.assertTrue(h.start(""), h.log().toString());
@@ -161,7 +141,6 @@ public class HelperClassGameTests {
                 helper.assertTrue(next[0].rejectedReason().equals("PROGRAM_CHANGED"), next[0].rejectedReason());
                 helper.assertTrue(next[0].start(""), "起動し直せば Main から動く: " + next[0].log());
             }
-            cleanup(helper, ws);
             helper.succeed();
         });
     }
@@ -184,7 +163,7 @@ public class HelperClassGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void screenScriptsAreSentWithTheirHelpers(GameTestHelper helper) {
-        String ws = workspace();
+        String ws = GameTestArena.workspace(helper, "gt_help_");
         save(helper, ws, "lib/Text.cs", TEXT);
         save(helper, ws, "Broken.cs", BROKEN);
         String screen = "public class Program : ScreenScript { public override void Main() { Console.WriteLine(Text.Loud(\"s\")); } }";
@@ -192,7 +171,6 @@ public class HelperClassGameTests {
         helper.assertTrue(h.start(""), h.log().toString());
         ScriptBundle.Unpacked u = ScriptBundle.unpack(h.withHelpers(screen));
         helper.assertTrue(u.program().equals(screen) && u.files().stream().map(Source::name).toList().equals(List.of("lib/Text.cs")), u.toString());
-        cleanup(helper, ws);
         helper.succeed();
     }
 
@@ -205,7 +183,7 @@ public class HelperClassGameTests {
         CustomBioMobEntity mob = helper.spawn(ModRegistries.CUSTOM_BIO_MOB.get(), new Vec3(3.5, 2, 3.5));
         mob.initializeMob(List.of(), List.of(), List.of(ModBehaviors.MECHANICAL.getId()), 0, BioMobGenerator.calculateStatus(Map.of(), List.of()));
         mob.energy.setStored(10_000);
-        String ws = workspace();
+        String ws = GameTestArena.workspace(helper, "gt_help_");
         mob.workspaceId = ws;
         mob.programName = "test.cs";
         save(helper, ws, "lib/Text.cs", TEXT + "\n");
@@ -224,7 +202,6 @@ public class HelperClassGameTests {
         helper.succeedWhen(() -> {
             helper.assertTrue(logged(host.log(), "TURNED TRUE!"), "補助クラスの中で待ち、ほかの補助クラスも使う: " + host.log());
             helper.assertTrue(mob.getPersistentData().getString("LastError").contains("lib/Text.cs:5:"), mob.getPersistentData().getString("LastError"));
-            cleanup(helper, ws);
         });
     }
 
@@ -333,30 +310,26 @@ public class HelperClassGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void savingSeveralFilesIsAllOrNothing(GameTestHelper helper) {
         MinecraftServer s = helper.getLevel().getServer();
-        String ws = workspace();
-        try {
-            save(helper, ws, "lib/Text.cs", TEXT);
-            save(helper, ws, "a.cs", "A");
-            save(helper, ws, "page.html", "<p>");
-            helper.assertTrue(ProgramSync.sources(ws).stream().map(Source::name).toList().equals(List.of("a.cs", "lib/Text.cs")), ProgramSync.sources(ws).toString());
-            WorkspaceFiles.Change ok = new WorkspaceFiles.Change("a.cs", "A2", ProgramFiles.revision("A"));
-            helper.assertTrue(ProgramSync.saveAll(ws, List.of(ok, new WorkspaceFiles.Change("lib/Text.cs", "T2", "old"))).reason().equals("conflict:lib/Text.cs"), "版が違う");
-            helper.assertTrue(ProgramSync.saveAll(ws, List.of(ok, new WorkspaceFiles.Change("../x.cs", "x", ""))).reason().equals("bad_name"), "名前");
-            helper.assertTrue(ProgramSync.saveAll(ws, List.of(ok, new WorkspaceFiles.Change("page.html", "x", ProgramFiles.revision("<p>")))).reason().equals("bad_name"), ".cs だけ");
-            helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("A"), "どれも書かない");
-            helper.assertTrue(ProgramSync.saveAll(ws, List.of(ok, new WorkspaceFiles.Change("lib/Text.cs", "T2", ProgramFiles.revision(TEXT)))).status() == ProgramSync.Outcome.SAVED, "すべて合えば書く");
-            helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("A2") && ProgramSync.read(ws, "lib/Text.cs").text().equals("T2"), "書いた");
-            helper.assertTrue(ProgramSync.sources("../" + ws).isEmpty(), "外は読まない");
-            helper.succeed();
-        } finally {
-            cleanup(helper, ws);
-        }
+        String ws = GameTestArena.workspace(helper, "gt_help_");
+        save(helper, ws, "lib/Text.cs", TEXT);
+        save(helper, ws, "a.cs", "A");
+        save(helper, ws, "page.html", "<p>");
+        helper.assertTrue(ProgramSync.sources(ws).stream().map(Source::name).toList().equals(List.of("a.cs", "lib/Text.cs")), ProgramSync.sources(ws).toString());
+        WorkspaceFiles.Change ok = new WorkspaceFiles.Change("a.cs", "A2", ProgramFiles.revision("A"));
+        helper.assertTrue(ProgramSync.saveAll(ws, List.of(ok, new WorkspaceFiles.Change("lib/Text.cs", "T2", "old"))).reason().equals("conflict:lib/Text.cs"), "版が違う");
+        helper.assertTrue(ProgramSync.saveAll(ws, List.of(ok, new WorkspaceFiles.Change("../x.cs", "x", ""))).reason().equals("bad_name"), "名前");
+        helper.assertTrue(ProgramSync.saveAll(ws, List.of(ok, new WorkspaceFiles.Change("page.html", "x", ProgramFiles.revision("<p>")))).reason().equals("bad_name"), ".cs だけ");
+        helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("A"), "どれも書かない");
+        helper.assertTrue(ProgramSync.saveAll(ws, List.of(ok, new WorkspaceFiles.Change("lib/Text.cs", "T2", ProgramFiles.revision(TEXT)))).status() == ProgramSync.Outcome.SAVED, "すべて合えば書く");
+        helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("A2") && ProgramSync.read(ws, "lib/Text.cs").text().equals("T2"), "書いた");
+        helper.assertTrue(ProgramSync.sources("../" + ws).isEmpty(), "外は読まない");
+        helper.succeed();
     }
 
     /** 大きいワークスペースは何回かに分けて届く。64 KiB を超える文字と日本語も欠けない。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 40)
     public static void theFileListIsSentInPartsToThoseWhoMayEdit(GameTestHelper helper) {
-        String ws = workspace();
+        String ws = GameTestArena.workspace(helper, "gt_help_");
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         try {
             for (int i = 0; i < 6; i++) save(helper, ws, "f" + i + ".cs", "// " + "棚".repeat(50_000) + i);
@@ -396,7 +369,6 @@ public class HelperClassGameTests {
             helper.succeed();
         } finally {
             player.discard();
-            cleanup(helper, ws);
         }
     }
 }

@@ -35,7 +35,7 @@ import static com.nishiyu.lunex.gametest.BioMobBehaviorGameTests.spawn;
  * （通常の {@code runGameTestServer} には計測も負荷も加えない）。
  * <p>
  * 各シナリオは専用のバッチで単独に走らせる（他のテストと同じ tick に重ならない）。64×64 の床と壁を作り、
- * 100 tick の慣らしの後、600 tick を計る。結果は作業ディレクトリ（{@code run/}）の {@code lunex-bench/} に JSON で書き、ログにも要約を出す。
+ * 100 tick の慣らしの後、600 tick を計る。結果は作業ディレクトリ（{@code run/gametest/}）の {@code lunex-bench/} に JSON で書き、ログにも要約を出す。
  * <ul>
  *   <li>{@code idle_wander}: {@code wander} の 500 体（周りに何もない）</li>
  *   <li>{@code idle_worker}: {@code fighter} + {@code lumberjack} + {@code follower} の 500 体（敵・原木・プレイヤーなし）</li>

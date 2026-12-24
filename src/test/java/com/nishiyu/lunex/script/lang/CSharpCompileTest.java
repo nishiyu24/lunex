@@ -6,7 +6,6 @@ import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.editor.ScriptEditorService;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
 import com.nishiyu.lunex.script.lang.syntax.Parser;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -53,7 +52,7 @@ class CSharpCompileTest {
     /** 文書の例・ひな形・同梱の AI が、API の C# のクラスに対して C# のコンパイラを通る。 */
     @Test
     void everyProgramCompilesAsCSharp() throws IOException {
-        Assumptions.assumeTrue(DotNet.available(), "dotnet (.NET 10 SDK) がない");
+        DotNet.require();
         List<Program> programs = programs();
         assertTrue(programs.size() > 30, "プログラムが少なすぎる: " + programs.size());
         StringBuilder examples = new StringBuilder("#nullable enable\n");

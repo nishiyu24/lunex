@@ -47,10 +47,6 @@ public class WorkspaceAccessGameTests {
     private static final String TEMPLATE = "grid_floor";
     private static final BlockPos POS = new BlockPos(3, 2, 3);
 
-    private static String workspace(String prefix) {
-        return "lunex_gametest_" + prefix + "_" + UUID.randomUUID().toString().substring(0, 8);
-    }
-
     private static void send(ServerPlayer player, String action, CompoundTag tag) {
         quietly(() -> new AppMessageC2SPacket("global", action, tag).handleFor(player));
     }
@@ -86,7 +82,7 @@ public class WorkspaceAccessGameTests {
     public static void editorWritesNeedAccess(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        String ws = workspace("acc");
+        String ws = GameTestArena.workspace(helper, "gt_access_acc_");
         ProgramSync.save(ws, "a.cs", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n", null);
         helper.assertTrue(!WorkspaceAccess.canEdit(player, ws), "試験のプレイヤーは OP ではなく、まだ開いていない");
 
@@ -125,7 +121,7 @@ public class WorkspaceAccessGameTests {
     public static void theIdeListsAndDeletesFilesWithTheSameRules(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        String ws = workspace("ide");
+        String ws = GameTestArena.workspace(helper, "gt_access_ide_");
         ProgramSync.save(ws, "b.cs", "b", null);
         ProgramSync.save(ws, "page.html", "<p>", null);
         ProgramSync.save(ws, "lib/T.cs", "t", null);
@@ -155,7 +151,7 @@ public class WorkspaceAccessGameTests {
         MinecraftServer server = helper.getLevel().getServer();
         CustomBioMobEntity mob = helper.spawn(ModRegistries.CUSTOM_BIO_MOB.get(), new Vec3(3.5, 2, 3.5));
         mob.initializeMob(List.of(), List.of(), List.of(ModBehaviors.MECHANICAL.getId()), 0, BioMobGenerator.calculateStatus(Map.of(), List.of()));
-        mob.workspaceId = workspace("mob");
+        mob.workspaceId = GameTestArena.workspace(helper, "gt_access_mob_");
         TestPlayer p = TestPlayer.join(helper, Vec3.atBottomCenterOf(helper.absolutePos(POS.south(2))));
         ServerPlayer player = p.player;
 

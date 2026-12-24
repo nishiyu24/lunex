@@ -4,7 +4,6 @@ import com.nishiyu.lunex.script.CSharpStubs;
 import com.nishiyu.lunex.script.ScriptLedger;
 import com.nishiyu.lunex.script.lang.types.Declarations;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -1927,7 +1926,7 @@ class CSharpAgreementTest {
 
     @Test
     void lunexAndCSharpAgree() throws IOException {
-        Assumptions.assumeTrue(DotNet.available(), "dotnet (.NET 10 SDK) がない");
+        DotNet.require();
         ScriptLedger ledger = ScriptLedger.fromRegistries();
         Declarations decls = ledger.declarations(ledger.full(HostKind.MACHINE));
         Declarations mobDecls = ledger.declarations(ledger.full(HostKind.MOB));

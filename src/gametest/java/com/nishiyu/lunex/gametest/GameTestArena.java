@@ -118,7 +118,10 @@ final class GameTestArena {
         level.getChunkSource().save(true);
     }
 
-    /** この試験だけのワークスペースの名前。試験が終わったら（失敗しても）フォルダーごと消す。 */
+    /**
+     * この試験だけのワークスペースの名前。試験が終わったら（失敗しても）フォルダーごと消す。ワークスペースは、いつもここで作る
+     * （残ったものがあれば、{@code gradle/test-counts.gradle} が失敗にする）。
+     */
     static String workspace(GameTestHelper helper, String prefix) {
         String ws = prefix + UUID.randomUUID().toString().substring(0, 8);
         helper.testInfo.addListener(new GameTestListener() {
@@ -147,7 +150,10 @@ final class GameTestArena {
         Path dir = WorkspaceManager.getBaseDir().resolve(ws);
         if (!Files.isDirectory(dir)) return;
         try (var files = Files.walk(dir)) {
-            files.sorted(Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+            files.sorted(Comparator.reverseOrder()).forEach(f -> {
+                f.toFile().setWritable(true); // 書けないファイルを試す試験がある。Windows では、そのままでは消せない
+                f.toFile().delete();
+            });
         } catch (IOException e) {
             Lunex.LOGGER.warn("試験のワークスペース {} を消せませんでした", ws, e);
         }

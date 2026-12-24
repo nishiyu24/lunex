@@ -15,6 +15,8 @@ public class LunexGameTestMod {
     public static final String MODID = "lunex_gametest";
 
     public LunexGameTestMod(IEventBus modBus) {
+        GameTestReport.install();
+        GameTestChunks.install();
         GameTestAddon.register(modBus);
         if (FMLEnvironment.dist.isClient()) GameTestAddonClient.register();
     }

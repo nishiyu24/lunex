@@ -3,8 +3,20 @@ name: Build
 on: [push, pull_request]
 
 jobs:
+  # Both rows run on their own machine: some unit tests measure time and fail next to a running game server.
+  # Each task writes how many tests really ran to the job summary (gradle/test-counts.gradle).
   build:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: build
+            task: build
+          - name: gametest
+            task: runGameTestServer
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -17,6 +29,20 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
+
+      # The unit tests compare Lunex Script with the real C# compiler and run the browser scripts in Node.
+      # With CI=true (always set by GitHub) a missing tool fails the tests instead of skipping them.
+      - name: Setup .NET 10
+        if: matrix.task == 'build'
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Node
+        if: matrix.task == 'build'
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -36,5 +62,17 @@ jobs:
       - name: Build the Enderframe repository
         run: bash scripts/enderframe-repo.sh
 
-      - name: Build with Gradle
-        run: ./gradlew build
+      - name: Run ${{ matrix.task }}
+        run: ./gradlew ${{ matrix.task }}
+
+      - name: Upload the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: logs-${{ matrix.name }}
+          path: |
+            build/reports/tests
+            build/test-results
+            run/gametest/logs
+            run/gametest/crash-reports
+          if-no-files-found: ignore
