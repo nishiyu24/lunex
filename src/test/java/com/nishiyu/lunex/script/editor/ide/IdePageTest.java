@@ -318,6 +318,38 @@ class IdePageTest extends IdePageHarness {
         assertCaretVisible();
     }
 
+    /** 等幅フォントの幅は環境で違う（14px で、Windows の開発機は 7.0、CI の Linux は 8.4）。 */
+    @Test
+    void theCaretStaysVisibleWhateverTheFontWidthIs() {
+        for (String style : List.of("font-family: 'DejaVu Sans Mono', 'Courier New', monospace;", "letter-spacing: 4px;", "letter-spacing: -2px;")) {
+            css = "#code, #ruler { " + style + " }";
+            assertCaretFollowsALine("x".repeat(400));
+        }
+    }
+
+    @Test
+    void theCaretStaysVisibleInLinesOfWideCharactersAndTabs() {
+        assertCaretFollowsALine("あ".repeat(400));
+        assertCaretFollowsALine("漢字とabcを混ぜる ".repeat(40));
+        assertCaretFollowsALine("x\t".repeat(100)); // 続いたタブの途中は、エンジンがカーソルを違う所に描く（rc.9）
+    }
+
+    /** 行の終わりへ飛び、少しずつ戻り、先頭へ戻る。 */
+    private void assertCaretFollowsALine(String line) {
+        store.files.put("ws1/a.txt", "first\n" + line);
+        open(machine("a.txt"));
+        key("End", "End", KeyMods.CONTROL);
+        assertCaretVisible();
+        assertTrue(id("scroll").getScrollLeft() > 0);
+        for (int i = 0; i < line.length() / 2; i++) key("ArrowLeft");
+        assertCaretVisible();
+        for (int i = 0; i < 60; i++) key("ArrowRight");
+        assertCaretVisible();
+        key("Home");
+        assertCaretVisible();
+        assertEquals(0, id("scroll").getScrollLeft(), 0.01);
+    }
+
     private void assertCaretVisible() {
         settle();
         var rect = view.input().edit().orElseThrow().caret();

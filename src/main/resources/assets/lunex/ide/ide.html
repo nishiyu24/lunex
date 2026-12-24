@@ -48,6 +48,9 @@ button[disabled] { opacity: 0.45; }
 #gutter { width: 48px; flex: none; padding-right: 10px; text-align: right; color: #6b7079; white-space: pre; font: 14px/20px monospace; }
 #code { flex: 1; min-height: 100%; white-space: pre; font: 14px/20px monospace; outline: none; cursor: text; tab-size: 4; }
 #code div { height: 20px; }
+/* 文字の幅を測る所（CodeEditor.width）。書体は #code と同じにする */
+#ruler-box { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; }
+#ruler { position: absolute; white-space: pre; font: 14px/20px monospace; tab-size: 4; }
 .k { color: #6ea8fe; } .s { color: #d69a7c; } .n { color: #b5cea8; } .c { color: #7ca668; } .t { color: #5ec9b0; } .f { color: #dcdca6; }
 .err { text-decoration: underline wavy #ff6b6b; background: rgba(255, 90, 90, 0.14); }
 .warn { text-decoration: underline wavy #e5c35c; }
@@ -166,6 +169,7 @@ button[disabled] { opacity: 0.45; }
     <div id="empty"></div>
     <div id="work" class="hidden">
       <div id="scroll"><div id="gutter"></div><div id="code"></div></div>
+      <div id="ruler-box"><span id="ruler"></span></div>
       <div id="pane" class="hidden">
         <div id="tools"><button id="labels"></button><button id="tidy"></button><button id="zoom-out">−</button><button id="zoom"></button><button id="zoom-in">＋</button><button id="extract" disabled></button><span id="hint"></span></div>
         <div id="note" class="hidden"></div>

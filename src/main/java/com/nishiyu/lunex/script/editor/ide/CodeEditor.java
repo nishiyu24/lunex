@@ -32,6 +32,10 @@ final class CodeEditor {
     static final int LINE_HEIGHT = 20;
     /** カーソルの上下に残す行。 */
     private static final int MARGIN_LINES = 2;
+    /** カーソルの左右に残す幅と、左へ戻すときに手前まで見せる幅（ピクセル）。 */
+    private static final int MARGIN_LEFT = 16;
+    private static final int MARGIN_RIGHT = 32;
+    private static final int BACK = 64;
 
     interface Listener {
         /** 利用者が文字を変えた。 */
@@ -52,6 +56,7 @@ final class CodeEditor {
     private final Element scroller;
     private final Element gutter;
     private final Element code;
+    private final Element ruler;
     private final Listener listener;
     /** 表示している文字（改行は {@code \n}）。 */
     private String text = "";
@@ -70,12 +75,13 @@ final class CodeEditor {
     private int wantedCells;
     private int wantedFor = -1;
 
-    /** {@code on} はイベントの登録（画面の排他と生存の確認を挟む）。 */
-    CodeEditor(Document document, Element scroller, Element gutter, Element code, Registrar on, Listener listener) {
+    /** {@code ruler} は文字の幅を測る見えない要素（書体は {@code code} と同じ）。{@code on} はイベントの登録（画面の排他と生存の確認を挟む）。 */
+    CodeEditor(Document document, Element scroller, Element gutter, Element code, Element ruler, Registrar on, Listener listener) {
         this.document = document;
         this.scroller = scroller;
         this.gutter = gutter;
         this.code = code;
+        this.ruler = ruler;
         this.listener = listener;
         on.add(code, "beforeinput", e -> beforeInput((InputEvent) e));
         on.add(code, "input", e -> {
@@ -535,20 +541,32 @@ final class CodeEditor {
         int margin = height > LINE_HEIGHT * (MARGIN_LINES * 2 + 2) ? LINE_HEIGHT * MARGIN_LINES : 0;
         double y = at[0] * LINE_HEIGHT;
         double nextTop = Math.max(0, y - margin < top ? y - margin : y + LINE_HEIGHT + margin > top + height ? y + LINE_HEIGHT + margin - height : top);
-        double x = cells(at[0], at[1]) * CHAR_WIDTH;
-        int width = scroller.getClientWidth() - gutter.getClientWidth();
-        double nextLeft = x < left + CHAR_WIDTH * 2 ? Math.max(0, x - CHAR_WIDTH * 8) : x + CHAR_WIDTH * 4 > left + width ? x + CHAR_WIDTH * 4 - width : left;
+        double nextLeft = scroller.getScrollWidth() > scroller.getClientWidth() ? nextLeft(at, left) : 0; // はみ出していなければ測らない
         if (nextTop != top || nextLeft != left) scroller.scrollTo(nextLeft, nextTop);
     }
 
-    /** 半角 1 文字の幅（およその値。横のスクロールにだけ使う）。 */
-    private static final double CHAR_WIDTH = 7.7;
+    private double nextLeft(int[] at, double left) {
+        double x = width(at[0], at[1]);
+        int width = scroller.getClientWidth() - gutter.getClientWidth();
+        return x < left + MARGIN_LEFT ? Math.max(0, x - BACK) : x + MARGIN_RIGHT > left + width ? x + MARGIN_RIGHT - width : left;
+    }
+
+    /**
+     * 行の先頭から {@code column} 文字までの、描いたときの幅（ピクセル）。等幅フォントの幅は OS で違い、全角の幅も半角の 2 倍とは限らないので、
+     * 桁の数からは求めずに測る（エンジンの {@code Range} は、まだ位置を返さない）。
+     */
+    private double width(int line, int column) {
+        if (column == 0) return 0;
+        int start = offset(line, 0);
+        ruler.setTextContent(text.substring(start, start + column));
+        return ruler.getBoundingClientRect().getWidth();
+    }
 
     private static int cell(char c) {
         return c == '\t' ? 4 : Character.isLowSurrogate(c) ? 0 : c >= 0x1100 ? 2 : 1;
     }
 
-    /** 行の先頭からの幅（半角の数。全角は 2）。 */
+    /** 行の先頭からの桁（半角の数。全角は 2）。上下の移動で桁を保つために使う。 */
     private int cells(int line, int column) {
         int start = offset(line, 0);
         int out = 0;

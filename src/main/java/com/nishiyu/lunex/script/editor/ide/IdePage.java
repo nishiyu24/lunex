@@ -99,7 +99,7 @@ final class IdePage {
         this.prefs = prefs;
         this.locale = locale;
         this.workspace = target.workspace();
-        this.code = new CodeEditor(dom, id("scroll"), id("gutter"), id("code"), this::on, new CodeEditor.Listener() {
+        this.code = new CodeEditor(dom, id("scroll"), id("gutter"), id("code"), id("ruler"), this::on, new CodeEditor.Listener() {
             @Override
             public void edited(String text) {
                 if (shown == null) return;

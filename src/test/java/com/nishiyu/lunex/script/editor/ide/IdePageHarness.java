@@ -51,6 +51,8 @@ abstract class IdePageHarness {
     long now = 1000;
     String clipboard = "";
     boolean browser = true;
+    /** 頁の終わりに足す CSS（{@link #open} の前に決める）。 */
+    String css = "";
     View view;
     IdeUi ui;
     IdePage page;
@@ -71,7 +73,7 @@ abstract class IdePageHarness {
 
     void open(IdeTarget target) {
         if (view != null) view.close();
-        view = BulixEngine.html(IdePage.html()).size(W, H).manualTime().build();
+        view = BulixEngine.html(IdePage.html().replace("</style>", css + "</style>")).size(W, H).manualTime().build();
         view.input().setClipboard(new Clipboard() {
             @Override
             public String get() {
