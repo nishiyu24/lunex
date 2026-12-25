@@ -109,7 +109,7 @@ public class MainframeAdapterBlockEntity extends BlockEntity implements IMainfra
             tag.put("OriginalState", NbtUtils.writeBlockState(this.originalState));
         }
         if (this.originalNbt != null) {
-            tag.put("OriginalNbt", this.originalNbt);
+            tag.put("OriginalNbt", this.originalNbt.copy());
         }
     }
 

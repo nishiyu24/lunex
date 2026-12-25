@@ -425,7 +425,7 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
             for (Map.Entry<String, Long> entry : this.core.resourceUsages.entrySet()) usageTag.putLong(entry.getKey(), entry.getValue());
             tag.put("ResourceUsages", usageTag);
 
-            tag.put("PersistentData", this.core.persistentData);
+            tag.put("PersistentData", this.core.persistentData.copy());
         }
 
         tag.putBoolean("IsMainframeMaster", this.isMainframeMaster);

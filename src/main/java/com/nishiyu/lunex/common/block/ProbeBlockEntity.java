@@ -257,7 +257,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
         for (Direction dir : Direction.values()) rsTag.putInt(dir.getName(), redstoneOutputs.getOrDefault(dir, 0));
         tag.put("RedstoneOutputs", rsTag);
 
-        tag.put("PersistentData", this.getPersistentData());
+        tag.put("PersistentData", this.getPersistentData().copy());
         if (this.mainframeMasterPos != null) tag.putLong("MainframeMasterPos", this.mainframeMasterPos.asLong());
     }
 
@@ -294,7 +294,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
     public @NotNull CompoundTag getUpdateTag(HolderLookup.@NotNull Provider provider) {
         CompoundTag tag = super.getUpdateTag(provider);
         saveAdditional(tag, provider);
-        tag.put("PersistentData", this.getPersistentData());
+        tag.put("PersistentData", this.getPersistentData().copy());
         return tag;
     }
 

@@ -162,7 +162,7 @@ public class DatabaseBlockEntity extends BlockEntity implements IMainframePart {
     @Override
     protected void saveAdditional(@NotNull CompoundTag tag, HolderLookup.@NotNull Provider registries) {
         super.saveAdditional(tag, registries);
-        tag.put("PersistentData", this.getPersistentData());
+        tag.put("PersistentData", this.getPersistentData().copy());
         tag.put("UpgradeInventory", upgradeHandler.serializeNBT(registries));
 
         items.save(tag, registries);
@@ -220,7 +220,7 @@ public class DatabaseBlockEntity extends BlockEntity implements IMainframePart {
     @Override
     public @NotNull CompoundTag getUpdateTag(HolderLookup.@NotNull Provider provider) {
         CompoundTag tag = super.getUpdateTag(provider);
-        tag.put("PersistentData", this.getPersistentData());
+        tag.put("PersistentData", this.getPersistentData().copy());
         tag.put("UpgradeInventory", upgradeHandler.serializeNBT(provider));
         tag.putInt("ClientItemCount", this.getItemUsedCount());
         tag.putInt("ClientFluidCount", this.getFluidUsedCount());
