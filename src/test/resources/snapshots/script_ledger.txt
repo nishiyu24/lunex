@@ -249,6 +249,33 @@ constant Direction.Left : Direction  [lunex:types]
     block value | 左 | left
 constant Direction.Right : Direction  [lunex:types]
     block value | 右 | right
+namespace Process  [lunex_gametest:cm_process]
+function Process.Start : void ()  [lunex_gametest:cm_process]
+    block statement | 工程を続けて動かす | keep the process running
+function Process.Stop : void ()  [lunex_gametest:cm_process]
+    block statement | 工程を止める | stop the process
+function Process.Run : void (int times)  [lunex_gametest:cm_process]
+    block statement | 工程を {times} 回動かす | run the process {times} times
+function Process.GetState : string ()  [lunex_gametest:cm_process]
+    block value | 工程の様子 | state of the process
+function Process.GetRemaining : int ()  [lunex_gametest:cm_process]
+    block value | 工程の残りの回数 | runs left
+function Process.GetInputs : string[] ()  [lunex_gametest:cm_process]
+    block value | 工程の材料 | materials of the process
+function Process.GetOutputs : string[] ()  [lunex_gametest:cm_process]
+    block value | 工程でできる物 | products of the process
+function Process.GetInput : int (string id)  [lunex_gametest:cm_process]
+    block value | 材料 {id} の量 | stored material {id}
+function Process.GetOutput : int (string id)  [lunex_gametest:cm_process]
+    block value | できた {id} の量 | waiting product {id}
+function Process.SetLimit : void (string id, int amount)  [lunex_gametest:cm_process]
+    block statement | {id} が {amount} たまったら止める | pause when {id} reaches {amount}
+function Process.SetFace : void (string id, Direction side, bool open)  [lunex_gametest:cm_process]
+    block statement | {id} の口を {side} に開ける {open} | open the {side} face for {id}: {open}
+function Process.SetAuto : void (string id, bool on)  [lunex_gametest:cm_process]
+    block statement | {id} を自動で出し入れする {on} | move {id} automatically: {on}
+event ProcessFinished : Action<int>  [lunex_gametest:cm_process]
+    block event | 工程が {times} 回進んだとき | when the process finished {times} runs
 namespace GtAddon  [lunex_gametest:gtaddon]
 function GtAddon.Ping : string (string text)  [lunex_gametest:gtaddon]
     block value | {text} に pong: を付けた文字 | pong: followed by {text}

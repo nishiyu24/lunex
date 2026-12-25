@@ -1,0 +1,12 @@
+package com.nishiyu.lunex.gametest.compress;
+
+import net.minecraft.world.item.ItemStack;
+
+/** 圧縮してできた 1 ブロック（ふつうの圧縮マシンと、AdvancedMachine）。 */
+public interface CmHolder {
+
+    CmEngine engine();
+
+    /** 壊したときに渡す、中身を持ったアイテム。 */
+    ItemStack toItem();
+}

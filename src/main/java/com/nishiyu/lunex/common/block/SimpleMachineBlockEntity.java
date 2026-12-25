@@ -27,6 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.energy.EnergyStorage;
 import org.jetbrains.annotations.NotNull;
@@ -100,7 +101,12 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
     };
 
     public SimpleMachineBlockEntity(BlockPos pos, BlockState state) {
-        super(ModRegistries.SIMPLE_MACHINE_BE.get(), pos, state);
+        this(ModRegistries.SIMPLE_MACHINE_BE.get(), pos, state);
+    }
+
+    /** コンピューターを内蔵する、ほかの種類のブロックのため。 */
+    protected SimpleMachineBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+        super(type, pos, state);
 
         // 仮想コアの初期化
         this.core = new MainframeCore(UUID.randomUUID());

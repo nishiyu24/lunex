@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "lunex_gametest:block/cm_machine"
+    }
+  }
+}

@@ -9,6 +9,10 @@ version="0.0.0"
 displayName="Lunex GameTests"
 description='''In-world tests for Lunex (development only).'''
 
+# 圧縮マシンの試作（CM-0）: 試運転の間、枠の中と外を分ける
+[[mixins]]
+config="lunex_gametest.mixins.json"
+
 [[dependencies.lunex_gametest]]
 modId="lunex"
 type="required"

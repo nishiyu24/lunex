@@ -2,5 +2,9 @@
   "trait.lunex_gametest.sturdy.name": "頑丈",
   "trait.lunex_gametest.sturdy.desc": "受けるダメージが半分になる。",
   "behavior.lunex_gametest.idle_spin.name": "その場で回転",
-  "behavior.lunex_gametest.idle_spin.desc": "その場で回り続けます。"
+  "behavior.lunex_gametest.idle_spin.desc": "その場で回り続けます。",
+  "block.lunex_gametest.cm_advanced": "AdvancedMachine（試作）",
+  "block.lunex_gametest.cm_machine": "圧縮マシン（試作）",
+  "block.lunex_gametest.cm_washer": "洗浄機（試作の見本）",
+  "block.lunex_gametest.cm_generator": "発電機（試作の見本）"
 }
