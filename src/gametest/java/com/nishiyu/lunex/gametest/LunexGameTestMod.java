@@ -2,8 +2,7 @@ package com.nishiyu.lunex.gametest;
 
 import com.nishiyu.lunex.gametest.addon.GameTestAddon;
 import com.nishiyu.lunex.gametest.addon.GameTestAddonClient;
-import com.nishiyu.lunex.gametest.compress.CmPrototype;
-import com.nishiyu.lunex.gametest.compress.client.CmClient;
+import com.nishiyu.lunex.gametest.compress.CompressDemo;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
@@ -20,10 +19,7 @@ public class LunexGameTestMod {
         GameTestReport.install();
         GameTestChunks.install();
         GameTestAddon.register(modBus);
-        CmPrototype.register(modBus);
-        if (FMLEnvironment.dist.isClient()) {
-            GameTestAddonClient.register();
-            CmClient.register(modBus);
-        }
+        CompressDemo.register(modBus);
+        if (FMLEnvironment.dist.isClient()) GameTestAddonClient.register();
     }
 }

@@ -2,7 +2,7 @@
 // 「何件動いたか」が見える。GitHub Actions では、実行の画面（GITHUB_STEP_SUMMARY）にも同じ表を書く。
 
 // GameTest がこの件数より少ししか動かなければ失敗にする。試験を足したら上げ、消したときだけ下げる
-def gameTestMinimum = 252
+def gameTestMinimum = 257
 
 abstract class TestCounts extends DefaultTask {
     @Input
@@ -97,11 +97,11 @@ tasks.register('cleanGameTestRun', Delete) {
             ['world', 'config', 'lunex_programs'].collect { layout.projectDirectory.dir("run/gametest/$it") }
 }
 
-// 圧縮マシンの試作（CM-0）の GameTest も、いつも空のワールドから始める
-tasks.register('cleanPrototypeGameTestRun', Delete) {
-    delete layout.projectDirectory.dir('run/prototype-gametest/world')
+// Create を入れた GameTest も、いつも空のワールドから始める
+tasks.register('cleanCreateGameTestRun', Delete) {
+    delete layout.projectDirectory.dir('run/create-gametest/world')
 }
-tasks.matching { it.name == 'runPrototypeGameTestServer' }.configureEach { dependsOn 'cleanPrototypeGameTestRun' }
+tasks.matching { it.name == 'runCreateGameTestServer' }.configureEach { dependsOn 'cleanCreateGameTestRun' }
 
 tasks.named('test') { finalizedBy 'unitTestCounts' }
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {

@@ -64,6 +64,10 @@ namespace Lunex.MachineApi
         /// The redstone signal on a probe face changed (new)</summary>
         public event Action<Direction, int>? RedstoneChanged;
 
+        /// <summary>工程が進んだときに、その回数を渡します（およそ 1 秒ごと）。
+        /// Fires as the process advances, with the number of runs (about once a second).</summary>
+        public event Action<int>? ProcessFinished;
+
         /// <summary>Radio.Listen で聞いている channel に無線が届いたときに呼ばれます。自分が送ったものは届きません。
         /// Called when a message arrives on a channel chosen with Radio.Listen. A program does not receive its own messages.</summary>
         public event Action<string, string>? RadioReceived;
@@ -436,6 +440,58 @@ namespace Lunex.MachineApi
         /// <summary>このデバイスから特定の面に対して、レッドストーン信号（0〜15）を出力します。
         /// Outputs a redstone signal (0-15) from this device.</summary>
         public static void SetRedstoneOutput(string target, int power) => throw null!;
+    }
+
+    public static class Process
+    {
+
+        /// <summary>続けて動かします。
+        /// Keeps the process running.</summary>
+        public static void Start() => throw null!;
+
+        /// <summary>止めます。始めている分は、終わるまで進みます。
+        /// Stops the process. What has started runs to its end.</summary>
+        public static void Stop() => throw null!;
+
+        /// <summary>times 回だけ動かして止めます（今進めている分も数えます）。1 回は、主な出力が 1 つできる分です。
+        /// Runs the process the given number of times, then stops (what is in progress counts). One run makes one main output.</summary>
+        public static void Run(int times) => throw null!;
+
+        /// <summary>今の様子を返します（Running・NoMaterial・Full・Stopped・Redstone）。
+        /// Returns the state (Running, NoMaterial, Full, Stopped or Redstone).</summary>
+        public static string GetState() => throw null!;
+
+        /// <summary>あと何回動くかを返します。続けて動かしているときは -1 です。
+        /// Returns how many runs are left, or -1 when running without a limit.</summary>
+        public static int GetRemaining() => throw null!;
+
+        /// <summary>材料の ID を返します（電力は power）。
+        /// Returns the ids of the materials (power for energy).</summary>
+        public static string[] GetInputs() => throw null!;
+
+        /// <summary>できる物の ID を返します（電力は power）。
+        /// Returns the ids of the products (power for energy).</summary>
+        public static string[] GetOutputs() => throw null!;
+
+        /// <summary>たまっている材料の量を返します。
+        /// Returns how much of a material is stored.</summary>
+        public static int GetInput(string id) => throw null!;
+
+        /// <summary>できて、まだ取り出していない量を返します。
+        /// Returns how much of a product is waiting.</summary>
+        public static int GetOutput(string id) => throw null!;
+
+        /// <summary>できた物が amount たまったら、作るのを止めます。-1 なら、入るだけ作ります。
+        /// Pauses when the product reaches the amount. -1 fills the storage.</summary>
+        public static void SetLimit(string id, int amount) => throw null!;
+
+        /// <summary>材料かできた物の口を、その面に開けます（閉じます）。Front などは、機械の正面から決まります。
+        /// Opens or closes a face for a material or a product. Front and the like follow the front of the machine.</summary>
+        public static void SetFace(string id, Direction side, bool open) => throw null!;
+
+        /// <summary>開けた面の隣から、材料を自動で取ってきます。できた物なら、隣へ自動で送ります。
+        /// Automatically pulls a material from, or pushes a product to, the blocks at its open faces.</summary>
+        public static void SetAuto(string id, bool on) => throw null!;
     }
 
     public static class Radio

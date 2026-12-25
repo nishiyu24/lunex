@@ -35,6 +35,10 @@ The script builds the pinned Enderframe commit into `.enderframe/repo`. It uses 
 Write programs in Lunex Script (`.cs`), Lunex's own statically typed language that is moving to a subset of C#: one class per file deriving from the host's base class (`public class Program : MachineScript { public override void Main() { … } }`), `;`, `int` / `double`, `async` / `await`.  
 Programs are type-checked and compiled before they run, so most mistakes are reported with a line and column instead of failing mid-run.
 
+**Compressed Machines**  
+Build a machine from blocks of Minecraft and other mods in a 16×16×16 frame, let Lunex measure it where it stands, and turn it into one block that looks like a small copy of it.  
+Build a Simple Machine in, and the block becomes an Advanced Machine with its own desktop, terminal and programs.
+
 **Custom Mob Engine**  
 Build unique creatures from the ground up.  
 Use a skill-tree style Trait system — insert materials to unlock deeper traits — and script complex AI behaviors as shared Lunex Script programs that build behavior trees.  

@@ -45,6 +45,7 @@ public class Lunex {
         com.nishiyu.lunex.script.Radio.register();
         com.nishiyu.lunex.script.mob.MobScripts.register();
         com.nishiyu.lunex.network.WorkspaceAccess.register();
+        com.nishiyu.lunex.machine.compress.Compression.register(modEventBus);
     }
 
     private void setup(final FMLCommonSetupEvent event) {

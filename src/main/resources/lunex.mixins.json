@@ -1,0 +1,11 @@
+{
+  "required": false,
+  "package": "com.nishiyu.lunex.machine.compress.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "LevelMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

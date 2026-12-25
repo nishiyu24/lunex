@@ -31,7 +31,15 @@ public final class ClientOperations {
         /** プログラムのファイル。大きさは {@code WorkspaceFiles} が確かめる。 */
         WORKSPACE,
         /** 画面のスクリプト。 */
-        SCREEN
+        SCREEN,
+        /** 圧縮の枠（シンプルマシンの画面の横の欄）。 */
+        COMPRESS,
+        /** 圧縮の出入口（プローブの画面の横の欄）。 */
+        PORT,
+        /** アドバンスドマシンの OS。 */
+        ADVANCED,
+        /** 圧縮マシンの見た目のデータ。番号を知っている人には、だれにでも返す（{@code LookStore}）。 */
+        LOOK
     }
 
     /** Overview の値の長さの上限。 */
@@ -52,6 +60,13 @@ public final class ClientOperations {
                 "wipe_memory", "boot", "reboot", "stop", "sync_files", "touch", "rm", "rename", "create_grid_sample");
         add(Target.WORKSPACE, ANY, "editor_request_program", "editor_request_sources", "editor_request_files", "sync_program", "sync_programs", "delete_program");
         add(Target.SCREEN, Short.MAX_VALUE, "fetch_request");
+        add(Target.COMPRESS, 0, "show", "hide", "start", "fast", "slow", "stop", "compress", "undo");
+        add(Target.PORT, 0, "mode");
+        add(Target.PORT, SHORT, "add", "less", "remove");
+        add(Target.ADVANCED, 0, "on", "off", "take", "stop");
+        add(Target.ADVANCED, SHORT, "run", "redstone", "limit", "face", "auto", "name", "boot", "start", "edit");
+        add(Target.ADVANCED, Short.MAX_VALUE, "line");
+        add(Target.LOOK, 64, "request");
     }
 
     private ClientOperations() {

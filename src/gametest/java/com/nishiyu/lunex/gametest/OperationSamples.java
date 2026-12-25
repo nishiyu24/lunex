@@ -6,13 +6,19 @@ import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.bio.entity.ModBehaviors;
 import com.nishiyu.lunex.bio.entity.traits.ModTraits;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
+import com.nishiyu.lunex.common.block.AdvancedMachineBlockEntity;
 import com.nishiyu.lunex.common.block.BioPrinterBlockEntity;
+import com.nishiyu.lunex.common.block.SimpleMachineBlock;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.Ownership;
 import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
+import com.nishiyu.lunex.machine.compress.CompressBench;
+import com.nishiyu.lunex.machine.compress.FlowKey;
+import com.nishiyu.lunex.machine.compress.MachineProcess;
+import com.nishiyu.lunex.machine.compress.ProcessEngine;
 import com.nishiyu.lunex.machine.frame.MainframeActionProviders.CrafterActionProvider;
 import com.nishiyu.lunex.machine.frame.MainframeActionProviders.FurnaceActionProvider;
 import com.nishiyu.lunex.network.ClientOperations.Target;
@@ -21,6 +27,7 @@ import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.BioPrinterAiC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.BioPrinterSelectC2SPacket;
+import com.nishiyu.lunex.network.packet.c2s.CompressC2SPackets.CompressActionC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.MainframeOverviewActionC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.ProbeUpdateC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.SimpleMachineActionC2SPacket;
@@ -47,10 +54,13 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -83,7 +93,7 @@ final class OperationSamples {
     static final class Scene {
         final GameTestHelper helper;
         final ServerLevel level;
-        final BlockPos pos;
+        BlockPos pos;
         /** 操作する人。 */
         TestPlayer player;
         /** 別の人（持ち主になる）。 */
@@ -103,6 +113,12 @@ final class OperationSamples {
             this.other = join();
         }
 
+        /** 場面を {@code p} へ移す。 */
+        void at(BlockPos p) {
+            pos = p;
+            for (TestPlayer t : List.of(player, other)) t.moveTo(level, Vec3.atBottomCenterOf(p.south(2)));
+        }
+
         private TestPlayer join() {
             return TestPlayer.join(helper, Vec3.atBottomCenterOf(pos.south(2)));
         }
@@ -119,9 +135,13 @@ final class OperationSamples {
 
         /** 別の人が開いて、非公開にする。 */
         void makePrivate() {
-            open(other);
-            if (mob != null) other.send(mobCommand(this, "set_private", "true", ""));
-            else other.send(new SimpleMachineActionC2SPacket(pos, "private", "", "on"));
+            if (mob != null) {
+                open(other);
+                other.send(mobCommand(this, "set_private", "true", ""));
+            } else {
+                other.use(machine.getBlockPos());
+                other.send(new SimpleMachineActionC2SPacket(machine.getBlockPos(), "private", "", "on"));
+            }
             CompoundTag data = mob != null ? mob.getPersistentData() : machine.getCore().persistentData;
             helper.assertTrue(Ownership.isPrivate(data) && other.player.getUUID().equals(Ownership.owner(data)), "非公開にした: " + data);
         }
@@ -142,6 +162,8 @@ final class OperationSamples {
             if (machine != null) {
                 out.put("log", machine.getCore().script().log().toString());
                 out.put("machine", machine.getCore().script().isRunning() + " " + machine.isMainframeMaster);
+                CompressBench bench = CompressBench.of(machine);
+                if (bench != null) out.put("compress", bench.isShown() + " " + bench.running() + " " + bench.speed() + " " + bench.message());
             }
             if (mob != null) {
                 out.put("mob", mob.saveWithoutId(new CompoundTag()).toString());
@@ -167,6 +189,8 @@ final class OperationSamples {
         }
 
         void clear() {
+            CompressBench bench = machine == null ? null : CompressBench.of(machine);
+            if (bench != null && bench.running()) bench.stop(null);
             player.leave();
             other.leave();
             if (mob != null) mob.discard();
@@ -236,6 +260,56 @@ final class OperationSamples {
         s.helper.assertTrue(s.mob.script().start("mob.cs"), "モブのプログラムが動く: " + s.mob.script().log());
     }
 
+    /** 圧縮の枠に使う場所。隣のチャンクが丸ごと要るので、試験ごとに 1 つを使い回す。 */
+    private static final Map<GameTestHelper, BlockPos> FRAMES = new WeakHashMap<>();
+
+    private static CompressBench bench(Scene s) {
+        s.at(FRAMES.computeIfAbsent(s.helper, h -> CompressGameTests.frame(h).pos()));
+        s.level.setBlockAndUpdate(s.pos, ModRegistries.SIMPLE_MACHINE.get().defaultBlockState().setValue(SimpleMachineBlock.FACING, Direction.SOUTH));
+        s.machine = (SimpleMachineBlockEntity) s.level.getBlockEntity(s.pos);
+        workspace(s);
+        s.machine.getCore().setWorkspaceId(s.ws);
+        return CompressBench.of(s.machine);
+    }
+
+    private static void frame(Scene s) {
+        CompressGameTests.none(s.helper, bench(s).show(true), "枠を出す");
+    }
+
+    private static void ready(Scene s) {
+        frame(s);
+        CompressGameTests.port(s.level, CompressBench.of(s.machine).region().at(13, 0, 15), false);
+    }
+
+    private static void trial(Scene s) {
+        ready(s);
+        CompressGameTests.none(s.helper, CompressBench.of(s.machine).start(), "試運転");
+    }
+
+    /** 枠の面のプローブ。 */
+    private static void port(Scene s) {
+        frame(s);
+        BlockPos p = CompressBench.of(s.machine).region().at(13, 0, 15);
+        CompressGameTests.port(s.level, p, true).sample(FlowKey.of(Items.IRON_INGOT), 2);
+        s.at(p);
+    }
+
+    /** 石炭 1 個からダイヤモンド 1 個を作り、3 個できている。 */
+    private static void advanced(Scene s) {
+        s.level.setBlockAndUpdate(s.pos, ModRegistries.ADVANCED_MACHINE.get().defaultBlockState());
+        AdvancedMachineBlockEntity be = (AdvancedMachineBlockEntity) s.level.getBlockEntity(s.pos);
+        be.engine().init(UUID.randomUUID(), new MachineProcess(List.of(new MachineProcess.Entry(FlowKey.of(Items.COAL), 1, EnumSet.of(Direction.NORTH))),
+                List.of(new MachineProcess.Entry(FlowKey.of(Items.DIAMOND), 1, EnumSet.of(Direction.EAST))), 1, 100, true), "", Direction.SOUTH);
+        CompoundTag tag = be.saveWithoutMetadata(s.level.registryAccess()).copy();
+        tag.getCompound(ProcessEngine.TAG).putLongArray("Ready", new long[]{3});
+        be.loadWithComponents(tag, s.level.registryAccess());
+        s.machine = be;
+        workspace(s);
+        be.getCore().setWorkspaceId(s.ws);
+        be.getCore().setProgramName("startup.cs");
+        ProgramSync.save(s.ws, "startup.cs", MACHINE_PROGRAM, null);
+    }
+
     // ==========================================
     // 見本
     // ==========================================
@@ -298,6 +372,10 @@ final class OperationSamples {
 
     private static void workspace(String action, Function<Scene, CompoundTag> tag) {
         ALL.put(Target.WORKSPACE + "/" + action, new Sample(Target.WORKSPACE, OperationSamples::machine, s -> new AppMessageC2SPacket("global", action, tag.apply(s))));
+    }
+
+    private static void compress(Target target, String action, String value, Consumer<Scene> prepare) {
+        ALL.put(target + "/" + action, new Sample(target, prepare, s -> new CompressActionC2SPacket(s.player.player.containerMenu.containerId, target, action, value)));
     }
 
     private static void overview(Block block, String action, String payload, Consumer<Scene> more) {
@@ -379,6 +457,24 @@ final class OperationSamples {
         overview(Blocks.FURNACE, "set_furnace_target", "minecraft:raw_iron", null);
         overview(Blocks.FURNACE, "toggle_autosmelt", "",
                 s -> new FurnaceActionProvider().handleAction("set_furnace_target", "minecraft:raw_iron", part(s), s.level, s.player.player));
+
+        compress(Target.COMPRESS, "show", "", OperationSamples::bench);
+        compress(Target.COMPRESS, "hide", "", OperationSamples::frame);
+        compress(Target.COMPRESS, "start", "", OperationSamples::ready);
+        compress(Target.COMPRESS, "slow", "", OperationSamples::trial);
+        compress(Target.COMPRESS, "fast", "", ((Consumer<Scene>) OperationSamples::trial).andThen(s -> CompressBench.of(s.machine).setSpeed(1)));
+        compress(Target.COMPRESS, "stop", "", OperationSamples::trial);
+        // 測り終わる前なので、どちらも理由が画面に出るだけ。実際に圧縮して戻すのは CompressAdvancedGameTests
+        compress(Target.COMPRESS, "compress", "", OperationSamples::frame);
+        compress(Target.COMPRESS, "undo", "", OperationSamples::frame);
+        compress(Target.PORT, "mode", "", OperationSamples::port);
+        for (String action : List.of("add", "less", "remove")) compress(Target.PORT, action, "minecraft:iron_ingot", OperationSamples::port);
+
+        compress(Target.ADVANCED, "on", "", ((Consumer<Scene>) OperationSamples::advanced).andThen(s -> ((AdvancedMachineBlockEntity) s.machine).engine().setOn(false)));
+        compress(Target.ADVANCED, "stop", "", ((Consumer<Scene>) OperationSamples::advanced).andThen(s -> s.helper.assertTrue(s.machine.getCore().script().start(""), "プログラムが動く")));
+        for (String action : List.of("off", "take")) compress(Target.ADVANCED, action, "", OperationSamples::advanced);
+        for (String[] a : new String[][]{{"run", "3"}, {"redstone", "NEED"}, {"limit", "-1 5"}, {"face", "0 up"}, {"auto", "0"}, {"name", "Named"}, {"boot", "a.cs"}, {"start", "startup.cs"},
+                {"edit", "a.cs"}, {"line", "1 + 2"}}) compress(Target.ADVANCED, a[0], a[1], OperationSamples::advanced);
         return ALL;
     }
 

@@ -295,6 +295,9 @@ public final class ScriptModules {
                     .block("{target} からレッドストーンを強さ {power} で出す", "output redstone from {target} at strength {power}")
                     .build());
 
+    /** アドバンスドマシンの工程。 */
+    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> PROCESS = register("process", com.nishiyu.lunex.script.machine.ProcessNatives::spec);
+
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> ROUTER = register("router", () ->
             ScriptModuleSpec.builder(MACHINE).requires(MainframeConstants.FEATURE_ROUTER)
                     .describe("ルーター（DNS・DHCP・転送・記録）", "Routers (DNS, DHCP, forwarding, logs)")

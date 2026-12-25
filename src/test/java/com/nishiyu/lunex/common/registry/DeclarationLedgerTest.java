@@ -45,8 +45,8 @@ class DeclarationLedgerTest {
         // PE-2 のセンサーの種類 14、PE-3 の技の見本 3
         assertEquals(14, lunex(ModRegistries.SENSOR_REGISTRY));
         assertEquals(3, lunex(ModRegistries.SKILL_REGISTRY));
-        // PL-3 の Lunex Script の API の宣言（共通の型・マシン 15・マシンとモブの無線・BioMob 3・画面 1）
-        assertEquals(21, lunex(ModRegistries.SCRIPT_MODULE_REGISTRY));
+        // PL-3 の Lunex Script の API の宣言（共通の型・マシン 16・マシンとモブの無線・BioMob 3・画面 1）
+        assertEquals(22, lunex(ModRegistries.SCRIPT_MODULE_REGISTRY));
     }
 
     private static long lunex(net.minecraft.core.Registry<?> registry) {

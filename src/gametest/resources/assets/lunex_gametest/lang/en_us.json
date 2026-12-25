@@ -3,8 +3,6 @@
   "trait.lunex_gametest.sturdy.desc": "Halves incoming damage.",
   "behavior.lunex_gametest.idle_spin.name": "Idle Spin",
   "behavior.lunex_gametest.idle_spin.desc": "Spins in place.",
-  "block.lunex_gametest.cm_advanced": "AdvancedMachine (prototype)",
-  "block.lunex_gametest.cm_machine": "Compressed Machine (prototype)",
-  "block.lunex_gametest.cm_washer": "Washer (prototype sample)",
-  "block.lunex_gametest.cm_generator": "Generator (prototype sample)"
+  "block.lunex_gametest.cm_washer": "Washer (sample)",
+  "block.lunex_gametest.cm_generator": "Generator (sample)"
 }

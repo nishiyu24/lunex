@@ -34,7 +34,7 @@ sourceSets {
         compileClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.output
     }
-    // 圧縮マシンの試作（CM-0）を、Create と一緒に動かすためだけの組。ソースは持たない。Create は配布の依存にしない
+    // Create と一緒に動かすためだけの組。ソースは持たない。Create は配布の依存にしない
     withCreate {
         compileClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.output + sourceSets.gametest.output
@@ -99,7 +99,7 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 // =========================================
 // IntelliJ 起動前準備: MDG の prepare<Run>Run は neoForge.runs の評価後に登録されるため、名前で遅延依存させる
 // =========================================
-['client', 'server', 'gameTestServer', 'data', 'prototypeClient', 'prototypeGameTestServer'].each { runName ->
+['client', 'server', 'gameTestServer', 'data', 'createClient', 'createGameTestServer'].each { runName ->
     tasks.register("intellijPrepare${runName.capitalize()}Run") {
         group = 'mod development/internal'
         description = "Regenerates the launch argument files for the ${runName} run before IntelliJ starts it."
@@ -159,20 +159,20 @@ neoForge {
             systemProperty 'lunex.gametest.report', layout.buildDirectory.file('test-results/gametest/gametest.xml').get().asFile.absolutePath
         }
 
-        // 圧縮マシンの試作（CM-0。DESIGN_PLAN.md C12）を、Create を入れたクライアントで触る: ./gradlew runPrototypeClient
-        prototypeClient {
+        // Create と開発用 MOD（圧縮マシンの見本など）を入れたクライアント: ./gradlew runCreateClient
+        createClient {
             client()
             sourceSet = sourceSets.withCreate
             loadedMods = [mods."${mod_id}", mods."${mod_id}_gametest"]
-            gameDirectory = project.file('run/prototype')
+            gameDirectory = project.file('run/prototype') // 試作のときからのワールドが、そのまま使える
         }
-        // Create を入れた GameTest: ./gradlew runPrototypeGameTestServer
-        prototypeGameTestServer {
+        // Create を入れた GameTest: ./gradlew runCreateGameTestServer
+        createGameTestServer {
             type = "gameTestServer"
             sourceSet = sourceSets.withCreate
             loadedMods = [mods."${mod_id}", mods."${mod_id}_gametest"]
-            systemProperty 'neoforge.enabledGameTestNamespaces', 'lunex_cm0'
-            gameDirectory = project.file('run/prototype-gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'lunex_create'
+            gameDirectory = project.file('run/create-gametest')
         }
 
         data {
@@ -254,7 +254,7 @@ dependencies {
     localRuntime "software.bernie.geckolib:geckolib-neoforge-1.21.1:4.6.6"
     // ==============================================
 
-    // 圧縮マシンの試作（CM-0）で動かしてみる相手。Flywheel などは JAR の中に入っている
+    // 圧縮を確かめる相手。Flywheel などは JAR の中に入っている
     withCreateRuntimeOnly "maven.modrinth:create:6.0.10+mc1.21.1"
 
     // Example optional mod dependency with JEI

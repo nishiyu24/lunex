@@ -2,6 +2,8 @@ package com.nishiyu.lunex.common.registry;
 
 import com.mojang.serialization.Codec;
 import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.block.AdvancedMachineBlock;
+import com.nishiyu.lunex.common.block.AdvancedMachineBlockEntity;
 import com.nishiyu.lunex.common.block.BioPrinterBlock;
 import com.nishiyu.lunex.common.block.BioPrinterBlockEntity;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
@@ -16,6 +18,8 @@ import com.nishiyu.lunex.common.item.TabletItem;
 import com.nishiyu.lunex.common.item.WrenchItem;
 import com.nishiyu.lunex.common.block.CameraBlock;
 import com.nishiyu.lunex.common.block.CameraBlockEntity;
+import com.nishiyu.lunex.common.block.CompressedMachineBlock;
+import com.nishiyu.lunex.common.block.CompressedMachineBlockEntity;
 import com.nishiyu.lunex.common.block.DatabaseBlock;
 import com.nishiyu.lunex.common.block.DatabaseBlockEntity;
 import com.nishiyu.lunex.common.block.LANCableBlock;
@@ -35,6 +39,11 @@ import com.nishiyu.lunex.common.block.SimpleMachineBlock;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.block.SpeakerBlock;
 import com.nishiyu.lunex.common.block.SpeakerBlockEntity;
+import com.nishiyu.lunex.machine.compress.AdvancedMachineMenu;
+import com.nishiyu.lunex.machine.compress.CompressBench;
+import com.nishiyu.lunex.machine.compress.ProbePort;
+import com.nishiyu.lunex.machine.compress.ProcessHolder;
+import com.nishiyu.lunex.machine.compress.TrialViewMenu;
 import com.nishiyu.lunex.machine.frame.MainframeCapabilityHandler;
 import com.nishiyu.lunex.machine.menu.MachineMenus.MainframeOverviewMenu;
 import com.nishiyu.lunex.machine.menu.MachineMenus.PortableScreenMenu;
@@ -43,6 +52,7 @@ import com.nishiyu.lunex.machine.menu.MachineMenus.ProbeMenu;
 import com.nishiyu.lunex.machine.menu.MachineMenus.SimpleMachineMenu;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -53,6 +63,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
@@ -132,6 +143,18 @@ public final class ModRegistries {
     public static final DeferredHolder<Block, DatabaseBlock> DATABASE_BLOCK = BLOCKS.register("database_block",
             () -> new DatabaseBlock(Block.Properties.of().strength(5.0F, 6.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
 
+    /** 圧縮してできた 1 ブロック（DESIGN_PLAN.md C）。作れるのは枠の圧縮だけなので、レシピもクリエイティブの一覧もない。 */
+    @Translatable(en = "Compressed Machine", ja = "圧縮マシン")
+    public static final DeferredHolder<Block, CompressedMachineBlock> COMPRESSED_MACHINE = BLOCKS.register("compressed_machine", () -> new CompressedMachineBlock(compressed()));
+
+    /** シンプルマシンを組み込んで圧縮した 1 ブロック。 */
+    @Translatable(en = "Advanced Machine", ja = "アドバンスドマシン")
+    public static final DeferredHolder<Block, AdvancedMachineBlock> ADVANCED_MACHINE = BLOCKS.register("advanced_machine", () -> new AdvancedMachineBlock(compressed()));
+
+    private static Block.Properties compressed() {
+        return Block.Properties.of().strength(1.5F).sound(SoundType.METAL).noOcclusion().isViewBlocking((state, level, pos) -> false);
+    }
+
     // ---- アイテム（BlockItem を含む） ----
 
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(BuiltInRegistries.ITEM, Lunex.MODID);
@@ -187,6 +210,12 @@ public final class ModRegistries {
     @Translatable(en = "Database", ja = "データベース")
     public static final DeferredHolder<Item, BlockItem> DATABASE_BLOCK_ITEM = ITEMS.register("database_block", () -> new BlockItem(DATABASE_BLOCK.get(), new Item.Properties()));
 
+    @Translatable(en = "Compressed Machine", ja = "圧縮マシン")
+    public static final DeferredHolder<Item, BlockItem> COMPRESSED_MACHINE_ITEM = ITEMS.register("compressed_machine", () -> new BlockItem(COMPRESSED_MACHINE.get(), new Item.Properties().stacksTo(1)));
+
+    @Translatable(en = "Advanced Machine", ja = "アドバンスドマシン")
+    public static final DeferredHolder<Item, BlockItem> ADVANCED_MACHINE_ITEM = ITEMS.register("advanced_machine", () -> new BlockItem(ADVANCED_MACHINE.get(), new Item.Properties().stacksTo(1)));
+
     // ---- BlockEntityType ----
 
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(BuiltInRegistries.BLOCK_ENTITY_TYPE, Lunex.MODID);
@@ -213,6 +242,10 @@ public final class ModRegistries {
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DatabaseBlockEntity>> DATABASE_BE = BLOCK_ENTITIES.register("database_block", () -> BlockEntityType.Builder.of(DatabaseBlockEntity::new, DATABASE_BLOCK.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CompressedMachineBlockEntity>> COMPRESSED_MACHINE_BE = BLOCK_ENTITIES.register("compressed_machine", () -> BlockEntityType.Builder.of(CompressedMachineBlockEntity::new, COMPRESSED_MACHINE.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AdvancedMachineBlockEntity>> ADVANCED_MACHINE_BE = BLOCK_ENTITIES.register("advanced_machine", () -> BlockEntityType.Builder.of(AdvancedMachineBlockEntity::new, ADVANCED_MACHINE.get()).build(null));
+
     // ---- MenuType ----
 
     public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(BuiltInRegistries.MENU, Lunex.MODID);
@@ -230,6 +263,12 @@ public final class ModRegistries {
     public static final DeferredHolder<MenuType<?>, MenuType<BioEntitySettingsMenu>> BIO_MOB_SETTINGS_MENU = MENUS.register("bio_mob_settings", () -> IMenuTypeExtension.create(BioEntitySettingsMenu::new));
 
     public static final DeferredHolder<MenuType<?>, MenuType<MainframeOverviewMenu>> MAINFRAME_OVERVIEW_MENU = MENUS.register("mainframe_overview", () -> IMenuTypeExtension.create((windowId, inv, data) -> new MainframeOverviewMenu(windowId, inv, data.readBlockPos())));
+
+    /** 試運転の間に、元の画面を持たない物の中を見る画面。 */
+    public static final DeferredHolder<MenuType<?>, MenuType<TrialViewMenu>> TRIAL_VIEW_MENU = MENUS.register("trial_view", () -> IMenuTypeExtension.create((windowId, inv, data) -> TrialViewMenu.receive(windowId, data)));
+
+    /** アドバンスドマシンの OS。 */
+    public static final DeferredHolder<MenuType<?>, MenuType<AdvancedMachineMenu>> ADVANCED_MACHINE_MENU = MENUS.register("advanced_machine", () -> IMenuTypeExtension.create((windowId, inv, data) -> new AdvancedMachineMenu(windowId, inv, data.readBlockPos())));
 
     // ---- クリエイティブタブ ----
 
@@ -279,6 +318,18 @@ public final class ModRegistries {
 
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> HAS_CAMERA_ATTACHMENT = ATTACHMENTS.register("has_camera",
             () -> AttachmentType.builder(() -> false).serialize(Codec.BOOL).build());
+
+    /** プローブに付ける、圧縮の出入口の設定。 */
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<ProbePort>> COMPRESS_PORT = ATTACHMENTS.register("compress_port",
+            () -> AttachmentType.builder(holder -> new ProbePort((ProbeBlockEntity) holder)).serialize(ProbePort.SAVED).build());
+
+    /** シンプルマシンに付ける、圧縮の機能。 */
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<CompressBench>> COMPRESS_BENCH = ATTACHMENTS.register("compress_bench",
+            () -> AttachmentType.builder(holder -> new CompressBench((SimpleMachineBlockEntity) holder)).serialize(CompressBench.SAVED).build());
+
+    /** 試運転している枠の、始める前の構造。これの付いたチャンクは、試運転の途中で保存された。 */
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<CompoundTag>> COMPRESS_TRIAL = ATTACHMENTS.register("compress_trial",
+            () -> AttachmentType.builder(() -> new CompoundTag()).serialize(CompoundTag.CODEC).build());
 
     // ---- 宣言台帳（COMPILATION_SPEC §10.5 PX・決定 LJ / LK。PL-3 で script_module を加えた。7 つ）----
     // 拡張点の宣言（Spec）を ID = ResourceLocation で登録するカスタムレジストリ。宣言は各ドメインの宣言クラス
@@ -380,5 +431,18 @@ public final class ModRegistries {
 
         // マルチブロック部品（Probe）はマスターの在庫・エネルギーを中継する
         MainframeCapabilityHandler.registerCapabilities(event);
+
+        // 圧縮の枠の面のプローブは、試運転の材料と行き先になる
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, PROBE_BE.get(), ProbePort::items);
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, PROBE_BE.get(), ProbePort::fluids);
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, PROBE_BE.get(), ProbePort::power);
+        registerProcess(event, COMPRESSED_MACHINE_BE.get());
+        registerProcess(event, ADVANCED_MACHINE_BE.get());
+    }
+
+    private static <T extends BlockEntity & ProcessHolder> void registerProcess(RegisterCapabilitiesEvent event, BlockEntityType<T> type) {
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, type, (be, side) -> be.engine().items(side));
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, type, (be, side) -> be.engine().fluids(side));
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, type, (be, side) -> be.engine().power(side));
     }
 }

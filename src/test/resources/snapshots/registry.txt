@@ -1,6 +1,8 @@
 [block]
+advanced_machine AdvancedMachineBlock hardness=1.5 resistance=1.5 sound=minecraft:block.metal.break toolRequired=false occludes=false loot=lunex:blocks/advanced_machine hasBE=true
 bio_printer_block BioPrinterBlock hardness=3.0 resistance=3.0 sound=minecraft:block.metal.break toolRequired=false occludes=false loot=lunex:blocks/bio_printer_block hasBE=true
 camera_block CameraBlock hardness=1.5 resistance=1.5 sound=minecraft:block.metal.break toolRequired=false occludes=false loot=lunex:blocks/camera_block hasBE=true
+compressed_machine CompressedMachineBlock hardness=1.5 resistance=1.5 sound=minecraft:block.metal.break toolRequired=false occludes=false loot=lunex:blocks/compressed_machine hasBE=true
 database_block DatabaseBlock hardness=5.0 resistance=6.0 sound=minecraft:block.metal.break toolRequired=true occludes=false loot=lunex:blocks/database_block hasBE=true
 lan_cable_block LANCableBlock hardness=1.5 resistance=1.5 sound=minecraft:block.metal.break toolRequired=false occludes=false loot=lunex:blocks/lan_cable_block hasBE=false
 machine_frame MachineFrameBlock hardness=5.0 resistance=6.0 sound=minecraft:block.metal.break toolRequired=true occludes=false loot=lunex:blocks/machine_frame hasBE=true
@@ -12,9 +14,11 @@ screen_block ScreenBlock hardness=3.0 resistance=3.0 sound=minecraft:block.glass
 simple_machine SimpleMachineBlock hardness=5.0 resistance=6.0 sound=minecraft:block.metal.break toolRequired=true occludes=false loot=lunex:blocks/simple_machine hasBE=true
 speaker_block SpeakerBlock hardness=3.0 resistance=3.0 sound=minecraft:block.wood.break toolRequired=false occludes=false loot=lunex:blocks/speaker_block hasBE=true
 [item]
+advanced_machine BlockItem maxStack=1 block=lunex:advanced_machine
 ar_glasses ARGlassesItem maxStack=1
 bio_printer_block BlockItem maxStack=64 block=lunex:bio_printer_block
 camera_block BlockItem maxStack=64 block=lunex:camera_block
+compressed_machine BlockItem maxStack=1 block=lunex:compressed_machine
 database_block BlockItem maxStack=64 block=lunex:database_block
 inactive_book InactiveBookItem maxStack=1
 lan_cable_block BlockItem maxStack=64 block=lunex:lan_cable_block
@@ -30,8 +34,10 @@ simple_machine BlockItem maxStack=64 block=lunex:simple_machine
 speaker_block BlockItem maxStack=64 block=lunex:speaker_block
 wrench WrenchItem maxStack=1
 [block_entity_type]
+advanced_machine blocks=[advanced_machine]
 bio_printer_block blocks=[bio_printer_block]
 camera_block blocks=[camera_block]
+compressed_machine blocks=[compressed_machine]
 database_block blocks=[database_block]
 machine_frame blocks=[machine_frame]
 mainframe_adapter_block blocks=[mainframe_adapter_block]
@@ -42,6 +48,7 @@ screen_block blocks=[screen_block]
 simple_machine blocks=[simple_machine]
 speaker_block blocks=[speaker_block]
 [menu]
+advanced_machine
 bio_mob_settings
 bio_printer
 mainframe_overview
@@ -49,10 +56,14 @@ portable_screen
 printer
 probe_menu
 simple_machine
+trial_view
 [entity_type]
 custom_bio_mob size=0.6x1.8 category=creature
 [data_component_type]
 [attachment_type]
+compress_bench
+compress_port
+compress_trial
 has_camera
 [recipe_type]
 [recipe_serializer]

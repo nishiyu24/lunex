@@ -1,26 +1,30 @@
 package com.nishiyu.lunex.gametest;
 
 import com.nishiyu.lunex.Lunex;
+import com.nishiyu.lunex.common.block.CompressedMachineBlock;
+import com.nishiyu.lunex.common.block.CompressedMachineBlockEntity;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlock;
 import com.nishiyu.lunex.common.registry.ModRegistries;
-import com.nishiyu.lunex.gametest.compress.CmBubble;
-import com.nishiyu.lunex.gametest.compress.CmBench;
-import com.nishiyu.lunex.gametest.compress.CmEngine;
-import com.nishiyu.lunex.gametest.compress.CmHolder;
-import com.nishiyu.lunex.gametest.compress.CmMachineBlock;
-import com.nishiyu.lunex.gametest.compress.CmMachineBlockEntity;
-import com.nishiyu.lunex.gametest.compress.CmPort;
-import com.nishiyu.lunex.gametest.compress.CmProcess;
-import com.nishiyu.lunex.gametest.compress.CmPrototype;
-import com.nishiyu.lunex.gametest.compress.CmRegion;
-import com.nishiyu.lunex.gametest.compress.CmSamples;
-import com.nishiyu.lunex.gametest.compress.CmStock;
-import com.nishiyu.lunex.gametest.compress.CmTrial;
-import com.nishiyu.lunex.gametest.compress.CmViewMenu;
-import com.nishiyu.lunex.gametest.compress.CmKey;
-import com.nishiyu.lunex.gametest.compress.CmDemoBlock;
+import com.nishiyu.lunex.gametest.compress.CompressDemo;
+import com.nishiyu.lunex.gametest.compress.CompressSamples;
+import com.nishiyu.lunex.gametest.compress.DemoMachineBlock;
+import com.nishiyu.lunex.machine.compress.CompressBench;
+import com.nishiyu.lunex.machine.compress.CompressRegion;
+import com.nishiyu.lunex.machine.compress.CompressText;
+import com.nishiyu.lunex.machine.compress.FlowKey;
+import com.nishiyu.lunex.machine.compress.LookStore;
+import com.nishiyu.lunex.machine.compress.MachineProcess;
+import com.nishiyu.lunex.machine.compress.ProbePort;
+import com.nishiyu.lunex.machine.compress.ProcessEngine;
+import com.nishiyu.lunex.machine.compress.ProcessHolder;
+import com.nishiyu.lunex.machine.compress.TrialBubble;
+import com.nishiyu.lunex.machine.compress.TrialMeter;
+import com.nishiyu.lunex.machine.compress.TrialStock;
+import com.nishiyu.lunex.machine.compress.TrialViewMenu;
+import com.nishiyu.lunex.network.packet.c2s.CompressC2SPackets.LookRequestC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.ProbeUpdateC2SPacket;
+import com.nishiyu.lunex.network.packet.s2c.CompressS2CPackets.LookS2CPacket;
 import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
@@ -31,6 +35,8 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -86,12 +92,13 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.PistonType;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.BlockCapability;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.energy.IEnergyStorage;
@@ -105,10 +112,18 @@ import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.network.payload.AdvancedContainerSetDataPayload;
 import net.neoforged.neoforge.network.payload.AdvancedOpenScreenPayload;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.LongUnaryOperator;
@@ -117,8 +132,8 @@ import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 /**
- * 圧縮マシンの試作（CM-0。DESIGN_PLAN.md C12）。バニラだけで、測った量・稼働・元に戻すこと・増やせないことを確かめる。
- * Create を入れた試験は {@link CompressCreateGameTests}（{@code ./gradlew runPrototypeGameTestServer}）。
+ * 機械を 1 ブロックにする圧縮（DESIGN_PLAN.md C）。バニラだけで、測った量・稼働・元に戻すこと・増やせないことを確かめる。
+ * Create を入れた試験は {@link CompressCreateGameTests}（{@code ./gradlew runCreateGameTestServer}）。
  */
 @GameTestHolder(Lunex.MODID)
 @PrefixGameTestTemplate(false)
@@ -128,58 +143,68 @@ public class CompressGameTests {
     private static final int Y = 0;
 
     /** 離れたチャンクを枠にして、その南に、枠を出した SimpleMachine を置く。まわりの 1 マスを調べるので、隣のチャンクも読み込む。 */
-    static CmBench frame(GameTestHelper helper) {
+    static CompressBench frame(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ChunkPos c = GameTestArena.farChunk(helper);
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) level.setChunkForced(c.x + x, c.z + z, true);
         BlockPos pos = new BlockPos(c.getMinBlockX() + 14, Y, c.getMinBlockZ() + 16);
         level.setBlockAndUpdate(pos, ModRegistries.SIMPLE_MACHINE.get().defaultBlockState().setValue(SimpleMachineBlock.FACING, Direction.SOUTH));
-        CmBench f = CmBench.of(level.getBlockEntity(pos));
+        CompressBench f = CompressBench.of(level.getBlockEntity(pos));
         none(helper, f.show(true), "枠を出す");
         return f;
     }
 
     /** 枠の面に Probe を置く。 */
-    static CmPort port(ServerLevel level, BlockPos p, boolean input) {
+    static ProbePort port(ServerLevel level, BlockPos p, boolean input) {
         level.setBlockAndUpdate(p, ModRegistries.PROBE_BLOCK.get().defaultBlockState());
-        CmPort port = CmPort.of((ProbeBlockEntity) level.getBlockEntity(p));
+        ProbePort port = ProbePort.of((ProbeBlockEntity) level.getBlockEntity(p));
         port.setInput(input);
         return port;
     }
 
-    static CmBench sample(GameTestHelper helper, String name) {
-        CmBench f = frame(helper);
-        none(helper, CmSamples.build(name, f, null), "見本を建てる");
+    static CompressBench sample(GameTestHelper helper, String name) {
+        CompressBench f = frame(helper);
+        none(helper, CompressSamples.build(name, f), "見本を建てる");
         return f;
     }
 
-    static void none(GameTestHelper helper, List<String> problems, String what) {
+    static void none(GameTestHelper helper, List<?> problems, String what) {
         helper.assertTrue(problems.isEmpty(), what + ": " + problems);
     }
 
-    static CmMachineBlockEntity machine(GameTestHelper helper, CmBench f) {
+    /** どの言語でも同じキーで、{@code t} の文かどうかを見る。中に入っている文も探す。 */
+    static boolean says(Component c, CompressText t) {
+        return c.getContents() instanceof TranslatableContents x && (x.getKey().equals(t.key()) || Arrays.stream(x.getArgs()).anyMatch(a -> a instanceof Component in && says(in, t)))
+                || c.getSiblings().stream().anyMatch(in -> says(in, t));
+    }
+
+    static boolean says(List<Component> all, CompressText t) {
+        return all.stream().anyMatch(c -> says(c, t));
+    }
+
+    static CompressedMachineBlockEntity machine(GameTestHelper helper, CompressBench f) {
         return machine(helper, f.region().output());
     }
 
-    private static CmMachineBlockEntity machine(GameTestHelper helper, BlockPos p) {
+    private static CompressedMachineBlockEntity machine(GameTestHelper helper, BlockPos p) {
         BlockEntity be = helper.getLevel().getBlockEntity(p);
-        helper.assertTrue(be instanceof CmMachineBlockEntity, "圧縮マシンがある: " + be);
-        return (CmMachineBlockEntity) be;
+        helper.assertTrue(be instanceof CompressedMachineBlockEntity, "圧縮マシンがある: " + be);
+        return (CompressedMachineBlockEntity) be;
     }
 
     /** 試運転の間、枠の中の側として読む。外からは見えない。 */
-    static <T> T inside(CmBench f, Supplier<T> read) {
+    static <T> T inside(CompressBench f, Supplier<T> read) {
         List<T> out = new ArrayList<>();
         f.inside(() -> out.add(read.get()));
         return out.getFirst();
     }
 
-    static long count(CmProcess p, boolean needs, Item item) {
-        return (needs ? p.needs() : p.gives()).stream().filter(e -> e.key().stack(1).is(item)).mapToLong(CmProcess.Entry::count).sum();
+    static long count(MachineProcess p, boolean needs, Item item) {
+        return (needs ? p.needs() : p.gives()).stream().filter(e -> e.key().stack(1).is(item)).mapToLong(MachineProcess.Entry::count).sum();
     }
 
-    static long count(CmProcess p, boolean needs, CmKey key) {
-        return (needs ? p.needs() : p.gives()).stream().filter(e -> e.key().equals(key)).mapToLong(CmProcess.Entry::count).sum();
+    static long count(MachineProcess p, boolean needs, FlowKey key) {
+        return (needs ? p.needs() : p.gives()).stream().filter(e -> e.key().equals(key)).mapToLong(MachineProcess.Entry::count).sum();
     }
 
     static void near(GameTestHelper helper, double got, double want, double tolerance, String what) {
@@ -212,13 +237,13 @@ public class CompressGameTests {
         player.use(p);
         player.player.setShiftKeyDown(false);
         helper.assertTrue(helper.getLevel().getBlockState(p).isAir(), "取れる");
-        helper.assertTrue(CmEngine.idOf(player.player.getMainHandItem()) != null, "手に持つ");
+        helper.assertTrue(ProcessEngine.idOf(player.player.getMainHandItem()) != null, "手に持つ");
         helper.assertTrue(drops(helper.getLevel(), p).isEmpty(), "落とさない");
     }
 
     static BlockEntity place(GameTestHelper helper, TestPlayer player, BlockPos p) {
         player.player.gameMode.useItemOn(player.player, helper.getLevel(), player.player.getMainHandItem(), InteractionHand.MAIN_HAND, new BlockHitResult(p.getCenter(), Direction.UP, p.below(), false));
-        helper.assertTrue(helper.getLevel().getBlockEntity(p) instanceof CmHolder, "置ける: " + helper.getLevel().getBlockState(p));
+        helper.assertTrue(helper.getLevel().getBlockEntity(p) instanceof ProcessHolder, "置ける: " + helper.getLevel().getBlockState(p));
         helper.assertTrue(player.player.getMainHandItem().isEmpty(), "置いたら、手には残らない");
         return helper.getLevel().getBlockEntity(p);
     }
@@ -237,7 +262,7 @@ public class CompressGameTests {
         pickUp(helper, player, from);
         for (Direction look : new Direction[]{Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.NORTH}) {
             player.player.setYRot(look.toYRot());
-            Rotation turned = CmMachineBlock.rotation(place(helper, player, from).getBlockState().getValue(CmMachineBlock.FACING));
+            Rotation turned = CompressedMachineBlock.rotation(place(helper, player, from).getBlockState().getValue(CompressedMachineBlock.FACING));
             helper.assertValueEqual(turned.rotate(Direction.SOUTH), look.getOpposite(), look + " を見て置く: SimpleMachine のあった側が、手前を向く");
             pickUp(helper, player, from);
         }
@@ -268,9 +293,9 @@ public class CompressGameTests {
     }
 
     /** ブロックの状態と、BE の NBT。戻した後と比べる。 */
-    static Map<String, String> contents(ServerLevel level, CmRegion region) {
+    static Map<String, String> contents(ServerLevel level, CompressRegion region) {
         Map<String, String> out = new TreeMap<>();
-        for (int i = 0; i < CmRegion.CELLS; i++) {
+        for (int i = 0; i < CompressRegion.CELLS; i++) {
             BlockPos p = region.at(i);
             BlockState s = level.getBlockState(p);
             if (s.isAir()) continue;
@@ -282,21 +307,34 @@ public class CompressGameTests {
         return out;
     }
 
+    private static Path looks(ServerLevel level) {
+        return level.getServer().getWorldPath(LevelResource.ROOT).resolve("lunex_compress/looks");
+    }
+
+    /** ワールドにしまった、見た目のデータ。 */
+    private static CompoundTag look(ServerLevel level, String id) {
+        try {
+            return LookStore.read(Files.readAllBytes(looks(level).resolve(id + ".nbt")));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     // ==========================================
     // 測る・動かす・戻す
     // ==========================================
 
     @GameTest(template = TEMPLATE, timeoutTicks = 40000)
     public static void furnaceLineIsMeasuredRunAndRestored(GameTestHelper helper) {
-        CmBench f = sample(helper, "furnace");
+        CompressBench f = sample(helper, "furnace");
         ServerLevel level = helper.getLevel();
-        CmRegion region = f.region();
-        for (CmPort port : region.ports(level)) helper.assertTrue(!port.isInput() || port.samples().size() == 1 && port.samples().containsValue(1), "見本は 1 個ずつ: " + port.samples());
+        CompressRegion region = f.region();
+        for (ProbePort port : region.ports(level)) helper.assertTrue(!port.isInput() || port.samples().size() == 1 && port.samples().containsValue(1), "見本は 1 個ずつ: " + port.samples());
         Map<String, String> before = contents(level, region);
-        CmPort first = region.ports(level).stream().filter(CmPort::isInput).findFirst().orElseThrow();
-        Map<CmKey, Integer> kept = Map.copyOf(first.samples());
+        ProbePort first = region.ports(level).stream().filter(ProbePort::isInput).findFirst().orElseThrow();
+        Map<FlowKey, Integer> kept = Map.copyOf(first.samples());
         first.clearSamples();
-        refused(helper, f, "見本がありません");
+        refused(helper, f, CompressText.NO_SAMPLE);
         kept.forEach(first::sample);
         none(helper, f.start(), "始める");
         long[] at = new long[2];
@@ -304,26 +342,26 @@ public class CompressGameTests {
         helper.startSequence().thenIdle(100)
                 .thenExecute(() -> f.inside(() -> {
                     boolean[] done = {false}; // 飾りの銅が錆びても、材料が減ったとは見ない
-                    for (int i = 0; i < CmRegion.CELLS && !done[0]; i++) {
+                    for (int i = 0; i < CompressRegion.CELLS && !done[0]; i++) {
                         BlockPos p = region.at(i);
                         WeatheringCopper.getNext(level.getBlockState(p).getBlock()).ifPresent(b -> done[0] = level.setBlockAndUpdate(p, b.withPropertiesOf(level.getBlockState(p))));
                     }
                     helper.assertTrue(done[0], "錆びる銅がある");
                 }))
-                .thenExecute(() -> helper.assertTrue(String.valueOf(f.compress()).contains("/3 回"), "3 回そろうまで圧縮できない: " + f.compress()))
+                .thenExecute(() -> helper.assertTrue(says(f.compress(), CompressText.NOT_MEASURED), "3 回そろうまで圧縮できない: " + f.compress()))
                 .thenWaitUntil(() -> helper.assertTrue(f.result() != null && f.result().exact(), "くり返しを見つける"))
                 .thenExecute(() -> {
-                    CmProcess p = f.result();
-                    Lunex.LOGGER.info("[CM-0] かまど: {} tick で決まった: {}", f.ticks(), p.describe());
+                    MachineProcess p = f.result();
+                    Lunex.LOGGER.info("[圧縮] かまど: {} tick で決まった: {}", f.ticks(), p.describe().getString());
                     long iron = count(p, false, Items.IRON_INGOT);
                     helper.assertValueEqual(count(p, true, Items.RAW_IRON), iron, "鉄 1 個に粗鉄 1 個");
                     helper.assertValueEqual(count(p, true, Items.COAL) * 8, iron, "石炭 1 個で 8 個");
                     near(helper, (double) iron / p.ticks(), 8 / 200.0, 0.02, "かまど 8 台の速さ");
                     none(helper, f.compress(), "圧縮する");
-                    CmMachineBlockEntity m = machine(helper, f);
+                    CompressedMachineBlockEntity m = machine(helper, f);
                     helper.assertValueEqual(contents(level, region).size(), 1, "枠の中は圧縮マシンだけ");
                     helper.assertTrue(region.entities(level).isEmpty(), "物が落ちていない");
-                    CompoundTag shape = m.engine().look();
+                    CompoundTag shape = look(level, m.engine().look());
                     int[] look = shape.getIntArray("Cells");
                     for (int i = 0; i < 256; i++) helper.assertTrue(!shape.getList("Palette", 10).getCompound(look[i]).getString("Name").equals("minecraft:air"), "床に穴がない: " + region.at(i));
                     BlockPos mp = m.getBlockPos();
@@ -362,9 +400,9 @@ public class CompressGameTests {
                 })
                 .thenWaitUntil(() -> helper.assertTrue(f.result() != null && f.result().exact(), "もう一度くり返しを見つける"))
                 .thenExecute(() -> {
-                    CmProcess p = f.result();
-                    helper.assertValueEqual(count(p, true, Items.COAL) * 8, count(p, false, Items.IRON_INGOT), "残り火を消してから測るので、石炭は減らない: " + p.describe());
-                    f.stop("");
+                    MachineProcess p = f.result();
+                    helper.assertValueEqual(count(p, true, Items.COAL) * 8, count(p, false, Items.IRON_INGOT), "残り火を消してから測るので、石炭は減らない: " + p.describe().getString());
+                    f.stop(null);
                     helper.assertTrue(level.getBlockState(furnace).getValue(FurnaceBlock.LIT), "やめると、燃えていたところに戻る");
                     helper.assertValueEqual(((FurnaceBlockEntity) level.getBlockEntity(furnace)).getItem(0).getCount(), 64, "材料も減っていない");
                 })
@@ -373,24 +411,119 @@ public class CompressGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 60000)
     public static void aSlowStartIsNeverMeasuredTooFast(GameTestHelper helper) {
-        CmBench f = sample(helper, "hoppers");
+        CompressBench f = sample(helper, "hoppers");
         none(helper, f.start(), "始める");
         String[] last = {""};
         helper.onEachTick(() -> {
-            CmProcess p = f.result();
+            MachineProcess p = f.result();
             if (p == null) return;
-            double iron = count(p, false, Items.IRON_INGOT), speed = iron / p.ticks() / (CmSamples.CHAIN / 200.0);
-            helper.assertTrue(speed <= 1.02, "理屈より速く測らない: " + p.describe());
-            helper.assertTrue(count(p, true, Items.RAW_IRON) >= iron, "粗鉄を少なく見積もらない: " + p.describe());
-            helper.assertTrue(count(p, true, Items.COAL) * 8 >= iron * 0.98, "石炭を少なく見積もらない: " + p.describe());
+            double iron = count(p, false, Items.IRON_INGOT), speed = iron / p.ticks() / (CompressSamples.CHAIN / 200.0);
+            helper.assertTrue(speed <= 1.02, "理屈より速く測らない: " + p.describe().getString());
+            helper.assertTrue(count(p, true, Items.RAW_IRON) >= iron, "粗鉄を少なく見積もらない: " + p.describe().getString());
+            helper.assertTrue(count(p, true, Items.COAL) * 8 >= iron * 0.98, "石炭を少なく見積もらない: " + p.describe().getString());
             String now = String.format(java.util.Locale.ROOT, "%s 速さ %.0f%% 石炭 1 個で %.1f 個", p.exact() ? "くり返し" : "平均", speed * 100, iron / count(p, true, Items.COAL));
-            if (last[0].isEmpty() || p.exact() && !now.equals(last[0])) Lunex.LOGGER.info("[CM-0] ホッパーの列: {} tick で {}", f.ticks(), now);
+            if (last[0].isEmpty() || p.exact() && !now.equals(last[0])) Lunex.LOGGER.info("[圧縮] ホッパーの列: {} tick で {}", f.ticks(), now);
             last[0] = now;
         });
         helper.succeedWhen(() -> {
             helper.assertTrue(f.result() != null && f.result().exact(), "くり返しを見つける: " + f.message());
-            helper.assertTrue(count(f.result(), false, Items.IRON_INGOT) * 200 == f.result().ticks() * CmSamples.CHAIN, "立ち上がりの遅さは、残らない: " + f.result().describe());
+            helper.assertTrue(count(f.result(), false, Items.IRON_INGOT) * 200 == f.result().ticks() * CompressSamples.CHAIN, "立ち上がりの遅さは、残らない: " + f.result().describe().getString());
         });
+    }
+
+    /** 見た目のデータは、ワールドに 1 度だけしまう。ブロックとアイテムが持つのは番号だけで、持っていない人だけが取りに来る。 */
+    @GameTest(template = TEMPLATE, timeoutTicks = 6000)
+    public static void looksAreKeptOnceAndSentOnRequest(GameTestHelper helper) {
+        CompressBench f = sample(helper, "power");
+        ServerLevel level = helper.getLevel();
+        BlockPos mp = f.region().output();
+        TestPlayer player = TestPlayer.join(helper, mp.offset(2, 1, 0).getCenter());
+        String[] id = new String[1];
+        none(helper, f.start(), "始める");
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(f.result() != null, "測れる: " + f.message()))
+                .thenExecute(() -> {
+                    none(helper, f.compress(), "圧縮する");
+                    id[0] = machine(helper, mp).engine().look();
+                    helper.assertTrue(LookStore.isId(id[0]), "番号: " + id[0]);
+                    level.setBlockAndUpdate(mp.below(), Blocks.STONE.defaultBlockState());
+                    String sent = machine(helper, mp).getUpdateTag(level.registryAccess()).toString();
+                    pickUp(helper, player, mp);
+                    helper.assertValueEqual(ProcessEngine.lookOf(player.player.getMainHandItem()), id[0], "アイテムの番号");
+                    String held = player.player.getMainHandItem().save(level.registryAccess()).toString();
+                    for (String s : List.of(sent, held)) helper.assertTrue(s.contains(id[0]) && !s.contains("Palette") && s.length() < 2000, "番号だけを持つ: " + s);
+                    place(helper, player, mp);
+                    none(helper, f.undo(), "元に戻す");
+                    none(helper, f.start(), "もう一度始める");
+                })
+                .thenWaitUntil(() -> helper.assertTrue(f.result() != null, "もう一度測れる: " + f.message()))
+                .thenExecute(() -> {
+                    none(helper, f.compress(), "もう一度圧縮する");
+                    helper.assertValueEqual(machine(helper, mp).engine().look(), id[0], "同じ見た目は、同じ番号");
+                    player.received();
+                    for (String bad : new String[]{"", "../" + id[0].substring(3), id[0].substring(1), "0".repeat(65)}) player.send(new LookRequestC2SPacket(bad));
+                    player.send(new LookRequestC2SPacket(id[0]));
+                })
+                .thenWaitUntil(() -> { // サーバーは、tick の終わりにまとめて流す
+                    List<LookS2CPacket> got = lookAnswers(player);
+                    helper.assertTrue(got.size() == 1 && got.getFirst().id().equals(id[0]), "頼んだ番号だけが届く: " + got.size());
+                    try {
+                        helper.assertValueEqual(LookStore.read(got.getFirst().data()), look(level, id[0]), "中身");
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                    player.send(new LookRequestC2SPacket("0".repeat(64)));
+                })
+                .thenWaitUntil(() -> {
+                    List<LookS2CPacket> got = lookAnswers(player);
+                    helper.assertTrue(got.size() == 1 && got.getFirst().data().length == 0, "ない物は、空で答える: " + got.size());
+                })
+                .thenExecute(() -> {
+                    for (int i = 0; i < 200; i++) player.send(new LookRequestC2SPacket(id[0]));
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    int n = lookAnswers(player).size();
+                    helper.assertTrue(n > 0 && n <= 32, "続けて頼んでも、返す数には限りがある: " + n);
+                    level.removeBlock(mp.below(), false);
+                })
+                .thenSucceed();
+    }
+
+    /** 材料の MOD を抜くと、その材料が要らない機械になってはいけない。止まって、データを残し、MOD が戻れば続きから動く。 */
+    @GameTest(template = TEMPLATE, timeoutTicks = 100)
+    public static void aMachineWithMissingItemsStopsAndKeepsItsData(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos p = helper.absolutePos(new BlockPos(3, 2, 3));
+        level.setBlockAndUpdate(p, ModRegistries.COMPRESSED_MACHINE.get().defaultBlockState());
+        Set<Direction> up = EnumSet.of(Direction.UP), down = EnumSet.of(Direction.DOWN);
+        machine(helper, p).engine().init(UUID.randomUUID(), new MachineProcess(List.of(new MachineProcess.Entry(FlowKey.of(Items.COAL), 1, up), new MachineProcess.Entry(FlowKey.of(Items.SAND), 1, up)),
+                List.of(new MachineProcess.Entry(FlowKey.of(Items.DIAMOND), 1, down)), 1, 5, true), "", Direction.SOUTH);
+        helper.assertValueEqual(insert(level, p, Direction.UP, Items.SAND, 4) + insert(level, p, Direction.UP, Items.COAL, 1), 5, "材料が入る");
+        CompoundTag good = machine(helper, p).saveWithoutMetadata(level.registryAccess()).copy(), gone = good.copy();
+        gone.getCompound("Process").getList("Needs", 10).getCompound(0).getCompound("Item").putString("id", "removed_mod:coal");
+        machine(helper, p).loadWithComponents(gone.copy(), level.registryAccess());
+        TestPlayer player = TestPlayer.join(helper, p.south(2).getCenter());
+        helper.startSequence().thenIdle(20)
+                .thenExecute(() -> {
+                    ProcessEngine e = machine(helper, p).engine();
+                    helper.assertTrue(e.isUnreadable() && says(e.status(), CompressText.UNREADABLE), "止まって、理由を出す: " + e.status());
+                    helper.assertTrue(side(level, p, Direction.UP) == null && side(level, p, Direction.DOWN) == null, "口も閉じる");
+                    helper.assertValueEqual(machine(helper, p).saveWithoutMetadata(level.registryAccess()), gone, "データは変わらない");
+                    level.setBlockAndUpdate(p.below(), Blocks.STONE.defaultBlockState());
+                    pickUp(helper, player, p);
+                    place(helper, player, p);
+                    CompoundTag now = machine(helper, p).saveWithoutMetadata(level.registryAccess());
+                    helper.assertValueEqual(now.get("Process"), gone.get("Process"), "持ち運んでも残る");
+                    helper.assertTrue(Arrays.equals(now.getLongArray("Stock"), gone.getLongArray("Stock")), "材料も残る");
+                    machine(helper, p).loadWithComponents(good.copy(), level.registryAccess());
+                })
+                .thenIdle(20)
+                .thenExecute(() -> helper.assertValueEqual(machine(helper, p).engine().takeOutputs().getFirst().getCount(), 1, "MOD が戻れば、続きから動く"))
+                .thenSucceed();
+    }
+
+    private static List<LookS2CPacket> lookAnswers(TestPlayer player) {
+        return player.received().stream().filter(LookS2CPacket.class::isInstance).map(LookS2CPacket.class::cast).toList();
     }
 
     // ==========================================
@@ -398,7 +531,7 @@ public class CompressGameTests {
     // ==========================================
 
     /** 樽 → ホッパー → 出力の Probe。 */
-    static void barrelToPort(ServerLevel level, CmRegion r, Item item, int stacks) {
+    static void barrelToPort(ServerLevel level, CompressRegion r, Item item, int stacks) {
         level.setBlockAndUpdate(r.at(13, 2, 8), Blocks.BARREL.defaultBlockState());
         BarrelBlockEntity barrel = (BarrelBlockEntity) level.getBlockEntity(r.at(13, 2, 8));
         for (int i = 0; i < stacks; i++) barrel.setItem(i, new ItemStack(item, 64));
@@ -409,7 +542,7 @@ public class CompressGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 6000)
     public static void aStockedChestIsNotAMachine(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         BlockPos barrel = f.region().at(13, 2, 8);
         barrelToPort(helper.getLevel(), f.region(), Items.DIAMOND, 27);
         none(helper, f.start(), "始める");
@@ -418,14 +551,14 @@ public class CompressGameTests {
                     helper.assertTrue(f.result() == null, "工程にならない: " + f.result());
                     helper.assertTrue(!f.compress().isEmpty(), "圧縮も断る");
                     helper.assertTrue(inside(f, () -> held(helper.getLevel(), barrel)) < 27 * 64, "中では減っている");
-                    f.stop("");
+                    f.stop(null);
                     helper.assertValueEqual(held(helper.getLevel(), barrel), 27 * 64, "やめると、減った分も戻る");
                 })
                 .thenSucceed();
     }
 
     /** 枠の角の金ブロックを、外の粘着ピストンとスライムで引く。信号がないので、置くとすぐに縮む。 */
-    private static void pullsAt(ServerLevel level, CmRegion r) {
+    private static void pullsAt(ServerLevel level, CompressRegion r) {
         level.setBlockAndUpdate(r.at(-1, 1, 12), Blocks.SLIME_BLOCK.defaultBlockState());
         level.setBlockAndUpdate(r.at(-2, 1, 12), Blocks.PISTON_HEAD.defaultBlockState().setValue(PistonHeadBlock.FACING, Direction.EAST).setValue(PistonHeadBlock.TYPE, PistonType.STICKY));
         level.setBlockAndUpdate(r.at(-3, 1, 12), Blocks.STICKY_PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, Direction.EAST).setValue(PistonBaseBlock.EXTENDED, true));
@@ -434,9 +567,9 @@ public class CompressGameTests {
     /** 材料は仮の物なので、1 つでも外へ出れば増えてしまう。外の物も、巻き戻すと消えるので、中へ入れない。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 400)
     public static void nothingCrossesTheEdge(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         barrelToPort(level, r, Items.DIAMOND, 27);
         BlockPos barrel = r.at(13, 2, 8), port = r.at(15, 1, 8), hopper = r.at(6, 1, 6), edge = r.at(0, 1, 12), composter = r.at(8, 1, 6), stone = r.at(-1, 1, 12), chest = r.at(-3, 1, 9);
         level.setBlockAndUpdate(composter, Blocks.COMPOSTER.defaultBlockState());
@@ -482,7 +615,7 @@ public class CompressGameTests {
                     helper.assertTrue(thrown[0].isAlive() && thrown[0].getItem().getCount() == 1, "投げた物は、中のホッパーに吸われない");
                     helper.assertTrue(player.player.getInventory().isEmpty(), "中で生まれた物は拾えない");
                     helper.assertTrue(inside(f, () -> held(level, barrel)) < 27 * 64, "中は動いている");
-                    f.stop("");
+                    f.stop(null);
                     helper.assertValueEqual(String.valueOf(contents(level, r)), String.valueOf(before), "始める前と同じ");
                     helper.assertTrue(born[0].isRemoved() && level.getEntitiesOfClass(ItemEntity.class, r.box().inflate(8)).equals(List.of(thrown[0])), "仮の物は残らない");
                     remembered.forEach(c -> helper.assertTrue(c.getCapability() != null, "口も戻る"));
@@ -494,7 +627,7 @@ public class CompressGameTests {
                         level.addFreshEntity(out);
                     });
                 })
-                .thenWaitUntil(() -> helper.assertTrue(!f.running() && f.message().contains("飛び出した"), "やめる: " + f.message()))
+                .thenWaitUntil(() -> helper.assertTrue(!f.running() && says(f.message(), CompressText.FLEW_OUT), "やめる: " + f.message()))
                 .thenExecute(() -> {
                     helper.assertTrue(level.getEntitiesOfClass(ItemEntity.class, r.box().inflate(8)).isEmpty(), "外にも残らない");
                     helper.assertValueEqual(diamonds(level, r), 27 * 64, "減りも増えもしない");
@@ -505,7 +638,7 @@ public class CompressGameTests {
                 })
                 .thenIdle(2)
                 .thenExecute(() -> {
-                    helper.assertTrue(!f.running() && f.message().contains("変えようとした"), "やめる: " + f.message());
+                    helper.assertTrue(!f.running() && says(f.message(), CompressText.CHANGED_OUTSIDE), "やめる: " + f.message());
                     helper.assertTrue(level.getBlockState(stone).is(Blocks.DIAMOND_ORE) && drops(level, stone).isEmpty(), "外は変わらない");
                     // 離れた入れ物に手を伸ばしたら、そこでやめる
                     level.setBlockAndUpdate(chest, Blocks.BARREL.defaultBlockState());
@@ -519,7 +652,7 @@ public class CompressGameTests {
                 })
                 .thenIdle(2)
                 .thenExecute(() -> {
-                    helper.assertTrue(!f.running() && f.message().contains("つながっている") && f.message().contains(chest.toShortString()), "やめる: " + f.message());
+                    helper.assertTrue(!f.running() && says(f.message(), CompressText.REACHED_OUTSIDE) && f.message().toString().contains(chest.toShortString()), "やめる: " + f.message());
                     none(helper, f.start(), "もう一度始める");
                 })
                 // 始めた後に、人の手によらず、つなぐ物が置かれたとき。見回りは 20 tick に 1 回で、ピストンは次の tick に縮む
@@ -527,7 +660,7 @@ public class CompressGameTests {
                 .thenExecute(() -> pullsAt(level, r))
                 .thenIdle(30)
                 .thenExecute(() -> {
-                    helper.assertTrue(!f.running() && f.message().contains("つなぐ物"), "やめる: " + f.message());
+                    helper.assertTrue(!f.running() && says(f.message(), CompressText.LINK), "やめる: " + f.message());
                     helper.assertTrue(level.getBlockState(edge).is(Blocks.GOLD_BLOCK) && !level.getBlockState(stone).is(Blocks.GOLD_BLOCK), "ピストンで引き出せない: " + level.getBlockState(stone));
                     for (int x = -3; x < 0; x++) level.setBlock(r.at(x, 1, 12), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
                     none(helper, f.start(), "片付ければ始められる");
@@ -537,7 +670,7 @@ public class CompressGameTests {
                 .thenIdle(30)
                 .thenExecute(() -> {
                     // 先に試運転が終わり、元に戻った本物の金を、ピストンが引く。2 つにはならない
-                    helper.assertTrue(!f.running() && f.message().contains("つなぐ物"), "やめる: " + f.message());
+                    helper.assertTrue(!f.running() && says(f.message(), CompressText.LINK), "やめる: " + f.message());
                     helper.assertTrue(level.getBlockState(edge).isAir() && level.getBlockState(stone).is(Blocks.GOLD_BLOCK), "終わった後なら、ふつうに動く: " + level.getBlockState(edge) + " " + level.getBlockState(stone));
                     helper.assertValueEqual(diamonds(level, r), 27 * 64, "減りも増えもしない");
                 })
@@ -546,38 +679,38 @@ public class CompressGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void unsafeBuildsAreRefusedWithAReason(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
-        refused(helper, f, "出力の Probe がありません");
+        CompressRegion r = f.region();
+        refused(helper, f, CompressText.NO_OUTPUT);
         barrelToPort(level, r, Items.DIAMOND, 1);
         // 境目を越えてつながる物。入れ物、BE のない入れ物、中のブロックを引き出せる物。Probe の真正面も同じ
         for (BlockPos p : new BlockPos[]{r.at(13, 1, 16), r.at(16, 1, 8)}) for (Block b : new Block[]{Blocks.HOPPER, Blocks.COMPOSTER, Blocks.CAULDRON, Blocks.SLIME_BLOCK, Blocks.REDSTONE_BLOCK, Blocks.WATER}) {
             level.setBlockAndUpdate(p, b.defaultBlockState());
-            refused(helper, f, "つなぐ物");
+            refused(helper, f, CompressText.LINK);
             level.setBlockAndUpdate(p, Blocks.STONE.defaultBlockState()); // 地面や壁はよい
         }
         level.setBlockAndUpdate(r.at(4, 1, 4), Blocks.ENDER_CHEST.defaultBlockState());
-        refused(helper, f, "圧縮できないブロック");
+        refused(helper, f, CompressText.DENIED);
         level.setBlockAndUpdate(r.at(4, 1, 4), Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(r.at(4, 1, 4), ModRegistries.PROBE_BLOCK.get().defaultBlockState());
-        refused(helper, f, "枠の面にありません");
+        refused(helper, f, CompressText.PROBE_INSIDE);
         // コンピューターは 1 つだけ。ほかの Lunex のブロックは、入れられない
         for (int z : new int[]{4, 6}) level.setBlockAndUpdate(r.at(4, 1, z), ModRegistries.SIMPLE_MACHINE.get().defaultBlockState());
-        refused(helper, f, "1 つだけ");
+        refused(helper, f, CompressText.ONE_COMPUTER);
         level.setBlockAndUpdate(r.at(4, 1, 6), ModRegistries.DATABASE_BLOCK.get().defaultBlockState());
-        refused(helper, f, "枠の外に置いてください");
+        refused(helper, f, CompressText.OURS);
         for (int z : new int[]{4, 6}) level.setBlockAndUpdate(r.at(4, 1, z), Blocks.AIR.defaultBlockState());
         none(helper, f.show(false), "枠をしまう");
-        refused(helper, f, "枠を出す");
+        refused(helper, f, CompressText.SHOW_FIRST);
         none(helper, f.show(true), "また出す");
         none(helper, f.start(), "直せば始められる");
         helper.succeed();
     }
 
-    static void refused(GameTestHelper helper, CmBench f, String reason) {
-        List<String> problems = f.start();
-        helper.assertTrue(problems.stream().anyMatch(p -> p.contains(reason)), reason + " で断る: " + problems);
+    static void refused(GameTestHelper helper, CompressBench f, CompressText reason) {
+        List<Component> problems = f.start();
+        helper.assertTrue(says(problems, reason), reason + " で断る: " + problems);
         helper.assertTrue(!f.running(), "始まっていない");
     }
 
@@ -585,7 +718,7 @@ public class CompressGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void theFrameStandsOutsideWhatItCompresses(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        CmRegion r = frame(helper).region();
+        CompressRegion r = frame(helper).region();
         level.removeBlock(r.frame(), false);
         TestPlayer player = TestPlayer.join(helper, r.at(8, 1, 8).getCenter());
         for (Direction d : Direction.Plane.HORIZONTAL) for (int away : new int[]{1, 9}) {
@@ -595,9 +728,9 @@ public class CompressGameTests {
             player.player.setYRot(d.toYRot());
             player.player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistries.SIMPLE_MACHINE_ITEM.get()));
             player.player.gameMode.useItemOn(player.player, level, player.player.getMainHandItem(), InteractionHand.MAIN_HAND, new BlockHitResult(p.getCenter(), Direction.UP, p.below(), false));
-            CmBench placed = CmBench.of(level.getBlockEntity(p));
+            CompressBench placed = CompressBench.of(level.getBlockEntity(p));
             helper.assertTrue(placed != null && !placed.isShown(), "置ける。初めは枠を出さない: " + d);
-            CmRegion now = placed.region();
+            CompressRegion now = placed.region();
             helper.assertValueEqual(now.origin(), r.origin(), d + " に " + away + " マス: 見ている先のチャンクが枠");
             helper.assertTrue(!now.contains(p) && now.contains(now.output()), "SimpleMachine は外、圧縮マシンは中");
             helper.assertValueEqual(now.output().distManhattan(p), away, "いちばん近い所に出る");
@@ -609,9 +742,9 @@ public class CompressGameTests {
     /** 試運転の間も、元の画面で中を見られる。見ても、触っても、機械は変わらない。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 200)
     public static void theInsideCanBeSeenButNotTouched(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         barrelToPort(level, r, Items.DIAMOND, 27);
         level.setBlockAndUpdate(r.at(4, 1, 4), Blocks.TRAPPED_CHEST.defaultBlockState());
         level.setBlockAndUpdate(r.at(4, 1, 6), Blocks.STONE.defaultBlockState());
@@ -661,12 +794,12 @@ public class CompressGameTests {
                 })
                 .thenIdle(1) // サーバーは、tick の終わりにまとめて送る
                 .thenExecute(() -> {
-                    helper.assertTrue(player.notices().stream().anyMatch(s -> s.contains("変えられません")), "理由を出す");
+                    helper.assertTrue(player.notices().contains(CompressText.LOCKED.with().getString()), "理由を出す");
                     player.moveTo(level, r.at(12, 1, 6).getCenter());
                     player.use(barrel);
                     watching(helper, player, MenuType.GENERIC_9x3);
-                    helper.assertTrue(f.running() && f.speed() == CmBubble.FAST, "試運転は、10 倍のまま続いている");
-                    f.stop("");
+                    helper.assertTrue(f.running() && f.speed() == TrialBubble.FAST, "試運転は、10 倍のまま続いている");
+                    f.stop(null);
                 })
                 .thenIdle(2)
                 .thenExecute(() -> {
@@ -680,9 +813,9 @@ public class CompressGameTests {
     /** かまどの火と進みは、元の画面と同じパケットで届く。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 300)
     public static void theFurnaceScreenShowsItsFire(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         barrelToPort(level, r, Items.DIAMOND, 27);
         BlockPos p = r.at(4, 1, 4);
         level.setBlockAndUpdate(p, Blocks.FURNACE.defaultBlockState());
@@ -714,9 +847,9 @@ public class CompressGameTests {
     /** MOD の画面も、開くためのデータごと、そのまま開く。画面から届く設定は受け取らない。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 20000) // 最後に、実時間で 1 秒待つ
     public static void modScreensOpenButTheirSettingsAreIgnored(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         barrelToPort(level, r, Items.DIAMOND, 27);
         TestPlayer player = TestPlayer.join(helper, r.at(5, 1, 5).getCenter());
         none(helper, f.start(), "始める");
@@ -734,7 +867,7 @@ public class CompressGameTests {
                     player.received(Object.class);
                     player.use(p);
                     AbstractContainerMenu menu = player.player.containerMenu;
-                    helper.assertTrue(menu != player.player.inventoryMenu && !(menu instanceof CmViewMenu) && BuiltInRegistries.MENU.getKey(menu.getType()).getNamespace().equals(Lunex.MODID), "元の画面: " + menu);
+                    helper.assertTrue(menu != player.player.inventoryMenu && !(menu instanceof TrialViewMenu) && BuiltInRegistries.MENU.getKey(menu.getType()).getNamespace().equals(Lunex.MODID), "元の画面: " + menu);
                     helper.assertTrue(!player.wire(setting), "見ている間は、MOD のパケットを受け取らない");
                     player.send(setting);
                     helper.assertValueEqual(probe.getNetworkTag(), "", "届いても、元の画面とは見なされない");
@@ -748,12 +881,12 @@ public class CompressGameTests {
                     helper.assertValueEqual(opened.size(), 1, "開くパケットは 1 つ");
                     helper.assertValueEqual(new FriendlyByteBuf(Unpooled.wrappedBuffer(opened.getFirst().additionalData())).readBlockPos(), p, "MOD が渡すデータも届く");
                     player.use(printer);
-                    helper.assertTrue(!(player.player.containerMenu instanceof CmViewMenu) && player.player.containerMenu != player.player.inventoryMenu, "ほかの画面も、続けて開ける");
+                    helper.assertTrue(!(player.player.containerMenu instanceof TrialViewMenu) && player.player.containerMenu != player.player.inventoryMenu, "ほかの画面も、続けて開ける");
                     player.player.closeContainer();
                 })
                 .thenWaitUntil(() -> helper.assertTrue(player.wire(setting), "しばらくすると、また届く"))
                 .thenExecute(() -> {
-                    f.stop("");
+                    f.stop(null);
                     helper.assertTrue(level.getBlockState(p).isAir(), "試運転の間に置いた物は、残らない");
                     level.setBlockAndUpdate(p, ModRegistries.PROBE_BLOCK.get().defaultBlockState());
                     player.use(p);
@@ -766,9 +899,9 @@ public class CompressGameTests {
     /** 右クリックで中身が出る物や、切り替わる物は、画面を探すために触っても変わらない。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 100)
     public static void lookingForAScreenChangesNothing(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         barrelToPort(level, r, Items.DIAMOND, 27);
         BlockPos jukebox = r.at(4, 1, 4), lever = r.at(6, 1, 4), lamp = r.at(7, 1, 4), shelf = r.at(4, 1, 7);
         for (int x = 3; x <= 8; x++) level.setBlockAndUpdate(r.at(x, 0, 4), Blocks.STONE.defaultBlockState());
@@ -798,7 +931,7 @@ public class CompressGameTests {
                 .thenExecute(() -> {
                     helper.assertTrue(!level.getBlockState(lamp).getValue(RedstoneLampBlock.LIT), "隣のランプもつかない");
                     helper.assertTrue(inside(f, () -> r.entities(level)).isEmpty() && f.running(), "試運転は続いている: " + f.message());
-                    f.stop("");
+                    f.stop(null);
                     player.use(lever);
                     helper.assertTrue(level.getBlockState(lever).getValue(LeverBlock.POWERED), "やめれば動かせる");
                 })
@@ -808,7 +941,7 @@ public class CompressGameTests {
     /** 元の画面（{@code type}）を、見るだけで開いている。 */
     static AbstractContainerMenu watching(GameTestHelper helper, TestPlayer player, MenuType<?> type) {
         AbstractContainerMenu menu = player.player.containerMenu;
-        helper.assertTrue(menu != player.player.inventoryMenu && !(menu instanceof ChestMenu) && !(menu instanceof FurnaceMenu) && !(menu instanceof CmViewMenu), "見るだけで開く: " + menu);
+        helper.assertTrue(menu != player.player.inventoryMenu && !(menu instanceof ChestMenu) && !(menu instanceof FurnaceMenu) && !(menu instanceof TrialViewMenu), "見るだけで開く: " + menu);
         helper.assertTrue(menu.getType() == type, "元と同じ画面: " + BuiltInRegistries.MENU.getKey(menu.getType()));
         return menu;
     }
@@ -840,9 +973,9 @@ public class CompressGameTests {
     /** 速いのは枠の中だけ。ワールドの時刻も、外の機械・モブ・落ちた物も、ほかの人がいても、元の速さのまま。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 400)
     public static void onlyTheFrameRunsFaster(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         barrelToPort(level, r, Items.DIAMOND, 1);
         BlockPos in = r.at(4, 1, 4), out = r.at(4, 1, -8), button = r.at(8, 1, 4), outerButton = r.at(8, 1, -8), piston = r.at(10, 1, 4);
         feeding(level, in);
@@ -856,7 +989,7 @@ public class CompressGameTests {
         pig.setNoAi(true);
         pig.setAge(-10000); // 子豚は、1 回動くたびに 1 つ育つ
         level.addFreshEntity(pig);
-        helper.assertTrue(!f.setSpeed(CmBubble.FAST).isEmpty(), "試運転の前は変えられない");
+        helper.assertTrue(!f.setSpeed(TrialBubble.FAST).isEmpty(), "試運転の前は変えられない");
         none(helper, f.start(), "始める");
         ItemEntity[] born = new ItemEntity[1];
         long[] at = new long[7];
@@ -913,9 +1046,9 @@ public class CompressGameTests {
     /** 枠の中の MOD が例外を出しても、ワールドは落ちず、機械は始める前に戻る。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void aCrashInsideOnlyStopsTheTrial(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         barrelToPort(level, r, Items.DIAMOND, 27);
         none(helper, f.start(), "始める");
         long now = level.getGameTime();
@@ -928,7 +1061,7 @@ public class CompressGameTests {
                 })))
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    helper.assertTrue(!f.running() && f.message().contains("例外"), "やめる: " + f.message());
+                    helper.assertTrue(!f.running() && says(f.message(), CompressText.CRASHED), "やめる: " + f.message());
                     helper.assertTrue(level.getGameTime() - now <= 10, "時刻も元のまま");
                     helper.assertValueEqual(diamonds(level, r), 27 * 64, "始める前に戻る");
                     helper.assertTrue(r.entities(level).isEmpty(), "何も残らない");
@@ -942,14 +1075,14 @@ public class CompressGameTests {
     /** 1 つの Probe に 2 種類の見本を付けると、その割合で混ぜて出す。片方が入らなくなっても、もう片方は止まらない。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 200)
     public static void aFewItemsAreEnoughToTry(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         barrelToPort(level, r, Items.DIAMOND, 1);
         for (int z : new int[]{4, 6, 10}) {
-            CmPort port = port(level, r.at(0, 2, z), true);
-            port.sample(CmKey.of(Items.RAW_IRON), 16);
-            port.sample(CmKey.of(Items.COAL), 2);
+            ProbePort port = port(level, r.at(0, 2, z), true);
+            port.sample(FlowKey.of(Items.RAW_IRON), 16);
+            port.sample(FlowKey.of(Items.COAL), 2);
         }
         level.setBlockAndUpdate(r.at(1, 2, 4), Blocks.BARREL.defaultBlockState()); // 押し込む
         level.setBlockAndUpdate(r.at(1, 2, 6), Blocks.FURNACE.defaultBlockState().setValue(FurnaceBlock.FACING, Direction.EAST)); // 横からは燃料だけが入る
@@ -974,7 +1107,7 @@ public class CompressGameTests {
                         ItemStack fuel = ((FurnaceBlockEntity) level.getBlockEntity(r.at(1, 2, 6))).getItem(1);
                         helper.assertTrue(fuel.is(Items.COAL) && fuel.getCount() == 64, "粗鉄が入らなくても、石炭は入り続ける: " + fuel);
                     });
-                    f.stop("");
+                    f.stop(null);
                     helper.assertValueEqual(String.valueOf(contents(level, r)), String.valueOf(before.getFirst()), "見本は減らない");
                 })
                 .thenSucceed();
@@ -983,9 +1116,9 @@ public class CompressGameTests {
     /** 電線や配管の網は、MOD がサーバーの tick でまとめて動かす。枠の中の網も動き、速さをそろえるために、自動で等速になる。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 200)
     public static void networksRunWithTheWorldSoTheTrialSlowsDown(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         barrelToPort(level, r, Items.DIAMOND, 27);
         BlockPos from = r.at(4, 1, 4), to = r.at(8, 1, 4);
         for (BlockPos p : new BlockPos[]{from, to}) level.setBlockAndUpdate(p, Blocks.BARREL.defaultBlockState());
@@ -1006,13 +1139,13 @@ public class CompressGameTests {
         long[] at = new long[2];
         helper.startSequence().thenIdle(10)
                 .thenExecute(() -> {
-                    helper.assertValueEqual(f.speed(), CmBubble.FAST, "網がなければ、10 倍のまま");
+                    helper.assertValueEqual(f.speed(), TrialBubble.FAST, "網がなければ、10 倍のまま");
                     on[0] = true;
                 })
                 .thenIdle(3)
                 .thenExecute(() -> {
                     helper.assertValueEqual(f.speed(), 1, "等速になる");
-                    helper.assertTrue(f.setSpeed(CmBubble.FAST).toString().contains("等速でしか"), "倍速には戻せない");
+                    helper.assertTrue(says(f.setSpeed(TrialBubble.FAST), CompressText.JOINT_ONLY_NORMAL), "倍速には戻せない");
                     helper.assertTrue(level.getEntitiesOfClass(ItemEntity.class, r.box().inflate(8)).isEmpty() && inside(f, () -> r.entities(level)).equals(List.of(spilled[0])), "網がこぼした物も、中の物");
                     at[0] = f.ticks();
                     at[1] = inside(f, () -> held(level, to));
@@ -1024,7 +1157,7 @@ public class CompressGameTests {
                     helper.assertValueEqual(inside(f, () -> held(level, to)) - at[1], 40L, "網も同じ速さ");
                     helper.assertTrue(level.getBlockEntity(to) == null, "ほかの時は、外から見えない");
                     on[0] = false;
-                    f.stop("");
+                    f.stop(null);
                     helper.assertTrue(held(level, to) == 0 && held(level, from) == 64 && spilled[0].isRemoved(), "始める前に戻る");
                     NeoForge.EVENT_BUS.unregister(network);
                 })
@@ -1034,9 +1167,9 @@ public class CompressGameTests {
     /** クライアントには、中の BE の変化も、同じチャンクの外の BE の変化も届く。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 100)
     public static void clientsStillSeeBothSides(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         barrelToPort(level, r, Items.DIAMOND, 27);
         BlockPos in = r.at(4, 1, 4), out = r.at(4, 20, 4);
         for (BlockPos p : new BlockPos[]{in, out}) level.setBlockAndUpdate(p, Blocks.CAMPFIRE.defaultBlockState());
@@ -1054,7 +1187,7 @@ public class CompressGameTests {
                     List<BlockPos> seen = player.received(Packet.class).stream().flatMap(p -> p instanceof ClientboundBundlePacket b ? StreamSupport.stream(b.subPackets().spliterator(), false) : Stream.of(p))
                             .filter(ClientboundBlockEntityDataPacket.class::isInstance).map(p -> ((ClientboundBlockEntityDataPacket) p).getPos()).toList();
                     helper.assertTrue(seen.contains(in) && seen.contains(out), "届いた BE: " + seen);
-                    helper.assertValueEqual(f.speed(), CmBubble.FAST, "速さは変わらない");
+                    helper.assertValueEqual(f.speed(), TrialBubble.FAST, "速さは変わらない");
                     level.removeBlock(out, false);
                 })
                 .thenSucceed();
@@ -1067,15 +1200,15 @@ public class CompressGameTests {
     /** 電気も水も、試運転の間はいくらでも出る。使った量は工程に残り、圧縮した後は、外の発電機やタンクをつなぐ。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 6000)
     public static void powerAndWaterAreEndlessThenConnected(GameTestHelper helper) {
-        CmBench f = sample(helper, "power");
+        CompressBench f = sample(helper, "power");
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         BlockPos washer = r.at(1, 2, 1), water = r.at(0, 2, 1);
         // 見本は、バケツの液体の種類だけを写す
-        CmPort.of((ProbeBlockEntity) level.getBlockEntity(water)).clearSamples();
+        ProbePort.of((ProbeBlockEntity) level.getBlockEntity(water)).clearSamples();
         level.setBlockAndUpdate(washer, Blocks.STONE.defaultBlockState());
-        refused(helper, f, "見本がありません"); // 電力を受け取る相手もいない
-        level.setBlockAndUpdate(washer, CmPrototype.WASHER.get().defaultBlockState());
+        refused(helper, f, CompressText.NO_SAMPLE); // 電力を受け取る相手もいない
+        level.setBlockAndUpdate(washer, CompressDemo.WASHER.get().defaultBlockState());
         TestPlayer player = TestPlayer.join(helper, r.at(3, 3, 3).getCenter());
         player.player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
         player.use(water);
@@ -1086,13 +1219,13 @@ public class CompressGameTests {
         long[] at = new long[1];
         helper.startSequence().thenWaitUntil(() -> helper.assertTrue(f.result() != null && f.result().exact(), "くり返しを見つける: " + f.message()))
                 .thenExecute(() -> {
-                    CmProcess p = f.result();
-                    Lunex.LOGGER.info("[CM-0] 電気と水: {} tick で決まった: {}", f.ticks(), p.describe());
+                    MachineProcess p = f.result();
+                    Lunex.LOGGER.info("[圧縮] 電気と水: {} tick で決まった: {}", f.ticks(), p.describe().getString());
                     long clay = count(p, false, Items.CLAY_BALL);
                     helper.assertValueEqual(count(p, true, Items.SAND), clay, "砂 1 個で 1 個");
-                    helper.assertValueEqual(count(p, true, CmKey.of(new FluidStack(Fluids.WATER, 1))), clay * CmDemoBlock.WATER, "水");
-                    helper.assertValueEqual(count(p, true, CmKey.POWER), clay * CmDemoBlock.USE * CmDemoBlock.TIME, "電力");
-                    helper.assertValueEqual(p.ticks(), clay * CmDemoBlock.TIME, "時間");
+                    helper.assertValueEqual(count(p, true, FlowKey.of(new FluidStack(Fluids.WATER, 1))), clay * DemoMachineBlock.WATER, "水");
+                    helper.assertValueEqual(count(p, true, FlowKey.POWER), clay * DemoMachineBlock.USE * DemoMachineBlock.TIME, "電力");
+                    helper.assertValueEqual(p.ticks(), clay * DemoMachineBlock.TIME, "時間");
                     none(helper, f.compress(), "圧縮する");
                     IFluidHandler west = face(level, Capabilities.FluidHandler.BLOCK, mp, Direction.WEST);
                     IEnergyStorage north = face(level, Capabilities.EnergyStorage.BLOCK, mp, Direction.NORTH);
@@ -1109,12 +1242,12 @@ public class CompressGameTests {
                 .thenExecute(() -> {
                     helper.assertTrue(machine(helper, mp).engine().takeOutputs().isEmpty(), "電気がなければ動かない");
                     // 外の発電機をつなぐ
-                    level.setBlockAndUpdate(plant, CmPrototype.GENERATOR.get().defaultBlockState());
+                    level.setBlockAndUpdate(plant, CompressDemo.GENERATOR.get().defaultBlockState());
                     helper.assertValueEqual(insert(level, plant, Direction.UP, Items.COAL, 1), 1, "石炭を入れる");
                     at[0] = level.getGameTime();
                 })
                 .thenWaitUntil(() -> helper.assertValueEqual(machine(helper, mp).saveWithoutMetadata(level.registryAccess()).getLongArray("Ready")[0], 9L, "水 950 mB で 9 個"))
-                .thenExecute(() -> near(helper, level.getGameTime() - at[0], 9 * CmDemoBlock.TIME, 0.15, "元の機械と同じ時間"))
+                .thenExecute(() -> near(helper, level.getGameTime() - at[0], 9 * DemoMachineBlock.TIME, 0.15, "元の機械と同じ時間"))
                 .thenIdle(100)
                 .thenExecute(() -> {
                     helper.assertValueEqual(machine(helper, mp).engine().takeOutputs().getFirst().getCount(), 9, "水がなくなれば止まる");
@@ -1128,8 +1261,8 @@ public class CompressGameTests {
                 })
                 .thenIdle(2)
                 .thenExecute(() -> {
-                    String said = player.received(ClientboundSystemChatPacket.class).stream().map(c -> c.content().getString()).toList().toString();
-                    helper.assertTrue(said.contains("捨てました") && said.contains("電力") && said.contains("mB"), "手に持てない残りは、捨てたと知らせる: " + said);
+                    List<Component> said = player.received(ClientboundSystemChatPacket.class).stream().map(ClientboundSystemChatPacket::content).filter(c -> says(c, CompressText.LOST)).toList();
+                    helper.assertTrue(says(said, CompressText.POWER) && said.toString().contains("mB"), "手に持てない残りは、捨てたと知らせる: " + said);
                     helper.assertTrue(level.getBlockEntity(washer) != null, "洗浄機も戻る");
                 })
                 .thenSucceed();
@@ -1138,27 +1271,27 @@ public class CompressGameTests {
     /** 発電する機械も、圧縮できる。電気は隣へ送る。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 3000)
     public static void aPowerPlantIsAMachineToo(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
-        level.setBlockAndUpdate(r.at(1, 1, 1), CmPrototype.GENERATOR.get().defaultBlockState());
-        port(level, r.at(0, 1, 1), true).sample(CmKey.of(Items.COAL), 1);
+        CompressRegion r = f.region();
+        level.setBlockAndUpdate(r.at(1, 1, 1), CompressDemo.GENERATOR.get().defaultBlockState());
+        port(level, r.at(0, 1, 1), true).sample(FlowKey.of(Items.COAL), 1);
         port(level, r.at(1, 1, 0), false);
         none(helper, f.start(), "始める");
         BlockPos mp = r.output();
         helper.startSequence().thenWaitUntil(() -> helper.assertTrue(f.result() != null && f.result().exact(), "くり返しを見つける: " + f.message()))
                 .thenExecute(() -> {
-                    CmProcess p = f.result();
-                    helper.assertValueEqual(count(p, false, CmKey.POWER), count(p, true, Items.COAL) * CmDemoBlock.BURN * CmDemoBlock.MAKE, "石炭 1 個の電力");
-                    helper.assertValueEqual(p.ticks(), count(p, true, Items.COAL) * CmDemoBlock.BURN, "燃える時間: " + p.describe());
+                    MachineProcess p = f.result();
+                    helper.assertValueEqual(count(p, false, FlowKey.POWER), count(p, true, Items.COAL) * DemoMachineBlock.BURN * DemoMachineBlock.MAKE, "石炭 1 個の電力");
+                    helper.assertValueEqual(p.ticks(), count(p, true, Items.COAL) * DemoMachineBlock.BURN, "燃える時間: " + p.describe().getString());
                     none(helper, f.compress(), "圧縮する");
-                    level.setBlockAndUpdate(mp.north(), CmPrototype.WASHER.get().defaultBlockState());
+                    level.setBlockAndUpdate(mp.north(), CompressDemo.WASHER.get().defaultBlockState());
                     helper.assertValueEqual(insert(level, mp, Direction.WEST, Items.COAL, 1), 1, "石炭が入る");
                 })
                 .thenIdle(200)
                 .thenExecute(() -> {
                     int got = face(level, Capabilities.EnergyStorage.BLOCK, mp.north(), Direction.SOUTH).getEnergyStored();
-                    helper.assertTrue(got >= 5000 && got <= 200 * CmDemoBlock.MAKE, "外の機械へ送る。元より速くはならない: " + got);
+                    helper.assertTrue(got >= 5000 && got <= 200 * DemoMachineBlock.MAKE, "外の機械へ送る。元より速くはならない: " + got);
                     level.removeBlock(mp.north(), false);
                 })
                 .thenSucceed();
@@ -1168,16 +1301,16 @@ public class CompressGameTests {
     // 3 回そろうまで決めない
     // ==========================================
 
-    private static final CmKey RAW = CmKey.of(Items.RAW_IRON), IRON = CmKey.of(Items.IRON_INGOT);
+    private static final FlowKey RAW = FlowKey.of(Items.RAW_IRON), IRON = FlowKey.of(Items.IRON_INGOT);
 
     /** {@code out(tick)} 個を作り終えた機械の控えを渡し、初めて決まった tick を返す。{@code seen} には、途中の回数が変わった順に入る。 */
-    private static long decided(CmTrial trial, LongUnaryOperator out, long limit, List<Integer> seen) {
+    private static long decided(TrialMeter trial, LongUnaryOperator out, long limit, List<Integer> seen) {
         trial.passed(RAW, Direction.NORTH, true);
         trial.passed(IRON, Direction.EAST, false);
-        for (long t = 0; t <= limit; t += CmTrial.STEP) {
+        for (long t = 0; t <= limit; t += TrialMeter.STEP) {
             long made = out.applyAsLong(t), in = made + 64;
-            Map<CmKey, Long> inside = Map.of(RAW, in - made);
-            trial.point(t, Map.of(RAW, in), made == 0 ? Map.of() : Map.of(IRON, made), new CmStock(inside, inside));
+            Map<FlowKey, Long> inside = Map.of(RAW, in - made);
+            trial.point(t, Map.of(RAW, in), made == 0 ? Map.of() : Map.of(IRON, made), new TrialStock(inside, inside));
             if (seen.isEmpty() || seen.getLast() != trial.seen()) seen.add(trial.seen());
             if (trial.result() != null) return t;
         }
@@ -1187,17 +1320,17 @@ public class CompressGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void nothingIsDecidedBeforeThreeRepeats(GameTestHelper helper) {
         // 2,000 tick ごとに 10 個、1,000 tick から
-        CmTrial steady = new CmTrial();
+        TrialMeter steady = new TrialMeter();
         List<Integer> seen = new ArrayList<>();
         long at = decided(steady, t -> (t + 1000) / 2000 * 10, 20000, seen);
         helper.assertTrue(at >= 7000 && at <= 7100, "2,000 tick を 3 回見てから決める: " + at);
-        helper.assertTrue(steady.result().exact() && steady.result().ticks() == 2000 && count(steady.result(), false, Items.IRON_INGOT) == 10, "工程: " + steady.result().describe());
+        helper.assertTrue(steady.result().exact() && steady.result().ticks() == 2000 && count(steady.result(), false, Items.IRON_INGOT) == 10, "工程: " + steady.result().describe().getString());
         helper.assertValueEqual(seen, List.of(0, 1, 2, 3), "1 回ずつ数える");
         // 途中で速さが変わったら、変わった後の 3 回を待つ
-        long changed = decided(new CmTrial(), t -> t < 5700 ? Math.min(2, (t + 1000) / 2000) * 10 : 30 + (t - 5700) / 1500 * 10, 30000, new ArrayList<>());
+        long changed = decided(new TrialMeter(), t -> t < 5700 ? Math.min(2, (t + 1000) / 2000) * 10 : 30 + (t - 5700) / 1500 * 10, 30000, new ArrayList<>());
         helper.assertTrue(changed >= 8700 && changed <= 8800, "変わる前の分は数えない: " + changed);
         // 乱数で変わる機械は、5 分ずつの平均が 3 回そろうまで
-        CmTrial random = new CmTrial();
+        TrialMeter random = new TrialMeter();
         RandomSource dice = RandomSource.create(7);
         long[] made = {0};
         long mean = decided(random, t -> made[0] += dice.nextInt(3) == 0 ? 1 : 0, 60000, new ArrayList<>());
@@ -1206,13 +1339,13 @@ public class CompressGameTests {
         helper.assertTrue(got >= each * 0.97 && got <= each * 1.2, "平均より少しだけ遅く見る: " + got + " tick に 1 個（本当は " + each + "）");
         // ためておいた電力だけで動く機械は、いつまでも決まらない。ためた分が上下するだけなら、枠の中で足りている
         for (boolean drains : new boolean[]{true, false}) {
-            CmTrial battery = new CmTrial();
+            TrialMeter battery = new TrialMeter();
             battery.passed(IRON, Direction.EAST, false);
-            for (long t = 0; t <= 20000; t += CmTrial.STEP) {
-                Map<CmKey, Long> stock = Map.of(CmKey.POWER, drains ? 10_000_000 - t * 40 : 5000 - t % 200 * 10);
-                battery.point(t, Map.of(), t < 200 ? Map.of() : Map.of(IRON, t / 200), new CmStock(stock, stock));
+            for (long t = 0; t <= 20000; t += TrialMeter.STEP) {
+                Map<FlowKey, Long> stock = Map.of(FlowKey.POWER, drains ? 10_000_000 - t * 40 : 5000 - t % 200 * 10);
+                battery.point(t, Map.of(), t < 200 ? Map.of() : Map.of(IRON, t / 200), new TrialStock(stock, stock));
             }
-            helper.assertTrue(drains == (battery.result() == null) && drains == battery.problem().contains("電力が減り続けています"), "電力: " + battery.problem());
+            helper.assertTrue(drains == (battery.result() == null) && drains == says(battery.problem(), CompressText.POWER_SHRINKS), "電力: " + battery.problem());
         }
         helper.succeed();
     }
@@ -1224,9 +1357,9 @@ public class CompressGameTests {
     }
 
     /** 枠の中のダイヤの数。戻った後は、本物の機械がまた動くので、入れ物ごとの数は変わる。 */
-    private static int diamonds(ServerLevel level, CmRegion r) {
+    private static int diamonds(ServerLevel level, CompressRegion r) {
         int n = 0;
-        for (int i = 0; i < CmRegion.CELLS; i++) {
+        for (int i = 0; i < CompressRegion.CELLS; i++) {
             IItemHandler h = level.getCapability(Capabilities.ItemHandler.BLOCK, r.at(i), Direction.UP);
             for (int slot = 0; h != null && slot < h.getSlots(); slot++) if (h.getStackInSlot(slot).is(Items.DIAMOND)) n += h.getStackInSlot(slot).getCount();
         }
@@ -1240,9 +1373,9 @@ public class CompressGameTests {
     /** 遠くて止まっている間は、枠の時計も止まる。途中で読み込みから外れても（サーバーが落ちたときと同じ保存になる）、始める前に戻る。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 3000)
     public static void anInterruptedTrialLeavesNoTrace(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         ChunkPos c = new ChunkPos(r.origin());
         barrelToPort(level, r, Items.DIAMOND, 27);
         Map<String, String> before = contents(level, r);
@@ -1278,26 +1411,26 @@ public class CompressGameTests {
                     helper.assertValueEqual(diamonds(level, r), 27 * 64, "減りも増えもしない");
                     helper.assertTrue(held(level, r.at(13, 2, 8)) > 27 * 64 - 5, "流れた分も、樽に戻っている");
                     helper.assertTrue(r.entities(level).isEmpty(), "仮の物も残らない: " + r.entities(level));
-                    CmBench again = CmBench.of(level.getBlockEntity(r.frame()));
+                    CompressBench again = CompressBench.of(level.getBlockEntity(r.frame()));
                     helper.assertTrue(!again.running() && again.isShown(), "試運転は終わっている。枠は出したまま");
                     none(helper, again.start(), "もう一度始められる");
-                    again.stop("");
+                    again.stop(null);
                 })
                 .thenSucceed();
     }
 
     @GameTest(template = TEMPLATE, timeoutTicks = 40)
     public static void theFrameIsLockedDuringATrial(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         barrelToPort(level, r, Items.DIAMOND, 1);
         TestPlayer player = TestPlayer.join(helper, r.at(12, 1, 6).getCenter());
         none(helper, f.start(), "始める");
         player.player.gameMode.destroyBlock(r.at(13, 2, 8));
         helper.assertTrue(level.getBlockState(r.at(13, 2, 8)).is(Blocks.BARREL), "試運転の間は壊せない");
         helper.assertTrue(CommonHooks.onLeftClickBlock(player.player, r.at(13, 2, 8), Direction.UP, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK).isCanceled(), "左クリックで中身を出させない");
-        f.stop("");
+        f.stop(null);
         player.player.gameMode.destroyBlock(r.at(13, 2, 8));
         helper.assertTrue(level.getBlockState(r.at(13, 2, 8)).isAir(), "やめれば壊せる");
         helper.succeed();
@@ -1306,9 +1439,9 @@ public class CompressGameTests {
     /** ブロックへの操作として届かない手の操作（バケツ・舟・エンティティ・拾う）も止める。食べることと、枠の外は止めない。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 100)
     public static void bucketsAndEntitiesAreLockedToo(GameTestHelper helper) {
-        CmBench f = frame(helper);
+        CompressBench f = frame(helper);
         ServerLevel level = helper.getLevel();
-        CmRegion r = f.region();
+        CompressRegion r = f.region();
         barrelToPort(level, r, Items.DIAMOND, 27);
         for (int x = 3; x <= 9; x++) for (int z = 3; z <= 9; z++) level.setBlockAndUpdate(r.at(x, 0, z), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(r.at(3, 0, 3), Blocks.WATER.defaultBlockState());
@@ -1354,7 +1487,7 @@ public class CompressGameTests {
                     helper.assertTrue(useItem(player, Items.OAK_BOAT).isEmpty(), "枠の外では使える");
                     level.getEntitiesOfClass(Boat.class, new AABB(r.at(8, 4, -4)).inflate(3)).forEach(Entity::discard);
                     helper.assertTrue(f.running(), "試運転は続いている: " + f.message());
-                    f.stop("");
+                    f.stop(null);
                     helper.assertTrue(item.isRemoved() && stand.isRemoved() && !player.player.getInventory().contains(new ItemStack(Items.DIAMOND)), "やめると、中で生まれた物は消える");
                     player.moveTo(level, r.at(6, 1, 6).getBottomCenter());
                     look(player, floor);

@@ -50,6 +50,11 @@
       <li><a href="#http">Read HTTP and JSON</a></li>
       <li><a href="#screens">Client screen scripts</a></li>
       <li><a href="#apis">APIs and permissions</a></li>
+      <li><a href="#compress">Compress a machine into one block</a>
+      <ul>
+        <li><a href="#advanced">Advanced Machines</a></li>
+        <li><a href="#compress-limits">What cannot be compressed</a></li>
+      </ul></li>
       <li><a href="#save">Saving and recovery</a></li>
     </ul>
   </li>
@@ -409,6 +414,7 @@
 <tr><td><code>Router</code></td><td>Router (<code>lunex:router</code>)</td></tr>
 <tr><td><code>Screen</code></td><td>Screen (<code>lunex:screen</code>)</td></tr>
 <tr><td><code>Speaker</code></td><td>Speaker (<code>lunex:speaker</code>)</td></tr>
+<tr><td><code>Process</code>, <code>ProcessFinished</code></td><td>Declared everywhere, but only an <a href="#advanced">Advanced Machine</a> has a process</td></tr>
 <tr><td><code>Fs</code></td><td>Machines receive <code>file</code> access to their own workspace. Paths containing <code>..</code>, <code>:</code> or <code>.lifespan</code> are rejected. <code>Fs.ReadFile</code> returns <code>null</code> for a file that is missing, not UTF-8 text or over 4 MiB. <code>Fs.SaveFile</code> returns <code>false</code> if it could not save, and the previous content stays. Each save waits for the disk, so a machine can make at most ten per tick. Save when a value changes, not every tick.</td></tr>
 <tr><td><code>Http</code></td><td>The <code>network</code> permission requires <code>enableHttpApi</code>. Only HTTP and HTTPS are supported, with a five-second timeout. Local and LAN addresses are blocked, including after a redirect, unless <code>httpAllowLocalIp</code> is true. A request follows up to five redirects and never moves from HTTPS to HTTP.</td></tr>
 <tr><td><code>ChatReceived</code></td><td>The <code>chat</code> permission requires <code>enableChatEvent</code>, which is off by default. See <a href="#chat">Listen to chat</a>.</td></tr>
@@ -416,6 +422,65 @@
 </tbody></table></div>
 
 <p>Add-ons can attach an implementation to <code>ScriptModuleSpec</code> with <code>.implement(c -&gt; …)</code>. For this host, <code>c.instance().host()</code> is a <code>MachineHost</code>.</p>
+
+<h2 id="compress">Compress a machine into one block</h2>
+
+<p>Build a working machine from blocks of Minecraft and other mods, measure it where it stands, and turn it into one block that looks like a small copy of it. The block uses the measured amounts and times. It no longer runs the parts, so many of them cost the server little.</p>
+
+<ol>
+  <li>Place a <strong>Simple Machine</strong> and use it. Press <strong>Show the frame</strong> in the panel next to the terminal. Blue lines show the frame: the 16×16×16 blocks of the chunk behind the machine, starting at the machine’s height.</li>
+  <li>Build inside the frame. Put a <strong>Probe</strong> on a face of the frame wherever materials go in or products come out. Sneak and use a Probe with empty hands to switch it between input and output.</li>
+  <li>Use an input Probe with a material or a filled bucket to add a sample. The item in your hand is not used up. With several samples, the numbers set the mixing ratio. An input Probe without a sample supplies energy (FE) and needs a machine that takes energy next to it.</li>
+  <li>Press <strong>Start a trial</strong>. During the trial, every sample is supplied without limit and only the inside of the frame runs, at up to ten times the normal speed. You can open the screens inside, but you cannot change anything.</li>
+  <li>When the same work has repeated three times, the panel shows the result. Press <strong>Compress</strong>. A machine whose output is random has no exact repeat, so the trial compares averages of five minutes instead and rounds down.</li>
+  <li>Sneak and use the new block with empty hands to pick it up. It keeps its contents. Connect hoppers, pipes and cables to the faces where the Probes were.</li>
+</ol>
+
+<p>When a trial ends or you stop it, the inside of the frame returns to the state before the trial. You lose no materials and keep no products. The Compressed Machine works at the speed you measured, only with the materials you measured, and only while its chunk ticks. A redstone signal stops it.</p>
+
+<p>To change the machine, put the block anywhere inside the frame where you compressed it, clear the rest of the frame and press <strong>Undo</strong>. The original blocks and their contents come back. Items left in the block return to you. Fluids and energy left in it are discarded.</p>
+
+<h3 id="advanced">Advanced Machines</h3>
+
+<p>Put one Simple Machine inside the frame before you compress. The result is an <strong>Advanced Machine</strong>. It keeps the computer’s name, owner, files and running program. Using it opens a desktop with four windows.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Window</th><th>What you can do</th></tr></thead>
+<tbody>
+<tr><td>Machine</td><td>Run, stop or run a set number of times, choose what a redstone signal does and take the products. For each material and product, open faces, move items to and from neighbors automatically and limit how much is kept.</td></tr>
+<tr><td>Terminal</td><td>Run lines of Lunex Script and the <a href="#terminal">terminal commands</a> <code>/help</code>, <code>/clear</code>, <code>/wipe</code>, <code>/edit</code>, <code>/private</code> and <code>/exit</code>.</td></tr>
+<tr><td>Programs</td><td>Create, edit, run and stop programs, and choose the one that runs at startup.</td></tr>
+<tr><td>Settings</td><td>Change the name and who can use the machine.</td></tr>
+</tbody></table></div>
+
+<p>Programs control the machine with <a href="api.html#machine-process"><code>Process</code></a>. This one makes 64 iron ingots, sends them down and stops. On any other machine, calls to <code>Process</code> are runtime errors.</p>
+
+<pre><code class="language-csharp">public class Program : MachineScript {
+    public override void Main() {
+        Process.SetFace("minecraft:iron_ingot", Direction.Down, true);
+        Process.SetAuto("minecraft:iron_ingot", true);
+        ProcessFinished += times =&gt; {
+            Console.WriteLine($"Made {times}, state {Process.GetState()}");
+        };
+        Process.Run(64);
+    }
+}
+</code></pre>
+
+<p>The built-in computer is paused during a trial, so its program cannot be part of what is measured. Undo returns the Simple Machine with its current name and program. The settings of the Machine window are lost.</p>
+
+<h3 id="compress-limits">What cannot be compressed</h3>
+
+<ul>
+  <li>Only Probes may connect the inside of the frame to the outside. Keep containers, pipes, cables, fluids, pistons and redstone one block away from the frame. Plain blocks such as the ground may touch it.</li>
+  <li>Blocks that reach far away, such as ender chests and wireless links, and blocks that depend on the sky or the time are refused. The block tag <code>lunex:compression_denied</code> lists them. Add a block in a data pack if you find one that is missing.</li>
+  <li>Mobs, dropped items and moving structures inside the frame are refused. So are mainframes, other Lunex blocks and Compressed Machines.</li>
+  <li>Power other than FE, such as rotation, must be made inside the frame.</li>
+  <li>If a mod runs its cables or pipes together with the whole world, the trial switches to normal speed and starts over.</li>
+  <li>If you remove a mod whose items a Compressed Machine uses, the block stops and keeps its data until the mod is back.</li>
+</ul>
+
+<p>The original blocks are stored in <code>&lt;world&gt;/lunex_compress/</code>. Back this folder up with the world. Without it, machines keep working, but they cannot be undone and show only an outline.</p>
 
 <h2 id="save">Saving and recovery</h2>
 

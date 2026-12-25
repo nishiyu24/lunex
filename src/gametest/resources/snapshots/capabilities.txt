@@ -1,8 +1,16 @@
+[advanced_machine]
+  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
 [bio_printer_block]
   item: null=slots=1, down=slots=1, up=slots=1, north=slots=1, south=slots=1, west=slots=1, east=slots=1
   energy: null=capacity=100000 receive=true extract=true, down=capacity=100000 receive=true extract=true, up=capacity=100000 receive=true extract=true, north=capacity=100000 receive=true extract=true, south=capacity=100000 receive=true extract=true, west=capacity=100000 receive=true extract=true, east=capacity=100000 receive=true extract=true
   fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
 [camera_block]
+  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+[compressed_machine]
   item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
   energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
   fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-

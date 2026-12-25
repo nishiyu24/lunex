@@ -13,6 +13,7 @@ import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.Ownership;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.common.block.RouterBlock;
+import com.nishiyu.lunex.machine.compress.CompressText;
 import net.minecraft.data.DataGenerator;
 import net.minecraft.data.PackOutput;
 import net.neoforged.neoforge.common.data.LanguageProvider;
@@ -87,6 +88,7 @@ public class LunexLanguageProvider extends LanguageProvider {
         for (WorkspaceFiles.Status s : WorkspaceFiles.Status.values()) {
             if (s != WorkspaceFiles.Status.OK) addTranslation(s.translationKey(), s.message(false), s.message(true));
         }
+        for (CompressText t : CompressText.values()) addTranslation(t.key(), t.en(), t.ja());
         addTranslation("message.lunex.program_started", "Program started in Ch %s.", "Ch %s のプログラムを起動しました");
     }
 

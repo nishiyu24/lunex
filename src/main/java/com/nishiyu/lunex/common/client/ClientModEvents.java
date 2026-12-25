@@ -17,6 +17,7 @@ import com.nishiyu.lunex.bio.client.CustomBioMobRenderer;
 import com.nishiyu.lunex.machine.client.MachineFrameRenderer;
 import com.nishiyu.lunex.machine.client.PortableScreenItemRenderer;
 import com.nishiyu.lunex.machine.client.PrinterBlockEntityRenderer;
+import com.nishiyu.lunex.machine.client.compress.CompressClient;
 import com.nishiyu.lunex.machine.menu.MainframeOverviewScreen;
 import com.nishiyu.lunex.machine.menu.PortableScreenScreen;
 import com.nishiyu.lunex.machine.menu.PrinterScreen;
@@ -51,6 +52,8 @@ public class ClientModEvents {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent.class, CustomBioMobRenderer::onEntityLeaveLevel);
 
+        CompressClient.setup();
+
         event.enqueueWork(() -> {
             MainframeUIRegistry.registerGlobal(
                     SystemStorageBottomTab::new,
@@ -77,12 +80,14 @@ public class ClientModEvents {
         event.register(ModRegistries.BIO_PRINTER_MENU.get(), BioPrinterScreen::new);
         event.register(ModRegistries.BIO_MOB_SETTINGS_MENU.get(), BioEntitySettingsScreen::new);
         event.register(ModRegistries.MAINFRAME_OVERVIEW_MENU.get(), MainframeOverviewScreen::new);
+        CompressClient.registerScreens(event);
     }
 
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         // SCREEN_BE: UI フレームワーク再統合まではブロックモデルのみ表示（Web描画なし）
         event.registerBlockEntityRenderer(ModRegistries.PRINTER_BE.get(), PrinterBlockEntityRenderer::new);
+        CompressClient.registerRenderers(event);
 
         event.registerBlockEntityRenderer(ModRegistries.PROBE_BE.get(), MachineFrameRenderer::new);
         event.registerBlockEntityRenderer(ModRegistries.DATABASE_BE.get(), MachineFrameRenderer::new);
@@ -111,5 +116,11 @@ public class ClientModEvents {
                 );
             }
         }, ModRegistries.PORTABLE_SCREEN.get());
+        CompressClient.registerExtensions(event);
+    }
+
+    @SubscribeEvent
+    public static void registerReloadListeners(net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) {
+        CompressClient.registerReload(event);
     }
 }

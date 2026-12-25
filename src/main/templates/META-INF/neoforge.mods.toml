@@ -53,9 +53,9 @@ Push the boundaries of in-game interfaces by designing beautiful, interactive UI
 Connect every element of your world, unleash your coding creativity, and build the ultimate automated nexus!
 '''
 
-# The [[mixins]] block allows you to declare your mixin config to FML so that it gets loaded.
-#[[mixins]]
-#config="${mod_id}.mixins.json"
+# 試運転の間、枠の中と外を分ける 3 か所の割り込み（machine/compress/mixin）
+[[mixins]]
+config="${mod_id}.mixins.json"
 
 # The [[accessTransformers]] block allows you to declare where your AT file is.
 # If this block is omitted, a fallback attempt will be made to load an AT from META-INF/accesstransformer.cfg

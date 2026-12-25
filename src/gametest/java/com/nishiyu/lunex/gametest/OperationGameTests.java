@@ -104,11 +104,11 @@ public class OperationGameTests {
     /** その操作を断る場面。モブは同じワールドなら離れてもよく、ファイルは一度開けばどこからでもよい。プローブと BioPrinter に持ち主はない。 */
     private static Set<Denial> denials(String name, Target target) {
         return switch (target) {
-            case TERMINAL, OVERVIEW -> EnumSet.allOf(Denial.class);
+            case TERMINAL, OVERVIEW, COMPRESS, PORT, ADVANCED -> EnumSet.allOf(Denial.class); // 圧縮の出入口は、枠を出したマシンの持ち主が決める
             case PROBE, BIO_PRINTER -> EnumSet.complementOf(EnumSet.of(Denial.PRIVATE));
             case MOB -> EnumSet.complementOf(EnumSet.of(Denial.FAR));
             case WORKSPACE -> READS.contains(name) ? EnumSet.of(Denial.PRIVATE, Denial.NOT_OPENED) : EnumSet.of(Denial.PRIVATE, Denial.NOT_OPENED, Denial.SPECTATING);
-            case SCREEN -> throw new IllegalArgumentException(name);
+            case SCREEN, LOOK -> throw new IllegalArgumentException(name);
         };
     }
 
@@ -159,11 +159,14 @@ public class OperationGameTests {
         return (t.getString("error").equals("permission") || t.getString("reason").equals("permission")) && !t.contains("content") && !t.contains("files") && !t.contains("sources");
     }
 
-    /** 操作を足したら、見本も足す。画面からの要求だけは {@link #screensTalkOnlyToTheirViewers} が確かめる。 */
+    /**
+     * 操作を足したら、見本も足す。画面からの要求は {@link #screensTalkOnlyToTheirViewers}、圧縮マシンの見た目は
+     * {@link CompressGameTests#looksAreKeptOnceAndSentOnRequest} が確かめる。
+     */
     @GameTest(template = TEMPLATE, batch = BATCH)
     public static void everyOperationHasASample(GameTestHelper helper) {
         Set<String> tested = new TreeSet<>(OperationSamples.all().keySet());
-        tested.add("SCREEN/fetch_request");
+        tested.addAll(List.of("SCREEN/fetch_request", "LOOK/request"));
         helper.assertTrue(tested.equals(ClientOperations.all()), "見本 " + tested + "\n一覧 " + ClientOperations.all());
         helper.succeed();
     }
@@ -196,6 +199,21 @@ public class OperationGameTests {
     @GameTest(template = TEMPLATE, batch = BATCH + "_files", timeoutTicks = 400)
     public static void fileOperationsNeedSomeoneWhoOpenedTheOwner(GameTestHelper helper) {
         check(helper, Target.WORKSPACE);
+    }
+
+    @GameTest(template = TEMPLATE, batch = BATCH + "_compress", timeoutTicks = 400)
+    public static void compressOperationsNeedTheOpenMachine(GameTestHelper helper) {
+        check(helper, Target.COMPRESS);
+    }
+
+    @GameTest(template = TEMPLATE, batch = BATCH + "_port", timeoutTicks = 400)
+    public static void portOperationsNeedTheOpenProbe(GameTestHelper helper) {
+        check(helper, Target.PORT);
+    }
+
+    @GameTest(template = TEMPLATE, batch = BATCH + "_advanced", timeoutTicks = 400)
+    public static void osOperationsNeedTheOpenAdvancedMachine(GameTestHelper helper) {
+        check(helper, Target.ADVANCED);
     }
 
     /** 一覧にない操作、長すぎる値、開いているメインフレームの部品でないもの、部品の値の範囲の外。 */
