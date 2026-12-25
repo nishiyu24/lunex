@@ -84,14 +84,14 @@ function showLunexHost(on) {
     if (host) host.classList.toggle('hidden', !on);
 }
 
-/** エンティティのページで選んだホスト（mob: この個体のプログラム、ai: AI の定義）。マシンのページは既定（machine）。 */
+/** エンティティのページで選んだホスト（mob: この個体のプログラム、ai: AI の定義）。コンピューターのページは既定（computer）。 */
 function lunexHost() {
     const select = document.getElementById('lunex-host-select');
     return isEntityMode && select ? select.value : "";
 }
 
-/** ワークスペースを読み書きできない（PL-6c: OP・1 人用のワールドの持ち主・ゲームの中でそのマシンかモブを開いた人だけ）。 */
-const NO_ACCESS_MESSAGE = "You cannot edit this workspace.\nOpen the machine (terminal: /edit) or the mob (tablet) in the game first.";
+/** ワークスペースを読み書きできない（PL-6c: OP・1 人用のワールドの持ち主・ゲームの中でそのコンピューターかモブを開いた人だけ）。 */
+const NO_ACCESS_MESSAGE = "You cannot edit this workspace.\nOpen the computer (terminal: /edit) or the mob (tablet) in the game first.";
 
 /** 共有 AI の定義の置き場所（PE-5。ワールドのフォルダ lunex_ai。保存はサーバーの OP だけ）。 */
 const AI_WORKSPACE = "lunex_ai";

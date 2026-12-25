@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * プログラムを動かす 1 個体（マシン 1 台・モブ 1 体など、ホスト 1 つ）の実行状態。命令列は個体どうしで共有し、変数・タスク・購読は個体に閉じる。
+ * プログラムを動かす 1 個体（コンピューター 1 台・モブ 1 体など、ホスト 1 つ）の実行状態。命令列は個体どうしで共有し、変数・タスク・購読は個体に閉じる。
  *
  * <p>所有スレッド（サーバーならサーバースレッド）だけが進める。他のスレッド（HTTP などの仮想スレッド）から呼べるのは {@link #dispatch}、
  * {@link HostOp} の完了、{@link #completeHostOp}・{@link #failHostOp} だけで、どれも受付順に待ち行列へ入り、次の tick の開始時に
@@ -204,7 +204,7 @@ public final class ScriptInstance {
     }
 
     /**
-     * {@code Main} をタスクとして始める（マシンの {@code void Main()} など）。最初の tick から動く。
+     * {@code Main} をタスクとして始める（コンピューターの {@code void Main()} など）。最初の tick から動く。
      * 復元した個体はもう始まっているので呼べない（初期化を 2 度しない）。
      */
     public ScriptTask start(Object... args) {

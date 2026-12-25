@@ -25,9 +25,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class EditorSession {
 
-    /** エディタの種類（ページ）。マシンのページは machine・screen、エンティティのページは mob・ai のホストを開ける。 */
+    /** エディタの種類（ページ）。コンピューターのページは machine・screen、エンティティのページは mob・ai のホストを開ける。 */
     public enum Kind {
-        MACHINE(HostKind.MACHINE, HostKind.SCREEN),
+        COMPUTER(HostKind.COMPUTER, HostKind.SCREEN),
         ENTITY(HostKind.MOB, HostKind.AI);
 
         private final List<HostKind> hosts;
@@ -170,7 +170,7 @@ public final class EditorSession {
     }
 
     /**
-     * 補完と検査に使う機能と権限を決める（PL-6 でホストにつないだとき、そのマシンの値を渡す）。null の機能は台帳が知っているすべて。
+     * 補完と検査に使う機能と権限を決める（PL-6 でホストにつないだとき、そのコンピューターの値を渡す）。null の機能は台帳が知っているすべて。
      */
     public void setCapabilities(Set<String> features, Set<Permission> permissions) {
         this.features = features == null ? null : Set.copyOf(features);

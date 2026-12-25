@@ -1,10 +1,10 @@
 package com.nishiyu.lunex.machine.compress;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.LoadedChunks;
-import com.nishiyu.lunex.machine.menu.MachineMenus.SimpleMachineMenu;
+import com.nishiyu.lunex.machine.os.ComputerMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -227,12 +227,12 @@ public final class TrialBubble {
         ServerLevel level = (ServerLevel) frame.level();
         // 開いたままの入れ物から、仮の材料を取れてしまう。試運転を操作している画面は、開いたままにする
         for (ServerPlayer p : level.players()) {
-            boolean own = p.containerMenu instanceof SimpleMachineMenu m && m.blockPos.equals(frame.pos());
+            boolean own = p.containerMenu instanceof ComputerMenu m && m.blockPos.equals(frame.pos());
             if (p.containerMenu != p.inventoryMenu && !own && region.box().inflate(16).contains(p.position())) p.closeContainer();
         }
         TrialBubble b = new TrialBubble(level, region, region.parts().stream().map(part -> StructureSnapshot.take(level, part)).toList(), frame);
         // 中のコンピューターは止める。プログラムはワールドの側で動くので、戻した後に二重に動いてしまう。続きは、控えた構造と一緒に戻る
-        for (SimpleMachineBlockEntity m : region.computers(level)) m.getCore().dispose();
+        for (ComputerBlockEntity m : region.computers(level)) m.getCore().dispose();
         for (CompoundTag part : b.before) {
             LevelChunk chunk = level.getChunkAt(CompressRegion.load(part).origin());
             List<CompoundTag> parts = kept(chunk); // 1 つのチャンクに、ほかの枠も入っていることがある
@@ -530,6 +530,7 @@ public final class TrialBubble {
         if (quit == null && level.tickRateManager().runsNormally() && region.parts().stream().allMatch(part -> level.isPositionEntityTicking(part.origin()))) advance(frame.speed());
         if (quit != null) frame.stop(quit);
         else if (joint && frame.speed() > 1) frame.slowDown();
+        else frame.advanced();
     }
 
     private void advance(int times) {

@@ -213,8 +213,8 @@ class ScriptLedgerTest {
 
     @Test
     void unconnectedFunctionsFailWithAMissingNativeErrorAndBindersReplaceThem() {
-        String src = "public class Program : MachineScript {\npublic override void Main() {\n    Server.Chat(\"hi\");\n}\n}\n";
-        Context ctx = LEDGER.full(HostKind.MACHINE);
+        String src = "public class Program : ComputerScript {\npublic override void Main() {\n    Server.Chat(\"hi\");\n}\n}\n";
+        Context ctx = LEDGER.full(HostKind.COMPUTER);
         CompiledProgram program = LunexScript.compile(src, LEDGER.declarations(ctx));
         ScriptInstance stub = ScriptInstance.create(program, LEDGER.natives(ctx, null), new ScriptHost() {
         }, Limits.DEFAULT);
@@ -239,7 +239,7 @@ class ScriptLedgerTest {
     // ==========================================
 
     private static final String HTTP_EXAMPLE = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 public override void Main() {
                     RedstoneChanged += async (side, power) => {
                         var res = await Http.Get("https://example.com");
@@ -252,31 +252,31 @@ class ScriptLedgerTest {
     @Test
     void permissionsAndFeaturesHideNamesFromTheChecker() {
         String probe = "lunex:probe";
-        assertEquals(List.of(), diagnose(HTTP_EXAMPLE, new Context(HostKind.MACHINE, Set.of(probe), Set.of(Permission.NETWORK))));
+        assertEquals(List.of(), diagnose(HTTP_EXAMPLE, new Context(HostKind.COMPUTER, Set.of(probe), Set.of(Permission.NETWORK))));
         // 権限 network がなければ Http がない
-        assertTrue(diagnose(HTTP_EXAMPLE, new Context(HostKind.MACHINE, Set.of(probe), Set.of())).contains("undeclared"));
+        assertTrue(diagnose(HTTP_EXAMPLE, new Context(HostKind.COMPUTER, Set.of(probe), Set.of())).contains("undeclared"));
         // 機能 probe がなければ RedstoneChanged のイベントがない（宣言していない名前への代入）
-        assertTrue(diagnose(HTTP_EXAMPLE, new Context(HostKind.MACHINE, Set.of(), Set.of(Permission.NETWORK))).contains("assign_to_undeclared"));
-        Declarations bare = LEDGER.declarations(Context.bare(HostKind.MACHINE));
+        assertTrue(diagnose(HTTP_EXAMPLE, new Context(HostKind.COMPUTER, Set.of(), Set.of(Permission.NETWORK))).contains("assign_to_undeclared"));
+        Declarations bare = LEDGER.declarations(Context.bare(HostKind.COMPUTER));
         for (String g : List.of("Http", "Fs", "Commands", "Probe", "Redstone", "Router", "Screen", "Speaker", "RedstoneChanged")) {
             assertFalse(bare.globals().containsKey(g), g + " は権限か機能が要る");
         }
-        for (String g : List.of("Inventory", "Net", "Machine", "Database", "Printer", "Server", "Tick", "NetReceive", "Direction", "Console", "Math",
+        for (String g : List.of("Inventory", "Net", "Computer", "Database", "Printer", "Server", "Tick", "NetReceive", "Direction", "Console", "Math",
                 "Random", "Array", "Wait")) {
             assertTrue(bare.globals().containsKey(g), g);
         }
         // ホストが違えば名前も違う
         assertFalse(LEDGER.fullDeclarations(HostKind.SCREEN).globals().containsKey("Inventory"));
         assertTrue(LEDGER.fullDeclarations(HostKind.SCREEN).globals().containsKey("Fetch"));
-        assertFalse(LEDGER.fullDeclarations(HostKind.MACHINE).namedTypes().containsKey("Mob"));
+        assertFalse(LEDGER.fullDeclarations(HostKind.COMPUTER).namedTypes().containsKey("Mob"));
     }
 
     @Test
     void programsCompiledWithMorePermissionsFailToLink() {
-        Context full = LEDGER.full(HostKind.MACHINE);
+        Context full = LEDGER.full(HostKind.COMPUTER);
         CompiledProgram program = LunexScript.compile(HTTP_EXAMPLE, LEDGER.declarations(full));
         // 権限を外したホストの関数では読み込めない（候補に出ないだけでなく、実行もできない。§7.3）
-        Context noNetwork = new Context(HostKind.MACHINE, full.features(), EnumSet.of(Permission.FILE, Permission.COMMAND));
+        Context noNetwork = new Context(HostKind.COMPUTER, full.features(), EnumSet.of(Permission.FILE, Permission.COMMAND));
         ScriptInstance.LinkException e = assertThrows(ScriptInstance.LinkException.class,
                 () -> ScriptInstance.create(program, LEDGER.natives(noNetwork, null), new ScriptHost() {
                 }, Limits.DEFAULT));
@@ -364,7 +364,7 @@ class ScriptLedgerTest {
     void ledgerNamesFollowCSharpConventions() {
         // 本体の台帳は規則どおり（ledgerIsValid）。旧い名前の宣言は検証の誤りになる（アドオンも同じ）
         List<ScriptLedger.Module> modules = registryModules();
-        modules.add(new ScriptLedger.Module(id("oldmod:api"), ScriptModuleSpec.builder(HostKind.MACHINE)
+        modules.add(new ScriptLedger.Module(id("oldmod:api"), ScriptModuleSpec.builder(HostKind.COMPUTER)
                 .describe("旧い名前の API", "An API with old names")
                 .alias("Spot", "{ int x; int Y; }", "場所", "A spot")
                 .alias("Found", "{ string Name; { int A; } Inner; }", "見つけたもの", "A found thing")
@@ -398,10 +398,11 @@ class ScriptLedgerTest {
         cases.put("on(\"tick\", () => { });", "undeclared");
         cases.put("on(\"net_receive\", (ip, port, data) => { });", "undeclared");
         cases.put("var d = Direction.EAST;", "unknown_property");
-        cases.put("Machine.getLabel();", "unknown_property");
-        Context ctx = LEDGER.full(HostKind.MACHINE);
+        cases.put("Computer.getLabel();", "unknown_property");
+        cases.put("Machine.GetLabel();", "undeclared"); // CM-6 で Computer になった
+        Context ctx = LEDGER.full(HostKind.COMPUTER);
         for (var c : cases.entrySet()) {
-            String src = "public class Program : MachineScript {\npublic override void Main() {\n    " + c.getKey() + "\n}\n}\n";
+            String src = "public class Program : ComputerScript {\npublic override void Main() {\n    " + c.getKey() + "\n}\n}\n";
             List<Diagnostic> diags = LunexScript.analyze(src, LEDGER.declarations(ctx)).diagnostics();
             assertEquals(List.of(c.getValue()), diags.stream().map(d -> d.code().id()).toList(), c.getKey());
         }
@@ -431,7 +432,7 @@ class ScriptLedgerTest {
         List<String> problems = ScriptLedger.of(registryModules(), nodes).validate();
         assertTrue(has(problems, "BT のノード bt.action.test_remember を導けない（記憶へ書くキー store を持つ"), problems.toString());
         // 説明のない関数・ないノードを書き表す宣言も誤り
-        ScriptModuleSpec broken = ScriptModuleSpec.builder(HostKind.MACHINE).describe("壊れた宣言", "Broken")
+        ScriptModuleSpec broken = ScriptModuleSpec.builder(HostKind.COMPUTER).describe("壊れた宣言", "Broken")
                 .coversNodes("bt.action.no_such_node")
                 .namespace("Broken")
                 .function("NoDoc", "void ()")
@@ -502,7 +503,7 @@ class ScriptLedgerTest {
         }
         for (String owner : List.of("lunex", "petmod")) {
             List<ScriptLedger.Module> modules = registryModules();
-            modules.add(new ScriptLedger.Module(id(owner + ":pets"), ScriptModuleSpec.builder(HostKind.MACHINE).describe("ペット", "Pets")
+            modules.add(new ScriptLedger.Module(id(owner + ":pets"), ScriptModuleSpec.builder(HostKind.COMPUTER).describe("ペット", "Pets")
                     .enumType("Mood", "気分", "A mood").constant("Happy").doc("うれしい", "Happy")
                     .namespace("Pets").function("Call", "void (string name)").doc("呼ぶ", "Calls").property("Size", "int").doc("数", "Count")
                     .event("PetFed", "string name").doc("食べた", "Fed").build()));
@@ -516,7 +517,7 @@ class ScriptLedgerTest {
     void wrongLabelsAreLedgerErrorsButMissingLabelsOfAddonsAreNot() {
         List<ScriptLedger.Module> modules = registryModules();
         List<ScriptLedger.Node> nodes = registryNodes();
-        modules.add(new ScriptLedger.Module(id("petmod:pets"), ScriptModuleSpec.builder(HostKind.MACHINE)
+        modules.add(new ScriptLedger.Module(id("petmod:pets"), ScriptModuleSpec.builder(HostKind.COMPUTER)
                 .describe("ペット", "Pets")
                 .enumType("Mood", "気分", "A mood").constant("Happy").doc("うれしい", "Happy").block("うれしい {x}", "happy")
                 .namespace("Pets")
@@ -542,25 +543,25 @@ class ScriptLedgerTest {
                 "script: petmod:remember のラベルは使われない（coversNodes に載っている。ラベルは書き表した宣言に書く）",
                 "script: petmod:again Bt.Again のラベル（日本語）の {max_times} は引数にない（引数: [maxTimes, child]）"), ledger.validate());
         // 誤りのあるラベルは使わない（呼び方と説明はそのまま使える）
-        CatalogEntry call = ledger.catalog(ledger.full(HostKind.MACHINE)).stream().filter(c -> c.qualified().equals("Pets.Call")).findFirst().orElseThrow();
+        CatalogEntry call = ledger.catalog(ledger.full(HostKind.COMPUTER)).stream().filter(c -> c.qualified().equals("Pets.Call")).findFirst().orElseThrow();
         assertNull(call.block());
-        assertThrows(IllegalStateException.class, () -> ScriptModuleSpec.builder(HostKind.MACHINE).namespace("X").block("a", "a"));
+        assertThrows(IllegalStateException.class, () -> ScriptModuleSpec.builder(HostKind.COMPUTER).namespace("X").block("a", "a"));
     }
 
     /** 台帳のラベルだけを変えても、プログラムの ID は変わらない（保存した実行状態を復元できる）。 */
     @Test
     void labelsDoNotChangeProgramIdentity() {
-        String src = "public class Program : MachineScript {\npublic override void Main() {\n    Pets.Call(\"a\", times: 2);\n}\n}\n";
+        String src = "public class Program : ComputerScript {\npublic override void Main() {\n    Pets.Call(\"a\", times: 2);\n}\n}\n";
         Set<String> ids = new java.util.HashSet<>();
         for (String[] label : new String[][]{null, {"{name} を呼ぶ", "call {name}"}, {"{name} を {times} 回呼ぶ", "call {name} {times} times"}}) {
             List<ScriptLedger.Module> modules = registryModules();
-            var b = ScriptModuleSpec.builder(HostKind.MACHINE).describe("ペット", "Pets").namespace("Pets")
+            var b = ScriptModuleSpec.builder(HostKind.COMPUTER).describe("ペット", "Pets").namespace("Pets")
                     .function("Call", "void (string name, int times = 1)").doc("呼ぶ", "Calls");
             if (label != null) b.block(label[0], label[1]);
             modules.add(new ScriptLedger.Module(id("petmod:pets"), b.build()));
             ScriptLedger ledger = ScriptLedger.of(modules, registryNodes());
             assertEquals(List.of(), ledger.validate());
-            ids.add(LunexScript.compile(src, ledger.fullDeclarations(HostKind.MACHINE)).id());
+            ids.add(LunexScript.compile(src, ledger.fullDeclarations(HostKind.COMPUTER)).id());
         }
         assertEquals(1, ids.size());
     }

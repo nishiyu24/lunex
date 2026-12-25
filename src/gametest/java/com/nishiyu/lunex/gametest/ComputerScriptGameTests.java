@@ -1,12 +1,12 @@
 package com.nishiyu.lunex.gametest;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
 import com.nishiyu.lunex.network.ProgramSync;
-import com.nishiyu.lunex.script.machine.MachineHost;
-import com.nishiyu.lunex.script.machine.MachineScripts;
+import com.nishiyu.lunex.script.computer.ComputerHost;
+import com.nishiyu.lunex.script.computer.ComputerScripts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
@@ -22,18 +22,18 @@ import java.nio.file.Files;
 import java.util.Map;
 
 /**
- * マシンの Lunex Script（PL-6a）。マシンは {@code .cs} のプログラムを {@link MachineHost} で動かす。
+ * コンピューターの Lunex Script（PL-6a）。コンピューターは {@code .cs} のプログラムを {@link ComputerHost} で動かす。
  * <ul>
  *   <li>起動・{@code console.log} が端末に出る・{@code tick} のイベント・自分への {@code net.send}（{@code net_receive}）</li>
  *   <li>チェストの中身を読む・動かす（{@code "self:east"} の対象）、赤石の入力と、プローブからの {@code redstone} のイベント</li>
  *   <li>実行時の誤りは起きた処理だけを止めて端末に出す。検査の誤り・ないプログラム・権限のない名前では動かさない</li>
  *   <li>BE の保存と読み込みで続きから動く（{@code main} をやり直さない）。除去で止まる。{@code shutdown}・{@code reboot}</li>
- *   <li>終わらないループがあっても他のマシンが進む。端末の 1 行の実行と書き出し。拡張 MOD のモジュールの実装</li>
+ *   <li>終わらないループがあっても他のコンピューターが進む。端末の 1 行の実行と書き出し。拡張 MOD のモジュールの実装</li>
  * </ul>
  */
 @GameTestHolder(Lunex.MODID)
 @PrefixGameTestTemplate(false)
-public class MachineScriptGameTests {
+public class ComputerScriptGameTests {
 
     private static final String TEMPLATE = "grid_floor";
     private static final BlockPos POS = new BlockPos(3, 2, 3);
@@ -42,30 +42,30 @@ public class MachineScriptGameTests {
     // 準備
     // ==========================================
 
-    /** マシンを置き、ワークスペースに {@code file} を書いて起動プログラムにする（まだ起動しない）。 */
-    private static SimpleMachineBlockEntity place(GameTestHelper helper, BlockPos pos, String ws, String file, String code) {
-        helper.setBlock(pos, ModRegistries.SIMPLE_MACHINE.get());
-        SimpleMachineBlockEntity m = (SimpleMachineBlockEntity) helper.getBlockEntity(pos);
+    /** コンピューターを置き、ワークスペースに {@code file} を書いて起動プログラムにする（まだ起動しない）。 */
+    private static ComputerBlockEntity place(GameTestHelper helper, BlockPos pos, String ws, String file, String code) {
+        helper.setBlock(pos, ModRegistries.COMPUTER.get());
+        ComputerBlockEntity m = (ComputerBlockEntity) helper.getBlockEntity(pos);
         m.getCore().setWorkspaceId(ws);
         m.getCore().setProgramName(file);
         ProgramSync.save(ws, file, code, null);
         return m;
     }
 
-    private static MachineHost start(GameTestHelper helper, String ws, String code) {
-        SimpleMachineBlockEntity m = place(helper, POS, ws, "startup.cs", code);
-        MachineHost h = m.getCore().script();
-        helper.assertTrue(h != null, "サーバーのマシンにはスクリプトのホストがある");
+    private static ComputerHost start(GameTestHelper helper, String ws, String code) {
+        ComputerBlockEntity m = place(helper, POS, ws, "startup.cs", code);
+        ComputerHost h = m.getCore().script();
+        helper.assertTrue(h != null, "サーバーのコンピューターにはスクリプトのホストがある");
         h.start("");
         return h;
     }
 
-    private static boolean logged(MachineHost h, String text) {
+    private static boolean logged(ComputerHost h, String text) {
         for (String line : h.log()) if (line.contains(text)) return true;
         return false;
     }
 
-    private static int count(MachineHost h, String text) {
+    private static int count(ComputerHost h, String text) {
         int n = 0;
         for (String line : h.log()) if (line.contains(text)) n++;
         return n;
@@ -78,18 +78,18 @@ public class MachineScriptGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void mainRunsAndLogsToTheTerminal(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_mach_");
-        MachineHost h = start(helper, ws, """
-                public class Program : MachineScript {
+        ComputerHost h = start(helper, ws, """
+                public class Program : ComputerScript {
                     public override void Main() {
-                        Machine.SetLabel("gt");
-                        Console.WriteLine("hello " + Machine.GetLabel());
+                        Computer.SetLabel("gt");
+                        Console.WriteLine("hello " + Computer.GetLabel());
                     }
                 }
                 """);
         helper.assertTrue(h.isRunning(), "起動した: " + h.log());
         helper.succeedWhen(() -> {
             helper.assertTrue(logged(h, "hello gt"), "console.log が端末に出る: " + h.log());
-            helper.assertTrue(h.machine().getCore().getMachineLabel().equals("gt"), "ホストの関数がワールドを変える");
+            helper.assertTrue(h.computer().getCore().getComputerLabel().equals("gt"), "ホストの関数がワールドを変える");
             helper.assertTrue(!h.isRunning(), "main が終わり購読もなければ止まる（終わったことを端末に出す）");
         });
     }
@@ -97,8 +97,8 @@ public class MachineScriptGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 80)
     public static void tickAndNetReceiveEventsReachSubscribers(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_mach_");
-        MachineHost h = start(helper, ws, """
-                public class Program : MachineScript {
+        ComputerHost h = start(helper, ws, """
+                public class Program : ComputerScript {
                     public override void Main() {
                         int n = 0;
                         Tick += () => {
@@ -128,8 +128,8 @@ public class MachineScriptGameTests {
         helper.setBlock(POS.east(), Blocks.CHEST);
         ChestBlockEntity chest = (ChestBlockEntity) helper.getBlockEntity(POS.east());
         chest.setItem(0, new ItemStack(Items.COBBLESTONE, 10));
-        MachineHost h = start(helper, ws, """
-                public class Program : MachineScript {
+        ComputerHost h = start(helper, ws, """
+                public class Program : ComputerScript {
                     public override void Main() {
                         Console.WriteLine("size " + Inventory.GetInventorySize("self:east"));
                         Console.WriteLine("count " + Inventory.GetItemCount("self:east", 1));
@@ -155,8 +155,8 @@ public class MachineScriptGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 100)
     public static void probeReportsRedstoneChangesToItsMainframe(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_mach_");
-        SimpleMachineBlockEntity m = place(helper, POS, ws, "startup.cs", """
-                public class Program : MachineScript {
+        ComputerBlockEntity m = place(helper, POS, ws, "startup.cs", """
+                public class Program : ComputerScript {
                     public override void Main() {
                         RedstoneChanged += (side, power) => {
                             if (side == Direction.East) Console.WriteLine($"east {power} {side} {(int)side}");
@@ -169,7 +169,7 @@ public class MachineScriptGameTests {
         GameTestArena.assemble(helper, helper.absolutePos(POS), new BlockPos(0, 0, -2), BlockPos.ZERO, Map.of(new BlockPos(0, 0, -2), ModRegistries.PROBE_BLOCK.get()));
         helper.setBlock(POS.west(), Blocks.REDSTONE_BLOCK);
         BlockPos probePos = POS.north(2);
-        MachineHost h = m.getCore().script();
+        ComputerHost h = m.getCore().script();
         helper.assertTrue(h.start(""), "起動した: " + h.log());
         // プローブが入力の基準を取ってから、東の面に赤石を置く
         helper.runAfterDelay(5, () -> helper.setBlock(probePos.east(), Blocks.REDSTONE_BLOCK));
@@ -187,8 +187,8 @@ public class MachineScriptGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 80)
     public static void aRuntimeErrorStopsOnlyThatTaskAndIsReported(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_mach_");
-        MachineHost h = start(helper, ws, """
-                public class Program : MachineScript {
+        ComputerHost h = start(helper, ws, """
+                public class Program : ComputerScript {
                     public override void Main() {
                         int n = 0;
                         Tick += () => {
@@ -212,8 +212,8 @@ public class MachineScriptGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void programsWithTypeErrorsDoNotStart(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_mach_");
-        MachineHost h = start(helper, ws, """
-                public class Program : MachineScript {
+        ComputerHost h = start(helper, ws, """
+                public class Program : ComputerScript {
                     public override void Main() {
                         int x = "text";
                     }
@@ -228,7 +228,7 @@ public class MachineScriptGameTests {
     public static void commandsNeedTheUpgradeAndFilesStayInTheWorkspace(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_mach_");
         String code = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         var r = Commands.ExecCommand("time query daytime");
                         Console.WriteLine("cmd " + r.Success);
@@ -239,11 +239,11 @@ public class MachineScriptGameTests {
                     }
                 }
                 """;
-        MachineHost h = start(helper, ws, code);
+        ComputerHost h = start(helper, ws, code);
         helper.assertTrue(!h.isRunning(), "コマンドのアップグレードがなければ Commands がない: " + h.log());
         helper.assertTrue(logged(h, "Commands"), "使えない名前を示す: " + h.log());
 
-        h.machine().getCore().persistentData.putBoolean("HasCommandUpgrade", true);
+        h.computer().getCore().persistentData.putBoolean("HasCommandUpgrade", true);
         helper.assertTrue(h.start(""), "アップグレードがあれば動く: " + h.log());
         helper.succeedWhen(() -> {
             helper.assertTrue(logged(h, "cmd True"), "コマンドを実行した: " + h.log());
@@ -260,8 +260,8 @@ public class MachineScriptGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 200)
     public static void savedStateResumesWithoutRerunningMain(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_mach_");
-        MachineHost first = start(helper, ws, """
-                public class Program : MachineScript {
+        ComputerHost first = start(helper, ws, """
+                public class Program : ComputerScript {
                     enum Phase { Counting, Done }
                     // PC-6i: プロパティ・static・初期値での呼び出し
                     static readonly int Goal = Forty();
@@ -292,15 +292,15 @@ public class MachineScriptGameTests {
         var registries = helper.getLevel().registryAccess();
         helper.runAfterDelay(15, () -> {
             helper.assertTrue(first.isRunning() && logged(first, "started") && logged(first, "boot"), "動いている: " + first.log());
-            SimpleMachineBlockEntity old = first.machine();
+            ComputerBlockEntity old = first.computer();
             CompoundTag saved = old.saveWithFullMetadata(registries);
             helper.assertTrue(saved.contains("LunexScript"), "実行状態を NBT に書く");
             helper.setBlock(POS, Blocks.AIR);
             helper.assertTrue(first.isDisposed(), "除去でホストを片付ける");
-            helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
-            SimpleMachineBlockEntity fresh = (SimpleMachineBlockEntity) helper.getBlockEntity(POS);
+            helper.setBlock(POS, ModRegistries.COMPUTER.get());
+            ComputerBlockEntity fresh = (ComputerBlockEntity) helper.getBlockEntity(POS);
             fresh.loadWithComponents(saved, registries);
-            MachineHost second = fresh.getCore().script();
+            ComputerHost second = fresh.getCore().script();
             helper.assertTrue(second != first, "新しいホスト");
             helper.succeedWhen(() -> {
                 helper.assertTrue(second.isRunning(), "続きから動く: " + second.log());
@@ -313,8 +313,8 @@ public class MachineScriptGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void changedProgramsAreNotResumed(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_mach_");
-        MachineHost first = start(helper, ws, """
-                public class Program : MachineScript {
+        ComputerHost first = start(helper, ws, """
+                public class Program : ComputerScript {
                     public override void Main() {
                         Tick += () => { };
                     }
@@ -322,13 +322,13 @@ public class MachineScriptGameTests {
                 """);
         var registries = helper.getLevel().registryAccess();
         helper.runAfterDelay(3, () -> {
-            CompoundTag saved = first.machine().saveWithFullMetadata(registries);
+            CompoundTag saved = first.computer().saveWithFullMetadata(registries);
             helper.setBlock(POS, Blocks.AIR);
-            ProgramSync.save(ws, "startup.cs", "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(\"v2\");\n}\n}\n", null);
-            helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
-            SimpleMachineBlockEntity fresh = (SimpleMachineBlockEntity) helper.getBlockEntity(POS);
+            ProgramSync.save(ws, "startup.cs", "public class Program : ComputerScript {\npublic override void Main() {\n    Console.WriteLine(\"v2\");\n}\n}\n", null);
+            helper.setBlock(POS, ModRegistries.COMPUTER.get());
+            ComputerBlockEntity fresh = (ComputerBlockEntity) helper.getBlockEntity(POS);
             fresh.loadWithComponents(saved, registries);
-            MachineHost second = fresh.getCore().script();
+            ComputerHost second = fresh.getCore().script();
             helper.succeedWhen(() -> {
                 helper.assertTrue(second.hasRejectedState(), "戻せなかった状態を残す: " + second.log());
                 helper.assertTrue(!second.isRunning(), "勝手に main からやり直さない");
@@ -342,15 +342,15 @@ public class MachineScriptGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void shutdownAndRebootFromTheScript(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_mach_");
-        MachineHost h = start(helper, ws, """
-                public class Program : MachineScript {
+        ComputerHost h = start(helper, ws, """
+                public class Program : ComputerScript {
                     public override void Main() {
                         Console.WriteLine("boot");
                         if (!Fs.Exists("rebooted")) {
                             Fs.SaveFile("rebooted", "1");
-                            Machine.Reboot("self");
+                            Computer.Reboot("self");
                         } else {
-                            Machine.Shutdown("self");
+                            Computer.Shutdown("self");
                         }
                     }
                 }
@@ -365,16 +365,16 @@ public class MachineScriptGameTests {
     public static void anEndlessLoopDoesNotStopOtherMachines(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_mach_");
         String ws2 = GameTestArena.workspace(helper, "gt_mach_");
-        MachineHost busy = start(helper, ws, """
-                public class Program : MachineScript {
+        ComputerHost busy = start(helper, ws, """
+                public class Program : ComputerScript {
                     public override void Main() {
                         int i = 0;
                         while (true) { i = i + 1; }
                     }
                 }
                 """);
-        SimpleMachineBlockEntity other = place(helper, POS.east(2), ws2, "startup.cs", """
-                public class Program : MachineScript {
+        ComputerBlockEntity other = place(helper, POS.east(2), ws2, "startup.cs", """
+                public class Program : ComputerScript {
                     public override void Main() {
                         int n = 0;
                         Tick += () => {
@@ -384,12 +384,12 @@ public class MachineScriptGameTests {
                     }
                 }
                 """);
-        MachineHost calm = other.getCore().script();
+        ComputerHost calm = other.getCore().script();
         calm.start("");
         helper.succeedWhen(() -> {
-            helper.assertTrue(logged(calm, "twenty"), "他のマシンが進む: " + calm.log());
-            helper.assertTrue(busy.isRunning(), "ループのマシンも止めずに分けて進める");
-            helper.assertTrue(MachineScripts.activeHosts() >= 2, "動いているマシン");
+            helper.assertTrue(logged(calm, "twenty"), "他のコンピューターが進む: " + calm.log());
+            helper.assertTrue(busy.isRunning(), "ループのコンピューターも止めずに分けて進める");
+            helper.assertTrue(ComputerScripts.activeHosts() >= 2, "動いているコンピューター");
             busy.stop();
         });
     }
@@ -401,29 +401,29 @@ public class MachineScriptGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void consoleLinesRunAndExport(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_mach_");
-        SimpleMachineBlockEntity m = place(helper, POS, ws, "startup.cs", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n");
-        MachineHost h = m.getCore().script();
+        ComputerBlockEntity m = place(helper, POS, ws, "startup.cs", "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n");
+        ComputerHost h = m.getCore().script();
         helper.assertTrue(h.execute("1 + 2"), "式の行: " + h.log());
-        helper.assertTrue(h.execute("Machine.SetLabel(\"from-console\")"), "文の行: " + h.log());
+        helper.assertTrue(h.execute("Computer.SetLabel(\"from-console\")"), "文の行: " + h.log());
         helper.assertTrue(!h.execute("int x = ;"), "誤りのある行は動かさない");
         helper.assertTrue(h.execute("int a = 1;"), "変数の宣言");
         helper.assertTrue(!h.execute("a"), "変数は次の行に残らない");
         helper.assertTrue(h.execute("Console.WriteLine(GtAddon.Ping(\"x\"))"), "拡張 MOD の関数: " + h.log());
         helper.succeedWhen(() -> {
             helper.assertTrue(logged(h, "3"), "式の値を出す: " + h.log());
-            helper.assertTrue(m.getCore().getMachineLabel().equals("from-console"), "文を動かす");
+            helper.assertTrue(m.getCore().getComputerLabel().equals("from-console"), "文を動かす");
             helper.assertTrue(logged(h, "pong:x"), "拡張 MOD のモジュールが持つ実装: " + h.log());
             helper.assertTrue(h.consoleCount() == 0, "終わった行は片付ける");
             String exported = h.exportProgram();
-            helper.assertTrue(exported.startsWith("public class Program : MachineScript {\n    public override void Main() {") && exported.contains("Machine.SetLabel(\"from-console\");"), "書き出し: " + exported);
+            helper.assertTrue(exported.startsWith("public class Program : ComputerScript {\n    public override void Main() {") && exported.contains("Computer.SetLabel(\"from-console\");"), "書き出し: " + exported);
         });
     }
 
     @GameTest(template = TEMPLATE, timeoutTicks = 40)
     public static void removingTheMachineStopsItsProgram(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_mach_");
-        MachineHost h = start(helper, ws, """
-                public class Program : MachineScript {
+        ComputerHost h = start(helper, ws, """
+                public class Program : ComputerScript {
                     public override void Main() {
                         Tick += () => { };
                     }

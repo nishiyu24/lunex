@@ -3,12 +3,12 @@ package com.nishiyu.lunex.network.web;
 import java.util.Locale;
 
 /**
- * エディタのページの種別（マシンのページとエンティティのページ）。WebSocket のセッションが保持し、
+ * エディタのページの種別（コンピューターのページとエンティティのページ）。WebSocket のセッションが保持し、
  * 補完と検査のホスト（{@code EditorSession.Kind}）と、結び付ける対象を選ぶ。
  */
 public enum VmKind {
-    /** シンプルマシン・メインフレーム（Lunex Script のホスト {@code machine}）。 */
-    MACHINE,
+    /** コンピューター・メインフレーム（Lunex Script のホスト {@code machine}）。 */
+    COMPUTER,
     /** BioMob（個別プログラム {@code mob} と共有 AI {@code ai}）。 */
     ENTITY;
 

@@ -8,7 +8,7 @@ import java.util.function.Supplier;
 
 import static com.nishiyu.lunex.common.registry.ModRegistries.SCRIPT_MODULES;
 import static com.nishiyu.lunex.script.lang.decl.HostKind.AI;
-import static com.nishiyu.lunex.script.lang.decl.HostKind.MACHINE;
+import static com.nishiyu.lunex.script.lang.decl.HostKind.COMPUTER;
 import static com.nishiyu.lunex.script.lang.decl.HostKind.MOB;
 import static com.nishiyu.lunex.script.lang.decl.HostKind.SCREEN;
 import static com.nishiyu.lunex.script.lang.decl.Permission.CHAT;
@@ -42,7 +42,7 @@ public final class ScriptModules {
     // ==========================================
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> TYPES = register("types", () ->
-            ScriptModuleSpec.builder(MACHINE, MOB, AI, SCREEN)
+            ScriptModuleSpec.builder(COMPUTER, MOB, AI, SCREEN)
                     .describe("方向と、位置・アイテムの形", "Directions and the shapes of positions and items")
                     .enumType("Direction", "方向（Direction.Up など）。C# の enum で、値は宣言の順に 0 から",
                             "A direction (Direction.Up etc.). A C# enum; values start at 0 in declaration order")
@@ -71,11 +71,11 @@ public final class ScriptModules {
                     .build());
 
     // ==========================================
-    // マシン
+    // コンピューター
     // ==========================================
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> SYSTEM = register("system", () ->
-            ScriptModuleSpec.builder(MACHINE, MOB)
+            ScriptModuleSpec.builder(COMPUTER, MOB)
                     .describe("チャット・時刻・天気・近くのプレイヤー", "Chat, time, weather and nearby players")
                     .namespace("Server")
                     .function("Chat", "void (string message)").doc("システムメッセージとしてチャットを送信します。", "Sends a chat message as a system broadcast.")
@@ -105,9 +105,9 @@ public final class ScriptModules {
                     .block("{text} が JSON として正しい", "{text} is valid JSON")
                     .build());
 
-    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> MACHINE_EVENTS = register("machine_events", () ->
-            ScriptModuleSpec.builder(MACHINE)
-                    .describe("マシンのイベント", "Machine events")
+    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> COMPUTER_EVENTS = register("computer_events", () ->
+            ScriptModuleSpec.builder(COMPUTER)
+                    .describe("コンピューターのイベント", "Computer events")
                     .event("Tick", "").doc("毎 tick 呼ばれる", "Called every tick")
                     .block("tick が進んだとき", "when a tick passes")
                     .event("NetReceive", "string senderIp, int port, string data").doc("LAN からメッセージを受信したときに呼ばれます。", "Called when a message is received from the LAN.")
@@ -118,8 +118,8 @@ public final class ScriptModules {
                     .block("{playerName} の画面から {endpoint} への要求が届いたとき", "when the screen of {playerName} requests {endpoint}")
                     .build());
 
-    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> MACHINE_CHAT = register("machine_chat", () ->
-            ScriptModuleSpec.builder(MACHINE).permission(CHAT)
+    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> COMPUTER_CHAT = register("computer_chat", () ->
+            ScriptModuleSpec.builder(COMPUTER).permission(CHAT)
                     .describe("近くの人のチャット（権限 chat が要る）", "Chat from nearby players (needs the chat permission)")
                     .event("ChatReceived", "string player, string message")
                     .doc("近くの人が、サーバーの設定で決めた記号（既定は !）で始まる発言をしたときに呼ばれます。message に記号は入りません。",
@@ -128,12 +128,12 @@ public final class ScriptModules {
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> RADIO = register("radio", () ->
-            ScriptModuleSpec.builder(MACHINE, MOB)
-                    .describe("近くのマシンとモブの無線", "Radio between nearby machines and mobs")
+            ScriptModuleSpec.builder(COMPUTER, MOB)
+                    .describe("近くのコンピューターとモブの無線", "Radio between nearby computers and mobs")
                     .namespace("Radio")
                     .function("Send", "bool (string channel, string data)")
-                    .doc("同じディメンションの 64 ブロック以内で channel を聞いているマシンとモブへ、次の tick に data（1024 文字まで）を届けます。1 tick に送れるのは 8 件までで、超えると false です。true でも、だれかに届いたとは限りません。",
-                            "Sends data (up to 1024 characters) to the machines and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.")
+                    .doc("同じディメンションの 64 ブロック以内で channel を聞いているコンピューターとモブへ、次の tick に data（1024 文字まで）を届けます。1 tick に送れるのは 8 件までで、超えると false です。true でも、だれかに届いたとは限りません。",
+                            "Sends data (up to 1024 characters) to the computers and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.")
                     .block("無線 {channel} へ {data} を送る", "send {data} on radio channel {channel}")
                     .function("Listen", "void (string channel)")
                     .doc("無線の channel（合言葉。64 文字まで）を聞き始めます。届いたものは RadioReceived で受けます。16 個まで聞けます。",
@@ -148,38 +148,38 @@ public final class ScriptModules {
                     .block("無線 {channel} に {data} が届いたとき", "when {data} arrives on radio channel {channel}")
                     .build());
 
-    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> MACHINE_API = register("machine", () ->
-            ScriptModuleSpec.builder(MACHINE)
-                    .describe("マシンの操作", "Operating machines")
-                    .namespace("Machine")
+    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> COMPUTER_API = register("computer", () ->
+            ScriptModuleSpec.builder(COMPUTER)
+                    .describe("コンピューターの操作", "Operating computers")
+                    .namespace("Computer")
                     .function("Dig", "bool (string target)").doc("このデバイス（または指定方向）の先のブロックを破壊します。", "Breaks the block in front of this device (or in the given direction).")
                     .block("{target} の先のブロックを壊す", "break the block in front of {target}")
                     .function("Place", "bool (string target, int slot)").doc("このデバイス（または指定方向）の先へブロックを設置します。", "Places a block in front of this device (or in the given direction).")
                     .block("{target} の先にスロット {slot} のブロックを置く", "place the block from slot {slot} in front of {target}")
-                    .function("GetBootProgram", "string ()").doc("マシンの再起動時に実行されるデフォルトのプログラム名を取得します。", "Returns the name of the default program run when the machine reboots.")
+                    .function("GetBootProgram", "string ()").doc("コンピューターの再起動時に実行されるデフォルトのプログラム名を取得します。", "Returns the name of the default program run when the computer reboots.")
                     .block("起動時に動かすプログラムの名前", "name of the boot program")
-                    .function("SetBootProgram", "void (string programName)").doc("マシンの再起動時に実行されるデフォルトのプログラム名を設定します。", "Sets the name of the default program run when the machine reboots.")
+                    .function("SetBootProgram", "void (string programName)").doc("コンピューターの再起動時に実行されるデフォルトのプログラム名を設定します。", "Sets the name of the default program run when the computer reboots.")
                     .block("起動時に動かすプログラムを {programName} にする", "set the boot program to {programName}")
-                    .function("GetEnergy", "double (string target)").doc("指定したデバイス(マシン)の現在のエネルギー（電力）残量を取得します。", "Returns the remaining energy (power) of the given device (machine).")
+                    .function("GetEnergy", "double (string target)").doc("指定したデバイス(コンピューター)の現在のエネルギー（電力）残量を取得します。", "Returns the remaining energy (power) of the given device (computer).")
                     .block("{target} のエネルギー", "energy of {target}")
                     .function("GetItemCount", "int (string target, int slot)").doc("インベントリスロットに入っているアイテムの個数を取得します。", "Returns the number of items in an inventory slot.")
                     .block("{target} のスロット {slot} の個数", "item count in slot {slot} of {target}")
                     .function("GetItemName", "string (string target, int slot)").doc("インベントリスロットに入っているアイテムの名前（ID）を取得します。", "Returns the name (ID) of the item in an inventory slot.")
                     .block("{target} のスロット {slot} のアイテムの ID", "item ID in slot {slot} of {target}")
-                    .function("GetLabel", "string ()").doc("マシンに設定されているラベル(名前)を取得します。", "Returns the label (name) set on the machine.")
-                    .block("このマシンの名前", "name of this machine")
-                    .function("SetLabel", "void (string label)").doc("マシンにラベル(名前)を設定します。", "Sets the label (name) of the machine.")
-                    .block("このマシンの名前を {label} にする", "set the name of this machine to {label}")
-                    .function("Reboot", "bool (string target, string? programName = null)").doc("指定したマシン（省略時は自身）を再起動します。起動するプログラム名を指定可能です。", "Reboots the given machine (itself when omitted). The program to start can be given.")
+                    .function("GetLabel", "string ()").doc("コンピューターに設定されているラベル(名前)を取得します。", "Returns the label (name) set on the computer.")
+                    .block("このコンピューターの名前", "name of this computer")
+                    .function("SetLabel", "void (string label)").doc("コンピューターにラベル(名前)を設定します。", "Sets the label (name) of the computer.")
+                    .block("このコンピューターの名前を {label} にする", "set the name of this computer to {label}")
+                    .function("Reboot", "bool (string target, string? programName = null)").doc("指定したコンピューター（省略時は自身）を再起動します。起動するプログラム名を指定可能です。", "Reboots the given computer (itself when omitted). The program to start can be given.")
                     .block("{target} を再起動する", "reboot {target}")
-                    .function("RunRemoteProgram", "bool (string target, string programName)").doc("指定したネットワーク上のマシンで、登録済みのプログラムを遠隔実行(強制起動)させます。", "Remotely runs (force-starts) a registered program on a machine on the network.")
+                    .function("RunRemoteProgram", "bool (string target, string programName)").doc("指定したネットワーク上のコンピューターで、登録済みのプログラムを遠隔実行(強制起動)させます。", "Remotely runs (force-starts) a registered program on a computer on the network.")
                     .block("{target} でプログラム {programName} を動かす", "run program {programName} on {target}")
-                    .function("Shutdown", "bool (string target)").doc("指定したマシン（省略時は自身）のプログラムを終了し、電源を落とします。", "Stops the program of the given machine (itself when omitted) and powers it off.")
+                    .function("Shutdown", "bool (string target)").doc("指定したコンピューター（省略時は自身）のプログラムを終了し、電源を落とします。", "Stops the program of the given computer (itself when omitted) and powers it off.")
                     .block("{target} の電源を切る", "shut down {target}")
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> INVENTORY = register("inventory", () ->
-            ScriptModuleSpec.builder(MACHINE)
+            ScriptModuleSpec.builder(COMPUTER)
                     .describe("インベントリの操作", "Operating inventories")
                     .alias("ItemSlot", "{ string Id; int Slot; int Count; }", "インベントリのスロット 1 つの中身", "The contents of one inventory slot")
                     .namespace("Inventory")
@@ -199,16 +199,16 @@ public final class ScriptModules {
                     .block("{target} にあるアイテムの一覧", "list of items in {target}")
                     .function("MoveItem", "bool (string target, int fromSlot, int toSlot, int amount)").doc("ターゲットのインベントリ内でアイテムを指定したスロット間で移動させます。", "Moves items between specified slots within the target's inventory.")
                     .block("{target} の中でスロット {fromSlot} から {toSlot} へ {amount} 個動かす", "in {target}, move {amount} from slot {fromSlot} to slot {toSlot}")
-                    .function("PullItem", "bool (string target, int targetSlot, int amount)").doc("ターゲットのインベントリからマシンへアイテムを搬入(Pull)します。", "Pulls items from the target's inventory into the machine.")
+                    .function("PullItem", "bool (string target, int targetSlot, int amount)").doc("ターゲットのインベントリからコンピューターへアイテムを搬入(Pull)します。", "Pulls items from the target's inventory into the computer.")
                     .block("{target} のスロット {targetSlot} から {amount} 個を取り込む", "pull {amount} from slot {targetSlot} of {target}")
-                    .function("PushItem", "bool (string target, int machineSlot, int amount)").doc("マシンのスロットからターゲットのインベントリへアイテムを搬出(Push)します。", "Pushes items from the machine's slot to the target's inventory.")
-                    .block("スロット {machineSlot} から {amount} 個を {target} へ送る", "push {amount} from slot {machineSlot} to {target}")
+                    .function("PushItem", "bool (string target, int computerSlot, int amount)").doc("コンピューターのスロットからターゲットのインベントリへアイテムを搬出(Push)します。", "Pushes items from the computer's slot to the target's inventory.")
+                    .block("スロット {computerSlot} から {amount} 個を {target} へ送る", "push {amount} from slot {computerSlot} to {target}")
                     .function("SearchItem", "ItemSlot[] (string target, string itemName)").doc("指定したアイテム名に一致するアイテムをインベントリ内から検索し、合致したスロット情報等のリストを返します。", "Searches the inventory for an item matching the specified name and returns a list of matching slot information.")
                     .block("{target} にある {itemName} のスロットの一覧", "slots of {target} that hold {itemName}")
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> DATABASE = register("database", () ->
-            ScriptModuleSpec.builder(MACHINE)
+            ScriptModuleSpec.builder(COMPUTER)
                     .describe("データベースの容量とプログラム", "Database capacity and programs")
                     .alias("ResourceInfo", "{ double Amount; double Capacity; }", "リソースの量と容量", "The amount and capacity of a resource")
                     .namespace("Database")
@@ -233,20 +233,20 @@ public final class ScriptModules {
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> NET = register("net", () ->
-            ScriptModuleSpec.builder(MACHINE)
+            ScriptModuleSpec.builder(COMPUTER)
                     .describe("ゲーム内のネットワーク", "The in-game network")
                     .alias("DeviceInfo", "{ string Ip; string Type; string Tag; }", "ネットワークの機器 1 つ", "One device on the network")
                     .namespace("Net")
                     .function("GetIp", "string ()").doc("現在のIPアドレスを取得します。", "Returns the current IP address.")
-                    .block("このマシンの IP アドレス", "IP address of this machine")
+                    .block("このコンピューターの IP アドレス", "IP address of this computer")
                     .function("GetSubnet", "string ()").doc("現在のサブネットマスクを取得します。", "Returns the current subnet mask.")
-                    .block("このマシンのサブネットマスク", "subnet mask of this machine")
+                    .block("このコンピューターのサブネットマスク", "subnet mask of this computer")
                     .function("GetGateway", "string ()").doc("現在のデフォルトゲートウェイを取得します。", "Returns the current default gateway.")
-                    .block("このマシンのゲートウェイ", "gateway of this machine")
+                    .block("このコンピューターのゲートウェイ", "gateway of this computer")
                     .function("SetConfig", "bool (string ip, string subnet, string gateway)").doc("ネットワーク設定を行います。", "Configures the network settings.")
                     .block("IP を {ip}、サブネットを {subnet}、ゲートウェイを {gateway} にする", "set the IP to {ip}, subnet to {subnet}, gateway to {gateway}")
                     .function("SetTag", "bool (string tag)").doc("このデバイスにネットワークタグを設定します。（検索用）", "Sets a network tag on this device (for lookups).")
-                    .block("このマシンのネットワークタグを {tag} にする", "set the network tag of this machine to {tag}")
+                    .block("このコンピューターのネットワークタグを {tag} にする", "set the network tag of this computer to {tag}")
                     .function("GetIPsByTag", "string[] (string tag)").doc("指定したネットワークタグのIP一覧を取得します。", "Returns the IPs that have the given network tag.")
                     .block("タグが {tag} の機器の IP の一覧", "IPs of devices tagged {tag}")
                     .function("GetIPsByType", "string[] (string type)").doc("指定したブロックタイプのIP一覧を取得します。", "Returns the IPs of the given block type.")
@@ -260,7 +260,7 @@ public final class ScriptModules {
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> PRINTER = register("printer", () ->
-            ScriptModuleSpec.builder(MACHINE)
+            ScriptModuleSpec.builder(COMPUTER)
                     .describe("印刷機", "Printers")
                     .namespace("Printer")
                     .function("PrintBook", "bool (string target, string title, string content)").doc("本を印刷します。", "Prints a book.")
@@ -270,7 +270,7 @@ public final class ScriptModules {
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> PROBE = register("probe", () ->
-            ScriptModuleSpec.builder(MACHINE).requires(MainframeConstants.FEATURE_PROBE)
+            ScriptModuleSpec.builder(COMPUTER).requires(MainframeConstants.FEATURE_PROBE)
                     .describe("プローブ（隣のブロックとレッドストーン）", "Probes (neighbouring blocks and redstone)")
                     .namespace("Probe")
                     .function("GetBlockName", "string (string target, Direction face)").doc("指定した面に隣接するブロックのID(名前)を取得します。", "Returns the ID (name) of the block next to the given face.")
@@ -296,10 +296,10 @@ public final class ScriptModules {
                     .build());
 
     /** アドバンスドマシンの工程。 */
-    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> PROCESS = register("process", com.nishiyu.lunex.script.machine.ProcessNatives::spec);
+    public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> PROCESS = register("process", com.nishiyu.lunex.script.computer.ProcessNatives::spec);
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> ROUTER = register("router", () ->
-            ScriptModuleSpec.builder(MACHINE).requires(MainframeConstants.FEATURE_ROUTER)
+            ScriptModuleSpec.builder(COMPUTER).requires(MainframeConstants.FEATURE_ROUTER)
                     .describe("ルーター（DNS・DHCP・転送・記録）", "Routers (DNS, DHCP, forwarding, logs)")
                     .alias("PacketLog", "{ string SrcIp; string DestIp; int Port; string Data; double Time; }",
                             "ルーターが中継したパケットの記録", "A packet relayed by a router")
@@ -329,7 +329,7 @@ public final class ScriptModules {
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> SCREEN_API = register("screen", () ->
-            ScriptModuleSpec.builder(MACHINE).requires(MainframeConstants.FEATURE_SCREEN)
+            ScriptModuleSpec.builder(COMPUTER).requires(MainframeConstants.FEATURE_SCREEN)
                     .describe("スクリーンへの描画", "Drawing on screens")
                     .namespace("Screen")
                     .function("GetWidth", "int (string target)").doc("このスクリーンの横幅（ピクセル数）を取得します。", "Returns the width of this screen in pixels.")
@@ -353,7 +353,7 @@ public final class ScriptModules {
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> SPEAKER = register("speaker", () ->
-            ScriptModuleSpec.builder(MACHINE).requires(MainframeConstants.FEATURE_SPEAKER)
+            ScriptModuleSpec.builder(COMPUTER).requires(MainframeConstants.FEATURE_SPEAKER)
                     .describe("スピーカー", "Speakers")
                     .namespace("Speaker")
                     .function("PlaySound", "bool (string target, string soundEventId, double pitch)").doc("このスピーカーからMinecraftのサウンドを再生します。", "Plays a Minecraft sound from this speaker.")
@@ -363,7 +363,7 @@ public final class ScriptModules {
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> COMMANDS = register("commands", () ->
-            ScriptModuleSpec.builder(MACHINE).permission(COMMAND)
+            ScriptModuleSpec.builder(COMPUTER).permission(COMMAND)
                     .describe("サーバーのコマンド（権限 command が要る）", "Server commands (needs the command permission)")
                     .alias("CommandResult", "{ bool Success; string[] Output; }", "コマンドの成否と出力", "Whether a command succeeded and its output")
                     .namespace("Commands")
@@ -372,8 +372,8 @@ public final class ScriptModules {
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> FS = register("fs", () ->
-            ScriptModuleSpec.builder(MACHINE).permission(FILE)
-                    .describe("マシンのファイル（権限 file が要る）", "Machine files (needs the file permission)")
+            ScriptModuleSpec.builder(COMPUTER).permission(FILE)
+                    .describe("コンピューターのファイル（権限 file が要る）", "Computer files (needs the file permission)")
                     .namespace("Fs")
                     .function("ReadFile", "string? (string path)")
                     .doc("ファイル全体を文字列で読む（ない、UTF-8 の文字として読めない、4 MiB を超えるなら null）。JSON は Json.Parse で読む",
@@ -395,7 +395,7 @@ public final class ScriptModules {
                     .build());
 
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> HTTP = register("http", () ->
-            ScriptModuleSpec.builder(MACHINE).permission(NETWORK)
+            ScriptModuleSpec.builder(COMPUTER).permission(NETWORK)
                     .describe("ゲームの外への HTTP（権限 network が要る）", "HTTP outside the game (needs the network permission)")
                     .alias("HttpResponse", "{ bool Ok; int Status; string Body; string Error; }",
                             "HTTP の応答。通信の失敗は Ok が false で Error に理由", "An HTTP response; on failure Ok is false and Error says why")
@@ -573,14 +573,14 @@ public final class ScriptModules {
                     .describe("スクリーンのクライアント側", "The client side of screens")
                     .topLevel()
                     .function("Fetch", "Task<string> (string endpoint)")
-                    .doc("サーバーのマシンへ要求を送り、応答の文字列を待てる Task を返す", "Sends a request to the server machine and returns a task for the response text")
-                    .block("{endpoint} に問い合わせたマシンの応答", "answer of the machine to {endpoint}")
+                    .doc("サーバーのコンピューターへ要求を送り、応答の文字列を待てる Task を返す", "Sends a request to the server computer and returns a task for the response text")
+                    .block("{endpoint} に問い合わせたコンピューターの応答", "answer of the computer to {endpoint}")
                     .event("ScreenAction", "string name, string value")
                     .doc("画面の操作（ボタンなど）。name は操作の名前、value はその値を文字にしたもの",
                             "A screen action (a button etc.). name is the action, value is its value as text")
                             .block("画面で {name} が値 {value} で操作されたとき", "when {name} is used on the screen with value {value}")
                     .event("ServerEvent", "string name, string json")
-                    .doc("マシンの Screen.BroadcastEvent で届いたイベント", "An event sent by the machine with Screen.BroadcastEvent")
-                    .block("マシンからイベント {name} が中身 {json} で届いたとき", "when event {name} arrives from the machine with {json}")
+                    .doc("コンピューターの Screen.BroadcastEvent で届いたイベント", "An event sent by the computer with Screen.BroadcastEvent")
+                    .block("コンピューターからイベント {name} が中身 {json} で届いたとき", "when event {name} arrives from the computer with {json}")
                     .build());
 }

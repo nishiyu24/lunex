@@ -2,7 +2,7 @@ package com.nishiyu.lunex.machine.menu;
 
 import com.nishiyu.lunex.common.block.DatabaseBlockEntity;
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.MainframeOverviewActionC2SPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -43,12 +43,12 @@ public final class MainframePanels {
 
     public static class MachineUIExtension extends AbstractRightPanel {
 
-        private final SimpleMachineBlockEntity machineEntity;
+        private final ComputerBlockEntity computerEntity;
         private Button toggleButton;
 
         public MachineUIExtension(BlockPos pos, BlockEntity be) {
             super(pos, be);
-            this.machineEntity = (SimpleMachineBlockEntity) be;
+            this.computerEntity = (ComputerBlockEntity) be;
             this.maxScroll = 120; // 描画コンテンツに合わせたスクロール幅
 
             this.initWidgets();
@@ -61,7 +61,7 @@ public final class MainframePanels {
 
         private void initWidgets() {
             this.toggleButton = Button.builder(Component.literal("Loading..."), btn -> {
-                        boolean currentlyRunning = machineEntity.getCore() != null && machineEntity.getCore().isRunning();
+                        boolean currentlyRunning = computerEntity.getCore() != null && computerEntity.getCore().isRunning();
 
                         String action = currentlyRunning ? "stop_vm" : "start_vm";
 
@@ -69,8 +69,8 @@ public final class MainframePanels {
                         PacketDistributor.sendToServer(new MainframeOverviewActionC2SPacket(pos, action, ""));
 
                         // クライアント側での即時反映
-                        if (machineEntity.getCore() != null) {
-                            machineEntity.getCore().clientRunning = !currentlyRunning;
+                        if (computerEntity.getCore() != null) {
+                            computerEntity.getCore().clientRunning = !currentlyRunning;
                             updateButtonState();
                         }
                     })
@@ -83,14 +83,14 @@ public final class MainframePanels {
         }
 
         private void updateButtonState() {
-            if (machineEntity.getCore() == null) {
+            if (computerEntity.getCore() == null) {
                 this.toggleButton.active = false;
                 this.toggleButton.setMessage(Component.literal("VM Unavailable"));
                 return;
             }
 
             this.toggleButton.active = true;
-            if (machineEntity.getCore().isRunning()) {
+            if (computerEntity.getCore().isRunning()) {
                 this.toggleButton.setMessage(Component.literal("Stop VM"));
             } else {
                 this.toggleButton.setMessage(Component.literal("Start VM"));
@@ -107,15 +107,15 @@ public final class MainframePanels {
             graphics.drawString(font, "Target: Mainframe Core", startX + 10, startY + 10, 0xFFD4D4D4);
             graphics.drawString(font, "Pos: " + pos.toShortString(), startX + 10, startY + 22, 0xFF4EC9B0);
 
-            String label = machineEntity.getMachineLabel();
+            String label = computerEntity.getComputerLabel();
             if (label == null || label.isEmpty()) label = "Unnamed Machine";
             graphics.drawString(font, "Label: " + label, startX + 10, startY + 40, 0xFFFFFFFF);
 
-            String programName = machineEntity.getProgramName();
+            String programName = computerEntity.getProgramName();
             if (programName == null || programName.isEmpty()) programName = "None";
             graphics.drawString(font, "Program: " + programName, startX + 10, startY + 55, 0xFFFFFFFF);
 
-            boolean isRunning = machineEntity.getCore() != null && machineEntity.getCore().isRunning();
+            boolean isRunning = computerEntity.getCore() != null && computerEntity.getCore().isRunning();
             graphics.drawString(font, "Status: " + (isRunning ? "§aRUNNING" : "§cSTOPPED"), startX + 10, startY + 70, 0xFFFFFF);
         }
     }
@@ -136,7 +136,7 @@ public final class MainframePanels {
         protected void renderContent(GuiGraphics graphics, int startX, int startY, int width, int height, int mouseX, int mouseY, float partialTick) {
             var font = Minecraft.getInstance().font;
 
-            if (!(be instanceof SimpleMachineBlockEntity master)) return;
+            if (!(be instanceof ComputerBlockEntity master)) return;
 
             // ★修正: getCore() 経由で NBT データを取得
             String tag = master.getCore().persistentData.getString("MainframeNetworkTag");
@@ -201,7 +201,7 @@ public final class MainframePanels {
             if (be instanceof DatabaseBlockEntity db && db.getLevel() != null && db.getMasterPos() != null) {
                 Level level = db.getLevel();
                 BlockEntity masterBe = level.getBlockEntity(db.getMasterPos());
-                if (masterBe instanceof SimpleMachineBlockEntity master) {
+                if (masterBe instanceof ComputerBlockEntity master) {
                     // ★修正: getCore() 経由でリソース情報にアクセス
                     long maxItem = master.getCore().resourceCapacities.getOrDefault("item", 0L);
                     long usedItem = master.getCore().resourceUsages.getOrDefault("item", 0L);
@@ -270,7 +270,7 @@ public final class MainframePanels {
                 String filter = screen.getPersistentData().getString("ScreenFilter");
                 int count = 0;
 
-                if (screen.mainframeMasterPos != null && level.getBlockEntity(screen.mainframeMasterPos) instanceof SimpleMachineBlockEntity master) {
+                if (screen.mainframeMasterPos != null && level.getBlockEntity(screen.mainframeMasterPos) instanceof ComputerBlockEntity master) {
                     boolean isNbtFilter = filter.startsWith("{") && filter.endsWith("}");
                     String searchStr = isNbtFilter ? filter.substring(1, filter.length() - 1) : filter;
                     IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, master.getBlockPos(), null);
@@ -293,7 +293,7 @@ public final class MainframePanels {
                 }
                 graphics.drawString(font, "Found: " + count, startX + 5, startY + 125, 0x00E5FF);
             } else {
-                if (screen.mainframeMasterPos != null && level.getBlockEntity(screen.mainframeMasterPos) instanceof SimpleMachineBlockEntity master) {
+                if (screen.mainframeMasterPos != null && level.getBlockEntity(screen.mainframeMasterPos) instanceof ComputerBlockEntity master) {
                     // ★修正: getCore() 経由でリソース情報を取得
                     long maxItem = master.getCore().resourceCapacities.getOrDefault("item", 0L);
                     long usedItem = master.getCore().resourceUsages.getOrDefault("item", 0L);

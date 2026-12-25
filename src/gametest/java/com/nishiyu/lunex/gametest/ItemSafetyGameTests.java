@@ -3,12 +3,11 @@ package com.nishiyu.lunex.gametest;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.DatabaseBlockEntity;
 import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.MainframeOverviewActionC2SPacket;
-import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.SimpleMachineActionC2SPacket;
-import com.nishiyu.lunex.script.machine.MachineHost;
+import com.nishiyu.lunex.script.computer.ComputerHost;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -70,10 +69,10 @@ public class ItemSafetyGameTests {
     // ==========================================
 
     /** 中心がデータベースの 3×3×3 を組み立て、西にチェストを置く。 */
-    private static SimpleMachineBlockEntity mainframe(GameTestHelper helper, Map<BlockPos, Block> parts) {
+    private static ComputerBlockEntity mainframe(GameTestHelper helper, Map<BlockPos, Block> parts) {
         Map<BlockPos, Block> all = new LinkedHashMap<>(parts);
         all.putIfAbsent(CENTER, ModRegistries.DATABASE_BLOCK.get());
-        SimpleMachineBlockEntity m = GameTestArena.assemble(helper, helper.absolutePos(MASTER), MIN, MAX, all);
+        ComputerBlockEntity m = GameTestArena.assemble(helper, helper.absolutePos(MASTER), MIN, MAX, all);
         helper.setBlock(CHEST, Blocks.CHEST);
         m.getCore().setWorkspaceId(GameTestArena.workspace(helper, "gt_items_"));
         m.getCore().setProgramName("startup.cs");
@@ -92,10 +91,10 @@ public class ItemSafetyGameTests {
     }
 
     /** {@code Main} の中身を動かし、終わったら続ける。プログラムの誤りは、その場で試験の失敗にする。 */
-    private static void program(GameTestHelper helper, SimpleMachineBlockEntity m, String body, Runnable then) {
-        String code = "public class Program : MachineScript {\n    public override void Main() {\n" + body.indent(8) + "        Console.WriteLine(\"done\");\n    }\n}\n";
+    private static void program(GameTestHelper helper, ComputerBlockEntity m, String body, Runnable then) {
+        String code = "public class Program : ComputerScript {\n    public override void Main() {\n" + body.indent(8) + "        Console.WriteLine(\"done\");\n    }\n}\n";
         ProgramSync.save(m.getCore().getWorkspaceId(), "startup.cs", code, null);
-        MachineHost h = m.getCore().script();
+        ComputerHost h = m.getCore().script();
         h.clearLog();
         helper.assertTrue(h.start(""), "起動した: " + h.log());
         helper.runAfterDelay(3, () -> {
@@ -107,18 +106,18 @@ public class ItemSafetyGameTests {
     /** チェストの中身を、すべて倉庫へ入れる。 */
     private static final String PULL_ALL = "for (int i = 1; i <= 27; i++) Inventory.PullItem(\"self:west\", i, 64);\n";
 
-    private static void overview(TestPlayer p, SimpleMachineBlockEntity m, BlockPos part, String action, String payload) {
+    private static void overview(TestPlayer p, ComputerBlockEntity m, BlockPos part, String action, String payload) {
         p.send(new MainframeOverviewActionC2SPacket(m.getBlockPos().offset(part), action, payload));
     }
 
     /** 親機の画面を開いた人。 */
-    private static TestPlayer operator(GameTestHelper helper, SimpleMachineBlockEntity m) {
+    private static TestPlayer operator(GameTestHelper helper, ComputerBlockEntity m) {
         TestPlayer p = TestPlayer.join(helper, Vec3.atBottomCenterOf(helper.absolutePos(MASTER.south(2))));
         p.use(m.getBlockPos());
         return p;
     }
 
-    private static void recipe(TestPlayer p, SimpleMachineBlockEntity m, BlockPos crafter, String... slots) {
+    private static void recipe(TestPlayer p, ComputerBlockEntity m, BlockPos crafter, String... slots) {
         for (int i = 0; i < slots.length; i++) if (!slots[i].isEmpty()) overview(p, m, crafter, "set_crafter_recipe", i + ":minecraft:" + slots[i]);
     }
 
@@ -172,7 +171,7 @@ public class ItemSafetyGameTests {
         if (be instanceof DatabaseBlockEntity db) {
             stored(db).forEach((stack, n) -> add(level, out, stack, n));
             unreadable(out, db.getUnreadableCount());
-        } else if (be instanceof SimpleMachineBlockEntity m) {
+        } else if (be instanceof ComputerBlockEntity m) {
             for (ItemStack s : m.mainframeStorage.getStacks()) add(level, out, s, s.getCount());
             unreadable(out, m.mainframeStorage.getUnreadableItems());
         } else if (be instanceof Container c) for (int i = 0; i < c.getContainerSize(); i++) add(level, out, c.getItem(i), c.getItem(i).getCount());
@@ -218,7 +217,7 @@ public class ItemSafetyGameTests {
         helper.fail(diff.toString());
     }
 
-    private static long count(SimpleMachineBlockEntity m, net.minecraft.world.item.Item item) {
+    private static long count(ComputerBlockEntity m, net.minecraft.world.item.Item item) {
         return m.mainframeStorage.getStacks().stream().filter(s -> s.is(item)).mapToLong(ItemStack::getCount).sum();
     }
 
@@ -234,7 +233,7 @@ public class ItemSafetyGameTests {
     /** 名前・耐久・エンチャントの付いたものが、最後の 1 個まで同じ物で戻る。 */
     @GameTest(template = TEMPLATE)
     public static void theLastItemKeepsItsNameAndEnchantments(GameTestHelper helper) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of());
+        ComputerBlockEntity m = mainframe(helper, Map.of());
         outsideDatabase(helper);
         chest(helper, treasure(helper.getLevel()), named(new ItemStack(Items.STONE, 3), "Relic"));
         Map<String, Long> before = census(helper);
@@ -252,7 +251,7 @@ public class ItemSafetyGameTests {
     /** 入れた個数が違っても、同じアイテムは 1 つの項目になる。 */
     @GameTest(template = TEMPLATE)
     public static void theSameItemSharesOneEntry(GameTestHelper helper) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of());
+        ComputerBlockEntity m = mainframe(helper, Map.of());
         outsideDatabase(helper);
         chest(helper, named(new ItemStack(Items.STONE, 6), "Relic"));
         Map<String, Long> before = census(helper);
@@ -276,7 +275,7 @@ public class ItemSafetyGameTests {
         BlockPos center = MASTER.offset(CENTER);
         helper.setBlock(center, ModRegistries.DATABASE_BLOCK.get());
         ((DatabaseBlockEntity) helper.getBlockEntity(center)).loadWithComponents(snbt("{DatabaseStacks:[{Slot:0,Count:30L,Item:{id:\"gone_mod:gear\",count:1}},{Slot:1,Count:9L,Item:{id:\"minecraft:dirt\",count:1}}]}"), registries);
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of());
+        ComputerBlockEntity m = mainframe(helper, Map.of());
         DatabaseBlockEntity db = helper.getBlockEntity(center);
         helper.assertTrue(count(m, Items.DIRT) == 9 && db.getUnreadableCount() == 30, "読めるものだけが倉庫へ移る: " + census(helper));
         var sent = db.getUpdateTag(registries);
@@ -312,7 +311,7 @@ public class ItemSafetyGameTests {
         ChunkPos chunk = GameTestArena.farChunk(helper);
         BlockPos pos = new BlockPos(chunk.getMinBlockX() + 6, 0, chunk.getMinBlockZ() + 6), beside = pos.west(2);
         level.setChunkForced(chunk.x, chunk.z, true);
-        SimpleMachineBlockEntity m = GameTestArena.assemble(helper, pos, MIN, MAX, Map.of(CENTER, ModRegistries.DATABASE_BLOCK.get()));
+        ComputerBlockEntity m = GameTestArena.assemble(helper, pos, MIN, MAX, Map.of(CENTER, ModRegistries.DATABASE_BLOCK.get()));
         for (ItemStack s : List.of(new ItemStack(Items.DIRT, 5), treasure(level), new ItemStack(Items.EGG, 3))) m.mainframeStorage.insert(s, false);
         level.setBlockAndUpdate(beside, ModRegistries.DATABASE_BLOCK.get().defaultBlockState());
         DatabaseBlockEntity db = (DatabaseBlockEntity) level.getBlockEntity(beside);
@@ -332,9 +331,9 @@ public class ItemSafetyGameTests {
                 })
                 .thenWaitUntil(() -> helper.assertTrue(m.isRemoved() && db.isRemoved(), "アンロードされた"))
                 .thenExecute(() -> level.setChunkForced(chunk.x, chunk.z, true))
-                .thenWaitUntil(() -> helper.assertTrue(level.getBlockEntity(pos) instanceof SimpleMachineBlockEntity next && next != m && next.isStructureReady(), "読み直した"))
+                .thenWaitUntil(() -> helper.assertTrue(level.getBlockEntity(pos) instanceof ComputerBlockEntity next && next != m && next.isStructureReady(), "読み直した"))
                 .thenExecute(() -> {
-                    SimpleMachineBlockEntity next = (SimpleMachineBlockEntity) level.getBlockEntity(pos);
+                    ComputerBlockEntity next = (ComputerBlockEntity) level.getBlockEntity(pos);
                     String now = next.mainframeStorage.getStacks() + " " + contentsOf(level, next) + " " + contentsOf(level, level.getBlockEntity(beside));
                     helper.assertTrue(now.equals(before.getFirst()), "同じ中身: " + before.getFirst() + " → " + now);
                     helper.assertTrue(next.mainframeStorage.getStackInSlot(0).isEmpty() && next.mainframeStorage.getStackInSlot(2).is(Items.EGG), "空いた番号も同じ: " + now);
@@ -356,7 +355,7 @@ public class ItemSafetyGameTests {
     /** プログラムの出し入れと自動クラフトを、乱数で並べる。原木 1 本は板 4 枚と数えて、種類ごとの合計が合う。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 600)
     public static void randomProgramsAndCraftsKeepEveryTotal(GameTestHelper helper) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.CRAFTER));
+        ComputerBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.CRAFTER));
         outsideDatabase(helper);
         chest(helper, new ItemStack(Items.OAK_LOG, 64), named(new ItemStack(Items.OAK_LOG, 9), "Relic"), treasure(helper.getLevel()), new ItemStack(Items.ENDER_PEARL, 16),
                 new ItemStack(Items.DIRT, 64), new ItemStack(Items.DIRT, 30), new ItemStack(Items.DIAMOND_SWORD), new ItemStack(Items.EGG, 16));
@@ -365,7 +364,7 @@ public class ItemSafetyGameTests {
         randomRound(helper, m, p, new java.util.Random(20261224), inPlanks(census(helper)), 0);
     }
 
-    private static void randomRound(GameTestHelper helper, SimpleMachineBlockEntity m, TestPlayer p, java.util.Random random, Map<String, Long> before, int round) {
+    private static void randomRound(GameTestHelper helper, ComputerBlockEntity m, TestPlayer p, java.util.Random random, Map<String, Long> before, int round) {
         if (round == 12) {
             helper.assertTrue(census(helper).getOrDefault("oak_planks", 0L) > 8, "クラフトもしている: " + census(helper));
             helper.succeed();
@@ -400,18 +399,17 @@ public class ItemSafetyGameTests {
     /** {@code /tidy} だけが番号を詰める。 */
     @GameTest(template = TEMPLATE)
     public static void slotsMoveOnlyWhenTidied(GameTestHelper helper) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of());
+        ComputerBlockEntity m = mainframe(helper, Map.of());
         chest(helper, new ItemStack(Items.DIRT, 10), new ItemStack(Items.EGG, 16), new ItemStack(Items.EGG, 7), new ItemStack(Items.DIAMOND, 5));
         Map<String, Long> before = census(helper);
         program(helper, m, PULL_ALL + """
                 Inventory.PushItem("self:west", 1, 64);
                 Inventory.PushItem("self:west", 2, 10);
-                Console.WriteLine($"left {Machine.GetItemCount("self:west", 1)}");
+                Console.WriteLine($"left {Computer.GetItemCount("self:west", 1)}");
                 """, () -> {
             helper.assertTrue(m.mainframeStorage.getStacks().stream().map(ItemStack::getCount).toList().equals(List.of(0, 6, 7, 5)), "番号はそのまま: " + m.mainframeStorage.getStacks());
             TestPlayer p = operator(helper, m);
-            p.send(new SimpleMachineActionC2SPacket(m.getBlockPos(), "terminal", "", ""));
-            p.send(new SimpleMachineActionC2SPacket(m.getBlockPos(), "tidy", "", ""));
+            OperationSamples.Scene.type(p, m.getBlockPos(), "/tidy");
             helper.assertTrue(m.mainframeStorage.getStacks().stream().map(ItemStack::getCount).toList().equals(List.of(13, 5)), "詰めて、まとめる: " + m.mainframeStorage.getStacks());
             assertSame(helper, before, "整頓");
             helper.succeed();
@@ -421,7 +419,7 @@ public class ItemSafetyGameTests {
     /** 全体画面の Shift クリックで、入る分だけが倉庫へ移る。 */
     @GameTest(template = TEMPLATE)
     public static void shiftClickMovesOnlyWhatFits(GameTestHelper helper) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of());
+        ComputerBlockEntity m = mainframe(helper, Map.of());
         fill(m, 10);
         TestPlayer p = operator(helper, m);
         p.player.getInventory().setItem(9, new ItemStack(Items.DIAMOND, 64));
@@ -436,7 +434,7 @@ public class ItemSafetyGameTests {
     public static void clearingTheRecipeKeepsTheCraftersItems(GameTestHelper helper) {
         helper.setBlock(MASTER.offset(TOP), Blocks.CRAFTER);
         ((Container) helper.getBlockEntity(MASTER.offset(TOP))).setItem(4, new ItemStack(Items.GOLD_INGOT, 9));
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.CRAFTER));
+        ComputerBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.CRAFTER));
         Map<String, Long> before = census(helper);
         TestPlayer p = operator(helper, m);
         recipe(p, m, TOP, "oak_log");
@@ -449,7 +447,7 @@ public class ItemSafetyGameTests {
     /** 板 3 と棒 2 のつるはしで、ダイヤが減らない。 */
     @GameTest(template = TEMPLATE)
     public static void craftingTakesOnlyItsIngredients(GameTestHelper helper) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.CRAFTER));
+        ComputerBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.CRAFTER));
         chest(helper, new ItemStack(Items.OAK_PLANKS, 3), new ItemStack(Items.STICK, 2), new ItemStack(Items.DIAMOND, 5));
         program(helper, m, PULL_ALL, () -> {
             TestPlayer p = operator(helper, m);
@@ -464,7 +462,7 @@ public class ItemSafetyGameTests {
     /** 中身のあるシュルカーボックスを染めても、中身が残る。バケツも戻る。 */
     @GameTest(template = TEMPLATE)
     public static void craftingKeepsContentsAndReturnsBuckets(GameTestHelper helper) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.CRAFTER, EAST_FACE, Blocks.CRAFTER));
+        ComputerBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.CRAFTER, EAST_FACE, Blocks.CRAFTER));
         ItemStack box = new ItemStack(Items.SHULKER_BOX);
         box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.NETHERITE_INGOT, 7))));
         ItemStack milk = new ItemStack(Items.MILK_BUCKET);
@@ -485,7 +483,7 @@ public class ItemSafetyGameTests {
     /** 結果の置き場所がなければ、作らない。足元にも落とさない。 */
     @GameTest(template = TEMPLATE)
     public static void craftingWaitsForRoom(GameTestHelper helper) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.CRAFTER));
+        ComputerBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.CRAFTER));
         chest(helper, new ItemStack(Items.OAK_LOG, 1));
         program(helper, m, PULL_ALL, () -> {
             fill(m, 0);
@@ -499,7 +497,7 @@ public class ItemSafetyGameTests {
     }
 
     /** 倉庫を、残り {@code room} 個まで丸石で埋める（多いので、ここだけ直接入れる）。 */
-    private static void fill(SimpleMachineBlockEntity m, int room) {
+    private static void fill(ComputerBlockEntity m, int room) {
         int left = m.mainframeStorage.getCapacity() - m.mainframeStorage.getTotalItems() - room;
         for (; left > 0; left -= 64) m.mainframeStorage.insert(new ItemStack(Items.COBBLESTONE, Math.min(64, left)), false);
     }
@@ -507,7 +505,7 @@ public class ItemSafetyGameTests {
     /** 精錬の途中で対象を変えても、組み立てを解いても、始めた 1 個が残る。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 200)
     public static void smeltingDoesNotSwallowItsInput(GameTestHelper helper) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.FURNACE, EAST_FACE, Blocks.FURNACE));
+        ComputerBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.FURNACE, EAST_FACE, Blocks.FURNACE));
         chest(helper, new ItemStack(Items.RAW_IRON, 2), new ItemStack(Items.RAW_GOLD, 2));
         m.energyStorage.receiveEnergy(5000, false);
         Map<String, Long> before = census(helper);
@@ -532,7 +530,7 @@ public class ItemSafetyGameTests {
     /** 前の版で焼いている途中だった素材（もう取り出してある）が、倉庫に戻る。2 台が同じ 1 個を焼かない。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 600)
     public static void smeltingEndsWithOneResultPerInput(GameTestHelper helper) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.FURNACE, EAST_FACE, Blocks.FURNACE));
+        ComputerBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.FURNACE, EAST_FACE, Blocks.FURNACE));
         m.energyStorage.receiveEnergy(100000, false);
         TestPlayer p = operator(helper, m);
         for (BlockPos f : List.of(TOP, EAST_FACE)) {
@@ -559,7 +557,7 @@ public class ItemSafetyGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 200)
     public static void aProbeTakesOnlyWhatFits(GameTestHelper helper) {
         BlockPos probe = new BlockPos(0, 1, -1);
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of(probe, ModRegistries.PROBE_BLOCK.get()));
+        ComputerBlockEntity m = mainframe(helper, Map.of(probe, ModRegistries.PROBE_BLOCK.get()));
         fill(m, 10);
         BlockPos beside = MASTER.offset(probe).west();
         helper.setBlock(beside, Blocks.CHEST);
@@ -582,7 +580,7 @@ public class ItemSafetyGameTests {
 
     /** 中身の入ったデータベース。いろいろな壊し方で、中身が残る。 */
     private static void breakDatabase(GameTestHelper helper, boolean assembled, Consumer<BlockPos> destroy) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of());
+        ComputerBlockEntity m = mainframe(helper, Map.of());
         if (!assembled) outsideDatabase(helper);
         chest(helper, treasure(helper.getLevel()), new ItemStack(Items.DIRT, 40), named(new ItemStack(Items.STONE, 3), "Relic"));
         Map<String, Long> before = census(helper);
@@ -647,7 +645,7 @@ public class ItemSafetyGameTests {
         for (BlockPos p : List.of(TOP, EAST_FACE)) helper.setBlock(MASTER.offset(p), p.equals(TOP) ? Blocks.CRAFTER : Blocks.FURNACE);
         ((Container) helper.getBlockEntity(MASTER.offset(TOP))).setItem(4, new ItemStack(Items.GOLD_INGOT, 9));
         ((Container) helper.getBlockEntity(MASTER.offset(EAST_FACE))).setItem(1, new ItemStack(Items.COAL, 12));
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.CRAFTER, EAST_FACE, Blocks.FURNACE));
+        ComputerBlockEntity m = mainframe(helper, Map.of(TOP, Blocks.CRAFTER, EAST_FACE, Blocks.FURNACE));
         Map<String, Long> before = census(helper);
         helper.assertTrue(before.getOrDefault("gold_ingot", 0L) == 9 && before.getOrDefault("coal", 0L) == 12, "中身を数えている: " + before);
         TestPlayer p = breaker(helper, new ItemStack(Items.IRON_PICKAXE), false);
@@ -662,12 +660,12 @@ public class ItemSafetyGameTests {
     /** 倉庫から置いたブロックが、中身と名前を保つ。 */
     @GameTest(template = TEMPLATE)
     public static void placedBlocksKeepTheirContents(GameTestHelper helper) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of());
+        ComputerBlockEntity m = mainframe(helper, Map.of());
         ItemStack box = named(new ItemStack(Items.SHULKER_BOX), "Vault");
         box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.NETHERITE_INGOT, 7))));
         chest(helper, box);
         m.energyStorage.receiveEnergy(5000, false);
-        program(helper, m, PULL_ALL + "Console.WriteLine($\"place {Machine.Place(\"self:south\", 1)}\");\n", () -> {
+        program(helper, m, PULL_ALL + "Console.WriteLine($\"place {Computer.Place(\"self:south\", 1)}\");\n", () -> {
             helper.assertTrue(helper.getBlockState(OUTSIDE).is(Blocks.SHULKER_BOX), "置けた: " + m.getCore().script().log());
             Container placed = (Container) helper.getBlockEntity(OUTSIDE);
             helper.assertTrue(placed.getItem(0).is(Items.NETHERITE_INGOT) && placed.getItem(0).getCount() == 7, "中身: " + placed.getItem(0));
@@ -707,7 +705,7 @@ public class ItemSafetyGameTests {
     /** 満杯のメインフレームを解体しても、データベースに収まり、あふれて散らばらない。 */
     @GameTest(template = TEMPLATE)
     public static void aFullMainframeFitsBackIntoItsDatabase(GameTestHelper helper) {
-        SimpleMachineBlockEntity m = mainframe(helper, Map.of());
+        ComputerBlockEntity m = mainframe(helper, Map.of());
         fill(m, 0);
         Map<String, Long> before = census(helper);
         m.disassembleMainframe();

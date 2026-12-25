@@ -30,11 +30,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class ScriptMemberTest {
 
     private static final ScriptLedger LEDGER = ScriptLedger.fromRegistries();
-    private static final Declarations MACHINE = LedgerDeclarations.of(HostKind.MACHINE);
+    private static final Declarations COMPUTER = LedgerDeclarations.of(HostKind.COMPUTER);
     private static final Declarations AI = LedgerDeclarations.of(HostKind.AI);
 
     private static String program(String members, String body) {
-        return "public class Program : MachineScript {\n" + members + "\npublic override void Main() {\n" + body + "\n}\n}\n";
+        return "public class Program : ComputerScript {\n" + members + "\npublic override void Main() {\n" + body + "\n}\n}\n";
     }
 
     // ==========================================
@@ -90,7 +90,7 @@ class ScriptMemberTest {
         List<String> wrong = new ArrayList<>();
         cases.forEach((row, want) -> {
             String[] parts = row.split("@@", -1);
-            LunexScript.Analysis a = LunexScript.analyze(program(parts[0].trim(), parts[1].trim()), MACHINE);
+            LunexScript.Analysis a = LunexScript.analyze(program(parts[0].trim(), parts[1].trim()), COMPUTER);
             List<String> got = new ArrayList<>();
             for (Diagnostic d : a.diagnostics()) got.add(d.code().id() + ":" + a.syntax().source().slice(d.span()));
             if (!String.join("|", got).equals(want)) wrong.add(row + "\n    " + got + "（期待: " + want + "）");
@@ -179,8 +179,8 @@ class ScriptMemberTest {
         String text = program("public int A { get; private set; } = 1;\nstatic int B => 2;\nrecord W(int X) { public W F() => this; }", "this.A = B; Console.WriteLine(this.A);");
         for (int i = 0; i <= text.length(); i++) {
             String part = text.substring(0, i);
-            assertDoesNotThrow(() -> LunexScript.analyze(part, MACHINE), part);
-            assertDoesNotThrow(() -> Completion.complete(new Source("p", part), part.length(), MACHINE), part);
+            assertDoesNotThrow(() -> LunexScript.analyze(part, COMPUTER), part);
+            assertDoesNotThrow(() -> Completion.complete(new Source("p", part), part.length(), COMPUTER), part);
         }
     }
 
@@ -189,7 +189,7 @@ class ScriptMemberTest {
     // ==========================================
 
     private static final String COUNTER = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 static int total = Start();
                 static int Start() => 100;
                 static readonly List<string> Names = ["a"];
@@ -245,7 +245,7 @@ class ScriptMemberTest {
     void aHeavyPropertyIsSuspendedByTheBudgetAndResumes() {
         Limits small = Limits.DEFAULT.withTaskBudget(500).withInstanceBudget(2_000).withTickBudget(10_000);
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     int steps;
                     int Slow => Spin(3000) + 1;
                     int Spin(int n) { for (int i = 0; i < n; i++) this.steps++; return steps; }
@@ -266,7 +266,7 @@ class ScriptMemberTest {
     /** 初期値の計算が長すぎる・失敗するなら、Main を始めずに誤りになる（ホストの起動の誤りになる）。 */
     @Test
     void initializersThatFailOrRunTooLongStopTheStart() {
-        String endless = "public class Program : MachineScript {\nint n = Loop();\nstatic int Loop() { while (true) { } }\npublic override void Main() { }\n}\n";
+        String endless = "public class Program : ComputerScript {\nint n = Loop();\nstatic int Loop() { while (true) { } }\npublic override void Main() { }\n}\n";
         ScriptErrorCheck.fails("sync_budget", endless);
         ScriptErrorCheck.fails("invalid_number", program("int n = int.Parse(\"x\");", ""));
         ScriptErrorCheck.fails("exception", program("int n = Bad();\nstatic int Bad() => throw new InvalidOperationException(\"no\");", ""));
@@ -303,15 +303,15 @@ class ScriptMemberTest {
     void completionAfterThisOffersInstanceMembersOnly() {
         String members = "int count; const int K = 1; static int S; int P { get; } int Q => 1; static int T => 1; void Go() { } static void St() { }\n"
                 + "record W(int X) { public int F() => this.|; }";
-        List<String> inMain = labels(program(members.replace("|", "X"), "int local = 1;\nthis.|"), MACHINE);
+        List<String> inMain = labels(program(members.replace("|", "X"), "int local = 1;\nthis.|"), COMPUTER);
         for (String s : List.of("count", "P", "Q", "Go", "Wait")) assertTrue(inMain.contains(s), s + " " + inMain);
         for (String s : List.of("K", "S", "T", "St", "local", "W", "Console", "if", "int", "this")) assertFalse(inMain.contains(s), s + " " + inMain);
-        assertEquals(List.of("F", "X"), labels(program(members, ""), MACHINE).stream().filter(s -> s.length() == 1).sorted().toList(), "record の中は record の項目");
-        assertEquals(List.of(), labels(program("int n; static void F() { this.| }", ""), MACHINE), "static の中では何も出さない");
-        assertEquals(List.of(), labels(program("int n; int m = this.|;", ""), MACHINE), "初期値の中では何も出さない");
+        assertEquals(List.of("F", "X"), labels(program(members, ""), COMPUTER).stream().filter(s -> s.length() == 1).sorted().toList(), "record の中は record の項目");
+        assertEquals(List.of(), labels(program("int n; static void F() { this.| }", ""), COMPUTER), "static の中では何も出さない");
+        assertEquals(List.of(), labels(program("int n; int m = this.|;", ""), COMPUTER), "初期値の中では何も出さない");
         // 名前だけの補完では、式のプロパティを値の型で見せる
         String text = program("int Total => 1;", "Tot");
-        Completion.Item item = Completion.complete(new Source("p", text), text.indexOf("Tot\n") + 3, MACHINE).items().stream()
+        Completion.Item item = Completion.complete(new Source("p", text), text.indexOf("Tot\n") + 3, COMPUTER).items().stream()
                 .filter(i -> i.label().equals("Total")).findFirst().orElseThrow();
         assertEquals("int", item.detail());
         assertEquals(Completion.ItemKind.PROPERTY, item.kind());
@@ -321,17 +321,17 @@ class ScriptMemberTest {
     void hoverShowsTheValueType() {
         String text = program("int Total => 1;\nstring Name { get; set; } = \"\";", "Console.WriteLine(this.Total + Name);");
         for (String[] c : new String[][]{{"Total + ", "int", "Total"}, {"Name)", "string", "Name"}, {"Total =>", "int", "Total"}}) {
-            Hover.Info i = Hover.at(new Source("p", text), text.indexOf(c[0]), MACHINE);
+            Hover.Info i = Hover.at(new Source("p", text), text.indexOf(c[0]), COMPUTER);
             assertNotNull(i, c[0]);
             assertEquals(c[1], i.type(), c[0]);
             assertEquals("PROPERTY", i.kind());
             assertEquals(c[2], text.substring(i.span().start(), i.span().end()));
         }
-        assertNull(Hover.at(new Source("p", text), text.indexOf("this.Total"), MACHINE), "this の上には出さない");
+        assertNull(Hover.at(new Source("p", text), text.indexOf("this.Total"), COMPUTER), "this の上には出さない");
     }
 
     private static final String SHOP = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 int Stock { get; set; } = 3;
                 int Half => this.Stock / 2;
 
@@ -356,38 +356,38 @@ class ScriptMemberTest {
 
     @Test
     void renamingAMemberKeepsThisAndLeavesLocalsAlone() {
-        LunexScript.Analysis a = LunexScript.analyze(SHOP, MACHINE);
+        LunexScript.Analysis a = LunexScript.analyze(SHOP, COMPUTER);
         assertEquals(List.of(), a.diagnostics());
         BlockTree tree = BlockTree.of(a.syntax());
         String want = SHOP.replace("int Stock {", "int Left {").replace("this.Stock", "this.Left");
         for (int occurrence : new int[]{0, 1, 3}) { // 宣言・式のプロパティの中・Main の中の this.Stock
-            Refactor.Result r = Refactor.rename(tree, a.check(), MACHINE, find(tree, "Stock", occurrence), "Left");
+            Refactor.Result r = Refactor.rename(tree, a.check(), COMPUTER, find(tree, "Stock", occurrence), "Left");
             assertTrue(r.ok(), r.reason() + r.detail());
             assertEquals(want, r.text(), "" + occurrence);
         }
-        assertEquals(SHOP.replace("Half", "Part"), Refactor.rename(tree, a.check(), MACHINE, find(tree, "Half", 0), "Part").text());
+        assertEquals(SHOP.replace("Half", "Part"), Refactor.rename(tree, a.check(), COMPUTER, find(tree, "Half", 0), "Part").text());
         assertEquals(SHOP.replace("int Price)", "int Cost)").replace("Price = this.Price", "Cost = this.Cost"),
-                Refactor.rename(tree, a.check(), MACHINE, find(tree, "Price", 0), "Cost").text());
+                Refactor.rename(tree, a.check(), COMPUTER, find(tree, "Price", 0), "Cost").text());
     }
 
     @Test
     void statementsUsingThisCanBeExtracted() {
-        LunexScript.Analysis a = LunexScript.analyze(SHOP, MACHINE);
+        LunexScript.Analysis a = LunexScript.analyze(SHOP, COMPUTER);
         BlockTree tree = BlockTree.of(a.syntax());
         BlockTree.StmtList main = null;
         for (int i = 0; i < tree.size(); i++) {
             if (tree.node(i) instanceof Ast.FunctionDecl f && f.name.name.equals("Main")) main = tree.list(tree.id(f.body) + ":body");
         }
-        Refactor.Result r = Refactor.extract(tree, a.check(), MACHINE, main.ref(), 1, 2, "Restock");
+        Refactor.Result r = Refactor.extract(tree, a.check(), COMPUTER, main.ref(), 1, 2, "Restock");
         assertTrue(r.ok(), r.reason() + r.detail());
         assertTrue(r.text().contains("void Restock(int Stock) {\n        this.Stock = Stock + Half;\n        Console.WriteLine(this.Half);\n    }"), r.text());
         // 初期値のラムダからは static のメソッドにする
         String lambda = program("Action hook = () => { Console.WriteLine(1); Console.WriteLine(2); };", "hook();");
-        LunexScript.Analysis b = LunexScript.analyze(lambda, MACHINE);
+        LunexScript.Analysis b = LunexScript.analyze(lambda, COMPUTER);
         BlockTree t = BlockTree.of(b.syntax());
         String list = null;
         for (int i = 0; i < t.size(); i++) if (t.node(i) instanceof Ast.Lambda l) list = t.id(l.body) + ":body";
-        Refactor.Result s = Refactor.extract(t, b.check(), MACHINE, list, 0, 0, "Say");
+        Refactor.Result s = Refactor.extract(t, b.check(), COMPUTER, list, 0, 0, "Say");
         assertTrue(s.ok(), s.reason() + s.detail());
         assertTrue(s.text().contains("static void Say()"), s.text());
     }
@@ -399,12 +399,12 @@ class ScriptMemberTest {
                 public int Open { get; private set; }
                 static int Half => 2;
                 string? Name { get; set; }""", "this.Open = this.Count;");
-        LunexScript.Analysis a = LunexScript.analyze(text, MACHINE);
+        LunexScript.Analysis a = LunexScript.analyze(text, COMPUTER);
         assertEquals(List.of(), a.diagnostics());
         BlockTree tree = BlockTree.of(a.syntax());
         Map<String, String> ja = new LinkedHashMap<>();
         Map<String, String> en = new LinkedHashMap<>();
-        collect(BlockView.build(tree, a.check(), LEDGER.blockForms(LEDGER.full(HostKind.MACHINE))), text, ja, en);
+        collect(BlockView.build(tree, a.check(), LEDGER.blockForms(LEDGER.full(HostKind.COMPUTER))), text, ja, en);
         assertEquals("プロパティ Count（int）（読むだけ）を [5] で作る", ja.get("int Count { get; } = 5;"));
         assertEquals("property Count (int) (read only) starting at [5]", en.get("int Count { get; } = 5;"));
         assertEquals("public プロパティ Open（int）（set は private）を作る", ja.get("public int Open { get; private set; }"));

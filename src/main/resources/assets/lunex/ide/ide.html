@@ -18,6 +18,7 @@ button[disabled] { opacity: 0.45; }
 #name { font-weight: bold; margin-left: 4px; white-space: nowrap; }
 #host { color: #9aa0aa; margin-right: 8px; white-space: nowrap; }
 #top .space { flex: 1; }
+#top button { white-space: nowrap; flex-shrink: 0; }
 #modes { display: flex; } #modes button { border-radius: 0; }
 
 #banner { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #4d3f1c; color: #ffe9b0; }
@@ -143,6 +144,14 @@ button[disabled] { opacity: 0.45; }
 #ghost-block { opacity: 0.85; width: max-content; transform-origin: 0 0; }
 #ghost-tip { display: inline-block; margin-top: 4px; background: #17181a; color: #e4e6ea; border: 1px solid #4a4d55; border-radius: 4px; padding: 1px 8px; white-space: nowrap; }
 #ghost-tip.bad { color: #ff8f8f; border-color: #ff6b6b; }
+/* 小さい画面で、コンピューターの OS の大きさのまま使うとき（ファイルの名前は、左の一覧でも分かる） */
+@media (max-width: 800px) {
+  #host { display: none; }
+  #name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #top { gap: 4px; }
+  #top button { font-size: 12px; padding: 3px 6px; }
+  #side { width: 170px; }
+}
 </style>
 </head>
 <body>
@@ -151,7 +160,7 @@ button[disabled] { opacity: 0.45; }
   <button id="save" class="main"></button><button id="undo"></button><button id="redo"></button>
   <span class="space"></span>
   <span id="modes" class="hidden"><button id="mode-text"></button><button id="mode-both"></button><button id="mode-blocks"></button></span>
-  <button id="browser"></button><button id="delete"></button><button id="close"></button>
+  <button id="browser"></button><button id="delete"></button><button id="widen"></button><button id="close"></button>
 </div>
 <div id="banner" class="hidden"><span id="banner-text"></span><button id="banner-yes"></button><button id="banner-no"></button></div>
 <div id="body">

@@ -3,7 +3,7 @@ package com.nishiyu.lunex.machine.frame;
 import com.nishiyu.lunex.common.block.DatabaseBlockEntity;
 import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.util.LoadedChunks;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -35,14 +35,14 @@ public final class MainframeActionProviders {
     private MainframeActionProviders() {
     }
 
-    public static class MachineActionProvider implements IMainframeActionProvider<SimpleMachineBlockEntity> {
+    public static class MachineActionProvider implements IMainframeActionProvider<ComputerBlockEntity> {
         @Override
         public Set<String> actions() {
             return Set.of("start_vm", "stop_vm");
         }
 
         @Override
-        public boolean handleAction(String action, String payload, SimpleMachineBlockEntity be, Level level, ServerPlayer player) {
+        public boolean handleAction(String action, String payload, ComputerBlockEntity be, Level level, ServerPlayer player) {
             if (be.getCore() == null) return false;
 
             if ("start_vm".equals(action)) {
@@ -57,14 +57,14 @@ public final class MainframeActionProviders {
         }
     }
 
-    public static class SimpleMachineActionProvider implements IMainframeActionProvider<SimpleMachineBlockEntity> {
+    public static class ComputerActionProvider implements IMainframeActionProvider<ComputerBlockEntity> {
         @Override
         public Set<String> actions() {
             return Set.of("storage_click", "storage_insert", "set_mainframe_tag");
         }
 
         @Override
-        public boolean handleAction(String action, String payload, SimpleMachineBlockEntity machine, Level level, ServerPlayer player) {
+        public boolean handleAction(String action, String payload, ComputerBlockEntity computer, Level level, ServerPlayer player) {
 
             // 既存アイテムへのクリック操作（出庫・追加）
             if ("storage_click".equals(action)) {
@@ -74,7 +74,7 @@ public final class MainframeActionProviders {
                         int index = Integer.parseInt(parts[0]);
                         int button = Integer.parseInt(parts[1]);
                         ItemStack carried = player.containerMenu.getCarried();
-                        MainframeStorage handler = machine.mainframeStorage;
+                        MainframeStorage handler = computer.mainframeStorage;
 
                         if (index >= 0 && index < handler.getStacks().size()) {
                             ItemStack target = handler.getStacks().get(index);
@@ -93,7 +93,7 @@ public final class MainframeActionProviders {
                             }
                         }
                         player.containerMenu.broadcastChanges();
-                        machine.setChanged();
+                        computer.setChanged();
                     } catch (Exception ignored) {}
                 }
                 return true;
@@ -104,7 +104,7 @@ public final class MainframeActionProviders {
                 try {
                     int button = Integer.parseInt(payload);
                     ItemStack carried = player.containerMenu.getCarried();
-                    MainframeStorage handler = machine.mainframeStorage;
+                    MainframeStorage handler = computer.mainframeStorage;
 
                     if (!carried.isEmpty()) {
                         int insertAmount = (button == 0) ? carried.getCount() : 1;
@@ -113,7 +113,7 @@ public final class MainframeActionProviders {
                         carried.shrink(insertAmount - remainder.getCount());
                         player.containerMenu.setCarried(carried.isEmpty() ? ItemStack.EMPTY : carried);
                         player.containerMenu.broadcastChanges();
-                        machine.setChanged();
+                        computer.setChanged();
                     }
                 } catch (Exception ignored) {}
                 return true;
@@ -122,10 +122,10 @@ public final class MainframeActionProviders {
             // タグ名の変更
             if ("set_mainframe_tag".equals(action)) {
                 // ★修正: getCore() 経由に変更
-                machine.getCore().persistentData.putString("MainframeNetworkTag", payload);
-                machine.setChanged();
-                level.sendBlockUpdated(machine.getBlockPos(), machine.getBlockState(), machine.getBlockState(), 3);
-                com.nishiyu.lunex.network.mcnet.MCNetUtil.triggerNetworkUpdate(level, machine.getBlockPos());
+                computer.getCore().persistentData.putString("MainframeNetworkTag", payload);
+                computer.setChanged();
+                level.sendBlockUpdated(computer.getBlockPos(), computer.getBlockState(), computer.getBlockState(), 3);
+                com.nishiyu.lunex.network.mcnet.MCNetUtil.triggerNetworkUpdate(level, computer.getBlockPos());
                 return true;
             }
 
@@ -255,7 +255,7 @@ public final class MainframeActionProviders {
                 case "force_craft":
                     if (be instanceof MainframeAdapterBlockEntity adapter && adapter.getMasterPos() != null) {
                         BlockEntity masterBe = LoadedChunks.blockEntity(level, adapter.getMasterPos());
-                        if (masterBe instanceof com.nishiyu.lunex.common.block.SimpleMachineBlockEntity master) {
+                        if (masterBe instanceof com.nishiyu.lunex.common.block.ComputerBlockEntity master) {
                             com.nishiyu.lunex.machine.frame.MainframeExtensions.IMainframeExtension ext = master.getExtension(ResourceLocation.parse("lunex:crafter"));
                             if (ext instanceof com.nishiyu.lunex.machine.frame.MainframeExtensions.CrafterExtension crafterExt) {
                                 crafterExt.forceCraft(master, adapter, level);

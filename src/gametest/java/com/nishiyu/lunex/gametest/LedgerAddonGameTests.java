@@ -69,7 +69,7 @@ public class LedgerAddonGameTests {
         ScriptLedger ledger = ScriptLedger.fromRegistries();
         helper.assertTrue(ledger.validate().isEmpty(), "台帳の検証: " + ledger.validate());
         helper.assertTrue(ledger.warnings().isEmpty(), "拡張 MOD のノードもすべて Lunex Script に出る: " + ledger.warnings());
-        for (HostKind host : List.of(HostKind.MACHINE, HostKind.MOB)) {
+        for (HostKind host : List.of(HostKind.COMPUTER, HostKind.MOB)) {
             boolean listed = ledger.catalog(ledger.full(host)).stream().anyMatch(c -> c.qualified().equals("GtAddon.Ping"));
             helper.assertTrue(listed, host.id() + " の補完に GtAddon.Ping");
         }

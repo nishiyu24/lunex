@@ -1,7 +1,7 @@
 {
   "variants": {
     "": {
-      "model": "lunex:block/compressed_machine"
+      "model": "lunex:block/machine"
     }
   }
 }

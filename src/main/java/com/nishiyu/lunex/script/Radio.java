@@ -24,10 +24,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * マシンと個別プログラムの無線 {@code Radio}（PH-4。DESIGN_PLAN.md B5.13）。
+ * コンピューターと個別プログラムの無線 {@code Radio}（PH-4。DESIGN_PLAN.md B5.13）。
  *
  * <p>送ったものは溜めておき、次の tick にスクリプトを進める前に（{@link #flush}）、同じワールドの {@link #RANGE} ブロック以内で、その合言葉を
- * 聞いているプログラムへ渡す。どの順番でマシンとモブを進めても、届くのは必ず次の tick になる。溜めたものは保存しない。
+ * 聞いているプログラムへ渡す。どの順番でコンピューターとモブを進めても、届くのは必ず次の tick になる。溜めたものは保存しない。
  *
  * <p>1 tick の作業量は、溜める数・受け取る数の上限で抑える。スレッドは主スレッドだけ。
  */
@@ -55,7 +55,7 @@ public final class Radio {
     static final String EVENT = "RadioReceived";
     private static final String TAG = "Radio";
 
-    /** 無線を使うもの（マシン・モブ）。 */
+    /** 無線を使うもの（コンピューター・モブ）。 */
     public interface Station {
         /** 今いるワールド（なければ null）。 */
         @Nullable
@@ -118,7 +118,7 @@ public final class Radio {
     }
 
     public static void register() {
-        // マシンとモブのスクリプトを進める前に渡す
+        // コンピューターとモブのスクリプトを進める前に渡す
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, (ServerTickEvent.Post e) -> server.flush());
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> server = new Radio());
     }

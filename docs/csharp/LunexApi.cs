@@ -25,15 +25,15 @@ namespace Lunex
     }
 }
 
-namespace Lunex.MachineApi
+namespace Lunex.ComputerApi
 {
     using System;
     using System.Collections.Generic;
     using System.Threading.Tasks;
 
-    /// <summary>マシンのプログラムの基底のクラス。
-    /// The base class of a machine program.</summary>
-    public abstract class MachineScript
+    /// <summary>コンピューターのプログラムの基底のクラス。
+    /// The base class of a computer program.</summary>
+    public abstract class ComputerScript
     {
         public abstract void Main();
 
@@ -156,6 +156,58 @@ namespace Lunex.MachineApi
         /// <summary>OP権限レベル4でサーバーコマンドを実行し、成否と出力メッセージのリストを返します。
         /// Runs a server command at OP level 4 and returns whether it succeeded and the list of output messages.</summary>
         public static CommandResult ExecCommand(string command) => throw null!;
+    }
+
+    public static class Computer
+    {
+
+        /// <summary>このデバイス（または指定方向）の先のブロックを破壊します。
+        /// Breaks the block in front of this device (or in the given direction).</summary>
+        public static bool Dig(string target) => throw null!;
+
+        /// <summary>このデバイス（または指定方向）の先へブロックを設置します。
+        /// Places a block in front of this device (or in the given direction).</summary>
+        public static bool Place(string target, int slot) => throw null!;
+
+        /// <summary>コンピューターの再起動時に実行されるデフォルトのプログラム名を取得します。
+        /// Returns the name of the default program run when the computer reboots.</summary>
+        public static string GetBootProgram() => throw null!;
+
+        /// <summary>コンピューターの再起動時に実行されるデフォルトのプログラム名を設定します。
+        /// Sets the name of the default program run when the computer reboots.</summary>
+        public static void SetBootProgram(string programName) => throw null!;
+
+        /// <summary>指定したデバイス(コンピューター)の現在のエネルギー（電力）残量を取得します。
+        /// Returns the remaining energy (power) of the given device (computer).</summary>
+        public static double GetEnergy(string target) => throw null!;
+
+        /// <summary>インベントリスロットに入っているアイテムの個数を取得します。
+        /// Returns the number of items in an inventory slot.</summary>
+        public static int GetItemCount(string target, int slot) => throw null!;
+
+        /// <summary>インベントリスロットに入っているアイテムの名前（ID）を取得します。
+        /// Returns the name (ID) of the item in an inventory slot.</summary>
+        public static string GetItemName(string target, int slot) => throw null!;
+
+        /// <summary>コンピューターに設定されているラベル(名前)を取得します。
+        /// Returns the label (name) set on the computer.</summary>
+        public static string GetLabel() => throw null!;
+
+        /// <summary>コンピューターにラベル(名前)を設定します。
+        /// Sets the label (name) of the computer.</summary>
+        public static void SetLabel(string label) => throw null!;
+
+        /// <summary>指定したコンピューター（省略時は自身）を再起動します。起動するプログラム名を指定可能です。
+        /// Reboots the given computer (itself when omitted). The program to start can be given.</summary>
+        public static bool Reboot(string target, string? programName = null) => throw null!;
+
+        /// <summary>指定したネットワーク上のコンピューターで、登録済みのプログラムを遠隔実行(強制起動)させます。
+        /// Remotely runs (force-starts) a registered program on a computer on the network.</summary>
+        public static bool RunRemoteProgram(string target, string programName) => throw null!;
+
+        /// <summary>指定したコンピューター（省略時は自身）のプログラムを終了し、電源を落とします。
+        /// Stops the program of the given computer (itself when omitted) and powers it off.</summary>
+        public static bool Shutdown(string target) => throw null!;
     }
 
     public static class Database
@@ -281,69 +333,17 @@ namespace Lunex.MachineApi
         /// Moves items between specified slots within the target's inventory.</summary>
         public static bool MoveItem(string target, int fromSlot, int toSlot, int amount) => throw null!;
 
-        /// <summary>ターゲットのインベントリからマシンへアイテムを搬入(Pull)します。
-        /// Pulls items from the target's inventory into the machine.</summary>
+        /// <summary>ターゲットのインベントリからコンピューターへアイテムを搬入(Pull)します。
+        /// Pulls items from the target's inventory into the computer.</summary>
         public static bool PullItem(string target, int targetSlot, int amount) => throw null!;
 
-        /// <summary>マシンのスロットからターゲットのインベントリへアイテムを搬出(Push)します。
-        /// Pushes items from the machine's slot to the target's inventory.</summary>
-        public static bool PushItem(string target, int machineSlot, int amount) => throw null!;
+        /// <summary>コンピューターのスロットからターゲットのインベントリへアイテムを搬出(Push)します。
+        /// Pushes items from the computer's slot to the target's inventory.</summary>
+        public static bool PushItem(string target, int computerSlot, int amount) => throw null!;
 
         /// <summary>指定したアイテム名に一致するアイテムをインベントリ内から検索し、合致したスロット情報等のリストを返します。
         /// Searches the inventory for an item matching the specified name and returns a list of matching slot information.</summary>
         public static ItemSlot[] SearchItem(string target, string itemName) => throw null!;
-    }
-
-    public static class Machine
-    {
-
-        /// <summary>このデバイス（または指定方向）の先のブロックを破壊します。
-        /// Breaks the block in front of this device (or in the given direction).</summary>
-        public static bool Dig(string target) => throw null!;
-
-        /// <summary>このデバイス（または指定方向）の先へブロックを設置します。
-        /// Places a block in front of this device (or in the given direction).</summary>
-        public static bool Place(string target, int slot) => throw null!;
-
-        /// <summary>マシンの再起動時に実行されるデフォルトのプログラム名を取得します。
-        /// Returns the name of the default program run when the machine reboots.</summary>
-        public static string GetBootProgram() => throw null!;
-
-        /// <summary>マシンの再起動時に実行されるデフォルトのプログラム名を設定します。
-        /// Sets the name of the default program run when the machine reboots.</summary>
-        public static void SetBootProgram(string programName) => throw null!;
-
-        /// <summary>指定したデバイス(マシン)の現在のエネルギー（電力）残量を取得します。
-        /// Returns the remaining energy (power) of the given device (machine).</summary>
-        public static double GetEnergy(string target) => throw null!;
-
-        /// <summary>インベントリスロットに入っているアイテムの個数を取得します。
-        /// Returns the number of items in an inventory slot.</summary>
-        public static int GetItemCount(string target, int slot) => throw null!;
-
-        /// <summary>インベントリスロットに入っているアイテムの名前（ID）を取得します。
-        /// Returns the name (ID) of the item in an inventory slot.</summary>
-        public static string GetItemName(string target, int slot) => throw null!;
-
-        /// <summary>マシンに設定されているラベル(名前)を取得します。
-        /// Returns the label (name) set on the machine.</summary>
-        public static string GetLabel() => throw null!;
-
-        /// <summary>マシンにラベル(名前)を設定します。
-        /// Sets the label (name) of the machine.</summary>
-        public static void SetLabel(string label) => throw null!;
-
-        /// <summary>指定したマシン（省略時は自身）を再起動します。起動するプログラム名を指定可能です。
-        /// Reboots the given machine (itself when omitted). The program to start can be given.</summary>
-        public static bool Reboot(string target, string? programName = null) => throw null!;
-
-        /// <summary>指定したネットワーク上のマシンで、登録済みのプログラムを遠隔実行(強制起動)させます。
-        /// Remotely runs (force-starts) a registered program on a machine on the network.</summary>
-        public static bool RunRemoteProgram(string target, string programName) => throw null!;
-
-        /// <summary>指定したマシン（省略時は自身）のプログラムを終了し、電源を落とします。
-        /// Stops the program of the given machine (itself when omitted) and powers it off.</summary>
-        public static bool Shutdown(string target) => throw null!;
     }
 
     public static class Net
@@ -497,8 +497,8 @@ namespace Lunex.MachineApi
     public static class Radio
     {
 
-        /// <summary>同じディメンションの 64 ブロック以内で channel を聞いているマシンとモブへ、次の tick に data（1024 文字まで）を届けます。1 tick に送れるのは 8 件までで、超えると false です。true でも、だれかに届いたとは限りません。
-        /// Sends data (up to 1024 characters) to the machines and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.</summary>
+        /// <summary>同じディメンションの 64 ブロック以内で channel を聞いているコンピューターとモブへ、次の tick に data（1024 文字まで）を届けます。1 tick に送れるのは 8 件までで、超えると false です。true でも、だれかに届いたとは限りません。
+        /// Sends data (up to 1024 characters) to the computers and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.</summary>
         public static bool Send(string channel, string data) => throw null!;
 
         /// <summary>無線の channel（合言葉。64 文字まで）を聞き始めます。届いたものは RadioReceived で受けます。16 個まで聞けます。
@@ -907,8 +907,8 @@ namespace Lunex.MobApi
     public static class Radio
     {
 
-        /// <summary>同じディメンションの 64 ブロック以内で channel を聞いているマシンとモブへ、次の tick に data（1024 文字まで）を届けます。1 tick に送れるのは 8 件までで、超えると false です。true でも、だれかに届いたとは限りません。
-        /// Sends data (up to 1024 characters) to the machines and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.</summary>
+        /// <summary>同じディメンションの 64 ブロック以内で channel を聞いているコンピューターとモブへ、次の tick に data（1024 文字まで）を届けます。1 tick に送れるのは 8 件までで、超えると false です。true でも、だれかに届いたとは限りません。
+        /// Sends data (up to 1024 characters) to the computers and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.</summary>
         public static bool Send(string channel, string data) => throw null!;
 
         /// <summary>無線の channel（合言葉。64 文字まで）を聞き始めます。届いたものは RadioReceived で受けます。16 個まで聞けます。
@@ -1398,16 +1398,16 @@ namespace Lunex.ScreenApi
         /// <summary>ticks の間待つ（20 で 1 秒）。Waits for the given ticks (20 per second).</summary>
         public Task Wait(int ticks) => throw null!;
 
-        /// <summary>サーバーのマシンへ要求を送り、応答の文字列を待てる Task を返す
-        /// Sends a request to the server machine and returns a task for the response text</summary>
+        /// <summary>サーバーのコンピューターへ要求を送り、応答の文字列を待てる Task を返す
+        /// Sends a request to the server computer and returns a task for the response text</summary>
         public Task<string> Fetch(string endpoint) => throw null!;
 
         /// <summary>画面の操作（ボタンなど）。name は操作の名前、value はその値を文字にしたもの
         /// A screen action (a button etc.). name is the action, value is its value as text</summary>
         public event Action<string, string>? ScreenAction;
 
-        /// <summary>マシンの Screen.BroadcastEvent で届いたイベント
-        /// An event sent by the machine with Screen.BroadcastEvent</summary>
+        /// <summary>コンピューターの Screen.BroadcastEvent で届いたイベント
+        /// An event sent by the computer with Screen.BroadcastEvent</summary>
         public event Action<string, string>? ServerEvent;
     }
 

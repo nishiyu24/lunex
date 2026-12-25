@@ -5,7 +5,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
-import com.nishiyu.lunex.common.block.CompressedMachineBlock;
+import com.nishiyu.lunex.common.block.MachineBlock;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.machine.compress.CompressBench;
 import com.nishiyu.lunex.machine.compress.CompressRegion;
@@ -49,14 +49,14 @@ import net.neoforged.neoforge.common.NeoForge;
 import java.util.Arrays;
 import java.util.Map;
 
-/** 圧縮マシンの、画面と描画の登録（{@code ClientModEvents} から呼ぶ）。 */
+/** マシンの、画面と描画の登録（{@code ClientModEvents} から呼ぶ）。 */
 public final class CompressClient {
 
     private CompressClient() {
     }
 
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers e) {
-        e.registerBlockEntityRenderer(ModRegistries.COMPRESSED_MACHINE_BE.get(), c -> new MachineRenderer<>());
+        e.registerBlockEntityRenderer(ModRegistries.MACHINE_BE.get(), c -> new MachineRenderer<>());
         e.registerBlockEntityRenderer(ModRegistries.ADVANCED_MACHINE_BE.get(), c -> new MachineRenderer<>());
     }
 
@@ -69,7 +69,7 @@ public final class CompressClient {
                 if (renderer == null) renderer = new ItemRenderer();
                 return renderer;
             }
-        }, ModRegistries.COMPRESSED_MACHINE_ITEM.get(), ModRegistries.ADVANCED_MACHINE_ITEM.get());
+        }, ModRegistries.MACHINE_ITEM.get(), ModRegistries.ADVANCED_MACHINE_ITEM.get());
     }
 
     public static void registerScreens(RegisterMenuScreensEvent e) {
@@ -88,7 +88,6 @@ public final class CompressClient {
             LookCache.clear();
         });
         watch(NeoForge.EVENT_BUS);
-        CompressPanel.register(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
             if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) return;
             MiniMesh.flush();
@@ -129,7 +128,7 @@ public final class CompressClient {
         LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()), 0, 0, 0, 1, 1, 1, 0.6f, 0.8f, 1, 0.8f);
     }
 
-    /** 枠の線。青は待っている、緑は試運転中。枠の面のプローブは、水色が入力、橙が出力。 */
+    /** 枠の線。青は待っている、緑は試運転中、金は圧縮できる、赤は失敗した。枠の面のプローブは、水色が入力、橙が出力。 */
     private static void frames(PoseStack pose, Vec3 eye) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
@@ -147,9 +146,14 @@ public final class CompressClient {
 
     private static void frame(PoseStack pose, VertexConsumer lines, CompressBench bench) {
         CompressRegion region = bench.region();
-        boolean on = bench.shownRunning();
-        LevelRenderer.renderLineBox(pose, lines, region.box().inflate(0.01), on ? 0.3f : 0.35f, on ? 1 : 0.7f, on ? 0.4f : 1, 1);
-        for (ProbePort port : region.ports(bench.machine().getLevel())) {
+        float[] c = switch (bench.shownPhase()) { // OS の印（ComputerPage の .dot）と同じ色
+            case IDLE -> new float[]{0.35f, 0.7f, 1};
+            case RUNNING -> new float[]{0.3f, 1, 0.4f};
+            case READY -> new float[]{1, 0.8f, 0.2f};
+            case FAILED -> new float[]{1, 0.3f, 0.3f};
+        };
+        LevelRenderer.renderLineBox(pose, lines, region.box().inflate(0.01), c[0], c[1], c[2], 1);
+        for (ProbePort port : region.ports(bench.computer().getLevel())) {
             boolean in = port.isInput();
             LevelRenderer.renderLineBox(pose, lines, new AABB(port.pos()).inflate(0.02), in ? 0.3f : 1, in ? 0.85f : 0.6f, in ? 1 : 0.15f, 1);
         }
@@ -160,7 +164,7 @@ public final class CompressClient {
         public void render(T be, float partial, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
             MiniMesh mesh = MiniMesh.of(be.engine().look());
             pose.pushPose();
-            turn(pose, be.getBlockState().getValue(CompressedMachineBlock.FACING));
+            turn(pose, be.getBlockState().getValue(MachineBlock.FACING));
             if (mesh == null) box(pose, buffers);
             else mesh.add(pose, be.getLevel() == null ? 1 : brightness(be.getLevel().dimensionType(), be.getLevel().getMaxLocalRawBrightness(be.getBlockPos())));
             pose.popPose();
@@ -184,7 +188,7 @@ public final class CompressClient {
 
     private record Held(String look, Direction facing) {
         static Held of(ItemStack s) {
-            return new Held(ProcessEngine.lookOf(s), CompressedMachineBlock.turned(ProcessEngine.frontOf(s), Direction.NORTH)); // 北が、アイテムの絵の正面
+            return new Held(ProcessEngine.lookOf(s), MachineBlock.turned(ProcessEngine.frontOf(s), Direction.NORTH)); // 北が、アイテムの絵の正面
         }
     }
 

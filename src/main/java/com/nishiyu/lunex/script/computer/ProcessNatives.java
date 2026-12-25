@@ -1,4 +1,4 @@
-package com.nishiyu.lunex.script.machine;
+package com.nishiyu.lunex.script.computer;
 
 import com.nishiyu.lunex.common.block.AdvancedMachineBlockEntity;
 import com.nishiyu.lunex.machine.compress.ProcessEngine;
@@ -27,8 +27,8 @@ public final class ProcessNatives {
 
     /** 宣言（登録は {@code ScriptModules}）。 */
     public static ScriptModuleSpec spec() {
-        return ScriptModuleSpec.builder(HostKind.MACHINE)
-                .describe("アドバンスドマシンの工程（ほかのマシンでは誤りになります）", "The process of an Advanced Machine (an error on other machines)")
+        return ScriptModuleSpec.builder(HostKind.COMPUTER)
+                .describe("アドバンスドマシンの工程（ほかのコンピューターでは誤りになります）", "The process of an Advanced Machine (an error on other computers)")
                 .namespace("Process")
                 .function("Start", "void ()").doc("続けて動かします。", "Keeps the process running.")
                 .block("工程を続けて動かす", "keep the process running")
@@ -92,8 +92,8 @@ public final class ProcessNatives {
     }
 
     private static ProcessEngine engine(NativeCall c) {
-        if (c.instance().host() instanceof MachineHost h && h.machine() instanceof AdvancedMachineBlockEntity be && be.engine().process() != null) return be.engine();
-        throw new ScriptError(RuntimeCode.HOST_ERROR, c.name(), "only works on an Advanced Machine (compress a machine with a Simple Machine inside its frame to make one)");
+        if (c.instance().host() instanceof ComputerHost h && h.computer() instanceof AdvancedMachineBlockEntity be && be.engine().process() != null) return be.engine();
+        throw new ScriptError(RuntimeCode.HOST_ERROR, c.name(), "only works on an Advanced Machine (compress a machine with a Computer inside its frame to make one)");
     }
 
     private static int number(long n) {

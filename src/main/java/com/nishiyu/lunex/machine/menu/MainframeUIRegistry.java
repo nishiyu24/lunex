@@ -2,7 +2,7 @@ package com.nishiyu.lunex.machine.menu;
 
 import com.nishiyu.lunex.machine.menu.MainframePanels.AbstractRightPanel;
 import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity; // ★追加
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
@@ -72,7 +72,7 @@ public class MainframeUIRegistry {
     private static final List<BottomTabEntry> GLOBAL_TABS = new ArrayList<>();
     private static final Map<Block, List<Supplier<IdeScreenFramework.IBottomTab>>> BLOCK_TABS = new HashMap<>();
 
-    public static void registerGlobal(Supplier<IdeScreenFramework.IBottomTab> tabSupplier, BiPredicate<SimpleMachineBlockEntity, Level> condition) {
+    public static void registerGlobal(Supplier<IdeScreenFramework.IBottomTab> tabSupplier, BiPredicate<ComputerBlockEntity, Level> condition) {
         GLOBAL_TABS.add(new BottomTabEntry(tabSupplier, condition));
     }
 
@@ -80,7 +80,7 @@ public class MainframeUIRegistry {
         BLOCK_TABS.computeIfAbsent(block, k -> new ArrayList<>()).add(tabSupplier);
     }
 
-    public static List<IdeScreenFramework.IBottomTab> getTabsFor(SimpleMachineBlockEntity master, Level level) {
+    public static List<IdeScreenFramework.IBottomTab> getTabsFor(ComputerBlockEntity master, Level level) {
         List<IdeScreenFramework.IBottomTab> tabs = new ArrayList<>();
 
         for (BottomTabEntry entry : GLOBAL_TABS) {
@@ -106,5 +106,5 @@ public class MainframeUIRegistry {
         return tabs;
     }
 
-    private record BottomTabEntry(Supplier<IdeScreenFramework.IBottomTab> tabSupplier, BiPredicate<SimpleMachineBlockEntity, Level> condition) {}
+    private record BottomTabEntry(Supplier<IdeScreenFramework.IBottomTab> tabSupplier, BiPredicate<ComputerBlockEntity, Level> condition) {}
 }

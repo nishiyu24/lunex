@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "lunex:block/computer_front",
+    "side": "lunex:block/computer_side",
+    "top": "lunex:block/computer_side",
+    "bottom": "lunex:block/computer_side"
+  }
+}

@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.common.item;
 
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider;
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGatherer;
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
@@ -70,7 +70,7 @@ public class PortableScreenItem extends Item implements IMCNetDevice {
 
         BlockEntity be = level.getBlockEntity(context.getClickedPos());
         // ★修正: getCore() 経由に変更
-        if (be instanceof SimpleMachineBlockEntity sm && sm.isMainframeMaster && sm.getCore() != null && sm.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
+        if (be instanceof ComputerBlockEntity sm && sm.isMainframeMaster && sm.getCore() != null && sm.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
             if (context.getPlayer() instanceof ServerPlayer serverPlayer && !OperationAccess.mayUseOrTell(sm, serverPlayer)) return InteractionResult.FAIL;
             MCNetUtil.registerPortableDevice(
                     level, sm, context.getItemInHand(), context.getPlayer(),

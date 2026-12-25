@@ -1,7 +1,7 @@
 {
   "replace": false,
   "values": [
-    "lunex:compressed_machine",
+    "lunex:machine",
     {
       "id": "lunex:advanced_machine",
       "required": false

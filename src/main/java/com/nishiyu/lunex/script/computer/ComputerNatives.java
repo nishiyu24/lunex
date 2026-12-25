@@ -1,4 +1,4 @@
-package com.nishiyu.lunex.script.machine;
+package com.nishiyu.lunex.script.computer;
 
 import com.google.gson.JsonParser;
 import com.nishiyu.lunex.Lunex;
@@ -7,7 +7,7 @@ import com.nishiyu.lunex.common.block.PrinterBlockEntity;
 import com.nishiyu.lunex.common.block.ProbeBlock;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.block.SpeakerBlockEntity;
 import com.nishiyu.lunex.common.util.ItemMoves;
 import com.nishiyu.lunex.common.util.LoadedChunks;
@@ -73,21 +73,21 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * マシンのホストの関数（PL-6。台帳 {@link ScriptLedger} のマシンの項目に結び付ける）。
+ * コンピューターのホストの関数（PL-6。台帳 {@link ScriptLedger} のコンピューターの項目に結び付ける）。
  * スクリプトの所有スレッド（サーバーの主スレッド）でその場で行う。別のスレッドから主スレッドに頼んで待つ処理と、動作ごとの待ち時間はない。待つときはスクリプトが {@code await wait(ticks)} を書く。
  *
  * <p>対象（{@code target}）の文字列の規則: {@code "self"}・{@code "localhost"}・メインフレームの部品のネットワークタグ・
  * {@code "タグ:方向"}（{@code "self:north"}）。見つからなければ失敗の値（false・0・空）を返す（誤りにしない）。
  * 型で防げる誤り（方向に相対方向を渡すなど）と、値の範囲の誤りは位置付きの誤りにする。
  */
-final class MachineNatives implements ScriptLedger.Binder {
+final class ComputerNatives implements ScriptLedger.Binder {
 
     private final Map<String, Natives.Function> functions = new HashMap<>();
 
-    MachineNatives() {
+    ComputerNatives() {
         system();
         events();
-        machineApi();
+        computerApi();
         inventory();
         database();
         net();
@@ -107,7 +107,7 @@ final class MachineNatives implements ScriptLedger.Binder {
         return functions.get(key);
     }
 
-    /** 実装した名前（試験で、台帳のマシンの項目と過不足がないことを確かめる）。 */
+    /** 実装した名前（試験で、台帳のコンピューターの項目と過不足がないことを確かめる）。 */
     java.util.Set<String> keys() {
         return new java.util.TreeSet<>(functions.keySet());
     }
@@ -120,17 +120,17 @@ final class MachineNatives implements ScriptLedger.Binder {
     // 共通
     // ==========================================
 
-    static MachineHost host(NativeCall c) {
-        if (c.instance().host() instanceof MachineHost h) return h;
-        throw new ScriptError(RuntimeCode.HOST_ERROR, c.name(), "マシンの外では使えません");
+    static ComputerHost host(NativeCall c) {
+        if (c.instance().host() instanceof ComputerHost h) return h;
+        throw new ScriptError(RuntimeCode.HOST_ERROR, c.name(), "コンピューターの外では使えません");
     }
 
-    static SimpleMachineBlockEntity machine(NativeCall c) {
-        return host(c).machine();
+    static ComputerBlockEntity computer(NativeCall c) {
+        return host(c).computer();
     }
 
     static Level level(NativeCall c) {
-        Level l = machine(c).getLevel();
+        Level l = computer(c).getLevel();
         if (l == null) throw new ScriptError(RuntimeCode.HOST_ERROR, c.name(), "ワールドがありません");
         return l;
     }
@@ -154,16 +154,16 @@ final class MachineNatives implements ScriptLedger.Binder {
     }
 
     /** 操作の位置。プローブなら有効な最初の面の先。使えるチャンクの中だけ。 */
-    static BlockPos actionPos(SimpleMachineBlockEntity machine, String target) {
-        Level level = machine.getLevel();
+    static BlockPos actionPos(ComputerBlockEntity computer, String target) {
+        Level level = computer.getLevel();
         if (level == null || target == null) return null;
         if (target.contains(":")) {
             String[] parts = target.split(":", 2);
-            BlockPos base = machine.resolveDevice(parts[0]);
+            BlockPos base = computer.resolveDevice(parts[0]);
             Direction dir = parseFace(parts[1]);
             return base != null && dir != null ? ifLoaded(level, base.relative(dir)) : null;
         }
-        BlockPos pos = machine.resolveDevice(target);
+        BlockPos pos = computer.resolveDevice(target);
         if (pos == null) return null;
         BlockState state = level.getBlockState(pos);
         if (state.getBlock() instanceof ProbeBlock) {
@@ -193,7 +193,7 @@ final class MachineNatives implements ScriptLedger.Binder {
     private void system() {
         fn("Server.Chat", c -> {
             String message = c.stringArg(0);
-            if (machine(c).getLevel() instanceof ServerLevel sl) {
+            if (computer(c).getLevel() instanceof ServerLevel sl) {
                 Lunex.LOGGER.info("[Lunex Chat] {}", message);
                 sl.getServer().getPlayerList().broadcastSystemMessage(Component.literal("§e[システム] §f" + message), false);
             }
@@ -206,7 +206,7 @@ final class MachineNatives implements ScriptLedger.Binder {
         fn("Server.IsThundering", c -> level(c).isThundering());
         fn("Server.GetNearbyPlayers", c -> {
             try {
-                return ServerViews.nearbyPlayers(level(c), net.minecraft.world.phys.Vec3.atCenterOf(machine(c).getBlockPos()), c.intArg(0));
+                return ServerViews.nearbyPlayers(level(c), net.minecraft.world.phys.Vec3.atCenterOf(computer(c).getBlockPos()), c.intArg(0));
             } catch (IllegalArgumentException e) {
                 throw new ScriptError(RuntimeCode.HOST_ERROR, c.name(), e.getMessage());
             }
@@ -235,30 +235,30 @@ final class MachineNatives implements ScriptLedger.Binder {
     }
 
     // ==========================================
-    // machine
+    // computer
     // ==========================================
 
-    private static SimpleMachineBlockEntity remote(NativeCall c, String target) {
-        SimpleMachineBlockEntity self = machine(c);
+    private static ComputerBlockEntity remote(NativeCall c, String target) {
+        ComputerBlockEntity self = computer(c);
         if (target == null || target.isEmpty() || target.equals("self") || target.equals("localhost")) return self;
         BlockPos pos = self.resolveDevice(target);
-        if (pos != null && self.getLevel() != null && self.getLevel().getBlockEntity(pos) instanceof SimpleMachineBlockEntity m) return m;
+        if (pos != null && self.getLevel() != null && self.getLevel().getBlockEntity(pos) instanceof ComputerBlockEntity m) return m;
         return null;
     }
 
-    private void machineApi() {
-        fn("Machine.GetEnergy", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+    private void computerApi() {
+        fn("Computer.GetEnergy", c -> {
+            ComputerBlockEntity m = computer(c);
             String target = c.stringArg(0);
             BlockPos pos = actionPos(m, target);
             if (pos == null) return "self".equalsIgnoreCase(target) ? (double) m.getEnergy() : 0.0;
             var energy = level(c).getCapability(Capabilities.EnergyStorage.BLOCK, pos, null);
             return energy != null ? (double) energy.getEnergyStored() : 0.0;
         });
-        fn("Machine.GetItemCount", c -> inventoryCount(c, c.stringArg(0), c.intArg(1)));
-        fn("Machine.GetItemName", c -> inventoryName(c, c.stringArg(0), c.intArg(1)));
-        fn("Machine.Dig", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+        fn("Computer.GetItemCount", c -> inventoryCount(c, c.stringArg(0), c.intArg(1)));
+        fn("Computer.GetItemName", c -> inventoryName(c, c.stringArg(0), c.intArg(1)));
+        fn("Computer.Dig", c -> {
+            ComputerBlockEntity m = computer(c);
             if (!m.consumeActionEnergy(100)) return false;
             BlockPos pos = actionPos(m, c.stringArg(0));
             if (pos == null) return false;
@@ -267,8 +267,8 @@ final class MachineNatives implements ScriptLedger.Binder {
             level.destroyBlock(pos, true);
             return true;
         });
-        fn("Machine.Place", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+        fn("Computer.Place", c -> {
+            ComputerBlockEntity m = computer(c);
             int slot = c.intArg(1);
             if (!m.consumeActionEnergy(50)) return false;
             if (slot < 1 || slot > m.mainframeStorage.getSlots()) return false;
@@ -283,29 +283,29 @@ final class MachineNatives implements ScriptLedger.Binder {
             m.setChanged();
             return true;
         });
-        fn("Machine.GetLabel", c -> {
-            MainframeCore core = machine(c).getCore();
-            return core != null && core.getMachineLabel() != null ? core.getMachineLabel() : "";
+        fn("Computer.GetLabel", c -> {
+            MainframeCore core = computer(c).getCore();
+            return core != null && core.getComputerLabel() != null ? core.getComputerLabel() : "";
         });
-        fn("Machine.SetLabel", c -> {
-            machine(c).getCore().setMachineLabel(c.stringArg(0));
+        fn("Computer.SetLabel", c -> {
+            computer(c).getCore().setComputerLabel(c.stringArg(0));
             return null;
         });
-        fn("Machine.GetBootProgram", c -> {
-            String p = machine(c).getCore().getProgramName();
+        fn("Computer.GetBootProgram", c -> {
+            String p = computer(c).getCore().getProgramName();
             return p == null || p.isEmpty() ? "startup.cs" : p;
         });
-        fn("Machine.SetBootProgram", c -> {
-            machine(c).getCore().setProgramName(c.stringArg(0));
+        fn("Computer.SetBootProgram", c -> {
+            computer(c).getCore().setProgramName(c.stringArg(0));
             return null;
         });
         // 自分を止める・起動し直すのは、この呼び出しが終わってから（動いているタスクの中で自分を止めない）
-        fn("Machine.Shutdown", c -> lifecycle(c, c.stringArg(0), h -> h.stop()));
-        fn("Machine.Reboot", c -> {
+        fn("Computer.Shutdown", c -> lifecycle(c, c.stringArg(0), h -> h.stop()));
+        fn("Computer.Reboot", c -> {
             String prog = c.has(1) && c.arg(1) != null && !c.stringArg(1).isEmpty() ? c.stringArg(1) : "";
             return lifecycle(c, c.stringArg(0), h -> h.reboot(prog));
         });
-        fn("Machine.RunRemoteProgram", c -> {
+        fn("Computer.RunRemoteProgram", c -> {
             String target = c.stringArg(0);
             String prog = c.stringArg(1);
             if (target == null || target.isEmpty() || prog == null || prog.isEmpty()) return false;
@@ -313,13 +313,13 @@ final class MachineNatives implements ScriptLedger.Binder {
         });
     }
 
-    private static boolean lifecycle(NativeCall c, String target, java.util.function.Consumer<MachineHost> action) {
-        SimpleMachineBlockEntity m = remote(c, target);
+    private static boolean lifecycle(NativeCall c, String target, java.util.function.Consumer<ComputerHost> action) {
+        ComputerBlockEntity m = remote(c, target);
         if (m == null || m.getCore() == null || m.getCore().script() == null) return false;
-        MachineHost h = m.getCore().script();
-        // 自分自身も他のマシンも、スクリプトの tick が終わってから行う（実行の順番を回している途中で足し引きしない。
+        ComputerHost h = m.getCore().script();
+        // 自分自身も他のコンピューターも、スクリプトの tick が終わってから行う（実行の順番を回している途中で足し引きしない。
         // MinecraftServer.execute は主スレッドからだとその場で動くので使わない）
-        MachineScripts.later(() -> {
+        ComputerScripts.later(() -> {
             if (!h.isDisposed()) action.accept(h);
         });
         return true;
@@ -332,31 +332,31 @@ final class MachineNatives implements ScriptLedger.Binder {
     private record TargetInfo(BlockPos pos, Direction side) {
     }
 
-    private static TargetInfo resolveTarget(SimpleMachineBlockEntity machine, String target) {
-        if (machine.getLevel() == null || target == null) return null;
+    private static TargetInfo resolveTarget(ComputerBlockEntity computer, String target) {
+        if (computer.getLevel() == null || target == null) return null;
         if (target.contains(":")) {
             String[] parts = target.split(":", 2);
-            BlockPos base = machine.resolveDevice(parts[0]);
+            BlockPos base = computer.resolveDevice(parts[0]);
             Direction dir = parseFace(parts[1]);
-            return base != null && dir != null && LoadedChunks.isLoaded(machine.getLevel(), base.relative(dir)) ? new TargetInfo(base.relative(dir), dir.getOpposite()) : null;
+            return base != null && dir != null && LoadedChunks.isLoaded(computer.getLevel(), base.relative(dir)) ? new TargetInfo(base.relative(dir), dir.getOpposite()) : null;
         }
-        BlockPos pos = machine.resolveDevice(target);
+        BlockPos pos = computer.resolveDevice(target);
         return pos == null ? null : new TargetInfo(pos, null);
     }
 
-    private static DatabaseBlockEntity database(SimpleMachineBlockEntity machine, String target) {
-        TargetInfo info = resolveTarget(machine, target);
-        return info != null && machine.getLevel().getBlockEntity(info.pos()) instanceof DatabaseBlockEntity db ? db : null;
+    private static DatabaseBlockEntity database(ComputerBlockEntity computer, String target) {
+        TargetInfo info = resolveTarget(computer, target);
+        return info != null && computer.getLevel().getBlockEntity(info.pos()) instanceof DatabaseBlockEntity db ? db : null;
     }
 
-    private static IItemHandler inventory(SimpleMachineBlockEntity machine, String target) {
-        Level level = machine.getLevel();
+    private static IItemHandler inventory(ComputerBlockEntity computer, String target) {
+        Level level = computer.getLevel();
         if (level == null || target == null) return null;
         if (target.contains(":")) {
-            TargetInfo info = resolveTarget(machine, target);
+            TargetInfo info = resolveTarget(computer, target);
             return info == null ? null : level.getCapability(Capabilities.ItemHandler.BLOCK, info.pos(), info.side());
         }
-        BlockPos pos = machine.resolveDevice(target);
+        BlockPos pos = computer.resolveDevice(target);
         if (pos == null) return null;
         BlockState state = level.getBlockState(pos);
         if (state.getBlock() instanceof ProbeBlock) {
@@ -379,12 +379,12 @@ final class MachineNatives implements ScriptLedger.Binder {
     }
 
     /** {@link ItemMoves#move} で行き先も戻り先もなくなった分。倉庫に入れ、それも入らなければ落とす。 */
-    private static Consumer<ItemStack> spill(SimpleMachineBlockEntity m) {
+    private static Consumer<ItemStack> spill(ComputerBlockEntity m) {
         return s -> ItemMoves.drop(m.getLevel(), m.getBlockPos().above(), m.mainframeStorage.insert(s, false));
     }
 
     private static int inventoryCount(NativeCall c, String target, int slot) {
-        SimpleMachineBlockEntity m = machine(c);
+        ComputerBlockEntity m = computer(c);
         DatabaseBlockEntity db = database(m, target);
         if (db != null) return clampInt(db.items().count(slot - 1));
         IItemHandler inv = inventory(m, target);
@@ -393,7 +393,7 @@ final class MachineNatives implements ScriptLedger.Binder {
     }
 
     private static String inventoryName(NativeCall c, String target, int slot) {
-        SimpleMachineBlockEntity m = machine(c);
+        ComputerBlockEntity m = computer(c);
         DatabaseBlockEntity db = database(m, target);
         if (db != null) return itemName(db.items().get(slot - 1));
         IItemHandler inv = inventory(m, target);
@@ -403,7 +403,7 @@ final class MachineNatives implements ScriptLedger.Binder {
 
     private void inventory() {
         fn("Inventory.GetInventorySize", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             DatabaseBlockEntity db = database(m, c.stringArg(0));
             if (db != null) return db.items().slots();
             IItemHandler inv = inventory(m, c.stringArg(0));
@@ -412,7 +412,7 @@ final class MachineNatives implements ScriptLedger.Binder {
         fn("Inventory.GetItemCount", c -> inventoryCount(c, c.stringArg(0), c.intArg(1)));
         fn("Inventory.GetItemName", c -> inventoryName(c, c.stringArg(0), c.intArg(1)));
         fn("Inventory.GetMaxStackSize", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             if (database(m, c.stringArg(0)) != null) return Integer.MAX_VALUE;
             IItemHandler inv = inventory(m, c.stringArg(0));
             int slot = c.intArg(1);
@@ -421,7 +421,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return s.isEmpty() ? 0 : s.getMaxStackSize();
         });
         fn("Inventory.GetTags", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             if (database(m, c.stringArg(0)) != null) return "";
             IItemHandler inv = inventory(m, c.stringArg(0));
             int slot = c.intArg(1);
@@ -430,7 +430,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return s.isEmpty() ? "" : s.getTags().map(t -> t.location().toString()).collect(Collectors.joining(","));
         });
         fn("Inventory.GetItemData", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             if (database(m, c.stringArg(0)) != null) return null;
             IItemHandler inv = inventory(m, c.stringArg(0));
             int slot = c.intArg(1);
@@ -442,7 +442,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return Values.fromJava(data);
         });
         fn("Inventory.ListItems", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             List<Map<String, Object>> out = new ArrayList<>();
             DatabaseBlockEntity db = database(m, c.stringArg(0));
             if (db != null) {
@@ -462,7 +462,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return list(out);
         });
         fn("Inventory.SearchItem", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             String target = c.stringArg(0);
             String name = c.stringArg(1);
             List<Map<String, Object>> out = new ArrayList<>();
@@ -483,7 +483,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return list(out);
         });
         fn("Inventory.MoveItem", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             String target = c.stringArg(0);
             int from = c.intArg(1), to = c.intArg(2), amount = c.intArg(3);
             if (database(m, target) != null) return false;
@@ -494,7 +494,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return ItemMoves.move(inv, from - 1, amount, inv, to - 1, spill(m)) > 0;
         });
         fn("Inventory.PushItem", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             String target = c.stringArg(0);
             int slot = c.intArg(1), amount = c.intArg(2);
             MainframeStorage storage = m.mainframeStorage;
@@ -512,7 +512,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return inv != null && ItemMoves.move(storage.port(), slot, amount, inv, ItemMoves.ANY, spill(m)) > 0;
         });
         fn("Inventory.PullItem", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             String target = c.stringArg(0);
             int slot = c.intArg(1), amount = c.intArg(2);
             MainframeStorage storage = m.mainframeStorage;
@@ -574,15 +574,15 @@ final class MachineNatives implements ScriptLedger.Binder {
     // database
     // ==========================================
 
-    private static SimpleMachineBlockEntity mainframe(NativeCall c, String target) {
-        SimpleMachineBlockEntity m = machine(c);
+    private static ComputerBlockEntity mainframe(NativeCall c, String target) {
+        ComputerBlockEntity m = computer(c);
         if ("self".equals(target) || "localhost".equals(target)) return m;
         BlockPos pos = actionPos(m, target);
-        if (pos != null && m.getLevel() != null && m.getLevel().getBlockEntity(pos) instanceof SimpleMachineBlockEntity master && master.isMainframeMaster) return master;
+        if (pos != null && m.getLevel() != null && m.getLevel().getBlockEntity(pos) instanceof ComputerBlockEntity master && master.isMainframeMaster) return master;
         return null;
     }
 
-    private static List<DatabaseBlockEntity> databases(SimpleMachineBlockEntity master) {
+    private static List<DatabaseBlockEntity> databases(ComputerBlockEntity master) {
         List<DatabaseBlockEntity> out = new ArrayList<>();
         if (master.getLevel() == null) return out;
         for (BlockPos p : master.mainframeParts) if (LoadedChunks.blockEntity(master.getLevel(), p) instanceof DatabaseBlockEntity db) out.add(db);
@@ -591,28 +591,28 @@ final class MachineNatives implements ScriptLedger.Binder {
 
     private void database() {
         fn("Database.GetUsage", c -> {
-            SimpleMachineBlockEntity m = mainframe(c, c.stringArg(0));
+            ComputerBlockEntity m = mainframe(c, c.stringArg(0));
             if (m == null) return "0 / 0";
             return m.getCore().getResourceAmount("item") + " / " + m.getCore().getResourceCapacity("item");
         });
         fn("Database.GetUsedCount", c -> {
-            SimpleMachineBlockEntity m = mainframe(c, c.stringArg(0));
+            ComputerBlockEntity m = mainframe(c, c.stringArg(0));
             return m == null ? 0 : clampInt(m.getCore().getResourceAmount("item"));
         });
         fn("Database.GetMaxCount", c -> {
-            SimpleMachineBlockEntity m = mainframe(c, c.stringArg(0));
+            ComputerBlockEntity m = mainframe(c, c.stringArg(0));
             return m == null ? 0 : clampInt(m.getCore().getResourceCapacity("item"));
         });
         fn("Database.GetResourceUsage", c -> {
-            SimpleMachineBlockEntity m = mainframe(c, c.stringArg(0));
+            ComputerBlockEntity m = mainframe(c, c.stringArg(0));
             return m == null ? 0.0 : (double) m.getCore().getResourceAmount(c.stringArg(1));
         });
         fn("Database.GetResourceCapacity", c -> {
-            SimpleMachineBlockEntity m = mainframe(c, c.stringArg(0));
+            ComputerBlockEntity m = mainframe(c, c.stringArg(0));
             return m == null ? 0.0 : (double) m.getCore().getResourceCapacity(c.stringArg(1));
         });
         fn("Database.GetResources", c -> {
-            SimpleMachineBlockEntity m = mainframe(c, c.stringArg(0));
+            ComputerBlockEntity m = mainframe(c, c.stringArg(0));
             Map<String, Object> out = new LinkedHashMap<>();
             if (m != null) {
                 for (Map.Entry<String, MainframeCore.IResourceProvider> e : m.getCore().resourceProviders.entrySet()) {
@@ -625,7 +625,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return map(out);
         });
         fn("Database.UploadProgram", c -> {
-            SimpleMachineBlockEntity m = mainframe(c, c.stringArg(0));
+            ComputerBlockEntity m = mainframe(c, c.stringArg(0));
             String name = c.stringArg(1), code = c.stringArg(2);
             if (m == null) return false;
             c.charge(code.length() / 32);
@@ -646,7 +646,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return false;
         });
         fn("Database.DownloadProgram", c -> {
-            SimpleMachineBlockEntity m = mainframe(c, c.stringArg(0));
+            ComputerBlockEntity m = mainframe(c, c.stringArg(0));
             if (m == null) return null;
             for (DatabaseBlockEntity db : databases(m)) {
                 String code = db.storedPrograms.get(c.stringArg(1));
@@ -655,7 +655,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return null;
         });
         fn("Database.ListPrograms", c -> {
-            SimpleMachineBlockEntity m = mainframe(c, c.stringArg(0));
+            ComputerBlockEntity m = mainframe(c, c.stringArg(0));
             List<String> out = new ArrayList<>();
             if (m != null) for (DatabaseBlockEntity db : databases(m)) out.addAll(db.storedPrograms.keySet());
             return list(out);
@@ -667,29 +667,29 @@ final class MachineNatives implements ScriptLedger.Binder {
     // ==========================================
 
     private static CompoundTag beData(BlockEntity be) {
-        if (be instanceof SimpleMachineBlockEntity sm && sm.getCore() != null) return sm.getCore().persistentData;
+        if (be instanceof ComputerBlockEntity sm && sm.getCore() != null) return sm.getCore().persistentData;
         return be.getPersistentData();
     }
 
-    private static String ip(SimpleMachineBlockEntity m) {
+    private static String ip(ComputerBlockEntity m) {
         CompoundTag d = beData(m);
         return d.contains("IPAddress") ? d.getString("IPAddress") : "0.0.0.0";
     }
 
-    private static SimpleMachineBlockEntity router(SimpleMachineBlockEntity m) {
+    private static ComputerBlockEntity router(ComputerBlockEntity m) {
         if (m.getLevel() == null || m.getCore() == null) return null;
         if (m.isMainframeMaster && m.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) return m;
         CompoundTag d = beData(m);
         if (d.contains("RouterPos")) {
             BlockEntity be = LoadedChunks.blockEntity(m.getLevel(), BlockPos.of(d.getLong("RouterPos")));
-            if (be instanceof SimpleMachineBlockEntity r && r.isMainframeMaster && r.getCore() != null && r.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) return r;
+            if (be instanceof ComputerBlockEntity r && r.isMainframeMaster && r.getCore() != null && r.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) return r;
         }
         return null;
     }
 
-    private static List<Map<String, Object>> scan(SimpleMachineBlockEntity m) {
+    private static List<Map<String, Object>> scan(ComputerBlockEntity m) {
         List<Map<String, Object>> out = new ArrayList<>();
-        SimpleMachineBlockEntity router = router(m);
+        ComputerBlockEntity router = router(m);
         if (router == null || router.getLevel() == null) return out;
         Level level = router.getLevel();
         for (BlockPos p : MCNetUtil.getConnectedDevices(level, router.getBlockPos())) {
@@ -722,19 +722,19 @@ final class MachineNatives implements ScriptLedger.Binder {
     }
 
     private void net() {
-        fn("Net.GetIp", c -> ip(machine(c)));
+        fn("Net.GetIp", c -> ip(computer(c)));
         fn("Net.GetSubnet", c -> {
-            CompoundTag d = beData(machine(c));
+            CompoundTag d = beData(computer(c));
             return d.contains("SubnetMask") ? d.getString("SubnetMask") : "0.0.0.0";
         });
         fn("Net.GetGateway", c -> {
-            CompoundTag d = beData(machine(c));
+            CompoundTag d = beData(computer(c));
             return d.contains("DefaultGateway") ? d.getString("DefaultGateway") : "0.0.0.0";
         });
         fn("Net.SetConfig", c -> {
             String ip = c.stringArg(0), subnet = c.stringArg(1), gateway = c.stringArg(2);
             if (!MCNetUtil.isValidIp(ip) || !MCNetUtil.isValidIp(subnet) || !MCNetUtil.isValidIp(gateway)) return false;
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             CompoundTag d = beData(m);
             d.putString("IPAddress", ip);
             d.putString("SubnetMask", subnet);
@@ -743,29 +743,29 @@ final class MachineNatives implements ScriptLedger.Binder {
             return true;
         });
         fn("Net.SetTag", c -> {
-            machine(c).getCore().setMachineLabel(c.stringArg(0));
+            computer(c).getCore().setComputerLabel(c.stringArg(0));
             return true;
         });
         fn("Net.Scan", c -> {
-            List<Map<String, Object>> all = scan(machine(c));
+            List<Map<String, Object>> all = scan(computer(c));
             c.charge(all.size() * 4L);
             return list(all);
         });
         fn("Net.GetIPsByType", c -> {
             List<String> out = new ArrayList<>();
-            for (Map<String, Object> d : scan(machine(c))) if (c.stringArg(0).equalsIgnoreCase((String) d.get("type"))) out.add((String) d.get("ip"));
+            for (Map<String, Object> d : scan(computer(c))) if (c.stringArg(0).equalsIgnoreCase((String) d.get("type"))) out.add((String) d.get("ip"));
             return list(out);
         });
         fn("Net.GetIPsByTag", c -> {
             List<String> out = new ArrayList<>();
-            for (Map<String, Object> d : scan(machine(c))) if (c.stringArg(0).equals(d.get("tag"))) out.add((String) d.get("ip"));
+            for (Map<String, Object> d : scan(computer(c))) if (c.stringArg(0).equals(d.get("tag"))) out.add((String) d.get("ip"));
             return list(out);
         });
         fn("Net.Resolve", c -> {
             String domain = c.stringArg(0);
             if (domain == null || domain.isEmpty()) return null;
             if (MCNetUtil.isValidIp(domain)) return domain;
-            SimpleMachineBlockEntity router = router(machine(c));
+            ComputerBlockEntity router = router(computer(c));
             if (router != null && router.getCore().persistentData.getBoolean("DNSServerEnabled")) {
                 CompoundTag records = router.getCore().persistentData.getCompound("DNSRecords");
                 if (records.contains(domain)) return records.getString(domain);
@@ -773,7 +773,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return null;
         });
         fn("Net.Send", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             String targetIp = c.stringArg(0);
             int port = c.intArg(1);
             String data = c.stringArg(2);
@@ -784,7 +784,7 @@ final class MachineNatives implements ScriptLedger.Binder {
                 host(c).fire("NetReceive", "127.0.0.1", port, data);
                 return true;
             }
-            SimpleMachineBlockEntity router = router(m);
+            ComputerBlockEntity router = router(m);
             if (router == null) {
                 host(c).log("Network Error: Gateway unreachable. (No Router found)");
                 return false;
@@ -799,7 +799,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             for (BlockPos p : MCNetUtil.getConnectedDevices(level, router.getBlockPos())) {
                 BlockEntity be = level.getBlockEntity(p);
                 if (be != null && targetIp.equals(beData(be).getString("IPAddress"))) {
-                    if (be instanceof SimpleMachineBlockEntity target && target.getCore() != null && target.getCore().script() != null
+                    if (be instanceof ComputerBlockEntity target && target.getCore() != null && target.getCore().script() != null
                             && target.getCore().script().isRunning()) {
                         return target.getCore().script().fire("NetReceive", myIp, port, data);
                     }
@@ -815,7 +815,7 @@ final class MachineNatives implements ScriptLedger.Binder {
     // ==========================================
 
     private interface RadioOp {
-        Object run(com.nishiyu.lunex.script.Radio radio, MachineHost host, NativeCall c);
+        Object run(com.nishiyu.lunex.script.Radio radio, ComputerHost host, NativeCall c);
     }
 
     private void radioFn(String key, RadioOp op) {
@@ -860,13 +860,13 @@ final class MachineNatives implements ScriptLedger.Binder {
     }
 
     private static PrinterBlockEntity printerAt(NativeCall c, String target) {
-        SimpleMachineBlockEntity m = machine(c);
+        ComputerBlockEntity m = computer(c);
         BlockPos pos = m.resolveDevice(target);
         return pos != null && m.getLevel() != null && m.getLevel().getBlockEntity(pos) instanceof PrinterBlockEntity p ? p : null;
     }
 
     private static ProbeBlockEntity probeAt(NativeCall c, String target) {
-        SimpleMachineBlockEntity m = machine(c);
+        ComputerBlockEntity m = computer(c);
         BlockPos pos = m.resolveDevice(target);
         return pos != null && m.getLevel() != null && m.getLevel().getBlockEntity(pos) instanceof ProbeBlockEntity p ? p : null;
     }
@@ -917,7 +917,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return BuiltInRegistries.BLOCK.getKey(probe.getLevel().getBlockState(probe.getBlockPos().relative(dir)).getBlock()).toString();
         });
         fn("Redstone.SetRedstoneOutput", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             String target = c.stringArg(0);
             int power = Math.max(0, Math.min(15, c.intArg(1)));
             Level level = level(c);
@@ -944,7 +944,7 @@ final class MachineNatives implements ScriptLedger.Binder {
     }
 
     private static int analogInput(NativeCall c, String target) {
-        SimpleMachineBlockEntity m = machine(c);
+        ComputerBlockEntity m = computer(c);
         Level level = level(c);
         if (target.contains(":")) {
             String[] parts = target.split(":", 2);
@@ -960,25 +960,25 @@ final class MachineNatives implements ScriptLedger.Binder {
     // router
     // ==========================================
 
-    private static SimpleMachineBlockEntity targetRouter(NativeCall c, String target) {
-        SimpleMachineBlockEntity m = machine(c);
+    private static ComputerBlockEntity targetRouter(NativeCall c, String target) {
+        ComputerBlockEntity m = computer(c);
         if (m.getCore() == null || target == null || target.isEmpty()) return null;
         if (target.equals("self") || target.equals("localhost")) {
             return m.isMainframeMaster && m.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER) ? m : null;
         }
         BlockPos pos = m.resolveDevice(target);
-        if (pos != null && m.getLevel() != null && m.getLevel().getBlockEntity(pos) instanceof SimpleMachineBlockEntity r
+        if (pos != null && m.getLevel() != null && m.getLevel().getBlockEntity(pos) instanceof ComputerBlockEntity r
                 && r.isMainframeMaster && r.getCore() != null && r.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) return r;
         return null;
     }
 
     private interface RouterOp {
-        boolean apply(SimpleMachineBlockEntity router, CompoundTag data);
+        boolean apply(ComputerBlockEntity router, CompoundTag data);
     }
 
     private void routerFn(String key, RouterOp op) {
         fn(key, c -> {
-            SimpleMachineBlockEntity r = targetRouter(c, c.stringArg(0));
+            ComputerBlockEntity r = targetRouter(c, c.stringArg(0));
             if (r == null) return false;
             boolean ok = op.apply(r, r.getCore().persistentData);
             if (ok) r.setChanged();
@@ -988,7 +988,7 @@ final class MachineNatives implements ScriptLedger.Binder {
 
     private void router() {
         fn("Router.StartDHCPServer", c -> {
-            SimpleMachineBlockEntity r = targetRouter(c, c.stringArg(0));
+            ComputerBlockEntity r = targetRouter(c, c.stringArg(0));
             if (r == null) return false;
             CompoundTag d = r.getCore().persistentData;
             d.putBoolean("DHCPServerEnabled", true);
@@ -1012,7 +1012,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return true;
         });
         fn("Router.AddDNSRecord", c -> {
-            SimpleMachineBlockEntity r = targetRouter(c, c.stringArg(0));
+            ComputerBlockEntity r = targetRouter(c, c.stringArg(0));
             if (r == null || !r.getCore().persistentData.getBoolean("DNSServerEnabled")) return false;
             CompoundTag records = r.getCore().persistentData.getCompound("DNSRecords");
             records.putString(c.stringArg(1), c.stringArg(2));
@@ -1021,7 +1021,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return true;
         });
         fn("Router.SetPortForward", c -> {
-            SimpleMachineBlockEntity r = targetRouter(c, c.stringArg(0));
+            ComputerBlockEntity r = targetRouter(c, c.stringArg(0));
             if (r == null) return false;
             CompoundTag d = r.getCore().persistentData;
             CompoundTag pf = d.contains("PortForwards") ? d.getCompound("PortForwards") : new CompoundTag();
@@ -1031,7 +1031,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return true;
         });
         fn("Router.RemovePortForward", c -> {
-            SimpleMachineBlockEntity r = targetRouter(c, c.stringArg(0));
+            ComputerBlockEntity r = targetRouter(c, c.stringArg(0));
             if (r == null || !r.getCore().persistentData.contains("PortForwards")) return false;
             CompoundTag pf = r.getCore().persistentData.getCompound("PortForwards");
             pf.remove(String.valueOf(c.intArg(1)));
@@ -1040,7 +1040,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return true;
         });
         fn("Router.AddReplaceRule", c -> {
-            SimpleMachineBlockEntity r = targetRouter(c, c.stringArg(0));
+            ComputerBlockEntity r = targetRouter(c, c.stringArg(0));
             if (r == null) return false;
             CompoundTag d = r.getCore().persistentData;
             ListTag rules = d.contains("ReplaceRules") ? d.getList("ReplaceRules", Tag.TAG_COMPOUND) : new ListTag();
@@ -1058,7 +1058,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return true;
         });
         fn("Router.AddFilterRule", c -> {
-            SimpleMachineBlockEntity r = targetRouter(c, c.stringArg(0));
+            ComputerBlockEntity r = targetRouter(c, c.stringArg(0));
             if (r == null) return false;
             CompoundTag d = r.getCore().persistentData;
             CompoundTag filters = d.contains("FilterRules") ? d.getCompound("FilterRules") : new CompoundTag();
@@ -1068,7 +1068,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return true;
         });
         fn("Router.GetPacketLogs", c -> {
-            SimpleMachineBlockEntity r = targetRouter(c, c.stringArg(0));
+            ComputerBlockEntity r = targetRouter(c, c.stringArg(0));
             List<Map<String, Object>> out = new ArrayList<>();
             if (r != null && r.getCore().persistentData.contains("PacketLogs")) {
                 ListTag logs = r.getCore().persistentData.getList("PacketLogs", Tag.TAG_COMPOUND);
@@ -1131,7 +1131,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return null;
         });
         fn("Screen.LinkSpeakers", c -> {
-            SimpleMachineBlockEntity m = machine(c);
+            ComputerBlockEntity m = computer(c);
             List<ScreenBlockEntity> screens = host(c).screens().getScreensFast(c.stringArg(0));
             if (screens.isEmpty()) return false;
             ScriptArray targets = (ScriptArray) c.arg(1);
@@ -1170,7 +1170,7 @@ final class MachineNatives implements ScriptLedger.Binder {
 
     private void speaker() {
         fn("Speaker.SetMaxSoundDistance", c -> {
-            BlockPos pos = actionPos(machine(c), c.stringArg(0));
+            BlockPos pos = actionPos(computer(c), c.stringArg(0));
             if (pos != null && level(c).getBlockEntity(pos) instanceof SpeakerBlockEntity s) {
                 s.setMaxDistance((float) c.doubleArg(1));
                 return true;
@@ -1178,7 +1178,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             return false;
         });
         fn("Speaker.PlaySound", c -> {
-            BlockPos pos = actionPos(machine(c), c.stringArg(0));
+            BlockPos pos = actionPos(computer(c), c.stringArg(0));
             Level level = level(c);
             if (pos == null || !(level.getBlockEntity(pos) instanceof SpeakerBlockEntity s)) return false;
             ResourceLocation id = ResourceLocation.tryParse(c.stringArg(1));
@@ -1198,7 +1198,7 @@ final class MachineNatives implements ScriptLedger.Binder {
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("Success", false);
             result.put("Output", List.of());
-            if (!(machine(c).getLevel() instanceof ServerLevel sl)) return map(result);
+            if (!(computer(c).getLevel() instanceof ServerLevel sl)) return map(result);
             List<String> lines = new ArrayList<>();
             CommandSource sink = new CommandSource() {
                 @Override
@@ -1221,8 +1221,8 @@ final class MachineNatives implements ScriptLedger.Binder {
                     return false;
                 }
             };
-            CommandSourceStack stack = new CommandSourceStack(sink, Vec3.atCenterOf(machine(c).getBlockPos()), Vec2.ZERO, sl, 4,
-                    "Lunex", Component.literal("Lunex Machine"), sl.getServer(), null).withSuppressedOutput();
+            CommandSourceStack stack = new CommandSourceStack(sink, Vec3.atCenterOf(computer(c).getBlockPos()), Vec2.ZERO, sl, 4,
+                    "Lunex", Component.literal("Lunex Computer"), sl.getServer(), null).withSuppressedOutput();
             try {
                 sl.getServer().getCommands().performPrefixedCommand(stack, c.stringArg(0));
                 result.put("Success", true);
@@ -1237,9 +1237,9 @@ final class MachineNatives implements ScriptLedger.Binder {
     /** ファイルを変える 1 回の費用（命令数）。ディスクに届くまで待つ（1 回に約 1.4 ms）ので、1 台が 1 tick に書ける数を 10 回に抑える（S-1）。 */
     private static final int FILE_CHANGE_COST = 2_000;
 
-    /** マシンのワークスペースのフォルダ（なければマシンの ID で決める。フォルダは書くときに作る）。 */
+    /** コンピューターのワークスペースのフォルダ（なければコンピューターの ID で決める。フォルダは書くときに作る）。 */
     private static Path workspaceDir(NativeCall c) {
-        return WorkspaceManager.getBaseDir().resolve(MachineConsole.ensureWorkspace(machine(c)));
+        return WorkspaceManager.getBaseDir().resolve(ComputerConsole.ensureWorkspace(computer(c)));
     }
 
     /** ワークスペースの中の位置（外を指す名前と、Lunex が自分のために置くファイルは null）。 */
@@ -1352,7 +1352,7 @@ final class MachineNatives implements ScriptLedger.Binder {
     /** 外部の処理として始め、別のスレッド（仮想スレッド）で送る。完了は次のスクリプトの tick に受け取る。 */
     private static Object request(NativeCall c, String url, String method, String body, Map<String, String> headers) {
         HostOp op = c.beginHostOp("http", method + " " + url);
-        if (!MachineScripts.httpEnabled()) {
+        if (!ComputerScripts.httpEnabled()) {
             op.complete(response(false, 0, "", "HTTP API is disabled in the config"));
             return op.task();
         }

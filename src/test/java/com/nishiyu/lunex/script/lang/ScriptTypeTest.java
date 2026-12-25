@@ -40,9 +40,9 @@ class ScriptTypeTest {
         return ai("public class T : AiScript { public override Node Main(Mob mob) {\n" + body + "\nreturn Bt.Behavior(\"x\");\n}\n}\n");
     }
 
-    /** マシンの Main の本体として包む。中身の 1 行目は 3 行目になる。 */
-    private static List<String> inMachine(String body) {
-        return diagnose("public class Program : MachineScript {\npublic override void Main() {\n" + body + "\n}\n}\n", ScriptRunner.DECLS);
+    /** コンピューターの Main の本体として包む。中身の 1 行目は 3 行目になる。 */
+    private static List<String> inComputer(String body) {
+        return diagnose("public class Program : ComputerScript {\npublic override void Main() {\n" + body + "\n}\n}\n", ScriptRunner.DECLS);
     }
 
     // ------------------------------------------------------------------
@@ -137,7 +137,7 @@ class ScriptTypeTest {
         // クラスに書けるのはフィールド・const・メソッドだけ
         assertEquals(List.of("2:class_member"), ai("public class T : AiScript {\ntick();\npublic override Node Main(Mob mob) { return Bt.Behavior(\"x\"); } }"));
         // 入口を求めない宣言ではクラスなしの部品を調べられる
-        assertEquals(List.of(), diagnose("int f() { return 1; }", TestDeclarations.MACHINE_SNIPPET));
+        assertEquals(List.of(), diagnose("int f() { return 1; }", TestDeclarations.COMPUTER_SNIPPET));
         LunexScript.Analysis a = LunexScript.analyze("Node helper() { return Bt.Behavior(\"x\"); }", TestDeclarations.AI);
         assertEquals("プログラムのクラスがありません。public class Program : AiScript { … } と書いてください",
                 a.diagnostics().get(0).message(Locale.JAPANESE));
@@ -156,9 +156,9 @@ class ScriptTypeTest {
         assertEquals(List.of("1:main_signature"), ai("public class T : AiScript { public override Node Main() { return Bt.Behavior(\"x\"); } }"));
         assertEquals(List.of("1:main_signature"), ai("public class T : AiScript { public override void Main(Mob mob) {} }"));
         assertEquals(List.of("1:main_signature"), ai("public class T : AiScript { public override Node Main(Entity mob) { return Bt.Behavior(\"x\"); } }"));
-        assertEquals(List.of(), diagnose("public class P : MachineScript { public override void Main() {} }", TestDeclarations.MACHINE));
-        assertEquals(List.of("1:main_signature"), diagnose("public class P : MachineScript { public override int Main() { return 0; } }", TestDeclarations.MACHINE));
-        assertEquals(List.of("1:main_signature"), diagnose("public class P : MachineScript { public override async Task Main() {} }", TestDeclarations.MACHINE));
+        assertEquals(List.of(), diagnose("public class P : ComputerScript { public override void Main() {} }", TestDeclarations.COMPUTER));
+        assertEquals(List.of("1:main_signature"), diagnose("public class P : ComputerScript { public override int Main() { return 0; } }", TestDeclarations.COMPUTER));
+        assertEquals(List.of("1:main_signature"), diagnose("public class P : ComputerScript { public override async Task Main() {} }", TestDeclarations.COMPUTER));
         // override できるのは Main だけ
         assertEquals(List.of("1:override_nothing"), ai(aiClass(" public override Node Helper() { return Bt.Behavior(\"x\"); }")));
     }
@@ -352,8 +352,8 @@ class ScriptTypeTest {
         var twins = com.nishiyu.lunex.script.lang.types.Declarations.standard()
                 .alias("Pos", "{ int X; int Y; int Z; }")
                 .alias("Spot", "{ int X; int Y; int Z; }")
-                .entry("void ()", "MachineScript").build();
-        String main = "public class T : MachineScript { public override void Main() {\n%s\n}\n}\n";
+                .entry("void ()", "ComputerScript").build();
+        String main = "public class T : ComputerScript { public override void Main() {\n%s\n}\n}\n";
         assertEquals(List.of("2:type_mismatch"), diagnose(String.format(main, "Spot s = new Pos(1, 2, 3);"), twins));
         assertEquals(List.of("2:no_overlap"), diagnose(String.format(main, "bool same = new Pos(1, 2, 3) == new Spot(1, 2, 3);"), twins));
         assertEquals(List.of(), diagnose(String.format(main, "Spot s = new Spot(1, 2, 3);\nbool same = s == new Spot(X: 1, Y: 2, Z: 3);"), twins));
@@ -366,39 +366,39 @@ class ScriptTypeTest {
     @Test
     void constantsFollowCSharp() {
         // C# と同じく、定数の計算のあふれ・0 での割り算・範囲外の変換はコンパイル時の誤り（実行時は unchecked で回り込む）
-        assertEquals(List.of("3:constant_overflow"), inMachine("int x = 2147483647 + 1;"));
-        assertEquals(List.of("4:constant_overflow"), inMachine("const int A = 2147483647;\nint x = A + 1;"));
-        assertEquals(List.of("3:constant_overflow"), inMachine("int x = -2147483648 / -1;"));
-        assertEquals(List.of("3:constant_overflow"), inMachine("int x = -(-2147483648);"));
-        assertEquals(List.of(), inMachine("int x = -2147483648;\nint y = 1 << 40;\nint m = 2147483647;\nint z = m + 1;"));
-        assertEquals(List.of("3:constant_division_by_zero"), inMachine("int x = 1 / 0;"));
-        assertEquals(List.of("4:constant_division_by_zero"), inMachine("const int B = 1 - 1;\nint x = 5 % B;"));
-        assertEquals(List.of(), inMachine("double x = 1.0 / 0;\nconst double D = 1;\ndouble y = D / 0;"));
-        assertEquals(List.of("3:constant_conversion"), inMachine("int x = (int)1e20;"));
-        assertEquals(List.of("3:constant_conversion"), inMachine("int x = (int)(0.0 / 0);"));
-        assertEquals(List.of(), inMachine("int x = (int)1e9;\nint y = (int)-2.9;"));
-        assertEquals(List.of("3:double_out_of_range"), inMachine("double x = 1e400;"));
+        assertEquals(List.of("3:constant_overflow"), inComputer("int x = 2147483647 + 1;"));
+        assertEquals(List.of("4:constant_overflow"), inComputer("const int A = 2147483647;\nint x = A + 1;"));
+        assertEquals(List.of("3:constant_overflow"), inComputer("int x = -2147483648 / -1;"));
+        assertEquals(List.of("3:constant_overflow"), inComputer("int x = -(-2147483648);"));
+        assertEquals(List.of(), inComputer("int x = -2147483648;\nint y = 1 << 40;\nint m = 2147483647;\nint z = m + 1;"));
+        assertEquals(List.of("3:constant_division_by_zero"), inComputer("int x = 1 / 0;"));
+        assertEquals(List.of("4:constant_division_by_zero"), inComputer("const int B = 1 - 1;\nint x = 5 % B;"));
+        assertEquals(List.of(), inComputer("double x = 1.0 / 0;\nconst double D = 1;\ndouble y = D / 0;"));
+        assertEquals(List.of("3:constant_conversion"), inComputer("int x = (int)1e20;"));
+        assertEquals(List.of("3:constant_conversion"), inComputer("int x = (int)(0.0 / 0);"));
+        assertEquals(List.of(), inComputer("int x = (int)1e9;\nint y = (int)-2.9;"));
+        assertEquals(List.of("3:double_out_of_range"), inComputer("double x = 1e400;"));
         // case のラベルの重なり（const も値で比べる）
-        assertEquals(List.of("5:duplicate_case"), inMachine("const int A = 1;\nint x = 1;\nswitch (x) { case A: break; case 1: break; }"));
-        assertEquals(List.of("4:duplicate_case"), inMachine("string s = \"a\";\nswitch (s) { case \"a\": break; case \"a\": break; }"));
-        assertEquals(List.of(), inMachine("int x = 1;\nswitch (x) { case 1: break; case 2: break; }"));
+        assertEquals(List.of("5:duplicate_case"), inComputer("const int A = 1;\nint x = 1;\nswitch (x) { case A: break; case 1: break; }"));
+        assertEquals(List.of("4:duplicate_case"), inComputer("string s = \"a\";\nswitch (s) { case \"a\": break; case \"a\": break; }"));
+        assertEquals(List.of(), inComputer("int x = 1;\nswitch (x) { case 1: break; case 2: break; }"));
     }
 
     @Test
     void statementsAndNamesFollowCSharp() {
         // if・ループの本体に宣言だけは書けない
-        assertEquals(List.of("3:embedded_declaration"), inMachine("if (true) int y = 1;"));
-        assertEquals(List.of("3:embedded_declaration"), inMachine("while (true) var y = 1;"));
+        assertEquals(List.of("3:embedded_declaration"), inComputer("if (true) int y = 1;"));
+        assertEquals(List.of("3:embedded_declaration"), inComputer("while (true) var y = 1;"));
         // foreach の変数には代入できない
-        assertEquals(List.of("4:assign_to_iteration_variable"), inMachine("List<int> l = [1];\nforeach (var v in l) v = 2;"));
-        assertEquals(List.of("4:assign_to_iteration_variable"), inMachine("List<int> l = [1];\nforeach (var v in l) { v++; }"));
+        assertEquals(List.of("4:assign_to_iteration_variable"), inComputer("List<int> l = [1];\nforeach (var v in l) v = 2;"));
+        assertEquals(List.of("4:assign_to_iteration_variable"), inComputer("List<int> l = [1];\nforeach (var v in l) { v++; }"));
         // ラムダ・ローカル関数の中は外側のローカルを隠してよい（C# 8 から）。同じ関数の中で隠すのは誤り
-        assertEquals(List.of(), inMachine("int z = 1;\nFunc<int, int> h = z => z;\nConsole.WriteLine(h(z));"));
-        assertEquals(List.of(), inMachine("int z = 1;\nvoid L() { int z = 2; }\nL();"));
-        assertEquals(List.of("3:shadowed"), inMachine("Action a = () => { int q = 1; { int q = 2; } };"));
-        assertEquals(List.of("3:shadowed"), inMachine("{ int a = 1; }\nint a = 2;"));
+        assertEquals(List.of(), inComputer("int z = 1;\nFunc<int, int> h = z => z;\nConsole.WriteLine(h(z));"));
+        assertEquals(List.of(), inComputer("int z = 1;\nvoid L() { int z = 2; }\nL();"));
+        assertEquals(List.of("3:shadowed"), inComputer("Action a = () => { int q = 1; { int q = 2; } };"));
+        assertEquals(List.of("3:shadowed"), inComputer("{ int a = 1; }\nint a = 2;"));
         // null との比較はどの型でも書ける
-        assertEquals(List.of(), inMachine("string s = \"a\";\nbool b = s == null;\nvar p = new Pos(1, 2, 3);\nbool c = p != null;"));
+        assertEquals(List.of(), inComputer("string s = \"a\";\nbool b = s == null;\nvar p = new Pos(1, 2, 3);\nbool c = p != null;"));
     }
 
     @Test

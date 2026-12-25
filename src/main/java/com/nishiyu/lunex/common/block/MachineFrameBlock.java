@@ -51,7 +51,7 @@ public class MachineFrameBlock extends Block implements EntityBlock {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof IMainframePart part && part.getMasterPos() != null) {
                 BlockEntity masterBe = level.getBlockEntity(part.getMasterPos());
-                if (masterBe instanceof com.nishiyu.lunex.common.block.SimpleMachineBlockEntity master) {
+                if (masterBe instanceof com.nishiyu.lunex.common.block.ComputerBlockEntity master) {
                     master.disassembleMainframe();
                 }
             }

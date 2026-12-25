@@ -69,8 +69,8 @@ class ScriptEditorServiceTest {
         return r.has("reason") ? r.get("reason").getAsString() : "";
     }
 
-    private static EditorSession machine() {
-        return new EditorSession(EditorSession.Kind.MACHINE, "ws1", "");
+    private static EditorSession computer() {
+        return new EditorSession(EditorSession.Kind.COMPUTER, "ws1", "");
     }
 
     // ==========================================
@@ -79,9 +79,9 @@ class ScriptEditorServiceTest {
 
     @Test
     void diagnosticsCarryMonacoPositionsAndLocalizedMessages() {
-        EditorSession s = machine();
+        EditorSession s = computer();
         open(s, "ws1/a.cs");
-        String text = "public class Program : MachineScript {\npublic override void Main() {\r\n    var 名前 = \"😀😀\"; undeclaredName = 1;\r\n}\r\n}\n";
+        String text = "public class Program : ComputerScript {\npublic override void Main() {\r\n    var 名前 = \"😀😀\"; undeclaredName = 1;\r\n}\r\n}\n";
         JsonObject en = analyze(s, "ws1/a.cs", 1, text);
         assertEquals("script_diagnostics", en.get("type").getAsString());
         assertFalse(en.get("stale").getAsBoolean());
@@ -100,7 +100,7 @@ class ScriptEditorServiceTest {
         String jaMessage = ja.getAsJsonArray("diagnostics").get(0).getAsJsonObject().get("message").getAsString();
         assertTrue(jaMessage.contains("宣言していない"), jaMessage);
 
-        JsonObject broken = analyze(s, "ws1/a.cs", 2, "public class Program : MachineScript {\npublic override void Main() {\n    int x = 1\n}\n}\n");
+        JsonObject broken = analyze(s, "ws1/a.cs", 2, "public class Program : ComputerScript {\npublic override void Main() {\n    int x = 1\n}\n}\n");
         assertFalse(broken.get("syntaxOk").getAsBoolean());
         JsonObject semicolon = broken.getAsJsonArray("diagnostics").get(0).getAsJsonObject();
         assertEquals("expected", semicolon.get("code").getAsString());
@@ -114,33 +114,33 @@ class ScriptEditorServiceTest {
 
     @Test
     void olderVersionsAreAnsweredAsStale() {
-        EditorSession s = machine();
+        EditorSession s = computer();
         open(s, "ws1/a.cs");
-        assertFalse(analyze(s, "ws1/a.cs", 5, "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n").get("stale").getAsBoolean());
-        JsonObject old = analyze(s, "ws1/a.cs", 4, "public class Program : MachineScript {\npublic override void Main() {\n    oldText = 1;\n}\n}\n");
+        assertFalse(analyze(s, "ws1/a.cs", 5, "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n").get("stale").getAsBoolean());
+        JsonObject old = analyze(s, "ws1/a.cs", 4, "public class Program : ComputerScript {\npublic override void Main() {\n    oldText = 1;\n}\n}\n");
         assertTrue(old.get("stale").getAsBoolean(), "版 5 の後に届いた版 4");
         assertFalse(old.has("diagnostics"), "古い版の診断は返さない");
         assertEquals(4, old.get("version").getAsLong());
         // 同じ版は何度でも（解析と補完が同じ版で並ぶ）
-        assertFalse(analyze(s, "ws1/a.cs", 5, "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n").get("stale").getAsBoolean());
+        assertFalse(analyze(s, "ws1/a.cs", 5, "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n").get("stale").getAsBoolean());
         JsonObject completeOld = service.handle(s, req("script_complete", "docId", "ws1/a.cs", "version", 3,
-                "text", "public class Program : MachineScript {\npublic override void Main() {\n    \n}\n}\n", "line", 2, "column", 5));
+                "text", "public class Program : ComputerScript {\npublic override void Main() {\n    \n}\n}\n", "line", 2, "column", 5));
         assertTrue(completeOld.get("stale").getAsBoolean());
         JsonObject hoverOld = service.handle(s, req("script_hover", "docId", "ws1/a.cs", "version", 2,
-                "text", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n", "line", 1, "column", 6));
+                "text", "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n", "line", 1, "column", 6));
         assertTrue(hoverOld.get("stale").getAsBoolean());
     }
 
     @Test
     void concurrentRequestsNeverAcceptAnOlderVersionAfterANewerOne() throws Exception {
-        EditorSession s = machine();
+        EditorSession s = computer();
         open(s, "ws1/a.cs");
         ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
             List<Future<JsonObject>> results = new ArrayList<>();
             for (int v = 1; v <= 200; v++) {
                 final int ver = v;
-                results.add(pool.submit(() -> analyze(s, "ws1/a.cs", ver, "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n")));
+                results.add(pool.submit(() -> analyze(s, "ws1/a.cs", ver, "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n")));
             }
             Map<Long, Boolean> accepted = new HashMap<>();
             for (Future<JsonObject> f : results) {
@@ -150,7 +150,7 @@ class ScriptEditorServiceTest {
             assertEquals(200, accepted.size());
             assertTrue(accepted.get(200L), "最新の版はどの順で届いても受ける");
             assertTrue(analyze(s, "ws1/a.cs", 199, "x").get("stale").getAsBoolean(), "200 を受けた後の 199");
-            assertFalse(analyze(s, "ws1/a.cs", 200, "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n").get("stale").getAsBoolean());
+            assertFalse(analyze(s, "ws1/a.cs", 200, "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n").get("stale").getAsBoolean());
         } finally {
             pool.shutdownNow();
         }
@@ -162,14 +162,14 @@ class ScriptEditorServiceTest {
 
     @Test
     void saveFormatsAndReturnsTheNewRevision() {
-        EditorSession s = machine();
+        EditorSession s = computer();
         JsonObject opened = open(s, "ws1/a.cs");
         assertEquals("", opened.get("text").getAsString());
         assertEquals(ProgramFiles.revision(""), opened.get("revision").getAsString());
-        String messy = "public class Program : MachineScript {\npublic override void Main()   {\r\n  Console.WriteLine( \"hi\" ) ;\r\n}\n}";
+        String messy = "public class Program : ComputerScript {\npublic override void Main()   {\r\n  Console.WriteLine( \"hi\" ) ;\r\n}\n}";
         JsonObject saved = service.handle(s, req("script_save", "docId", "ws1/a.cs", "baseRevision", opened.get("revision").getAsString(), "text", messy));
         assertEquals("script_saved", saved.get("type").getAsString(), saved.toString());
-        String formatted = "public class Program : MachineScript {\n    public override void Main() {\n        Console.WriteLine(\"hi\");\n    }\n}\n";
+        String formatted = "public class Program : ComputerScript {\n    public override void Main() {\n        Console.WriteLine(\"hi\");\n    }\n}\n";
         assertEquals(formatted, saved.get("text").getAsString());
         assertEquals(formatted, store.files.get("ws1/a.cs"), "保存するのは正規形");
         assertEquals(ProgramFiles.revision(formatted), saved.get("revision").getAsString());
@@ -177,43 +177,43 @@ class ScriptEditorServiceTest {
 
     @Test
     void savingOnTopOfAnotherSaveIsRejectedAsAConflict() {
-        EditorSession tabA = machine();
+        EditorSession tabA = computer();
         String base = open(tabA, "ws1/a.cs").get("revision").getAsString();
         // 別の編集（ゲーム内のファイル管理・別のエディタ）が先に保存した
-        store.files.put("ws1/a.cs", "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(\"other\");\n}\n}\n");
-        JsonObject r = service.handle(tabA, req("script_save", "docId", "ws1/a.cs", "baseRevision", base, "text", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n"));
+        store.files.put("ws1/a.cs", "public class Program : ComputerScript {\npublic override void Main() {\n    Console.WriteLine(\"other\");\n}\n}\n");
+        JsonObject r = service.handle(tabA, req("script_save", "docId", "ws1/a.cs", "baseRevision", base, "text", "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n"));
         assertEquals("script_save_rejected", r.get("type").getAsString());
         assertEquals("conflict", reason(r));
         assertEquals(ProgramFiles.revision(store.files.get("ws1/a.cs")), r.get("currentRevision").getAsString());
         assertTrue(store.files.get("ws1/a.cs").contains("other"), "上書きしない");
         // 開き直して今の版を基準にすれば保存できる
         String now = open(tabA, "ws1/a.cs").get("revision").getAsString();
-        JsonObject ok = service.handle(tabA, req("script_save", "docId", "ws1/a.cs", "baseRevision", now, "text", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n"));
+        JsonObject ok = service.handle(tabA, req("script_save", "docId", "ws1/a.cs", "baseRevision", now, "text", "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n"));
         assertEquals("script_saved", ok.get("type").getAsString());
     }
 
     @Test
     void erroneousProgramsAreNotSaved() {
-        EditorSession s = machine();
+        EditorSession s = computer();
         String base = open(s, "ws1/a.cs").get("revision").getAsString();
-        JsonObject syntax = service.handle(s, req("script_save", "docId", "ws1/a.cs", "baseRevision", base, "text", "public class Program : MachineScript {\npublic override void Main() {\n    int x = 1\n}\n}\n"));
+        JsonObject syntax = service.handle(s, req("script_save", "docId", "ws1/a.cs", "baseRevision", base, "text", "public class Program : ComputerScript {\npublic override void Main() {\n    int x = 1\n}\n}\n"));
         assertEquals("syntax", reason(syntax));
         assertTrue(syntax.getAsJsonArray("diagnostics").size() > 0);
-        JsonObject types = service.handle(s, req("script_save", "docId", "ws1/a.cs", "baseRevision", base, "text", "public class Program : MachineScript {\npublic override void Main() {\n    int x = \"a\";\n}\n}\n"));
+        JsonObject types = service.handle(s, req("script_save", "docId", "ws1/a.cs", "baseRevision", base, "text", "public class Program : ComputerScript {\npublic override void Main() {\n    int x = \"a\";\n}\n}\n"));
         assertEquals("errors", reason(types));
         JsonObject noMain = service.handle(s, req("script_save", "docId", "ws1/a.cs", "baseRevision", base, "text", "int f() => 1;\n"));
         assertEquals("errors", reason(noMain));
         assertEquals(List.of(), store.saves, "保存先に届いていない");
-        JsonObject noBase = service.handle(s, req("script_save", "docId", "ws1/a.cs", "text", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n"));
+        JsonObject noBase = service.handle(s, req("script_save", "docId", "ws1/a.cs", "text", "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n"));
         assertEquals("bad_request", reason(noBase));
     }
 
     @Test
     void anUnansweredSaveIsReportedAsUnknownAndNotRetried() {
-        EditorSession s = machine();
+        EditorSession s = computer();
         String base = open(s, "ws1/a.cs").get("revision").getAsString();
         store.hang = true;
-        JsonObject r = service.handle(s, req("script_save", "docId", "ws1/a.cs", "baseRevision", base, "text", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n"));
+        JsonObject r = service.handle(s, req("script_save", "docId", "ws1/a.cs", "baseRevision", base, "text", "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n"));
         assertEquals("script_save_rejected", r.get("type").getAsString());
         assertEquals("unknown", reason(r));
         assertEquals(List.of(), store.saves);
@@ -225,14 +225,14 @@ class ScriptEditorServiceTest {
 
     @Test
     void closedSessionsAndOtherSessionsDocumentsAreRejected() {
-        EditorSession old = machine();
+        EditorSession old = computer();
         open(old, "ws1/a.cs");
-        EditorSession newer = machine();
+        EditorSession newer = computer();
         // 別のセッションで開いた文書は使えない
-        assertEquals("unknown_document", reason(analyze(newer, "ws1/a.cs", 1, "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n")));
+        assertEquals("unknown_document", reason(analyze(newer, "ws1/a.cs", 1, "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n")));
         // 新しい接続に置き換えられた・切断したセッションは何も受けない
         old.close("replaced");
-        JsonObject r = analyze(old, "ws1/a.cs", 1, "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n");
+        JsonObject r = analyze(old, "ws1/a.cs", 1, "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n");
         assertEquals("script_error", r.get("type").getAsString());
         assertEquals("session_closed", reason(r));
         assertEquals("replaced", r.get("detail").getAsString());
@@ -243,12 +243,12 @@ class ScriptEditorServiceTest {
 
     @Test
     void retargetingInvalidatesOpenDocuments() {
-        EditorSession s = machine();
+        EditorSession s = computer();
         open(s, "ws1/a.cs");
         int epoch = s.epoch();
         s.retarget("ws2", "");
         assertEquals(epoch + 1, s.epoch());
-        assertEquals("unknown_document", reason(analyze(s, "ws1/a.cs", 1, "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n")), "切り替え前の文書");
+        assertEquals("unknown_document", reason(analyze(s, "ws1/a.cs", 1, "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n")), "切り替え前の文書");
         assertEquals("outside_workspace", reason(service.handle(s, req("script_open", "docId", "ws1/a.cs"))), "前のワークスペース");
         JsonObject reopened = open(s, "ws2/a.cs");
         assertEquals(epoch + 1, reopened.get("epoch").getAsInt());
@@ -259,21 +259,21 @@ class ScriptEditorServiceTest {
 
     @Test
     void namesHostsAndSizesAreValidated() {
-        EditorSession s = machine();
+        EditorSession s = computer();
         for (String bad : List.of("ws1/../x.cs", "ws1/a/../../x.cs", "ws1//x.cs", "ws1/.hidden.cs", "ws1/a\\b.cs", "/ws1/x.cs",
                 "ws1/C:x.cs", "../ws1/x.cs", "ws1/", "ws1", "")) {
             assertEquals("bad_name", reason(service.handle(s, req("script_open", "docId", bad))), bad);
         }
         assertEquals("not_lunex_script", reason(service.handle(s, req("script_open", "docId", "ws1/a.txt"))));
         assertEquals("outside_workspace", reason(service.handle(s, req("script_open", "docId", "other/a.cs"))));
-        assertEquals("host_not_allowed", reason(service.handle(s, req("script_open", "docId", "ws1/a.cs", "host", "ai"))), "マシンのページで AI");
+        assertEquals("host_not_allowed", reason(service.handle(s, req("script_open", "docId", "ws1/a.cs", "host", "ai"))), "コンピューターのページで AI");
         assertEquals("host_not_allowed", reason(service.handle(s, req("script_open", "docId", "ws1/a.cs", "host", "nope"))));
         // 共有 AI の定義は、モブのワークスペースの外（lunex_ai）にある。エンティティのページからだけ開ける（PI-1 で直した）
         EditorSession mob = new EditorSession(EditorSession.Kind.ENTITY, "biomob_1", "");
         assertEquals("script_opened", service.handle(mob, req("script_open", "docId", "lunex_ai/guard.cs", "host", "ai")).get("type").getAsString());
         assertEquals("outside_workspace", reason(service.handle(mob, req("script_open", "docId", "biomob_2/a.cs", "host", "mob"))));
-        assertEquals("outside_workspace", reason(service.handle(s, req("script_open", "docId", "lunex_ai/guard.cs"))), "マシンのページ");
-        EditorSession locked = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "boot.cs");
+        assertEquals("outside_workspace", reason(service.handle(s, req("script_open", "docId", "lunex_ai/guard.cs"))), "コンピューターのページ");
+        EditorSession locked = new EditorSession(EditorSession.Kind.COMPUTER, "ws1", "boot.cs");
         assertEquals("locked", reason(service.handle(locked, req("script_open", "docId", "ws1/other.cs"))));
         open(locked, "ws1/boot.cs");
 
@@ -297,9 +297,9 @@ class ScriptEditorServiceTest {
 
     @Test
     void completionsAndHoverUseTheLedger() {
-        EditorSession s = machine();
+        EditorSession s = computer();
         open(s, "ws1/a.cs");
-        String text = "public class Program : MachineScript {\npublic override void Main() {\n    var n = 1;\n    Http.\n}\n}\n";
+        String text = "public class Program : ComputerScript {\npublic override void Main() {\n    var n = 1;\n    Http.\n}\n}\n";
         JsonObject c = service.handle(s, req("script_complete", "docId", "ws1/a.cs", "version", 1, "text", text,
                 "line", 4, "column", 10, "lang", "ja_jp"));
         assertEquals("script_completions", c.get("type").getAsString(), c.toString());
@@ -312,10 +312,10 @@ class ScriptEditorServiceTest {
         assertEquals(10, range.getAsJsonObject("start").get("column").getAsInt());
 
         JsonObject names = service.handle(s, req("script_complete", "docId", "ws1/a.cs", "version", 2,
-                "text", "public class Program : MachineScript {\npublic override void Main() {\n    var n = 1;\n    \n}\n}\n", "line", 4, "column", 5));
+                "text", "public class Program : ComputerScript {\npublic override void Main() {\n    var n = 1;\n    \n}\n}\n", "line", 4, "column", 5));
         JsonArray items = names.getAsJsonArray("items");
         assertNotNull(find(items, "n"));
-        assertNotNull(find(items, "Inventory"), "マシンの API");
+        assertNotNull(find(items, "Inventory"), "コンピューターの API");
         JsonObject tick = find(items, "Tick");
         assertEquals("event", tick.get("kind").getAsString(), "イベントは Monaco の Event の候補");
         // 並びは Java が決めた順（sortText）
@@ -324,43 +324,43 @@ class ScriptEditorServiceTest {
         assertEquals(sort.stream().sorted().toList(), sort);
 
         JsonObject h = service.handle(s, req("script_hover", "docId", "ws1/a.cs", "version", 3,
-                "text", "public class Program : MachineScript {\npublic override void Main() {\n    Http.Get(\"u\");\n}\n}\n", "line", 3, "column", 10, "lang", "en_us"));
+                "text", "public class Program : ComputerScript {\npublic override void Main() {\n    Http.Get(\"u\");\n}\n}\n", "line", 3, "column", 10, "lang", "en_us"));
         assertTrue(h.get("found").getAsBoolean(), h.toString());
         assertEquals("Get", h.get("name").getAsString());
         assertEquals("Http.Get", h.get("qualified").getAsString());
         assertTrue(h.get("documentation").getAsString().contains("GET"), h.toString());
         // 標準の名前（Console など）は台帳の外なので型だけ
         JsonObject std = service.handle(s, req("script_hover", "docId", "ws1/a.cs", "version", 3,
-                "text", "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(\"a\");\n}\n}\n", "line", 3, "column", 14));
+                "text", "public class Program : ComputerScript {\npublic override void Main() {\n    Console.WriteLine(\"a\");\n}\n}\n", "line", 3, "column", 14));
         assertEquals("Console.WriteLine", std.get("qualified").getAsString());
         assertEquals("Action (+1)", std.get("typeText").getAsString()); // WriteLine() と WriteLine(object? value)
         JsonObject nothing = service.handle(s, req("script_hover", "docId", "ws1/a.cs", "version", 3,
-                "text", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n", "line", 3, "column", 2));
+                "text", "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n", "line", 3, "column", 2));
         assertFalse(nothing.get("found").getAsBoolean());
     }
 
     @Test
     void catalogMatchesTheLedgerForTheSessionCapabilities() {
-        EditorSession s = machine();
+        EditorSession s = computer();
         JsonObject cat = service.handle(s, req("script_catalog"));
         assertEquals("script_catalog", cat.get("type").getAsString());
-        assertEquals("machine", cat.get("host").getAsString());
+        assertEquals("computer", cat.get("host").getAsString());
         assertTrue(cat.get("provisional").getAsBoolean(), "PL-6 まではすべての機能・権限を仮に持つ");
-        ScriptLedger.Context full = LEDGER.full(HostKind.MACHINE);
+        ScriptLedger.Context full = LEDGER.full(HostKind.COMPUTER);
         assertEquals(LEDGER.catalog(full).size(), cat.getAsJsonArray("entries").size());
         assertTrue(names(cat).contains("Http.Get"));
         assertFalse(cat.get("version").getAsString().isEmpty());
         assertEquals(cat.get("version"), service.handle(s, req("script_catalog")).get("version"), "同じ台帳なら同じ版");
 
-        // 権限のないマシンでは http が候補にも型の宣言にも出ない
-        EditorSession limited = machine();
+        // 権限のないコンピューターでは http が候補にも型の宣言にも出ない
+        EditorSession limited = computer();
         limited.setCapabilities(Set.of(), EnumSet.noneOf(Permission.class));
         JsonObject lc = service.handle(limited, req("script_catalog"));
         assertFalse(lc.get("provisional").getAsBoolean());
         assertFalse(names(lc).contains("Http.Get"));
         assertNotEquals(cat.get("version"), lc.get("version"));
         open(limited, "ws1/a.cs");
-        JsonObject diag = analyze(limited, "ws1/a.cs", 1, "public class Program : MachineScript {\npublic override void Main() {\n    Http.Get(\"u\");\n}\n}\n");
+        JsonObject diag = analyze(limited, "ws1/a.cs", 1, "public class Program : ComputerScript {\npublic override void Main() {\n    Http.Get(\"u\");\n}\n}\n");
         assertEquals("undeclared", diag.getAsJsonArray("diagnostics").get(0).getAsJsonObject().get("code").getAsString());
     }
 
@@ -427,9 +427,9 @@ class ScriptEditorServiceTest {
 
     @Test
     void blocksAreReturnedWithTheAnalysisAndOperationsRoundTrip() {
-        EditorSession s = machine();
+        EditorSession s = computer();
         open(s, "ws1/a.cs");
-        String text = "public class Program : MachineScript {\npublic override void Main() {\n    int x = \"a\";\n}\n}\n";
+        String text = "public class Program : ComputerScript {\npublic override void Main() {\n    int x = \"a\";\n}\n}\n";
         JsonObject a = analyzeBlocks(s, "ws1/a.cs", 1, text);
         assertEquals(ScriptEditorService.viewKey(text), a.get("viewKey").getAsString());
         assertEquals("Program", a.getAsJsonObject("blocks").get("k").getAsString());
@@ -439,11 +439,11 @@ class ScriptEditorServiceTest {
         // 文字だけの解析（PL-4 のまま）にはブロックを付けない
         assertFalse(analyze(s, "ws1/a.cs", 1, text).has("blocks"));
         // 構文エラーならブロックなし
-        assertFalse(analyzeBlocks(s, "ws1/a.cs", 1, "public class Program : MachineScript {\npublic override void Main() {\n    int x = 1\n}\n}\n").has("blocks"));
+        assertFalse(analyzeBlocks(s, "ws1/a.cs", 1, "public class Program : ComputerScript {\npublic override void Main() {\n    int x = 1\n}\n}\n").has("blocks"));
 
         JsonObject res = apply(s, "ws1/a.cs", 2, a, text, op("kind", "insert", "list", mainBody(a), "index", 1, "code", "Console.WriteLine(x);"));
         assertEquals("script_applied", res.get("type").getAsString(), res.toString());
-        assertEquals("public class Program : MachineScript {\n    public override void Main() {\n        int x = \"a\";\n        Console.WriteLine(x);\n    }\n}\n", res.get("text").getAsString());
+        assertEquals("public class Program : ComputerScript {\n    public override void Main() {\n        int x = \"a\";\n        Console.WriteLine(x);\n    }\n}\n", res.get("text").getAsString());
         assertEquals(ScriptEditorService.viewKey(res.get("text").getAsString()), res.get("viewKey").getAsString());
         assertTrue(res.has("blocks") && res.getAsJsonArray("diagnostics").size() == 1);
 
@@ -469,9 +469,9 @@ class ScriptEditorServiceTest {
 
     @Test
     void refactorRequestsExtractAndRename() {
-        EditorSession s = machine();
+        EditorSession s = computer();
         open(s, "ws1/a.cs");
-        String text = "public class Program : MachineScript {\npublic override void Main() {\n    int total = 2;\n    Console.WriteLine(total);\n    Console.WriteLine(total * 2);\n}\n}\n";
+        String text = "public class Program : ComputerScript {\npublic override void Main() {\n    int total = 2;\n    Console.WriteLine(total);\n    Console.WriteLine(total * 2);\n}\n}\n";
         JsonObject a = analyzeBlocks(s, "ws1/a.cs", 1, text);
         JsonObject ex = req("script_refactor", "docId", "ws1/a.cs", "version", 2, "text", text, "viewKey", a.get("viewKey").getAsString(),
                 "kind", "extract", "list", mainBody(a), "from", 1, "to", 2, "name", "report");
@@ -502,7 +502,7 @@ class ScriptEditorServiceTest {
         Set<String> groupsWithoutErrors = Set.of("control", "variable", "function", "event", "console", "value", "operator");
         int inserted = 0;
         for (HostKind host : HostKind.values()) {
-            EditorSession s = host == HostKind.MOB || host == HostKind.AI ? new EditorSession(EditorSession.Kind.ENTITY, "biomob_1", "") : machine();
+            EditorSession s = host == HostKind.MOB || host == HostKind.AI ? new EditorSession(EditorSession.Kind.ENTITY, "biomob_1", "") : computer();
             String ws = s.workspace();
             String docId = ws + "/p.cs";
             JsonObject opened = service.handle(s, req("script_open", "docId", docId, "host", host.id()));
@@ -594,7 +594,7 @@ class ScriptEditorServiceTest {
     @Test
     void paletteItemsAreNamedLikeTheirBlocks() {
         for (HostKind host : HostKind.values()) {
-            EditorSession s = host == HostKind.MOB || host == HostKind.AI ? new EditorSession(EditorSession.Kind.ENTITY, "biomob_1", "") : machine();
+            EditorSession s = host == HostKind.MOB || host == HostKind.AI ? new EditorSession(EditorSession.Kind.ENTITY, "biomob_1", "") : computer();
             JsonArray palette = service.handle(s, req("script_catalog", "host", host.id())).getAsJsonArray("palette");
             Set<String> api = Set.of("control", "variable", "function", "console", "value", "operator", "list", "map");
             Set<String> titles = new java.util.HashSet<>();
@@ -643,9 +643,9 @@ class ScriptEditorServiceTest {
     /** ラベルの JSON: 部品は rows の位置で指し、中身を二重に送らない。 */
     @Test
     void captionsPointIntoTheRows() {
-        EditorSession s = machine();
-        service.handle(s, req("script_open", "docId", "ws1/a.cs", "host", "machine"));
-        String text = "public class Program : MachineScript {\npublic override void Main() {\n    Http.Request(\"u\", body: \"unique\");\n}\n}\n";
+        EditorSession s = computer();
+        service.handle(s, req("script_open", "docId", "ws1/a.cs", "host", "computer"));
+        String text = "public class Program : ComputerScript {\npublic override void Main() {\n    Http.Request(\"u\", body: \"unique\");\n}\n}\n";
         String json = analyzeBlocks(s, "ws1/a.cs", 1, text).toString();
         assertTrue(json.contains("{\"n\":\"method\",\"ty\":\"string\",\"v\":\"\\\"GET\\\"\"}"), json);
         assertTrue(json.contains("\"dt\":[{\"n\":\"headers\""), json);

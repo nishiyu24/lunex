@@ -25,7 +25,7 @@
 </ul>
 <strong>Write programs</strong>
 <ul>
-  <li><a href="machines.html">Machines</a></li>
+  <li><a href="machines.html">Computers and machines</a></li>
   <li><a href="mob-programs.html">Mob programs</a></li>
   <li><a href="shared-ai.html">Shared AI</a></li>
 </ul>
@@ -67,9 +67,9 @@
 
 <h2 id="starter">A first program</h2>
 
-<p>Save this as <code>startup.cs</code> in a machine workspace. Each time you boot the machine, the terminal prints one line. The program then ends because it has no pending work or subscriptions.</p>
+<p>Save this as <code>startup.cs</code> in a computer’s workspace. Each time you run it, the terminal prints one line. The program then ends because it has no pending work or subscriptions.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         Console.WriteLine("Hello from Lunex!");
     }
@@ -83,7 +83,7 @@
 <div class="scroll"><table>
 <thead><tr><th>Host</th><th>Base class</th><th>Required entry point</th></tr></thead>
 <tbody>
-<tr><td><a href="machines.html">Machine</a></td><td><code>MachineScript</code></td><td><code>public override void Main()</code></td></tr>
+<tr><td><a href="machines.html">Computer</a></td><td><code>ComputerScript</code></td><td><code>public override void Main()</code></td></tr>
 <tr><td><a href="mob-programs.html">Individual BioMob</a></td><td><code>MobScript</code></td><td><code>public override async Task Main(Mob mob)</code></td></tr>
 <tr><td><a href="shared-ai.html">Shared AI</a></td><td><code>AiScript</code></td><td><code>public override Node Main(Mob mob)</code></td></tr>
 <tr><td><a href="machines.html#screens">Client screen</a></td><td><code>ScreenScript</code></td><td><code>public override void Main()</code></td></tr>
@@ -116,7 +116,7 @@
 
 <p>Besides fields and methods, a class can hold properties and static members. Use <code>this.</code> to reach a member hidden by a parameter or local.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     static readonly List&lt;string&gt; Fuels = ["coal", "charcoal"];
     int count = Start(10);
     int Limit { get; } = 3;
@@ -146,7 +146,7 @@
 <tbody>
 <tr><td>Automatic property</td><td>Write <code>{ get; set; }</code> or <code>{ get; }</code>, with an optional initial value. Only the initial value can set a <code>{ get; }</code> property. One accessor can be more restrictive, as in <code>public int X { get; private set; }</code>. Accessors with a body and <code>init</code> are unavailable.</td></tr>
 <tr><td>Computed property</td><td><code>int Twice =&gt; count * 2;</code> runs its expression on every read. Copy a nullable result into a local before checking it for <code>null</code>.</td></tr>
-<tr><td>Static field or property</td><td>Each running machine, mob or screen has its own copy. Static values are saved with the rest of the program and are never shared between instances. A <a href="shared-ai.html">shared AI</a> cannot declare them, even as <code>static readonly</code>. Use an instance field or a <code>const</code> there.</td></tr>
+<tr><td>Static field or property</td><td>Each running computer, mob or screen has its own copy. Static values are saved with the rest of the program and are never shared between instances. A <a href="shared-ai.html">shared AI</a> cannot declare them, even as <code>static readonly</code>. Use an instance field or a <code>const</code> there.</td></tr>
 <tr><td><code>this</code></td><td>Use it only as <code>this.Name</code> with an instance member. Inside a <a href="data-types.html#records">record method</a>, <code>this</code> is the record itself. <code>base</code> is unavailable.</td></tr>
 </tbody></table></div>
 
@@ -168,7 +168,7 @@
 
 <p>Pass an optional parameter by name, as in C#. Named arguments can skip earlier optional parameters and appear in any order after the positional ones. Lunex evaluates arguments from left to right, then binds them to parameters. Your own methods accept named arguments too.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     int Area(int width, int height = 1) =&gt; width * height;
 
     public override void Main() {
@@ -224,7 +224,7 @@
 
 <p>Then use it from any program in the same workspace:</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         Console.WriteLine(Storage.IsOre("iron_ore"));
         Console.WriteLine(Storage.Max);
@@ -235,17 +235,17 @@
 <div class="scroll"><table>
 <thead><tr><th>Program</th><th>Where helper classes go</th></tr></thead>
 <tbody>
-<tr><td>Machine or mob program</td><td>Any folder of the same workspace</td></tr>
-<tr><td>Screen script</td><td>The workspace of the machine that calls <code>Screen.Load</code></td></tr>
+<tr><td>Computer or mob program</td><td>Any folder of the same workspace</td></tr>
+<tr><td>Screen script</td><td>The workspace of the computer that calls <code>Screen.Load</code></td></tr>
 <tr><td>Shared AI</td><td><code>lunex_ai/lib/</code> of the same namespace. See <a href="shared-ai.html#files">Files and reloading</a>.</td></tr>
 </tbody></table></div>
 
 <ul>
   <li>Name the file after the class. Upper and lower case, <code>_</code> and <code>-</code> do not matter, so <code>target_rules.cs</code> can hold <code>TargetRules</code>.</li>
   <li>A helper class holds static methods, <code>const</code>, <code>enum</code> and <code>record</code>. It cannot hold fields, properties or <code>Main</code>. Mark members <code>public</code> to use them from other files.</li>
-  <li>Methods with <a href="#custom-blocks"><code>[Block]</code></a> appear in the palette of every program in the workspace, under the name of the class, once you save the helper class. The placed block shows only the label. The palette leaves out private methods and helper classes that do not compile for the current host, so keep machine and mob methods in separate files.</li>
-  <li>Members that a program inherits, such as <code>Tick</code> and <code>Wait</code>, are not available. Pass <code>mob</code> as an argument. Wait with <code>Server.Wait(ticks)</code>, which machines and mob programs have. Shared AI and screen scripts do not have it.</li>
-  <li>The rules of the calling program apply. A helper that uses <code>Redstone</code> works only from a machine with a probe.</li>
+  <li>Methods with <a href="#custom-blocks"><code>[Block]</code></a> appear in the palette of every program in the workspace, under the name of the class, once you save the helper class. The placed block shows only the label. The palette leaves out private methods and helper classes that do not compile for the current host, so keep computer and mob methods in separate files.</li>
+  <li>Members that a program inherits, such as <code>Tick</code> and <code>Wait</code>, are not available. Pass <code>mob</code> as an argument. Wait with <code>Server.Wait(ticks)</code>, which computers and mob programs have. Shared AI and screen scripts do not have it.</li>
+  <li>The rules of the calling program apply. A helper that uses <code>Redstone</code> works only from a computer with a probe.</li>
   <li>An error in a helper class stops only the programs that use it.</li>
   <li>Changing a helper class, other than its comments and spacing, discards the saved state of every program that uses it. After you save one, the editor lists those programs and any that no longer compile.</li>
   <li>Renaming a method or constant of a helper class can change other files. The editor names them and asks first, then saves all of them together. Save your other open files before you rename. Undo restores only the open file.</li>
@@ -257,9 +257,9 @@
 
 <h2 id="tasks">Events and tasks</h2>
 
-<p>Subscribe to an event with <code>+=</code>, such as <code>RedstoneChanged += (side, power) =&gt; { … };</code> on a machine or <code>mob.Hurt += (amount, source, attacker) =&gt; { … };</code> on a mob. A method name such as <code>Tick += OnTick;</code> works too. The event declaration supplies the parameter types. Remove a handler with <code>-=</code>, as in C#: it removes the last equal handler and does nothing if none matches. Pass the same method name, or keep the lambda in a variable and pass that variable. Otherwise a subscription lasts as long as the program. Reading or assigning an event reports <code>event_usage</code>. A callback captures its variables, so it can update a counter after <code>Main</code> returns. A <code>foreach</code> iteration gets a fresh captured variable. A variable in a <code>for</code> header is shared across iterations.</p>
+<p>Subscribe to an event with <code>+=</code>, such as <code>RedstoneChanged += (side, power) =&gt; { … };</code> on a computer or <code>mob.Hurt += (amount, source, attacker) =&gt; { … };</code> on a mob. A method name such as <code>Tick += OnTick;</code> works too. The event declaration supplies the parameter types. Remove a handler with <code>-=</code>, as in C#: it removes the last equal handler and does nothing if none matches. Pass the same method name, or keep the lambda in a variable and pass that variable. Otherwise a subscription lasts as long as the program. Reading or assigning an event reports <code>event_usage</code>. A callback captures its variables, so it can update a counter after <code>Main</code> returns. A <code>foreach</code> iteration gets a fresh captured variable. A variable in a <code>for</code> header is shared across iterations.</p>
 
-<p>An <code>async Task</code> method starts immediately and returns control at its first incomplete <code>await</code>. Awaiting a completed task continues immediately. Use <code>await Wait(20);</code> for a delay of 20 game ticks, about one second at normal speed. In a <code>static</code> method, use <code>await Server.Wait(20);</code> instead, which machine and mob programs can call. Start an async helper from a synchronous <code>Main</code> as in <a href="machines.html#storage">the storage example</a>.</p>
+<p>An <code>async Task</code> method starts immediately and returns control at its first incomplete <code>await</code>. Awaiting a completed task continues immediately. Use <code>await Wait(20);</code> for a delay of 20 game ticks, about one second at normal speed. In a <code>static</code> method, use <code>await Server.Wait(20);</code> instead, which computer and mob programs can call. Start an async helper from a synchronous <code>Main</code> as in <a href="machines.html#storage">the storage example</a>.</p>
 
 <ol>
   <li>At each tick the runtime advances its clock and finishes waits in deadline and registration order.</li>
@@ -267,13 +267,13 @@
   <li>It advances each ready task once. Events that arrive during execution wait until the next tick.</li>
 </ol>
 
-<p>Machine and individual mob tasks yield at safe points such as loop boundaries and calls when their budgets run out. Saving a world can preserve a suspended task. See the host guides for interrupted operations and <a href="shared-ai.html#limits">shared AI limits</a>.</p>
+<p>Computer and individual mob tasks yield at safe points such as loop boundaries and calls when their budgets run out. Saving a world can preserve a suspended task. See the host guides for interrupted operations and <a href="shared-ai.html#limits">shared AI limits</a>.</p>
 
 <h2 id="exceptions">Exceptions</h2>
 
-<p>Use <code>try</code>, <code>catch</code>, <code>when</code>, <code>finally</code> and <code>throw</code> as in C#. This machine program keeps reading after a bad line:</p>
+<p>Use <code>try</code>, <code>catch</code>, <code>when</code>, <code>finally</code> and <code>throw</code> as in C#. This computer program keeps reading after a bad line:</p>
 
-<pre><code class="language-csharp">public class Intake : MachineScript {
+<pre><code class="language-csharp">public class Intake : ComputerScript {
     int Amount(string line) {
         int n = int.Parse(line);
         return n &gt;= 0 ? n : throw new ArgumentOutOfRangeException("line", "Amounts cannot be negative.");

@@ -11,7 +11,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-// ★修正: ルーター機能が SimpleMachine に統合されたため、
+// ★修正: ルーター機能がコンピューターに統合されたため、
 // ネットワークロジックや VirtualStorage を削除し、単なるパーツとして定義。
 public class RouterBlockEntity extends BlockEntity implements IMainframePart {
 

@@ -10,11 +10,15 @@
   item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
   energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
   fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
-[compressed_machine]
+[computer]
   item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
   energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
   fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
 [database_block]
+  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
+[machine]
   item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
   energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
   fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
@@ -39,10 +43,6 @@
   energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
   fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
 [screen_block]
-  item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
-  energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
-  fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-
-[simple_machine]
   item: null=-, down=-, up=-, north=-, south=-, west=-, east=-
   energy: null=-, down=-, up=-, north=-, south=-, west=-, east=-
   fluid: null=-, down=-, up=-, north=-, south=-, west=-, east=-

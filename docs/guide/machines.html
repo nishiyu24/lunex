@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Machines · Lunex Docs</title>
+  <title>Computers and machines · Lunex Docs</title>
   <link rel="stylesheet" href="docs.css">
   <script src="docs.js" defer></script>
 </head>
@@ -25,12 +25,15 @@
 </ul>
 <strong>Write programs</strong>
 <ul>
-  <li><a href="machines.html" aria-current="page">Machines</a>
+  <li><a href="machines.html" aria-current="page">Computers and machines</a>
     <ul class="toc">
-      <li><a href="#boot">Boot a machine</a></li>
+      <li><a href="#boot">Run a program</a>
+      <ul>
+        <li><a href="#mainframe">Mainframes</a></li>
+      </ul></li>
       <li><a href="#terminal">Terminal and editor</a>
       <ul>
-        <li><a href="#privacy">Private machines</a></li>
+        <li><a href="#privacy">Private computers</a></li>
         <li><a href="#access">Workspace access</a></li>
       </ul></li>
       <li><a href="#targets">Targets and directions</a></li>
@@ -78,20 +81,25 @@
 <main id="main">
 <article>
 <p class="eyebrow">Scripting guide</p>
-<h1>Machines</h1>
-<p class="lead">Run Lunex Script on a simple machine or a mainframe. Start with the terminal, then use a workspace file for programs that keep state or respond to events.</p>
+<h1>Computers and machines</h1>
+<p class="lead">A <strong>Computer</strong> runs Lunex Script and compresses what you build into a <strong>Machine</strong>, a single block. Start with its terminal, then use a workspace file for programs that keep state or respond to events.</p>
 
-<h2 id="boot">Boot a machine</h2>
+<h2 id="boot">Run a program</h2>
+
+<p>Place a Computer and use it. A monitor opens in front of the world, which stays visible around it and keeps running. It has four tabs: <strong>Terminal</strong>, <strong>Programs</strong>, <strong>Simulation</strong> for <a href="#compress">compressing a machine</a>, and <strong>Settings</strong> for its name and who can use it.</p>
 
 <ol>
-  <li>Place a machine frame next to a simple machine and type <code>/assemble</code> in the machine’s terminal. The buttons that start a file program are on the assembled mainframe. Afterwards, using the machine opens the <strong>Mainframe Overview</strong> instead of the terminal.</li>
-  <li>Type <code>/edit</code> in the terminal. On an assembled mainframe, the <strong>Edit</strong> button in the overview opens the same editor. Start with the <a href="language.html#starter">hello program</a>.</li>
-  <li>Press <strong>Save</strong> or <kbd>Ctrl</kbd>+<kbd>S</kbd>. The server stores the file in <code>&lt;game&gt;/&lt;workspaceDir&gt;/&lt;workspace ID&gt;/</code>. The machine creates a workspace from its ID if necessary. Program disks and <code>Fs.SaveFile</code> can also populate it. A program disk is used up only when its program was saved.</li>
-  <li>Select <code>BootProgram</code> or call <code>Machine.SetBootProgram</code>. A blank setting selects <code>startup.cs</code>. Names without an extension receive <code>.cs</code>, including files imported from a program disk.</li>
-  <li>In the overview, select <strong>Mainframe Core</strong> in the parts list and press <strong>Start VM</strong> or <strong>Stop VM</strong>, or send <code>boot</code>, <code>stop</code> or <code>reboot</code> remotely. The status returns to STOPPED when the program finishes. Press <strong>Terminal</strong> in the overview to read its output. Boot compiles the selected program each time. The terminal shows up to five errors with their line and column if compilation fails.</li>
+  <li>Open <strong>Programs</strong>, enter a name such as <code>startup</code> and press <strong>Create and open in the editor</strong>. Start with the <a href="language.html#starter">hello program</a>.</li>
+  <li>Press <strong>Save</strong> or <kbd>Ctrl</kbd>+<kbd>S</kbd>. The server stores the file in <code>&lt;game&gt;/&lt;workspaceDir&gt;/&lt;workspace ID&gt;/</code>. The computer creates a workspace from its ID if necessary. Program disks and <code>Fs.SaveFile</code> can also populate it. A program disk is used up only when its program was saved.</li>
+  <li>Close the editor and press <strong>Run</strong> next to the file. <strong>Stop</strong> ends it. The Terminal tab shows its output. Each start compiles the program again. If that fails, the Programs tab and the terminal show up to five errors with their line and column.</li>
+  <li>Press <strong>Run at startup</strong> or call <code>Computer.SetBootProgram</code> to choose the program that <strong>Start VM</strong> and the remote commands <code>boot</code> and <code>reboot</code> start. A blank setting selects <code>startup.cs</code>. Names without an extension receive <code>.cs</code>, including files imported from a program disk.</li>
 </ol>
 
-<p>The machine calls <code>public override void Main()</code> once. Fields retain values between events. When <code>Main</code> returns, outstanding waits and event subscriptions such as <code>Tick += …</code> keep the program running. With neither, it finishes.</p>
+<p>The computer calls <code>public override void Main()</code> once. Fields retain values between events. When <code>Main</code> returns, outstanding waits and event subscriptions such as <code>Tick += …</code> keep the program running. With neither, it finishes.</p>
+
+<h3 id="mainframe">Mainframes</h3>
+
+<p>A mainframe adds parts such as probes, screens and databases to a computer. Place a machine frame next to the computer and type <code>/assemble</code> in the terminal. Afterwards, using it opens the <strong>Mainframe Overview</strong>. Press <strong>Terminal</strong> there to open the tabs, or <strong>Edit</strong> to open the editor. You can also select <strong>Mainframe Core</strong> in the parts list and press <strong>Start VM</strong> or <strong>Stop VM</strong>. A mainframe cannot compress machines.</p>
 
 <h2 id="terminal">Terminal and editor</h2>
 
@@ -99,28 +107,31 @@
 <thead><tr><th>Input</th><th>Result</th></tr></thead>
 <tbody>
 <tr><td><code>1 + 2</code></td><td>Prints <code>3</code> like <code>Console.WriteLine(1 + 2)</code>. Arrays, lists, dictionaries and objects print as JSON through <code>Json.Stringify</code>.</td></tr>
-<tr><td><code>Machine.SetLabel("miner")</code></td><td>Runs a statement. The terminal accepts an omitted final semicolon.</td></tr>
+<tr><td><code>Computer.SetLabel("miner")</code></td><td>Runs a statement. The terminal accepts an omitted final semicolon.</td></tr>
 <tr><td><code>int a = 1;</code> then <code>a</code> on another line</td><td>The second line fails. Each line runs as a separate program.</td></tr>
-<tr><td><code>/edit</code> or <code>/edit miner</code></td><td>Opens the boot program or a named file in the in-game editor for this machine.</td></tr>
-<tr><td><code>/help</code>, <code>/clear</code>, <code>/assemble</code>, <code>/exit</code></td><td>Runs a terminal command.</td></tr>
+<tr><td><code>/edit</code> or <code>/edit miner</code></td><td>Opens the boot program or a named file in the in-game editor for this computer.</td></tr>
+<tr><td><code>/help</code>, <code>/clear</code>, <code>/exit</code></td><td>Lists the commands, clears the screen or closes it.</td></tr>
+<tr><td><code>/frame</code>, <code>/trial</code>, <code>/compress</code>, <code>/undo</code></td><td>Does the same as the Simulation tab. Add <code>off</code> to hide the frame, <code>stop</code>, <code>fast</code> or <code>slow</code> to control a trial, or a name for the new block. <code>/trial</code> during a trial shows how it goes. See <a href="#compress">Compress a machine into one block</a>.</td></tr>
+<tr><td><code>/assemble</code></td><td>Assembles a <a href="#mainframe">mainframe</a>.</td></tr>
+<tr><td><code>/export miner</code></td><td>Prints the lines that worked to a program disk, with a printer next to the computer.</td></tr>
 <tr><td><code>/wipe</code></td><td>Stops the program and running lines, then clears the terminal.</td></tr>
 <tr><td><code>/tidy</code></td><td>Merges stacks and closes the gaps in a mainframe’s storage. See <a href="#slots">Storage slots</a>.</td></tr>
-<tr><td><code>/private</code>, <code>/private on</code>, <code>/private off</code></td><td>Shows or changes who can use this machine. See <a href="#privacy">Private machines</a>.</td></tr>
+<tr><td><code>/private</code>, <code>/private on</code>, <code>/private off</code></td><td>Shows or changes who can use this computer. See <a href="#privacy">Private computers</a>.</td></tr>
 </tbody></table></div>
 
-<p>Up to four lines can stay active with waits or subscriptions. Exporting to a printer disk combines successful lines in a <code>MachineScript</code> class with a <code>Main</code> method.</p>
+<p>Press <kbd>Shift</kbd>+<kbd>Enter</kbd> to write several lines before you run them, <kbd>Tab</kbd> to complete a name and <kbd>↑</kbd> or <kbd>↓</kbd> to recall earlier input. Up to four inputs can stay active with waits or subscriptions. <code>/export</code> combines successful lines in a <code>ComputerScript</code> class with a <code>Main</code> method.</p>
 
-<h3 id="privacy">Private machines</h3>
+<h3 id="privacy">Private computers</h3>
 
-<p>The player who places a machine owns it. A new machine is public, so anyone nearby can open it, run commands and change its programs. Type <code>/private on</code> to limit it to the owner, operators at level 2 or above and the single-player owner. This covers every part of an assembled mainframe. <code>/private off</code> makes it public again.</p>
+<p>The player who places a computer owns it. A new computer is public, so anyone nearby can open it, run commands and change its programs. Type <code>/private on</code>, or choose <strong>Only the owner</strong> in the Settings tab, to limit it to the owner, operators at level 2 or above and the single-player owner. This covers every part of an assembled mainframe. <code>/private off</code> makes it public again.</p>
 
-<p>A machine placed before this version has no owner. The first player to make it private becomes the owner. Privacy does not protect the block itself: another player can still break it. Screens on a private machine still accept input from everyone who can see them.</p>
+<p>A computer placed before ownership was added has no owner. The first player to make it private becomes the owner. Privacy does not protect the block itself: another player can still break it. Screens on a private computer still accept input from everyone who can see them.</p>
 
 <p>The terminal, overview, probe and BioPrinter screens close when you walk out of reach.</p>
 
 <h3 id="ide">In-game editor</h3>
 
-<p>The editor opens inside Minecraft for machine programs, client screen scripts, mob programs and shared AIs. It lists the workspace files on the left and problems below the text. Checks use this machine’s parts and permissions.</p>
+<p>The editor opens inside Minecraft for computer programs, client screen scripts, mob programs and shared AIs. It lists the workspace files on the left and problems below the text. Checks use this computer’s parts and permissions.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>Action</th><th>How</th></tr></thead>
@@ -130,6 +141,7 @@
 <tr><td>Go to a problem</td><td>Select it in the list below the text.</td></tr>
 <tr><td>Undo and redo</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>.</td></tr>
 <tr><td>Indent</td><td><kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd>.</td></tr>
+<tr><td>Get more room</td><td>The editor opens about as large as the monitor. Press <strong>Widen</strong> to fill the window and <strong>Shrink</strong> to go back.</td></tr>
 <tr><td>Close</td><td><strong>Close</strong>, or press <kbd>Esc</kbd> twice while typing. Unsaved text stays as a draft until you quit the game.</td></tr>
 <tr><td>Edit with blocks</td><td>Press <strong>Blocks</strong>, or <strong>Both</strong> to see the text next to them. See <a href="#blocks">Blocks</a>.</td></tr>
 <tr><td>Use completions</td><td>Save, then press <strong>Open in browser</strong>. The in-game editor has no completions yet. The browser editor needs <code>enableWebServer</code>.</td></tr>
@@ -155,7 +167,7 @@
 
 <h3 id="access">Workspace access</h3>
 
-<p>Operators at level 2 or above and the single-player owner can edit workspaces. Other players must open the machine in game during the current server session. Other players cannot open a <a href="#privacy">private machine</a>, and making a machine private removes the access they had. After you open a machine once, you can edit its files from anywhere. Spectators cannot save. If you see “You cannot edit this workspace” after a restart, open the machine in game again. The in-game editor also lists files on a dedicated server. The browser file list is available only when the client and server share a JVM, as in single-player or for the LAN host.</p>
+<p>Operators at level 2 or above and the single-player owner can edit workspaces. Other players must open the computer in game during the current server session. Other players cannot open a <a href="#privacy">private computer</a>, and making a computer private removes the access they had. After you open a computer once, you can edit its files from anywhere. Spectators cannot save. If you see “You cannot edit this workspace” after a restart, open the computer in game again. The in-game editor also lists files on a dedicated server. The browser file list is available only when the client and server share a JVM, as in single-player or for the LAN host.</p>
 
 <h2 id="targets">Targets and directions</h2>
 
@@ -164,7 +176,7 @@
 <div class="scroll"><table>
 <thead><tr><th>Target</th><th>Destination</th></tr></thead>
 <tbody>
-<tr><td><code>"self"</code> or <code>"localhost"</code></td><td>The current machine</td></tr>
+<tr><td><code>"self"</code> or <code>"localhost"</code></td><td>The current computer</td></tr>
 <tr><td><code>"miner"</code></td><td>The mainframe part with network tag <code>miner</code></td></tr>
 <tr><td><code>"self:east"</code> or <code>"miner:up"</code></td><td>A neighbor of that block, using <code>up</code>, <code>down</code>, <code>north</code>, <code>south</code>, <code>east</code> or <code>west</code></td></tr>
 <tr><td>Probe tag</td><td>The block beyond its first enabled face</td></tr>
@@ -176,7 +188,7 @@
 
 <p>Check the inventory to the east every 20 ticks. This example keeps 64 cobblestone <strong>per matching slot</strong> and pulls any excess. An ordinary chest slot holds at most 64 cobblestone, so use a larger-capacity slot or lower the threshold and the amount retained to see a transfer.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         Console.WriteLine("Watching storage");
         watch();
@@ -211,7 +223,7 @@
 
 <p>Install a probe in the mainframe. The first reading after loading establishes a baseline. Each subsequent input change raises the <code>RedstoneChanged</code> event. This handler sets the west output of the probe tagged <code>gate</code> to 15 when the east input becomes positive. Redstone output needs a probe’s network tag. <code>self</code> is the mainframe core, which outputs nothing.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         RedstoneChanged += (side, power) =&gt; {
             if (side == Direction.East &amp;&amp; power &gt; 0) {
@@ -225,7 +237,7 @@
 
 <h2 id="world">React to time, weather and players</h2>
 
-<p>Every machine and mob program can read the world it is in through <code>Server</code>. The examples below also need a probe for redstone. Give the probe a network tag and place the lamp or iron door next to it.</p>
+<p>Every computer and mob program can read the world it is in through <code>Server</code>. The examples below also need a probe for redstone. Give the probe a network tag and place the lamp or iron door next to it.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>Function</th><th>Result</th></tr></thead>
@@ -233,14 +245,14 @@
 <tr><td><code>Server.GetDayTime()</code></td><td>0 to 23999. 0 is 6 AM, 6000 is noon, 12000 is 6 PM and 18000 is midnight. <code>Server.GetTime</code> is the real-world clock.</td></tr>
 <tr><td><code>await Server.Wait(ticks)</code></td><td>Waits like <code>await Wait(ticks)</code>. <code>Wait</code> belongs to the program object, so a <code>static</code> method must use <code>Server.Wait</code>.</td></tr>
 <tr><td><code>Server.IsRaining()</code>, <code>Server.IsThundering()</code></td><td>The weather of the dimension. A thunderstorm counts as rain. Snowy and dry biomes give the same answer, and it is always false in the Nether and the End.</td></tr>
-<tr><td><code>Server.GetNearbyPlayers(radius)</code></td><td>Names of the players within 0 to 64 blocks of the machine or mob, nearest first. Walls do not hide players. Spectators and dead players are left out. A radius outside the range is a runtime error.</td></tr>
+<tr><td><code>Server.GetNearbyPlayers(radius)</code></td><td>Names of the players within 0 to 64 blocks of the computer or mob, nearest first. Walls do not hide players. Spectators and dead players are left out. A radius outside the range is a runtime error.</td></tr>
 </tbody></table></div>
 
 <h3 id="night-light">Light a lamp at night</h3>
 
 <p>Set the probe’s network tag to <code>lamp</code>. The program checks the time once a second.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         watch();
     }
@@ -260,7 +272,7 @@
 
 <p>Set the probe’s network tag to <code>door</code> and put an iron door next to it. The door opens while anyone is within four blocks. To admit only some players, test the names, for example <code>Server.GetNearbyPlayers(4).Contains("Alex")</code>.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         watch();
     }
@@ -277,11 +289,11 @@
 
 <h3 id="chat">Listen to chat</h3>
 
-<p>The server owner must allow this first, because it lets machine owners read what players say. Set <code>enableChatEvent</code> to true in <code>config/lunex-common.toml</code>, then reboot the machine. Until then, a program that uses <code>ChatReceived</code> does not start.</p>
+<p>The server owner must allow this first, because it lets computer owners read what players say. Set <code>enableChatEvent</code> to true in <code>config/lunex-common.toml</code>, then restart the program. Until then, a program that uses <code>ChatReceived</code> does not start.</p>
 
-<p>A machine receives a message only when it starts with the prefix <code>!</code> and the player is within 16 blocks. Say <code>!open</code> to open the door. The message still appears in chat for everyone, and the program sees <code>open</code> without the prefix. Change <code>chatEventPrefix</code> and <code>chatEventRadius</code> (up to 64) to adjust this.</p>
+<p>A computer receives a message only when it starts with the prefix <code>!</code> and the player is within 16 blocks. Say <code>!open</code> to open the door. The message still appears in chat for everyone, and the program sees <code>open</code> without the prefix. Change <code>chatEventPrefix</code> and <code>chatEventRadius</code> (up to 64) to adjust this.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         ChatReceived += (player, message) =&gt; {
             Console.WriteLine($"{player}: {message}");
@@ -297,9 +309,9 @@
 
 <h2 id="radio">Talk to mobs by radio</h2>
 
-<p><code>Radio</code> connects machines and <a href="mob-programs.html#radio">mob programs</a> without a router or an IP address. This machine shows what a miner reports. The <a href="mob-programs.html#radio">mob program on the next page</a> does the sending.</p>
+<p><code>Radio</code> connects computers and <a href="mob-programs.html#radio">mob programs</a> without a router or an IP address. This computer shows what a miner reports. The <a href="mob-programs.html#radio">mob program on the next page</a> does the sending.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         Radio.Listen("mine-1");
         RadioReceived += (channel, data) =&gt; {
@@ -309,24 +321,24 @@
 }
 </code></pre>
 
-<p>To stop the miner, type <code>Radio.Send("mine-1", "stop")</code> in the machine’s terminal.</p>
+<p>To stop the miner, type <code>Radio.Send("mine-1", "stop")</code> in the computer’s terminal.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>Rule</th><th>Details</th></tr></thead>
 <tbody>
 <tr><td>Who receives</td><td>Programs that called <code>Radio.Listen</code> with the same channel and handle <code>RadioReceived</code>, within 64 blocks in the same dimension. Upper and lower case differ. A sender never receives its own messages.</td></tr>
 <tr><td>When</td><td>On the next tick. <code>Radio.Send</code> returns <code>true</code> when the message was accepted, not when someone received it.</td></tr>
-<tr><td>Limits</td><td>1,024 characters per message, 64 per channel name and 16 channels per program. Longer text is a runtime error. Each machine or mob can send 8 messages per tick, and the whole server 512. Beyond that, <code>Radio.Send</code> returns <code>false</code>. Wait a tick and try again.</td></tr>
-<tr><td>Overload</td><td>A program receives at most 64 messages per tick, and fewer while many of its handlers are still running. The rest are dropped, and the machine’s terminal says so. For a mob, turn on <strong>DebugLog</strong> to see it.</td></tr>
+<tr><td>Limits</td><td>1,024 characters per message, 64 per channel name and 16 channels per program. Longer text is a runtime error. Each computer or mob can send 8 messages per tick, and the whole server 512. Beyond that, <code>Radio.Send</code> returns <code>false</code>. Wait a tick and try again.</td></tr>
+<tr><td>Overload</td><td>A program receives at most 64 messages per tick, and fewer while many of its handlers are still running. The rest are dropped, and the computer’s terminal says so. For a mob, turn on <strong>DebugLog</strong> to see it.</td></tr>
 <tr><td>Privacy</td><td>There is no owner check. Anyone nearby who knows the channel can listen and send. Choose a name that is hard to guess, and do not send secrets.</td></tr>
 <tr><td>Saving</td><td>A saved program keeps its channels. Messages that had not arrived when the server stopped are lost.</td></tr>
 </tbody></table></div>
 
 <h2 id="network">Send a network reply</h2>
 
-<p>This machine listens on port 80 and replies on port 81. The receiving machine must be running a program on the same router. Send to <code>127.0.0.1</code> or the machine’s own IP for loopback. The current router does not route traffic across subnets.</p>
+<p>This computer listens on port 80 and replies on port 81. The receiving computer must be running a program on the same router. Send to <code>127.0.0.1</code> or the computer’s own IP for loopback. The current router does not route traffic across subnets.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         Net.SetConfig("10.0.0.2", "255.255.255.0", "10.0.0.1");
         NetReceive += (senderIp, port, data) =&gt; {
@@ -343,12 +355,12 @@
 
 <p>Enable <code>enableHttpApi</code> and supply a real endpoint that returns a numeric <code>price</code>. Check <code>res.Ok</code> before parsing the response. A failed request provides <code>res.Error</code>.</p>
 
-<p class="note"><strong>Request frequency</strong> · This example can send a request every tick while the machine has enough energy. For a live service, use an async loop with a delay between requests, as in <a href="#storage">Watch storage</a>.</p>
+<p class="note"><strong>Request frequency</strong> · This example can send a request every tick while the computer has enough energy. For a live service, use an async loop with a delay between requests, as in <a href="#storage">Watch storage</a>.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         Tick += async () =&gt; {
-            if (Machine.GetEnergy("self") &lt; 1000) {
+            if (Computer.GetEnergy("self") &lt; 1000) {
                 return;
             }
             var res = await Http.Get("https://api.example.com/price");
@@ -393,56 +405,65 @@
 <div class="scroll"><table>
 <thead><tr><th>Operation</th><th>Behavior</th></tr></thead>
 <tbody>
-<tr><td><code>await Fetch(endpoint)</code></td><td>The machine handles <code>FetchRequest</code> and calls <code>Screen.SendFetchResponse(requestId, json)</code>. The client waits for a string until a response arrives or the screen closes. Only the player who asked receives the response, and only the first one counts.</td></tr>
+<tr><td><code>await Fetch(endpoint)</code></td><td>The computer handles <code>FetchRequest</code> and calls <code>Screen.SendFetchResponse(requestId, json)</code>. The client waits for a string until a response arrives or the screen closes. Only the player who asked receives the response, and only the first one counts.</td></tr>
 <tr><td><code>ScreenAction += (name, value) =&gt; { … };</code></td><td>Runs on a user action such as pressing a button.</td></tr>
 <tr><td><code>ServerEvent += (name, json) =&gt; { … };</code></td><td>Receives events sent with <code>Screen.BroadcastEvent</code>. They reach only players who have the screen loaded nearby, hold it or wear it.</td></tr>
 </tbody></table></div>
 
 <p>The host checks the script first. Output and errors go to the client log. Scripts run at the end of the client tick on the main thread. Reopening a screen starts fresh.</p>
 
-<p>A screen script can use <a href="language.html#helpers">helper classes</a> from the machine’s workspace. The machine sends the version it read when it booted. Reboot it after you change one.</p>
+<p>A screen script can use <a href="language.html#helpers">helper classes</a> from the computer’s workspace. The computer sends the version it read when the program started. Restart the program after you change one.</p>
 
 <h2 id="apis">APIs and permissions</h2>
 
-<p>The <a href="api.html#machine">API reference</a> describes every function. The mainframe overview lists <strong>Script APIs</strong> and <strong>Permissions</strong>. Each part’s description lists the namespaces it enables. Reboot after changing parts to refresh the program’s declarations. Boot rejects unavailable names.</p>
+<p>The <a href="api.html#computer">API reference</a> describes every function. The mainframe overview lists <strong>Script APIs</strong> and <strong>Permissions</strong>. Each part’s description lists the namespaces it enables. Reboot after changing parts to refresh the program’s declarations. Boot rejects unavailable names.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>Names</th><th>Requirement</th></tr></thead>
 <tbody>
-<tr><td><code>Server</code>, <code>Machine</code>, <code>Inventory</code>, <code>Database</code>, <code>Net</code>, <code>Radio</code>, <code>Printer</code>, <code>Wait</code>, the events <code>Tick</code>, <code>RadioReceived</code>, <code>NetReceive</code>, <code>NetworkUpdated</code> and <code>FetchRequest</code>, and the <a href="library.html#library">standard library</a> (<code>Console</code>, <code>Json</code>, <code>Math</code>, <code>Random</code>, <code>Array</code>, <code>string</code>)</td><td>Always available</td></tr>
+<tr><td><code>Server</code>, <code>Computer</code>, <code>Inventory</code>, <code>Database</code>, <code>Net</code>, <code>Radio</code>, <code>Printer</code>, <code>Wait</code>, the events <code>Tick</code>, <code>RadioReceived</code>, <code>NetReceive</code>, <code>NetworkUpdated</code> and <code>FetchRequest</code>, and the <a href="library.html#library">standard library</a> (<code>Console</code>, <code>Json</code>, <code>Math</code>, <code>Random</code>, <code>Array</code>, <code>string</code>)</td><td>Always available</td></tr>
 <tr><td><code>Probe</code>, <code>Redstone</code>, <code>RedstoneChanged</code></td><td>Probe (<code>lunex:probe</code>)</td></tr>
 <tr><td><code>Router</code></td><td>Router (<code>lunex:router</code>)</td></tr>
 <tr><td><code>Screen</code></td><td>Screen (<code>lunex:screen</code>)</td></tr>
 <tr><td><code>Speaker</code></td><td>Speaker (<code>lunex:speaker</code>)</td></tr>
 <tr><td><code>Process</code>, <code>ProcessFinished</code></td><td>Declared everywhere, but only an <a href="#advanced">Advanced Machine</a> has a process</td></tr>
-<tr><td><code>Fs</code></td><td>Machines receive <code>file</code> access to their own workspace. Paths containing <code>..</code>, <code>:</code> or <code>.lifespan</code> are rejected. <code>Fs.ReadFile</code> returns <code>null</code> for a file that is missing, not UTF-8 text or over 4 MiB. <code>Fs.SaveFile</code> returns <code>false</code> if it could not save, and the previous content stays. Each save waits for the disk, so a machine can make at most ten per tick. Save when a value changes, not every tick.</td></tr>
+<tr><td><code>Fs</code></td><td>Computers receive <code>file</code> access to their own workspace. Paths containing <code>..</code>, <code>:</code> or <code>.lifespan</code> are rejected. <code>Fs.ReadFile</code> returns <code>null</code> for a file that is missing, not UTF-8 text or over 4 MiB. <code>Fs.SaveFile</code> returns <code>false</code> if it could not save, and the previous content stays. Each save waits for the disk, so a computer can make at most ten per tick. Save when a value changes, not every tick.</td></tr>
 <tr><td><code>Http</code></td><td>The <code>network</code> permission requires <code>enableHttpApi</code>. Only HTTP and HTTPS are supported, with a five-second timeout. Local and LAN addresses are blocked, including after a redirect, unless <code>httpAllowLocalIp</code> is true. A request follows up to five redirects and never moves from HTTPS to HTTP.</td></tr>
 <tr><td><code>ChatReceived</code></td><td>The <code>chat</code> permission requires <code>enableChatEvent</code>, which is off by default. See <a href="#chat">Listen to chat</a>.</td></tr>
 <tr><td><code>Commands</code></td><td>The <code>command</code> permission requires the <code>HasCommandUpgrade</code> NBT flag. Commands run at level 4. There is currently no upgrade item.</td></tr>
 </tbody></table></div>
 
-<p>Add-ons can attach an implementation to <code>ScriptModuleSpec</code> with <code>.implement(c -&gt; …)</code>. For this host, <code>c.instance().host()</code> is a <code>MachineHost</code>.</p>
+<p>Add-ons can attach an implementation to <code>ScriptModuleSpec</code> with <code>.implement(c -&gt; …)</code>. For this host, <code>c.instance().host()</code> is a <code>ComputerHost</code>.</p>
 
 <h2 id="compress">Compress a machine into one block</h2>
 
 <p>Build a working machine from blocks of Minecraft and other mods, measure it where it stands, and turn it into one block that looks like a small copy of it. The block uses the measured amounts and times. It no longer runs the parts, so many of them cost the server little.</p>
 
 <ol>
-  <li>Place a <strong>Simple Machine</strong> and use it. Press <strong>Show the frame</strong> in the panel next to the terminal. Blue lines show the frame: 16×16×16 blocks behind the machine, one block away from its back and centered on it, starting at the machine’s height. Chunk borders do not matter. Two frames must not overlap. To put frames side by side, place the machines 17 blocks apart.</li>
-  <li>Build inside the frame. Put a <strong>Probe</strong> on a face of the frame wherever materials go in or products come out. Sneak and use a Probe with empty hands to switch it between input and output.</li>
-  <li>Use an input Probe with a material or a filled bucket to add a sample. The item in your hand is not used up. With several samples, the numbers set the mixing ratio. An input Probe without a sample supplies energy (FE) and needs a machine that takes energy next to it.</li>
-  <li>Press <strong>Start a trial</strong>. During the trial, every sample is supplied without limit and only the inside of the frame runs, at up to ten times the normal speed. You can open the screens inside, but you cannot change anything.</li>
-  <li>When the same work has repeated three times, the panel shows the result. Press <strong>Compress</strong>. A machine whose output is random has no exact repeat, so the trial compares averages of five minutes instead and rounds down.</li>
+  <li>Use a Computer and open the <strong>Simulation</strong> tab. Lines show the frame: 16×16×16 blocks behind the computer, one block away from its back and centered on it, starting at the computer’s height. The frame stays when you close the monitor. Choose <strong>Hidden</strong> in the tab to put it away. Chunk borders do not matter. Two frames must not overlap. To put frames side by side, place the computers 17 blocks apart.</li>
+  <li>Build inside the frame. Put a <strong>Probe</strong> on a face of the frame wherever materials go in or products come out. Sneak and use a Probe with empty hands to switch it between input and output. The tab lists the Probes and can switch them too.</li>
+  <li>Use an input Probe with a material or a filled bucket to add a sample. The item in your hand is not used up. With several samples, the numbers set the mixing ratio. You can change them in the tab. An input Probe without a sample supplies energy (FE) and needs a machine that takes energy next to it.</li>
+  <li>Press <strong>Start a trial</strong>. During the trial, every sample is supplied without limit and only the inside of the frame runs, at up to ten times the normal speed. You can close the monitor and open the screens inside the frame, but you cannot change anything.</li>
+  <li>When the same work has repeated three times, a chime sounds and the tab shows the result. Enter a name if you want one and press <strong>Compress</strong>. A machine whose output is random has no exact repeat, so the trial compares averages of five minutes instead and rounds down.</li>
   <li>Sneak and use the new block with empty hands to pick it up. It keeps its contents. Connect hoppers, pipes and cables to the faces where the Probes were.</li>
 </ol>
 
-<p>When a trial ends or you stop it, the inside of the frame returns to the state before the trial. You lose no materials and keep no products. The Compressed Machine works at the speed you measured, only with the materials you measured, and only while its chunk ticks. A redstone signal stops it.</p>
+<div class="scroll"><table>
+<thead><tr><th>Color of the frame</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>Blue</td><td>Ready for a trial</td></tr>
+<tr><td>Green</td><td>A trial is running</td></tr>
+<tr><td>Gold</td><td>The result is ready to compress</td></tr>
+<tr><td>Red</td><td>The trial failed, with a low sound. The tab shows why and where. Earlier results stay in its <strong>History</strong>.</td></tr>
+</tbody></table></div>
 
-<p>To change the machine, put the block anywhere inside the frame where you compressed it, clear the rest of the frame and press <strong>Undo</strong>. The original blocks and their contents come back. If the frame has moved, the message tells you where to place the Simple Machine. Items left in the block return to you. Fluids and energy left in it are discarded.</p>
+<p>When a trial ends or you stop it, the inside of the frame returns to the state before the trial. You lose no materials and keep no products. The Machine works at the speed you measured, only with the materials you measured, and only while its chunk ticks. A redstone signal stops it.</p>
+
+<p>To change the machine, put the block anywhere inside the frame where you compressed it, clear the rest of the frame and press <strong>Undo</strong>. The original blocks and their contents come back. If the frame has moved, the message tells you where to place the Computer. Items left in the block return to you. Fluids and energy left in it are discarded.</p>
 
 <h3 id="advanced">Advanced Machines</h3>
 
-<p>Put one Simple Machine inside the frame before you compress. The result is an <strong>Advanced Machine</strong>. It keeps the computer’s name, owner, files and running program. Using it opens a desktop with four windows.</p>
+<p>Put another Computer inside the frame before you compress. The result is an <strong>Advanced Machine</strong>. It keeps the computer’s name, owner, files and running program. Using it opens a desktop with four windows.</p>
 
 <div class="scroll"><table>
 <thead><tr><th>Window</th><th>What you can do</th></tr></thead>
@@ -453,9 +474,9 @@
 <tr><td>Settings</td><td>Change the name and who can use the machine.</td></tr>
 </tbody></table></div>
 
-<p>Programs control the machine with <a href="api.html#machine-process"><code>Process</code></a>. This one makes 64 iron ingots, sends them down and stops. On any other machine, calls to <code>Process</code> are runtime errors.</p>
+<p>Programs control the machine with <a href="api.html#computer-process"><code>Process</code></a>. This one makes 64 iron ingots, sends them down and stops. On a Computer, calls to <code>Process</code> are runtime errors.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         Process.SetFace("minecraft:iron_ingot", Direction.Down, true);
         Process.SetAuto("minecraft:iron_ingot", true);
@@ -467,36 +488,36 @@
 }
 </code></pre>
 
-<p>The built-in computer is paused during a trial, so its program cannot be part of what is measured. Undo returns the Simple Machine with its current name and program. The settings of the Machine window are lost.</p>
+<p>The built-in computer is paused during a trial, so its program cannot be part of what is measured. Undo returns the Computer with its current name and program. The settings of the Machine window are lost.</p>
 
 <h3 id="compress-limits">What cannot be compressed</h3>
 
 <ul>
   <li>Only Probes may connect the inside of the frame to the outside. Keep containers, pipes, cables, fluids, pistons and redstone one block away from the frame. Plain blocks such as the ground may touch it.</li>
   <li>Blocks that reach far away, such as ender chests and wireless links, and blocks that depend on the sky or the time are refused. The block tag <code>lunex:compression_denied</code> lists them. Add a block in a data pack if you find one that is missing.</li>
-  <li>Mobs, dropped items and moving structures inside the frame are refused. So are mainframes, other Lunex blocks and Compressed Machines.</li>
+  <li>Mobs, dropped items and moving structures inside the frame are refused. So are mainframes, other Lunex blocks and compressed Machines.</li>
   <li>Power other than FE, such as rotation, must be made inside the frame.</li>
   <li>If a mod runs its cables or pipes together with the whole world, the trial switches to normal speed and starts over.</li>
-  <li>If you remove a mod whose items a Compressed Machine uses, the block stops and keeps its data until the mod is back.</li>
+  <li>If you remove a mod whose items a Machine uses, the block stops and keeps its data until the mod is back.</li>
 </ul>
 
 <p>The original blocks are stored in <code>&lt;world&gt;/lunex_compress/</code>. Back this folder up with the world. Without it, machines keep working, but they cannot be undone and show only an outline.</p>
 
 <h2 id="save">Saving and recovery</h2>
 
-<p>World saves store the program’s fields, variables, waits and subscriptions in machine NBT. Loading resumes execution. An outstanding HTTP request returns an <code>Interrupt</code> failure.</p>
+<p>World saves store the program’s fields, variables, waits and subscriptions with the computer. Loading resumes execution. An outstanding HTTP request returns an <code>Interrupt</code> failure.</p>
 
-<p>A program runs only while the game ticks the machine’s chunk and every chunk that holds a part of the mainframe is loaded. Otherwise it pauses: <code>Wait</code> does not count down, and events and radio messages that arrive are dropped. It continues when the chunks are back. Until all parts have loaded, the terminal shows <strong>Waiting for the parts to load</strong> and the machine refuses to start a program or run a line. Your saved progress is kept.</p>
+<p>A program runs only while the game ticks the computer’s chunk and every chunk that holds a part of the mainframe is loaded. Otherwise it pauses: <code>Wait</code> does not count down, and events and radio messages that arrive are dropped. It continues when the chunks are back. Until all parts have loaded, the terminal shows <strong>Waiting for the parts to load</strong> and the computer refuses to start a program or run a line. Your saved progress is kept.</p>
 
 <p>If parts are missing after loading, for example because a tool edited the world, the mainframe uses the parts that are there and the terminal lists the features it lost. A program that needs a lost feature stays stopped.</p>
 
-<p>If the file or a <a href="language.html#helpers">helper class</a> it uses changed, or if the file disappeared, held a value that could not be saved or was saved by an older Lunex version, the machine stays stopped. Check the terminal for the reason. The saved data remains in NBT until the next boot. A manual restart runs <code>Main</code> again and may repeat item transfers.</p>
+<p>If the file or a <a href="language.html#helpers">helper class</a> it uses changed, or if the file disappeared, held a value that could not be saved or was saved by an older Lunex version, the computer stays stopped. Check the terminal for the reason. The saved data stays until the next start. A manual restart runs <code>Main</code> again and may repeat item transfers.</p>
 
 <ul>
-  <li>Each tick allows 200,000 instructions across machines, 20,000 per machine and 5,000 per task. A task that exhausts its share continues next tick. Heavy work can delay other tasks on the same machine.</li>
+  <li>Each tick allows 200,000 instructions across computers, 20,000 per computer and 5,000 per task. A task that exhausts its share continues next tick. Heavy work can delay other tasks on the same computer.</li>
   <li>A runtime error stops the affected task. The terminal reports the location and the last player to interact receives a notification. Other subscriptions remain active.</li>
   <li>Use <code>await Wait(n)</code> in an async method for a delay. Time is measured in game ticks, which can take longer under server load.</li>
-  <li><code>Machine.Shutdown</code>, <code>Machine.Reboot</code> and <code>Machine.RunRemoteProgram</code> take effect after the tick’s scripts finish. Pass a workspace filename to <code>Machine.RunRemoteProgram(target, "name")</code>. A program cannot execute a string of source code. To share methods between files, use <a href="language.html#helpers">helper classes</a>.</li>
+  <li><code>Computer.Shutdown</code>, <code>Computer.Reboot</code> and <code>Computer.RunRemoteProgram</code> take effect after the tick’s scripts finish. Pass a workspace filename to <code>Computer.RunRemoteProgram(target, "name")</code>. A program cannot execute a string of source code. To share methods between files, use <a href="language.html#helpers">helper classes</a>.</li>
 </ul>
 </article>
 <nav class="pager" aria-label="Previous and next page">

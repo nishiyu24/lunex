@@ -25,7 +25,7 @@
 </ul>
 <strong>Write programs</strong>
 <ul>
-  <li><a href="machines.html">Machines</a></li>
+  <li><a href="machines.html">Computers and machines</a></li>
   <li><a href="mob-programs.html">Mob programs</a></li>
   <li><a href="shared-ai.html">Shared AI</a></li>
 </ul>
@@ -39,25 +39,25 @@
 <ul>
   <li><a href="api.html" aria-current="page">API reference</a>
     <ul class="toc">
-      <li><a href="#machine">Machine programs</a>
+      <li><a href="#computer">Computer programs</a>
       <ul>
-        <li><a href="#machine-commands">Commands</a></li>
-        <li><a href="#machine-database">Database</a></li>
-        <li><a href="#machine-fs">Fs</a></li>
-        <li><a href="#machine-http">Http</a></li>
-        <li><a href="#machine-inventory">Inventory</a></li>
-        <li><a href="#machine-machine">Machine</a></li>
-        <li><a href="#machine-events">Members of the program</a></li>
-        <li><a href="#machine-net">Net</a></li>
-        <li><a href="#machine-printer">Printer</a></li>
-        <li><a href="#machine-probe">Probe</a></li>
-        <li><a href="#machine-process">Process</a></li>
-        <li><a href="#machine-redstone">Redstone</a></li>
-        <li><a href="#machine-radio">Radio</a></li>
-        <li><a href="#machine-router">Router</a></li>
-        <li><a href="#machine-screen">Screen</a></li>
-        <li><a href="#machine-speaker">Speaker</a></li>
-        <li><a href="#machine-server">Server</a></li>
+        <li><a href="#computer-commands">Commands</a></li>
+        <li><a href="#computer-database">Database</a></li>
+        <li><a href="#computer-fs">Fs</a></li>
+        <li><a href="#computer-http">Http</a></li>
+        <li><a href="#computer-inventory">Inventory</a></li>
+        <li><a href="#computer-computer">Computer</a></li>
+        <li><a href="#computer-events">Members of the program</a></li>
+        <li><a href="#computer-net">Net</a></li>
+        <li><a href="#computer-printer">Printer</a></li>
+        <li><a href="#computer-probe">Probe</a></li>
+        <li><a href="#computer-process">Process</a></li>
+        <li><a href="#computer-redstone">Redstone</a></li>
+        <li><a href="#computer-radio">Radio</a></li>
+        <li><a href="#computer-router">Router</a></li>
+        <li><a href="#computer-screen">Screen</a></li>
+        <li><a href="#computer-speaker">Speaker</a></li>
+        <li><a href="#computer-server">Server</a></li>
       </ul></li>
       <li><a href="#mob">Mob programs</a>
       <ul>
@@ -93,19 +93,49 @@
 <h1>API reference</h1>
 <p class="lead">Every function, event and type that Lunex adds to C#, grouped by the kind of program that can use it. <code>Console</code>, <code>Math</code>, <code>Json</code> and collections are in the <a href="library.html">standard library</a>.</p>
 
-<p>Pass optional parameters, shown with <code>=</code>, <a href="language.html#arguments">by name</a>. Subscribe to an event with <code>+=</code>. A <code>target</code> string selects a machine or a neighbouring block, as described in <a href="machines.html#targets">Targets and directions</a>. Await a function that returns <code>Task</code>. In a shared AI, only members marked <span class="tag">Condition</span> can be called inside <code>Bt.When</code> and <code>Bt.Check</code>.</p>
+<p>Pass optional parameters, shown with <code>=</code>, <a href="language.html#arguments">by name</a>. Subscribe to an event with <code>+=</code>. A <code>target</code> string selects a computer or a neighbouring block, as described in <a href="machines.html#targets">Targets and directions</a>. Await a function that returns <code>Task</code>. In a shared AI, only members marked <span class="tag">Condition</span> can be called inside <code>Bt.When</code> and <code>Bt.Check</code>.</p>
 
 <!-- API:BEGIN -->
-<h2 id="machine">Machine programs</h2>
-<p>Base class <code>MachineScript</code>. See <a href="machines.html">the guide</a>.</p>
-<h3 id="machine-commands">Commands</h3>
+<h2 id="computer">Computer programs</h2>
+<p>Base class <code>ComputerScript</code>. See <a href="machines.html">the guide</a>.</p>
+<h3 id="computer-commands">Commands</h3>
 <p>Requires the <a href="machines.html#apis"><code>command</code> permission</a>.</p>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
 <tbody>
 <tr><th scope="row"><code>CommandResult ExecCommand(string command)</code></th><td>Runs a server command at OP level 4 and returns whether it succeeded and the list of output messages.</td></tr>
 </tbody></table></div>
-<h3 id="machine-database">Database</h3>
+<h3 id="computer-computer">Computer</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>bool Dig(string target)</code></th><td>Breaks the block in front of this device (or in the given direction).</td></tr>
+<tr><th scope="row"><code>bool Place(string target, int slot)</code></th><td>Places a block in front of this device (or in the given direction).</td></tr>
+<tr><th scope="row"><code>string GetBootProgram()</code></th><td>Returns the name of the default program run when the computer reboots.</td></tr>
+<tr><th scope="row"><code>void SetBootProgram(string programName)</code></th><td>Sets the name of the default program run when the computer reboots.</td></tr>
+<tr><th scope="row"><code>double GetEnergy(string target)</code></th><td>Returns the remaining energy (power) of the given device (computer).</td></tr>
+<tr><th scope="row"><code>int GetItemCount(string target, int slot)</code></th><td>Returns the number of items in an inventory slot.</td></tr>
+<tr><th scope="row"><code>string GetItemName(string target, int slot)</code></th><td>Returns the name (ID) of the item in an inventory slot.</td></tr>
+<tr><th scope="row"><code>string GetLabel()</code></th><td>Returns the label (name) set on the computer.</td></tr>
+<tr><th scope="row"><code>void SetLabel(string label)</code></th><td>Sets the label (name) of the computer.</td></tr>
+<tr><th scope="row"><code>bool Reboot(string target, string? programName = null)</code></th><td>Reboots the given computer (itself when omitted). The program to start can be given.</td></tr>
+<tr><th scope="row"><code>bool RunRemoteProgram(string target, string programName)</code></th><td>Remotely runs (force-starts) a registered program on a computer on the network.</td></tr>
+<tr><th scope="row"><code>bool Shutdown(string target)</code></th><td>Stops the program of the given computer (itself when omitted) and powers it off.</td></tr>
+</tbody></table></div>
+<h3 id="computer-events">Members of the program</h3>
+<div class="scroll"><table class="api">
+<thead><tr><th>Member</th><th>Description</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>event ChatReceived(string player, string message)</code></th><td>Called when a nearby player sends a chat message that starts with the prefix set by the server (! by default). The prefix is not part of message. Requires the <a href="machines.html#apis"><code>chat</code> permission</a>.</td></tr>
+<tr><th scope="row"><code>event Tick()</code></th><td>Called every tick</td></tr>
+<tr><th scope="row"><code>event NetReceive(string senderIp, int port, string data)</code></th><td>Called when a message is received from the LAN.</td></tr>
+<tr><th scope="row"><code>event NetworkUpdated()</code></th><td>Called when the network configuration changes.</td></tr>
+<tr><th scope="row"><code>event FetchRequest(string playerName, string requestId, string endpoint, string payload)</code></th><td>Called when a screen script sends a Fetch (reply with Screen.SendFetchResponse).</td></tr>
+<tr><th scope="row"><code>event RedstoneChanged(Direction side, int power)</code></th><td>The redstone signal on a probe face changed (new) Requires a <a href="machines.html#apis">Probe part</a>.</td></tr>
+<tr><th scope="row"><code>event ProcessFinished(int times)</code></th><td>Fires as the process advances, with the number of runs (about once a second).</td></tr>
+<tr><th scope="row"><code>event RadioReceived(string channel, string data)</code></th><td>Called when a message arrives on a channel chosen with Radio.Listen. A program does not receive its own messages.</td></tr>
+</tbody></table></div>
+<h3 id="computer-database">Database</h3>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
 <tbody>
@@ -119,8 +149,8 @@
 <tr><th scope="row"><code>double GetResourceCapacity(string target, string resourceType)</code></th><td>Returns the maximum capacity of the given dynamic resource (item, energy, gas, mana, ...).</td></tr>
 <tr><th scope="row"><code>Dictionary&lt;string, ResourceInfo&gt; GetResources(string target)</code></th><td>Returns every resource registered on the mainframe as a table.</td></tr>
 </tbody></table></div>
-<h3 id="machine-fs">Fs</h3>
-<p>Works only inside the machine’s own <a href="machines.html#apis">workspace</a>.</p>
+<h3 id="computer-fs">Fs</h3>
+<p>Works only inside the computer’s own <a href="machines.html#apis">workspace</a>.</p>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
 <tbody>
@@ -132,7 +162,7 @@
 <tr><th scope="row"><code>bool MakeDir(string path)</code></th><td>Creates a new directory.</td></tr>
 <tr><th scope="row"><code>bool Delete(string path)</code></th><td>Deletes a file or an empty folder; returns false if it could not</td></tr>
 </tbody></table></div>
-<h3 id="machine-http">Http</h3>
+<h3 id="computer-http">Http</h3>
 <p>Requires the <a href="machines.html#apis"><code>network</code> permission</a>.</p>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
@@ -141,7 +171,7 @@
 <tr><th scope="row"><code>Task&lt;HttpResponse&gt; Post(string url, string body)</code></th><td>Sends a POST request and returns a task for the response</td></tr>
 <tr><th scope="row"><code>Task&lt;HttpResponse&gt; Request(string url, string method = "GET", string? body = null, Dictionary&lt;string, string&gt;? headers = null)</code></th><td>Sends a request with a method, body and headers and returns a task for the response</td></tr>
 </tbody></table></div>
-<h3 id="machine-inventory">Inventory</h3>
+<h3 id="computer-inventory">Inventory</h3>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
 <tbody>
@@ -153,41 +183,11 @@
 <tr><th scope="row"><code>string GetTags(string target, int slot)</code></th><td>Gets a comma-separated string of tags attached to the item in the specified slot.</td></tr>
 <tr><th scope="row"><code>Item[] ListItems(string target)</code></th><td>Gets a list of all items (name and quantity) present in the target's inventory.</td></tr>
 <tr><th scope="row"><code>bool MoveItem(string target, int fromSlot, int toSlot, int amount)</code></th><td>Moves items between specified slots within the target's inventory.</td></tr>
-<tr><th scope="row"><code>bool PullItem(string target, int targetSlot, int amount)</code></th><td>Pulls items from the target's inventory into the machine.</td></tr>
-<tr><th scope="row"><code>bool PushItem(string target, int machineSlot, int amount)</code></th><td>Pushes items from the machine's slot to the target's inventory.</td></tr>
+<tr><th scope="row"><code>bool PullItem(string target, int targetSlot, int amount)</code></th><td>Pulls items from the target's inventory into the computer.</td></tr>
+<tr><th scope="row"><code>bool PushItem(string target, int computerSlot, int amount)</code></th><td>Pushes items from the computer's slot to the target's inventory.</td></tr>
 <tr><th scope="row"><code>ItemSlot[] SearchItem(string target, string itemName)</code></th><td>Searches the inventory for an item matching the specified name and returns a list of matching slot information.</td></tr>
 </tbody></table></div>
-<h3 id="machine-machine">Machine</h3>
-<div class="scroll"><table class="api">
-<thead><tr><th>Member</th><th>Description</th></tr></thead>
-<tbody>
-<tr><th scope="row"><code>bool Dig(string target)</code></th><td>Breaks the block in front of this device (or in the given direction).</td></tr>
-<tr><th scope="row"><code>bool Place(string target, int slot)</code></th><td>Places a block in front of this device (or in the given direction).</td></tr>
-<tr><th scope="row"><code>string GetBootProgram()</code></th><td>Returns the name of the default program run when the machine reboots.</td></tr>
-<tr><th scope="row"><code>void SetBootProgram(string programName)</code></th><td>Sets the name of the default program run when the machine reboots.</td></tr>
-<tr><th scope="row"><code>double GetEnergy(string target)</code></th><td>Returns the remaining energy (power) of the given device (machine).</td></tr>
-<tr><th scope="row"><code>int GetItemCount(string target, int slot)</code></th><td>Returns the number of items in an inventory slot.</td></tr>
-<tr><th scope="row"><code>string GetItemName(string target, int slot)</code></th><td>Returns the name (ID) of the item in an inventory slot.</td></tr>
-<tr><th scope="row"><code>string GetLabel()</code></th><td>Returns the label (name) set on the machine.</td></tr>
-<tr><th scope="row"><code>void SetLabel(string label)</code></th><td>Sets the label (name) of the machine.</td></tr>
-<tr><th scope="row"><code>bool Reboot(string target, string? programName = null)</code></th><td>Reboots the given machine (itself when omitted). The program to start can be given.</td></tr>
-<tr><th scope="row"><code>bool RunRemoteProgram(string target, string programName)</code></th><td>Remotely runs (force-starts) a registered program on a machine on the network.</td></tr>
-<tr><th scope="row"><code>bool Shutdown(string target)</code></th><td>Stops the program of the given machine (itself when omitted) and powers it off.</td></tr>
-</tbody></table></div>
-<h3 id="machine-events">Members of the program</h3>
-<div class="scroll"><table class="api">
-<thead><tr><th>Member</th><th>Description</th></tr></thead>
-<tbody>
-<tr><th scope="row"><code>event ChatReceived(string player, string message)</code></th><td>Called when a nearby player sends a chat message that starts with the prefix set by the server (! by default). The prefix is not part of message. Requires the <a href="machines.html#apis"><code>chat</code> permission</a>.</td></tr>
-<tr><th scope="row"><code>event Tick()</code></th><td>Called every tick</td></tr>
-<tr><th scope="row"><code>event NetReceive(string senderIp, int port, string data)</code></th><td>Called when a message is received from the LAN.</td></tr>
-<tr><th scope="row"><code>event NetworkUpdated()</code></th><td>Called when the network configuration changes.</td></tr>
-<tr><th scope="row"><code>event FetchRequest(string playerName, string requestId, string endpoint, string payload)</code></th><td>Called when a screen script sends a Fetch (reply with Screen.SendFetchResponse).</td></tr>
-<tr><th scope="row"><code>event RedstoneChanged(Direction side, int power)</code></th><td>The redstone signal on a probe face changed (new) Requires a <a href="machines.html#apis">Probe part</a>.</td></tr>
-<tr><th scope="row"><code>event ProcessFinished(int times)</code></th><td>Fires as the process advances, with the number of runs (about once a second).</td></tr>
-<tr><th scope="row"><code>event RadioReceived(string channel, string data)</code></th><td>Called when a message arrives on a channel chosen with Radio.Listen. A program does not receive its own messages.</td></tr>
-</tbody></table></div>
-<h3 id="machine-net">Net</h3>
+<h3 id="computer-net">Net</h3>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
 <tbody>
@@ -202,14 +202,14 @@
 <tr><th scope="row"><code>DeviceInfo[] Scan()</code></th><td>Returns every device connected to the network (Ip, Type, Tag).</td></tr>
 <tr><th scope="row"><code>bool Send(string targetIp, int port, string data)</code></th><td>Sends data to the given IP address.</td></tr>
 </tbody></table></div>
-<h3 id="machine-printer">Printer</h3>
+<h3 id="computer-printer">Printer</h3>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
 <tbody>
 <tr><th scope="row"><code>bool PrintBook(string target, string title, string content)</code></th><td>Prints a book.</td></tr>
 <tr><th scope="row"><code>bool WriteDisc(string target, string scriptName, string code)</code></th><td>Writes a program to a disc.</td></tr>
 </tbody></table></div>
-<h3 id="machine-probe">Probe</h3>
+<h3 id="computer-probe">Probe</h3>
 <p>Requires a <a href="machines.html#apis">Probe part</a>.</p>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
@@ -220,7 +220,7 @@
 <tr><th scope="row"><code>int GetRedstone(string target, Direction face)</code></th><td>Returns the redstone input (0-15) from the block next to the given face.</td></tr>
 <tr><th scope="row"><code>bool SetRedstone(string target, Direction face, int power)</code></th><td>Outputs a redstone signal (0-15) on the given face.</td></tr>
 </tbody></table></div>
-<h3 id="machine-redstone">Redstone</h3>
+<h3 id="computer-redstone">Redstone</h3>
 <p>Requires a <a href="machines.html#apis">Probe part</a>.</p>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
@@ -229,7 +229,7 @@
 <tr><th scope="row"><code>int GetAnalogRedstoneInput(string target)</code></th><td>Returns the strength (0-15) of the redstone signal this device receives.</td></tr>
 <tr><th scope="row"><code>void SetRedstoneOutput(string target, int power)</code></th><td>Outputs a redstone signal (0-15) from this device.</td></tr>
 </tbody></table></div>
-<h3 id="machine-process">Process</h3>
+<h3 id="computer-process">Process</h3>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
 <tbody>
@@ -246,15 +246,15 @@
 <tr><th scope="row"><code>void SetFace(string id, Direction side, bool open)</code></th><td>Opens or closes a face for a material or a product. Front and the like follow the front of the machine.</td></tr>
 <tr><th scope="row"><code>void SetAuto(string id, bool on)</code></th><td>Automatically pulls a material from, or pushes a product to, the blocks at its open faces.</td></tr>
 </tbody></table></div>
-<h3 id="machine-radio">Radio</h3>
+<h3 id="computer-radio">Radio</h3>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
 <tbody>
-<tr><th scope="row"><code>bool Send(string channel, string data)</code></th><td>Sends data (up to 1024 characters) to the machines and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.</td></tr>
+<tr><th scope="row"><code>bool Send(string channel, string data)</code></th><td>Sends data (up to 1024 characters) to the computers and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.</td></tr>
 <tr><th scope="row"><code>void Listen(string channel)</code></th><td>Starts listening to a radio channel (a shared word of up to 64 characters). Messages arrive through RadioReceived. A program can listen to 16 channels.</td></tr>
 <tr><th scope="row"><code>void StopListening(string channel)</code></th><td>Stops listening to a radio channel.</td></tr>
 </tbody></table></div>
-<h3 id="machine-router">Router</h3>
+<h3 id="computer-router">Router</h3>
 <p>Requires a <a href="machines.html#apis">Router part</a>.</p>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
@@ -271,7 +271,7 @@
 <tr><th scope="row"><code>PacketLog[] GetPacketLogs(string target)</code></th><td>Returns the log of recent packets relayed by the router (source, destination, port, data, ...).</td></tr>
 <tr><th scope="row"><code>bool ClearPacketLogs(string target)</code></th><td>Clears the packet logs recorded by the router.</td></tr>
 </tbody></table></div>
-<h3 id="machine-screen">Screen</h3>
+<h3 id="computer-screen">Screen</h3>
 <p>Requires a <a href="machines.html#apis">Screen part</a>.</p>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
@@ -286,7 +286,7 @@
 <tr><th scope="row"><code>void SendFetchResponse(string requestId, string responsePayload)</code></th><td>Answers a Fetch from a screen (a JSON string, for example). Only the player who asked receives it, and only once.</td></tr>
 <tr><th scope="row"><code>void BroadcastEvent(string target, string eventName, string payload)</code></th><td>Sends an event to everyone viewing the given screen.</td></tr>
 </tbody></table></div>
-<h3 id="machine-speaker">Speaker</h3>
+<h3 id="computer-speaker">Speaker</h3>
 <p>Requires a <a href="machines.html#apis">Speaker part</a>.</p>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
@@ -294,7 +294,7 @@
 <tr><th scope="row"><code>bool PlaySound(string target, string soundEventId, double pitch)</code></th><td>Plays a Minecraft sound from this speaker.</td></tr>
 <tr><th scope="row"><code>bool SetMaxSoundDistance(string target, double maxDistance)</code></th><td>Sets how far this speaker's sound carries (0-30, default 10).</td></tr>
 </tbody></table></div>
-<h3 id="machine-server">Server</h3>
+<h3 id="computer-server">Server</h3>
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
 <tbody>
@@ -370,7 +370,7 @@
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
 <tbody>
-<tr><th scope="row"><code>bool Send(string channel, string data)</code></th><td>Sends data (up to 1024 characters) to the machines and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.</td></tr>
+<tr><th scope="row"><code>bool Send(string channel, string data)</code></th><td>Sends data (up to 1024 characters) to the computers and mobs within 64 blocks in the same dimension that listen to channel. It arrives on the next tick. Each sender can send 8 messages per tick; beyond that this returns false. True does not mean that anyone received it.</td></tr>
 <tr><th scope="row"><code>void Listen(string channel)</code></th><td>Starts listening to a radio channel (a shared word of up to 64 characters). Messages arrive through RadioReceived. A program can listen to 16 channels.</td></tr>
 <tr><th scope="row"><code>void StopListening(string channel)</code></th><td>Stops listening to a radio channel.</td></tr>
 </tbody></table></div>
@@ -498,21 +498,21 @@
 <div class="scroll"><table class="api">
 <thead><tr><th>Member</th><th>Description</th></tr></thead>
 <tbody>
-<tr><th scope="row"><code>Task&lt;string&gt; Fetch(string endpoint)</code></th><td>Sends a request to the server machine and returns a task for the response text</td></tr>
+<tr><th scope="row"><code>Task&lt;string&gt; Fetch(string endpoint)</code></th><td>Sends a request to the server computer and returns a task for the response text</td></tr>
 <tr><th scope="row"><code>event ScreenAction(string name, string value)</code></th><td>A screen action (a button etc.). name is the action, value is its value as text</td></tr>
-<tr><th scope="row"><code>event ServerEvent(string name, string json)</code></th><td>An event sent by the machine with Screen.BroadcastEvent</td></tr>
+<tr><th scope="row"><code>event ServerEvent(string name, string json)</code></th><td>An event sent by the computer with Screen.BroadcastEvent</td></tr>
 </tbody></table></div>
 <h2 id="values">Types</h2>
 <p>Records can be created with <code>new</code>. Lunex supplies the values of the other types.</p>
 <div class="scroll"><table class="api">
 <thead><tr><th>Type</th><th>Description</th><th>Available in</th></tr></thead>
 <tbody>
-<tr><th scope="row"><code>record CommandResult(bool Success, string[] Output)</code></th><td>Whether a command succeeded and its output</td><td>Machine</td></tr>
-<tr><th scope="row"><code>record ResourceInfo(double Amount, double Capacity)</code></th><td>The amount and capacity of a resource</td><td>Machine</td></tr>
-<tr><th scope="row"><code>record HttpResponse(bool Ok, int Status, string Body, string Error)</code></th><td>An HTTP response; on failure Ok is false and Error says why</td><td>Machine</td></tr>
-<tr><th scope="row"><code>record ItemSlot(string Id, int Slot, int Count)</code></th><td>The contents of one inventory slot</td><td>Machine</td></tr>
-<tr><th scope="row"><code>record DeviceInfo(string Ip, string Type, string Tag)</code></th><td>One device on the network</td><td>Machine</td></tr>
-<tr><th scope="row"><code>record PacketLog(string SrcIp, string DestIp, int Port, string Data, double Time)</code></th><td>A packet relayed by a router</td><td>Machine</td></tr>
+<tr><th scope="row"><code>record CommandResult(bool Success, string[] Output)</code></th><td>Whether a command succeeded and its output</td><td>Computer</td></tr>
+<tr><th scope="row"><code>record ResourceInfo(double Amount, double Capacity)</code></th><td>The amount and capacity of a resource</td><td>Computer</td></tr>
+<tr><th scope="row"><code>record HttpResponse(bool Ok, int Status, string Body, string Error)</code></th><td>An HTTP response; on failure Ok is false and Error says why</td><td>Computer</td></tr>
+<tr><th scope="row"><code>record ItemSlot(string Id, int Slot, int Count)</code></th><td>The contents of one inventory slot</td><td>Computer</td></tr>
+<tr><th scope="row"><code>record DeviceInfo(string Ip, string Type, string Tag)</code></th><td>One device on the network</td><td>Computer</td></tr>
+<tr><th scope="row"><code>record PacketLog(string SrcIp, string DestIp, int Port, string Data, double Time)</code></th><td>A packet relayed by a router</td><td>Computer</td></tr>
 <tr><th scope="row"><code>record Pos(int X, int Y, int Z)</code></th><td>A block position (create one with new Pos(x, y, z))</td><td>All hosts</td></tr>
 <tr><th scope="row"><code>record Item(string Name, int Count)</code></th><td>An item ID and count</td><td>All hosts</td></tr>
 <tr><th scope="row"><code>enum Direction { Up, Down, North, South, East, West, Front, Back, Left, Right }</code></th><td>A direction (Direction.Up etc.). A C# enum; values start at 0 in declaration order</td><td>All hosts</td></tr>

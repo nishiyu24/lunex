@@ -114,7 +114,7 @@ class ScriptLibraryTest {
             Console.WriteLine("先");
             """);
 
-    private static final String MAIN = "public class Program : MachineScript {\n    public override void Main() {\n        %s\n    }\n}\n";
+    private static final String MAIN = "public class Program : ComputerScript {\n    public override void Main() {\n        %s\n    }\n}\n";
 
     private static Source file(String name, String text) {
         return new Source(name, text);
@@ -157,7 +157,7 @@ class ScriptLibraryTest {
     @Test
     void onlyUsedFilesAreRead() {
         Source broken = file("Broken.cs", "public static class Broken { oops");
-        Source program = file("Mine.cs", "public class Program : MachineScript { public override void Main() { } }");
+        Source program = file("Mine.cs", "public class Program : ComputerScript { public override void Main() { } }");
         Source a = file("lib/A.cs", "public static class A { public static int F() => B.G(); }");
         Source b = file("lib/B.cs", "public static class B { public static int G() => 1; }");
         assertEquals(List.of(), where(analyze("Console.WriteLine(1);", broken, program)));
@@ -185,7 +185,7 @@ class ScriptLibraryTest {
     void shapeErrors() {
         String[][] cases = {
                 {"public class Lib { public static int F() => 1; }", "library_shape"},
-                {"public static class Lib : MachineScript { public static int F() => 1; }", "library_shape"},
+                {"public static class Lib : ComputerScript { public static int F() => 1; }", "library_shape"},
                 {"public static class Lab { public static int F() => 1; }", "library_name"},
                 {"public static class Lib { public int F() => 1; }", "library_member"},
                 {"public static class Lib { public static int N = 1; public static int F() => N; }", "library_member"},
@@ -231,7 +231,7 @@ class ScriptLibraryTest {
     void savingInsideAHelper() {
         String text = "public static class Work { public enum Kind { A, B } public record Job(string Name, Kind Kind); "
                 + "public static async Task Run(Job job) { Console.WriteLine($\"始 {job}\"); await Server.Wait(3); Console.WriteLine($\"終 {job.Kind} {job is Job}\"); } }";
-        String main = "public class Program : MachineScript {\n    Work.Kind last = Work.Kind.B;\n    enum Kind { X }\n"
+        String main = "public class Program : ComputerScript {\n    Work.Kind last = Work.Kind.B;\n    enum Kind { X }\n"
                 + "    public override async Task Main() { await Work.Run(new Work.Job(\"掘る\", last)); Console.WriteLine(last == Work.Kind.B); Console.WriteLine(Kind.X); }\n}\n";
         ScriptRunner r = ScriptRunner.start(main, List.of(file("Work.cs", text)));
         r.ticks(2);
@@ -267,7 +267,7 @@ class ScriptLibraryTest {
         LunexScript.Analysis bad = LunexScript.analyze(Source.of(main.formatted("Loud")), List.of(lib), TestDeclarations.AI);
         assertEquals(List.of("observer_call"), bad.diagnostics().stream().map(d -> d.code().id()).toList());
         // static の初期値からも、補助クラスを通した書き出しを見つける
-        String init = "public class Program : MachineScript {\n    static int n = Lib.F();\n    public override void Main() { Console.WriteLine(n); }\n}\n";
+        String init = "public class Program : ComputerScript {\n    static int n = Lib.F();\n    public override void Main() { Console.WriteLine(n); }\n}\n";
         LunexScript.Analysis effect = LunexScript.analyze(Source.of(init),
                 List.of(file("Lib.cs", "public static class Lib { public static int F() { Console.WriteLine(1); return 1; } }")), ScriptRunner.DECLS);
         assertEquals(List.of("static_initializer_effect"), effect.diagnostics().stream().map(d -> d.code().id()).toList());

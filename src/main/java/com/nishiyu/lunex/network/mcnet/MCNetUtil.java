@@ -3,7 +3,7 @@ package com.nishiyu.lunex.network.mcnet;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import com.nishiyu.lunex.common.block.LANCableBlock;
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.util.LoadedChunks;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
 import net.minecraft.core.BlockPos;
@@ -108,7 +108,7 @@ public class MCNetUtil {
         for (BlockPos start : searchStarts) {
             List<BlockPos> connected = getConnectedDevices(level, start, 2048);
             for (BlockPos p : connected) {
-                if (level.getBlockEntity(p) instanceof SimpleMachineBlockEntity sm
+                if (level.getBlockEntity(p) instanceof ComputerBlockEntity sm
                         && sm.isMainframeMaster
                         && sm.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) { // ★修正
                     routersToUpdate.add(p);
@@ -117,7 +117,7 @@ public class MCNetUtil {
         }
 
         for (BlockPos p : routersToUpdate) {
-            if (level.getBlockEntity(p) instanceof SimpleMachineBlockEntity sm) {
+            if (level.getBlockEntity(p) instanceof ComputerBlockEntity sm) {
                 if (sm.getCore().script() != null) sm.getCore().script().fire("NetworkUpdated");
             }
         }
@@ -144,8 +144,8 @@ public class MCNetUtil {
                 String tag = "";
                 String ip = "";
 
-                // ★修正: SimpleMachineBlockEntity の場合は getCore() からデータを読む
-                if (be instanceof com.nishiyu.lunex.common.block.SimpleMachineBlockEntity sm) {
+                // ★修正: ComputerBlockEntity の場合は getCore() からデータを読む
+                if (be instanceof com.nishiyu.lunex.common.block.ComputerBlockEntity sm) {
                     CompoundTag data = sm.getCore().persistentData;
                     tag = data.getString("NetworkTag");
                     if (sm.isMainframeMaster && data.contains("MainframeNetworkTag") && !data.getString("MainframeNetworkTag").isEmpty()) {
@@ -180,7 +180,7 @@ public class MCNetUtil {
         return !isDirection && !isIp;
     }
 
-    public static boolean registerPortableDevice(Level level, SimpleMachineBlockEntity router, ItemStack stack, Player player, String deviceType, String msgRegistered, String msgFailedIp, String msgDhcpDisabled) {
+    public static boolean registerPortableDevice(Level level, ComputerBlockEntity router, ItemStack stack, Player player, String deviceType, String msgRegistered, String msgFailedIp, String msgDhcpDisabled) {
         // ★修正: getCore() 経由に変更
         if (!router.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
             if (player != null) {

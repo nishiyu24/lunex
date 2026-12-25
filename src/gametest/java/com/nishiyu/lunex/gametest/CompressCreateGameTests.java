@@ -233,7 +233,7 @@ public class CompressCreateGameTests {
         measure(helper, f, () -> before.putAll(CompressGameTests.contents(level, region)))
                 .thenExecute(() -> {
                     CompressGameTests.none(helper, f.compress(), "圧縮する");
-                    helper.assertValueEqual(CompressGameTests.contents(level, region).size(), 1, "枠の中は圧縮マシンだけ");
+                    helper.assertValueEqual(CompressGameTests.contents(level, region).size(), 1, "枠の中はマシンだけ");
                     helper.assertTrue(region.entities(level).isEmpty(), "物が落ちていない");
                 })
                 .thenIdle(40)

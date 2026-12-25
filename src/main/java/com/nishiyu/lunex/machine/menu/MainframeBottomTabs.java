@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.machine.menu;
 
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.MainframeOverviewActionC2SPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -130,7 +130,7 @@ public final class MainframeBottomTabs {
                 BlockEntity be = screen.getMenu().getLevel().getBlockEntity(screen.getMenu().getMasterPos());
 
                 // 物理層にある mainframeStorage に直接アクセスしてアイテム一覧を取得する
-                if (be instanceof SimpleMachineBlockEntity master) {
+                if (be instanceof ComputerBlockEntity master) {
                     List<DisplayItem> displayItems = getDisplayItems(master.mainframeStorage.getStacks());
                     this.cachedDisplayItems = displayItems;
                     int rows = Math.max(10, (displayItems.size() / columns) + 2);

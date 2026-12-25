@@ -34,7 +34,7 @@ public record MainframeStructure(List<BlockPos> parts, Set<String> features, Map
     /** 部品 1 つで増えるエネルギーの容量。 */
     private static final long ENERGY_PER_PART = 100L;
 
-    /** 親機から届くか（組み立てられる大きさの中）。写したマシンの NBT には、遠い元の部品の位置が残る。 */
+    /** 親機から届くか（組み立てられる大きさの中）。写したコンピューターの NBT には、遠い元の部品の位置が残る。 */
     public static boolean inReach(BlockPos master, BlockPos part) {
         return Math.abs(master.getX() - part.getX()) < MainframeScanner.MAX_SIZE
                 && Math.abs(master.getY() - part.getY()) < MainframeScanner.MAX_SIZE

@@ -1,8 +1,43 @@
-# machine (void ())
+# computer (void ())
 type CommandResult : { bool Success; string[] Output; }  [lunex:commands]
 namespace Commands  [lunex:commands]
 function Commands.ExecCommand : CommandResult (string command)  [lunex:commands]
     block value | コマンド {command} を実行する | run command {command}
+namespace Computer  [lunex:computer]
+function Computer.Dig : bool (string target)  [lunex:computer]
+    block condition | {target} の先のブロックを壊す | break the block in front of {target}
+function Computer.Place : bool (string target, int slot)  [lunex:computer]
+    block condition | {target} の先にスロット {slot} のブロックを置く | place the block from slot {slot} in front of {target}
+function Computer.GetBootProgram : string ()  [lunex:computer]
+    block value | 起動時に動かすプログラムの名前 | name of the boot program
+function Computer.SetBootProgram : void (string programName)  [lunex:computer]
+    block statement | 起動時に動かすプログラムを {programName} にする | set the boot program to {programName}
+function Computer.GetEnergy : double (string target)  [lunex:computer]
+    block value | {target} のエネルギー | energy of {target}
+function Computer.GetItemCount : int (string target, int slot)  [lunex:computer]
+    block value | {target} のスロット {slot} の個数 | item count in slot {slot} of {target}
+function Computer.GetItemName : string (string target, int slot)  [lunex:computer]
+    block value | {target} のスロット {slot} のアイテムの ID | item ID in slot {slot} of {target}
+function Computer.GetLabel : string ()  [lunex:computer]
+    block value | このコンピューターの名前 | name of this computer
+function Computer.SetLabel : void (string label)  [lunex:computer]
+    block statement | このコンピューターの名前を {label} にする | set the name of this computer to {label}
+function Computer.Reboot : bool (string target, string? programName = null)  [lunex:computer]
+    block condition | {target} を再起動する | reboot {target}
+function Computer.RunRemoteProgram : bool (string target, string programName)  [lunex:computer]
+    block condition | {target} でプログラム {programName} を動かす | run program {programName} on {target}
+function Computer.Shutdown : bool (string target)  [lunex:computer]
+    block condition | {target} の電源を切る | shut down {target}
+event ChatReceived : Action<string, string>  [lunex:computer_chat]
+    block event | {player} がチャットで {message} と呼びかけたとき | when {player} calls {message} in chat
+event Tick : Action  [lunex:computer_events]
+    block event | tick が進んだとき | when a tick passes
+event NetReceive : Action<string, int, string>  [lunex:computer_events]
+    block event | {senderIp} からポート {port} に {data} が届いたとき | when {data} arrives from {senderIp} on port {port}
+event NetworkUpdated : Action  [lunex:computer_events]
+    block event | ネットワークの構成が変わったとき | when the network changes
+event FetchRequest : Action<string, string, string, string>  [lunex:computer_events]
+    block event | {playerName} の画面から {endpoint} への要求が届いたとき | when the screen of {playerName} requests {endpoint}
 type ResourceInfo : { double Amount; double Capacity; }  [lunex:database]
 namespace Database  [lunex:database]
 function Database.DownloadProgram : string? (string target, string programName)  [lunex:database]
@@ -66,57 +101,22 @@ function Inventory.MoveItem : bool (string target, int fromSlot, int toSlot, int
     block condition | {target} の中でスロット {fromSlot} から {toSlot} へ {amount} 個動かす | in {target}, move {amount} from slot {fromSlot} to slot {toSlot}
 function Inventory.PullItem : bool (string target, int targetSlot, int amount)  [lunex:inventory]
     block condition | {target} のスロット {targetSlot} から {amount} 個を取り込む | pull {amount} from slot {targetSlot} of {target}
-function Inventory.PushItem : bool (string target, int machineSlot, int amount)  [lunex:inventory]
-    block condition | スロット {machineSlot} から {amount} 個を {target} へ送る | push {amount} from slot {machineSlot} to {target}
+function Inventory.PushItem : bool (string target, int computerSlot, int amount)  [lunex:inventory]
+    block condition | スロット {computerSlot} から {amount} 個を {target} へ送る | push {amount} from slot {computerSlot} to {target}
 function Inventory.SearchItem : ItemSlot[] (string target, string itemName)  [lunex:inventory]
     block value | {target} にある {itemName} のスロットの一覧 | slots of {target} that hold {itemName}
-namespace Machine  [lunex:machine]
-function Machine.Dig : bool (string target)  [lunex:machine]
-    block condition | {target} の先のブロックを壊す | break the block in front of {target}
-function Machine.Place : bool (string target, int slot)  [lunex:machine]
-    block condition | {target} の先にスロット {slot} のブロックを置く | place the block from slot {slot} in front of {target}
-function Machine.GetBootProgram : string ()  [lunex:machine]
-    block value | 起動時に動かすプログラムの名前 | name of the boot program
-function Machine.SetBootProgram : void (string programName)  [lunex:machine]
-    block statement | 起動時に動かすプログラムを {programName} にする | set the boot program to {programName}
-function Machine.GetEnergy : double (string target)  [lunex:machine]
-    block value | {target} のエネルギー | energy of {target}
-function Machine.GetItemCount : int (string target, int slot)  [lunex:machine]
-    block value | {target} のスロット {slot} の個数 | item count in slot {slot} of {target}
-function Machine.GetItemName : string (string target, int slot)  [lunex:machine]
-    block value | {target} のスロット {slot} のアイテムの ID | item ID in slot {slot} of {target}
-function Machine.GetLabel : string ()  [lunex:machine]
-    block value | このマシンの名前 | name of this machine
-function Machine.SetLabel : void (string label)  [lunex:machine]
-    block statement | このマシンの名前を {label} にする | set the name of this machine to {label}
-function Machine.Reboot : bool (string target, string? programName = null)  [lunex:machine]
-    block condition | {target} を再起動する | reboot {target}
-function Machine.RunRemoteProgram : bool (string target, string programName)  [lunex:machine]
-    block condition | {target} でプログラム {programName} を動かす | run program {programName} on {target}
-function Machine.Shutdown : bool (string target)  [lunex:machine]
-    block condition | {target} の電源を切る | shut down {target}
-event ChatReceived : Action<string, string>  [lunex:machine_chat]
-    block event | {player} がチャットで {message} と呼びかけたとき | when {player} calls {message} in chat
-event Tick : Action  [lunex:machine_events]
-    block event | tick が進んだとき | when a tick passes
-event NetReceive : Action<string, int, string>  [lunex:machine_events]
-    block event | {senderIp} からポート {port} に {data} が届いたとき | when {data} arrives from {senderIp} on port {port}
-event NetworkUpdated : Action  [lunex:machine_events]
-    block event | ネットワークの構成が変わったとき | when the network changes
-event FetchRequest : Action<string, string, string, string>  [lunex:machine_events]
-    block event | {playerName} の画面から {endpoint} への要求が届いたとき | when the screen of {playerName} requests {endpoint}
 type DeviceInfo : { string Ip; string Type; string Tag; }  [lunex:net]
 namespace Net  [lunex:net]
 function Net.GetIp : string ()  [lunex:net]
-    block value | このマシンの IP アドレス | IP address of this machine
+    block value | このコンピューターの IP アドレス | IP address of this computer
 function Net.GetSubnet : string ()  [lunex:net]
-    block value | このマシンのサブネットマスク | subnet mask of this machine
+    block value | このコンピューターのサブネットマスク | subnet mask of this computer
 function Net.GetGateway : string ()  [lunex:net]
-    block value | このマシンのゲートウェイ | gateway of this machine
+    block value | このコンピューターのゲートウェイ | gateway of this computer
 function Net.SetConfig : bool (string ip, string subnet, string gateway)  [lunex:net]
     block condition | IP を {ip}、サブネットを {subnet}、ゲートウェイを {gateway} にする | set the IP to {ip}, subnet to {subnet}, gateway to {gateway}
 function Net.SetTag : bool (string tag)  [lunex:net]
-    block condition | このマシンのネットワークタグを {tag} にする | set the network tag of this machine to {tag}
+    block condition | このコンピューターのネットワークタグを {tag} にする | set the network tag of this computer to {tag}
 function Net.GetIPsByTag : string[] (string tag)  [lunex:net]
     block value | タグが {tag} の機器の IP の一覧 | IPs of devices tagged {tag}
 function Net.GetIPsByType : string[] (string type)  [lunex:net]
@@ -600,11 +600,11 @@ function Bt.Timeout : Node (int ticks, Node child)  [lunex:decorator/timeout]
 
 # screen (void ())
 function Fetch : Task<string> (string endpoint)  [lunex:screen_client]
-    block value await | {endpoint} に問い合わせたマシンの応答 | answer of the machine to {endpoint}
+    block value await | {endpoint} に問い合わせたコンピューターの応答 | answer of the computer to {endpoint}
 event ScreenAction : Action<string, string>  [lunex:screen_client]
     block event | 画面で {name} が値 {value} で操作されたとき | when {name} is used on the screen with value {value}
 event ServerEvent : Action<string, string>  [lunex:screen_client]
-    block event | マシンからイベント {name} が中身 {json} で届いたとき | when event {name} arrives from the machine with {json}
+    block event | コンピューターからイベント {name} が中身 {json} で届いたとき | when event {name} arrives from the computer with {json}
 type Pos : { int X; int Y; int Z; }  [lunex:types]
 type Item : { string Name; int Count; }  [lunex:types]
 enum Direction : enum { Up, Down, North, South, East, West, Front, Back, Left, Right }  [lunex:types]

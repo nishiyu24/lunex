@@ -59,7 +59,7 @@ function fakeServer(handler) {
 
 const flush = () => new Promise(r => setTimeout(r, 0));
 
-const opened = (text, revision, extra = {}) => ({type: "script_opened", host: "machine", text, revision, template: "public class Program : MachineScript {\n    public override void Main() {\n    }\n}\n", epoch: 0, ...extra});
+const opened = (text, revision, extra = {}) => ({type: "script_opened", host: "computer", text, revision, template: "public class Program : ComputerScript {\n    public override void Main() {\n    }\n}\n", epoch: 0, ...extra});
 const diag = (version, message, extra = {}) => ({
     type: "script_diagnostics", version, stale: false, syntaxOk: true,
     diagnostics: [{code: "undeclared", severity: "error", message, range: {start: {line: 2, column: 5}, end: {line: 2, column: 9}}}], ...extra,
@@ -223,7 +223,7 @@ test("新しいファイルはホストのひな形で始まる", async () => {
     const doc = new ScriptDocument({request: fakeServer(() => opened("", "e")).request, docId: "ws/new.cs"});
     const o = await doc.open();
     assert.equal(o.isNew, true);
-    assert.equal(o.text, "public class Program : MachineScript {\n    public override void Main() {\n    }\n}\n");
+    assert.equal(o.text, "public class Program : ComputerScript {\n    public override void Main() {\n    }\n}\n");
 });
 
 test("編集中の文字を保って開く（名前を入れた・再接続した）", async () => {
@@ -285,7 +285,7 @@ test("開けないときは理由付きの例外", async () => {
 // ---------- ブロック表示（PL-5） ----------
 // LunexScriptJsTest が Java（ScriptEditorService）の実際の応答を LUNEX_BLOCKS_FIXTURE に書いて渡す。単独で動かすときは小さな手書きの形を使う。
 
-const FIXTURE_TEXT = "public class Program : MachineScript {\n    public override void Main() {\n        int total = 0;\n        for (int i = 0; i < 3; i++) {\n            total += i;\n        }\n        Console.WriteLine(total + undefinedName);\n    }\n}\n";
+const FIXTURE_TEXT = "public class Program : ComputerScript {\n    public override void Main() {\n        int total = 0;\n        for (int i = 0; i < 3; i++) {\n            total += i;\n        }\n        Console.WriteLine(total + undefinedName);\n    }\n}\n";
 
 function handMadeFixture() {
     const t = FIXTURE_TEXT;
@@ -314,7 +314,7 @@ function handMadeFixture() {
     // クラス（PC-1）: メンバーの並びに Main がある
     const cls = {id: 50, k: "ClassDecl", c: "class", s: 0, e: t.length - 1, st: true,
         rows: [[{t: "text", v: "public", style: "kw"}, {t: "text", v: "class", style: "kw"}, {t: "text", v: "Program", style: "lit"},
-            {t: "text", v: ":", style: "punct"}, {t: "name", v: "MachineScript", node: 51, role: "type"}], [{t: "body", role: "members", list: "50:members", items: [main]}]]};
+            {t: "text", v: ":", style: "punct"}, {t: "name", v: "ComputerScript", node: 51, role: "type"}], [{t: "body", role: "members", list: "50:members", items: [main]}]]};
     return {
         analyzed: {type: "script_diagnostics", version: 1, viewKey: "k1", syntaxOk: true,
             diagnostics: [{code: "undeclared", severity: "error", message: "undefinedName is not declared", node: 31, range: {}}],
@@ -426,7 +426,7 @@ test("ブロックの操作は表示に使った文字と鍵で送り、書式�
 
 test("応答を待つ間に入力があれば、操作の結果で上書きしない", async () => {
     const srv = fakeServer((a, p) => a === "script_open" ? opened(FIXTURE_TEXT, "r0")
-        : {type: "script_applied", version: p.version, stale: false, text: "public class Program : MachineScript {\n    public override void Main() {}\n}\n", viewKey: "k9", diagnostics: [], blocks: FIXTURE.analyzed.blocks});
+        : {type: "script_applied", version: p.version, stale: false, text: "public class Program : ComputerScript {\n    public override void Main() {}\n}\n", viewKey: "k9", diagnostics: [], blocks: FIXTURE.analyzed.blocks});
     const doc = new ScriptDocument({request: srv.request, docId: "ws/a.cs"});
     await doc.open();
     const editor = fakeEditor(FIXTURE_TEXT);

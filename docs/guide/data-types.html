@@ -25,7 +25,7 @@
 </ul>
 <strong>Write programs</strong>
 <ul>
-  <li><a href="machines.html">Machines</a></li>
+  <li><a href="machines.html">Computers and machines</a></li>
   <li><a href="mob-programs.html">Mob programs</a></li>
   <li><a href="shared-ai.html">Shared AI</a></li>
 </ul>
@@ -72,7 +72,7 @@
 
 <p>Declare an <code>enum</code> inside the program class, next to fields and methods. Members get <code>int</code> values from 0, or one more than the previous member. Give a member an explicit value with a number or an expression of numbers, such as <code>1 &lt;&lt; 3</code>.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     enum Mode { Idle, Pumping, Draining = 10 }
 
     Mode mode = Mode.Idle;
@@ -103,7 +103,7 @@
 
 <p>Declare a <code>record</code> inside the program class to group values under one name. List its properties in parentheses. A property can have a constant default, and a body in braces can hold methods.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     enum Status { Waiting, Done }
 
     record Point(int X, int Z) {
@@ -156,7 +156,7 @@
 
 <p>A tuple groups values without declaring a type. Write the type as <code>(int, string)</code> or with names as <code>(int X, string Label)</code>, and the value as <code>(1, "a")</code>. Deconstruction splits a tuple into variables.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     static (int Min, int Max) Range(List&lt;int&gt; values) =&gt; (values.Min(), values.Max());
 
     public override void Main() {

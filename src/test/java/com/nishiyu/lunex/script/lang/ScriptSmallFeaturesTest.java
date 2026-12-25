@@ -32,7 +32,7 @@ class ScriptSmallFeaturesTest {
     private static final Limits BIG = Limits.DEFAULT.withTaskBudget(5_000_000).withInstanceBudget(5_000_000).withTickBudget(5_000_000);
 
     private static String program(String members, String body) {
-        return "using System.Text;\npublic class Program : MachineScript {\n" + members + "\npublic override void Main() {\n" + body + "\n}\n}\n";
+        return "using System.Text;\npublic class Program : ComputerScript {\n" + members + "\npublic override void Main() {\n" + body + "\n}\n}\n";
     }
 
     private static List<String> codes(String members, String body) {

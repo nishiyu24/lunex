@@ -83,13 +83,13 @@ class ApiReferenceDocTest {
 
     private static void host(StringBuilder sb, ScriptLedger ledger, HostKind host, List<CatalogEntry> catalog) {
         String page = switch (host) {
-            case MACHINE -> "machines.html";
+            case COMPUTER -> "machines.html";
             case MOB -> "mob-programs.html";
             case AI -> "shared-ai.html";
             case SCREEN -> "machines.html#screens";
         };
         String title = switch (host) {
-            case MACHINE -> "Machine programs";
+            case COMPUTER -> "Computer programs";
             case MOB -> "Mob programs";
             case AI -> "Shared AI";
             case SCREEN -> "Screen scripts";
@@ -162,7 +162,7 @@ class ApiReferenceDocTest {
 
     private static String label(HostKind host) {
         return switch (host) {
-            case MACHINE -> "Machine";
+            case COMPUTER -> "Computer";
             case MOB -> "Mob";
             case AI -> "Shared AI";
             case SCREEN -> "Screen";
@@ -217,7 +217,7 @@ class ApiReferenceDocTest {
     private static String requirement(ScriptLedger ledger, HostKind host, CatalogEntry c) {
         for (Entry e : ledger.entries()) {
             if (!e.hosts().contains(host) || e.kind() != c.kind() || !e.source().equals(c.source()) || !e.qualified().equals(c.qualified())) continue;
-            if (e.permission() == Permission.FILE) return "Works only inside the machine’s own <a href=\"machines.html#apis\">workspace</a>."; // 常に与える
+            if (e.permission() == Permission.FILE) return "Works only inside the computer’s own <a href=\"machines.html#apis\">workspace</a>."; // 常に与える
             if (e.permission() != null) {
                 return "Requires the <a href=\"machines.html#apis\"><code>" + e.permission().name().toLowerCase(Locale.ROOT) + "</code> permission</a>.";
             }

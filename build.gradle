@@ -159,7 +159,7 @@ neoForge {
             systemProperty 'lunex.gametest.report', layout.buildDirectory.file('test-results/gametest/gametest.xml').get().asFile.absolutePath
         }
 
-        // Create と開発用 MOD（圧縮マシンの見本など）を入れたクライアント: ./gradlew runCreateClient
+        // Create と開発用 MOD（圧縮の見本など）を入れたクライアント: ./gradlew runCreateClient
         createClient {
             client()
             sourceSet = sourceSets.withCreate

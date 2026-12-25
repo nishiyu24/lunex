@@ -6,6 +6,7 @@ import com.nishiyu.lunex.machine.compress.ProcessHolder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -13,13 +14,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** ふつうの圧縮マシン（C6）。信号で止めるほかは、設定がない。 */
-public class CompressedMachineBlockEntity extends BlockEntity implements ProcessHolder {
+/** ふつうのマシン（C6）。信号で止めるほかは、設定がない。 */
+public class MachineBlockEntity extends BlockEntity implements ProcessHolder {
 
     private final ProcessEngine engine = new ProcessEngine(this);
+    private String name = "";
 
-    public CompressedMachineBlockEntity(BlockPos pos, BlockState state) {
-        super(ModRegistries.COMPRESSED_MACHINE_BE.get(), pos, state);
+    public MachineBlockEntity(BlockPos pos, BlockState state) {
+        super(ModRegistries.MACHINE_BE.get(), pos, state);
     }
 
     @Override
@@ -28,20 +30,38 @@ public class CompressedMachineBlockEntity extends BlockEntity implements Process
     }
 
     @Override
+    public String name() {
+        return name;
+    }
+
+    @Override
+    public void setName(String name) {
+        this.name = name;
+        setChanged();
+    }
+
+    /** 人に見せる名前。付けていなければ「マシン」。 */
+    static Component title(String name) {
+        return name.isBlank() ? ModRegistries.MACHINE.get().getName() : Component.literal(name);
+    }
+
+    @Override
     public ItemStack toItem() {
-        return engine.toItem(new ItemStack(ModRegistries.COMPRESSED_MACHINE_ITEM.get()), getBlockState().getBlock().getName());
+        return engine.toItem(new ItemStack(ModRegistries.MACHINE_ITEM.get()), title(name));
     }
 
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider reg) {
         super.saveAdditional(tag, reg);
         engine.save(tag, reg);
+        if (!name.isEmpty()) tag.putString("Name", name);
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider reg) {
         super.loadAdditional(tag, reg);
         engine.load(tag, reg);
+        name = tag.getString("Name");
     }
 
     @Override

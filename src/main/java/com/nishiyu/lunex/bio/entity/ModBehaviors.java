@@ -250,16 +250,16 @@ public final class ModBehaviors {
             .name("Program Control", "プログラム制御")
             .describe("Controlled by its own Lunex Script program (.cs).", "個別プログラム（Lunex Script の .cs）によって行動を制御されます。")
             .exclusive()
-            .unlockWhen(ModRegistries.SIMPLE_MACHINE_ITEM, ModBehaviors::programControlUnlocked)
+            .unlockWhen(ModRegistries.COMPUTER_ITEM, ModBehaviors::programControlUnlocked)
             // mob.moveTo(x, y, z) の目的地（記憶の destination。mob.stop() まで保持する）へ向かう
             .tree(Stage.WORK, sequence(
                     HAS.with("key", BehaviorTree.DESTINATION),
                     MOVE_TO.with("key", BehaviorTree.DESTINATION, "distance", 1.0)))
             .build());
 
-    /** プログラム制御（mechanical）の解放条件: シンプルマシン 1 個以上、かつ機械ポイントが全ポイントの 15% 以上。 */
+    /** プログラム制御（mechanical）の解放条件: コンピューター 1 個以上、かつ機械ポイントが全ポイントの 15% 以上。 */
     private static boolean programControlUnlocked(Map<String, Integer> counts) {
-        Item machineItem = ModRegistries.SIMPLE_MACHINE_ITEM.get();
+        Item machineItem = ModRegistries.COMPUTER_ITEM.get();
         int machineBlocks = BioMobGenerator.getCount(counts, machineItem);
         if (machineBlocks < 1) return false;
         int machinePoints = BioMobGenerator.getMachinePoints(counts);

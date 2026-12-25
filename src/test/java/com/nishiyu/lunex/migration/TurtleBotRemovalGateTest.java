@@ -91,7 +91,7 @@ class TurtleBotRemovalGateTest {
     void bioMobRegistrationsStillPresent() {
         // 削除が BioMob 側へ波及していないこと（レジストリが実際にロードされていることの確認も兼ねる）
         assertTrue(BuiltInRegistries.ENTITY_TYPE.containsKey(ResourceLocation.fromNamespaceAndPath(Lunex.MODID, "custom_bio_mob")));
-        assertTrue(BuiltInRegistries.BLOCK.containsKey(ResourceLocation.fromNamespaceAndPath(Lunex.MODID, "simple_machine")));
+        assertTrue(BuiltInRegistries.BLOCK.containsKey(ResourceLocation.fromNamespaceAndPath(Lunex.MODID, "computer")));
     }
 
     @Test

@@ -30,11 +30,11 @@ class ScriptPatternTest {
             .opaque("Player", "Entity")
             .opaque("Mob", "Entity")
             .event(null, "Seen", "Action<Entity?>")
-            .entry("void ()", "MachineScript")
+            .entry("void ()", "ComputerScript")
             .build();
 
     private static String program(String members, String body) {
-        return "public class Program : MachineScript {\n" + members + "\npublic override void Main() {\n" + body + "\n}\n}\n";
+        return "public class Program : ComputerScript {\n" + members + "\npublic override void Main() {\n" + body + "\n}\n}\n";
     }
 
     private static List<String> codes(String members, String body) {
@@ -223,7 +223,7 @@ class ScriptPatternTest {
     @Test
     void switchesSurviveSaveAndRestoreAcrossAwait() {
         String src = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     async Task<int> Twice(int v) {
                         await Wait(1);
                         return v * 2;

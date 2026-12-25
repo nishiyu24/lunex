@@ -1,4 +1,4 @@
-package com.nishiyu.lunex.script.machine;
+package com.nishiyu.lunex.script.computer;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;

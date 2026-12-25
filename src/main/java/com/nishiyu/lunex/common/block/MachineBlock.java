@@ -37,12 +37,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
-/** 圧縮マシン。{@code facing} が北なら、枠と同じ向き。手で置くと、枠を出した SimpleMachine のあった側が、置いた人の方を向く。 */
-public class CompressedMachineBlock extends Block implements EntityBlock {
+/** マシン。{@code facing} が北なら、枠と同じ向き。手で置くと、枠を出したコンピューターのあった側が、置いた人の方を向く。 */
+public class MachineBlock extends Block implements EntityBlock {
 
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
-    public CompressedMachineBlock(Properties p) {
+    public MachineBlock(Properties p) {
         super(p);
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
     }
@@ -144,7 +144,7 @@ public class CompressedMachineBlock extends Block implements EntityBlock {
     /** 素手で右クリックしたとき。 */
     protected void open(ServerPlayer player, BlockPos pos, ProcessHolder h) {
         for (ItemStack s : h.engine().takeOutputs()) player.getInventory().placeItemBackInInventory(s);
-        player.sendSystemMessage(h.engine().describe());
+        player.sendSystemMessage(h.engine().describe(MachineBlockEntity.title(h.name())));
     }
 
     @Override
@@ -182,7 +182,7 @@ public class CompressedMachineBlock extends Block implements EntityBlock {
 
     @Override
     public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        return new CompressedMachineBlockEntity(pos, state);
+        return new MachineBlockEntity(pos, state);
     }
 
     @Override

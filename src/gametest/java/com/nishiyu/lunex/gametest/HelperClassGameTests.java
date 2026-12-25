@@ -4,7 +4,7 @@ import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.bio.entity.ModBehaviors;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
@@ -16,7 +16,7 @@ import com.nishiyu.lunex.script.ScriptBundle;
 import com.nishiyu.lunex.script.ai.AiDefinition;
 import com.nishiyu.lunex.script.ai.AiDefinitions;
 import com.nishiyu.lunex.script.lang.Source;
-import com.nishiyu.lunex.script.machine.MachineHost;
+import com.nishiyu.lunex.script.computer.ComputerHost;
 import com.nishiyu.lunex.script.mob.MobHost;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -36,7 +36,7 @@ import java.util.UUID;
 /**
  * 補助クラス（ほかのファイルの {@code public static class}。PC-7b）を 4 つのホストで使う。
  * <ul>
- *   <li>マシン・モブ: 同じワークスペースのファイル。使わない補助クラスの誤りでは止まらない。実行時の誤りにはファイルの名前が付く</li>
+ *   <li>コンピューター・モブ: 同じワークスペースのファイル。使わない補助クラスの誤りでは止まらない。実行時の誤りにはファイルの名前が付く</li>
  *   <li>続きから動かす: 補助クラスを直した後は戻せない（{@code PROGRAM_CHANGED}）。コメントだけなら戻せる</li>
  *   <li>画面: {@code Screen.Load} が、使う補助クラスだけを一緒に送る</li>
  *   <li>共有 AI: 同じ名前空間の {@code lunex_ai/lib/}。定義の一覧には出ず、直すと使っている定義だけを作り直す</li>
@@ -61,8 +61,8 @@ public class HelperClassGameTests {
             """;
     private static final String BROKEN = "public static class Broken {\n    public static int F() => \"x\";\n}\n";
 
-    private static String machine(String body) {
-        return "public class Program : MachineScript {\n    public override void Main() {\n" + body.indent(8) + "    }\n}\n";
+    private static String computer(String body) {
+        return "public class Program : ComputerScript {\n    public override void Main() {\n" + body.indent(8) + "    }\n}\n";
     }
 
     private static void save(GameTestHelper helper, String ws, String file, String code) {
@@ -70,9 +70,9 @@ public class HelperClassGameTests {
         helper.assertTrue(r.status() == ProgramSync.Outcome.SAVED, file + ": " + r);
     }
 
-    private static MachineHost machineHost(GameTestHelper helper, String ws, String code) {
-        helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
-        SimpleMachineBlockEntity m = (SimpleMachineBlockEntity) helper.getBlockEntity(POS);
+    private static ComputerHost computerHost(GameTestHelper helper, String ws, String code) {
+        helper.setBlock(POS, ModRegistries.COMPUTER.get());
+        ComputerBlockEntity m = (ComputerBlockEntity) helper.getBlockEntity(POS);
         m.getCore().setWorkspaceId(ws);
         m.getCore().setProgramName("startup.cs");
         save(helper, ws, "startup.cs", code);
@@ -84,7 +84,7 @@ public class HelperClassGameTests {
     }
 
     // ==========================================
-    // マシン
+    // コンピューター
     // ==========================================
 
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
@@ -92,7 +92,7 @@ public class HelperClassGameTests {
         String ws = GameTestArena.workspace(helper, "gt_help_");
         save(helper, ws, "lib/Text.cs", TEXT);
         save(helper, ws, "Broken.cs", BROKEN);
-        MachineHost h = machineHost(helper, ws, machine("Console.WriteLine(Text.Loud(\"hi\"));\nConsole.WriteLine(Text.At([1], 4));"));
+        ComputerHost h = computerHost(helper, ws, computer("Console.WriteLine(Text.Loud(\"hi\"));\nConsole.WriteLine(Text.At([1], 4));"));
         helper.assertTrue(h.start(""), "使わない Broken の誤りでは止まらない: " + h.log());
         helper.assertTrue(h.execute("Text.Loud(\"line\")"), "端末の 1 行からも使える: " + h.log());
         helper.succeedWhen(() -> {
@@ -106,7 +106,7 @@ public class HelperClassGameTests {
     public static void aBrokenHelperStopsOnlyTheProgramsThatUseIt(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_help_");
         save(helper, ws, "Broken.cs", BROKEN);
-        MachineHost h = machineHost(helper, ws, machine("Console.WriteLine(Broken.F());"));
+        ComputerHost h = computerHost(helper, ws, computer("Console.WriteLine(Broken.F());"));
         helper.assertTrue(!h.start(""), "使っていれば起動しない");
         helper.assertTrue(logged(h.log(), "Broken.cs:2:"), h.log().toString());
         helper.assertTrue(!h.start("Broken.cs"), "補助クラスのファイルは起動できない");
@@ -117,18 +117,18 @@ public class HelperClassGameTests {
     private static void restoreAfter(GameTestHelper helper, String nextHelper, boolean resumes) {
         String ws = GameTestArena.workspace(helper, "gt_help_");
         save(helper, ws, "lib/Text.cs", TEXT);
-        MachineHost h = machineHost(helper, ws, machine("int n = 0;\nTick += () => {\n    n = n + 1;\n    Console.WriteLine(Text.Loud(\"t\" + n));\n};"));
+        ComputerHost h = computerHost(helper, ws, computer("int n = 0;\nTick += () => {\n    n = n + 1;\n    Console.WriteLine(Text.Loud(\"t\" + n));\n};"));
         helper.assertTrue(h.start(""), h.log().toString());
         CompoundTag[] saved = {null};
-        MachineHost[] next = {null};
+        ComputerHost[] next = {null};
         helper.runAfterDelay(10, () -> {
             helper.assertTrue(logged(h.log(), "T3!"), h.log().toString());
-            SimpleMachineBlockEntity old = (SimpleMachineBlockEntity) helper.getBlockEntity(POS);
+            ComputerBlockEntity old = (ComputerBlockEntity) helper.getBlockEntity(POS);
             saved[0] = old.saveWithoutMetadata(helper.getLevel().registryAccess());
             helper.setBlock(POS, net.minecraft.world.level.block.Blocks.AIR);
             save(helper, ws, "lib/Text.cs", nextHelper);
-            helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
-            SimpleMachineBlockEntity m = (SimpleMachineBlockEntity) helper.getBlockEntity(POS);
+            helper.setBlock(POS, ModRegistries.COMPUTER.get());
+            ComputerBlockEntity m = (ComputerBlockEntity) helper.getBlockEntity(POS);
             m.loadWithComponents(saved[0], helper.getLevel().registryAccess());
             next[0] = m.getCore().script();
         });
@@ -167,7 +167,7 @@ public class HelperClassGameTests {
         save(helper, ws, "lib/Text.cs", TEXT);
         save(helper, ws, "Broken.cs", BROKEN);
         String screen = "public class Program : ScreenScript { public override void Main() { Console.WriteLine(Text.Loud(\"s\")); } }";
-        MachineHost h = machineHost(helper, ws, machine("Console.WriteLine(Text.Loud(\"m\"));"));
+        ComputerHost h = computerHost(helper, ws, computer("Console.WriteLine(Text.Loud(\"m\"));"));
         helper.assertTrue(h.start(""), h.log().toString());
         ScriptBundle.Unpacked u = ScriptBundle.unpack(h.withHelpers(screen));
         helper.assertTrue(u.program().equals(screen) && u.files().stream().map(Source::name).toList().equals(List.of("lib/Text.cs")), u.toString());

@@ -2,7 +2,7 @@ package com.nishiyu.lunex.network.mcnet;
 
 import com.nishiyu.lunex.common.block.DatabaseBlockEntity;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class VirtualStorage {
-    private final SimpleMachineBlockEntity router;
+    private final ComputerBlockEntity router;
 
     private final Map<String, Integer> itemCache = new ConcurrentHashMap<>();
     public final List<LogisticsRule> rules = new CopyOnWriteArrayList<>();
@@ -50,7 +50,7 @@ public class VirtualStorage {
     private boolean isEvaluating = false;
     private int tickCount = 0;
 
-    public VirtualStorage(SimpleMachineBlockEntity router) {
+    public VirtualStorage(ComputerBlockEntity router) {
         this.router = router;
     }
 
@@ -114,7 +114,7 @@ public class VirtualStorage {
                     }
                 }
             }
-            case com.nishiyu.lunex.common.block.SimpleMachineBlockEntity sm when sm.isMainframeMaster -> {
+            case com.nishiyu.lunex.common.block.ComputerBlockEntity sm when sm.isMainframeMaster -> {
                 String mTag = tag;
                 if (data.contains("MainframeNetworkTag") && !data.getString("MainframeNetworkTag").isEmpty()) {
                     mTag = data.getString("MainframeNetworkTag");

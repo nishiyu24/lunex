@@ -30,7 +30,7 @@ class ScriptRecordTest {
 
     /** クラスのメンバーと Main の本体からプログラムを作る。 */
     private static String program(String members, String body) {
-        return "public class Program : MachineScript {\n" + members + "\npublic override void Main() {\n" + body + "\n}\n}\n";
+        return "public class Program : ComputerScript {\n" + members + "\npublic override void Main() {\n" + body + "\n}\n}\n";
     }
 
     private static List<String> codes(String members, String body) {

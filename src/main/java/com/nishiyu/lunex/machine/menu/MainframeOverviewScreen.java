@@ -4,7 +4,7 @@ import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeCompo
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry;
 import com.nishiyu.lunex.machine.menu.MainframePanels.AbstractRightPanel;
 import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -126,16 +126,16 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
                 .bounds(closeBtnX, closeBtnY, 18, 16).build();
         this.addRenderableWidget(closeBtn);
 
-        // ブラウザのエディタをこのメインフレームに結び付けて開く（端末の /edit と同じ。PL-6c）
+        // このメインフレームのプログラムを、ゲーム内のエディタで開く（端末の /edit と同じ）
         Button editBtn = Button.builder(Component.literal("Edit"), btn -> net.neoforged.neoforge.network.PacketDistributor.sendToServer(
-                        new com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.SimpleMachineActionC2SPacket(this.menu.getMasterPos(), "edit", "", "")))
+                        new com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.ComputerActionC2SPacket(this.menu.getMasterPos(), "edit")))
                 .bounds(closeBtnX - 40, closeBtnY, 36, 16).build();
         editBtn.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open this mainframe's programs in the editor")));
         this.addRenderableWidget(editBtn);
 
         // 端末を開く（組み立て後の右クリックはこの画面を開くので、出力と 1 行の実行はここから）
         Button terminalBtn = Button.builder(Component.literal("Terminal"), btn -> net.neoforged.neoforge.network.PacketDistributor.sendToServer(
-                        new com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.SimpleMachineActionC2SPacket(this.menu.getMasterPos(), "terminal", "", "")))
+                        new com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.ComputerActionC2SPacket(this.menu.getMasterPos(), "terminal")))
                 .bounds(closeBtnX - 40 - 58, closeBtnY, 54, 16).build();
         terminalBtn.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open the core terminal (program output and one-line commands)")));
         this.addRenderableWidget(terminalBtn);
@@ -154,7 +154,7 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
         BlockPos masterPos = this.menu.getMasterPos();
         Level level = this.menu.getLevel();
         BlockEntity masterBe = level.getBlockEntity(masterPos);
-        SimpleMachineBlockEntity master = (masterBe instanceof SimpleMachineBlockEntity m) ? m : null;
+        ComputerBlockEntity master = (masterBe instanceof ComputerBlockEntity m) ? m : null;
 
         // 1. 全体概要 (Overview)
         this.allItems.add(new PartItem(
@@ -168,7 +168,7 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
                 null
         ));
 
-        // 2. コアマシン
+        // 2. コアコンピューター
         BlockState masterState = level.getBlockState(masterPos);
         ItemStack masterIcon = masterState.getBlock().asItem().getDefaultInstance();
         if (masterIcon.isEmpty()) masterIcon = new ItemStack(Items.IRON_BLOCK);
@@ -292,7 +292,7 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
     protected void containerTick() {
         super.containerTick();
         BlockEntity be = this.menu.getLevel().getBlockEntity(this.menu.getMasterPos());
-        if (!(be instanceof SimpleMachineBlockEntity master) || !master.isMainframeMaster) {
+        if (!(be instanceof ComputerBlockEntity master) || !master.isMainframeMaster) {
             this.onClose();
         }
     }
@@ -429,7 +429,7 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
         int contentW = width - 20;
 
         BlockEntity be = this.menu.getLevel().getBlockEntity(this.menu.getMasterPos());
-        if (!(be instanceof SimpleMachineBlockEntity master)) {
+        if (!(be instanceof ComputerBlockEntity master)) {
             guiGraphics.drawString(this.font, "Mainframe Master not found.", contentX, contentY, 0xFFFF5555);
             return;
         }
@@ -564,7 +564,7 @@ public class MainframeOverviewScreen extends AbstractContainerScreen<MainframeOv
                 contentY += 11;
             }
             // この部品の機能で使えるようになる Lunex Script の名前空間（台帳から派生。PL-6c）
-            java.util.List<String> unlockedApis = com.nishiyu.lunex.script.machine.MachineScripts.namespacesUnlockedBy(java.util.Set.copyOf(data.getFeatures()));
+            java.util.List<String> unlockedApis = com.nishiyu.lunex.script.computer.ComputerScripts.namespacesUnlockedBy(java.util.Set.copyOf(data.getFeatures()));
             if (!unlockedApis.isEmpty()) {
                 guiGraphics.drawString(this.font, "APIs: §b" + String.join(", ", unlockedApis), contentX + 6, contentY, 0xFFCDD6F4);
                 contentY += 11;

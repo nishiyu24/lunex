@@ -193,7 +193,7 @@ public final class MobHost implements ScriptHost, com.nishiyu.lunex.script.Radio
         }
         WorkspaceFiles.Result read = read(file);
         if (!read.ok()) {
-            error(com.nishiyu.lunex.script.machine.MachineHost.notRead(read, file, workspace()));
+            error(com.nishiyu.lunex.script.computer.ComputerHost.notRead(read, file, workspace()));
             return false;
         }
         String text = read.text();
@@ -528,7 +528,7 @@ public final class MobHost implements ScriptHost, com.nishiyu.lunex.script.Radio
         }
         WorkspaceFiles.Result read = read(file);
         if (!read.ok()) {
-            reject(tag, com.nishiyu.lunex.script.machine.MachineHost.rejectCode(read), file);
+            reject(tag, com.nishiyu.lunex.script.computer.ComputerHost.rejectCode(read), file);
             return;
         }
         String text = read.text();

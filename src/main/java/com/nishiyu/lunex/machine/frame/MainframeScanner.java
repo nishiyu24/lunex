@@ -6,7 +6,7 @@ import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeComponentData;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -37,7 +37,7 @@ public class MainframeScanner {
         }
     }
 
-    private static void logToVM(SimpleMachineBlockEntity master, String message) {
+    private static void logToVM(ComputerBlockEntity master, String message) {
         // ★修正: getCore() 経由に変更
         if (master.getCore().script() != null) {
             master.getCore().script().system(message);
@@ -47,7 +47,7 @@ public class MainframeScanner {
 
     public static boolean attemptFormMainframe(Level level, BlockPos corePos, Player player) {
         BlockEntity coreBe = level.getBlockEntity(corePos);
-        if (!(coreBe instanceof SimpleMachineBlockEntity master)) return false;
+        if (!(coreBe instanceof ComputerBlockEntity master)) return false;
 
         Queue<BlockPos> queue = new LinkedList<>();
         Set<BlockPos> visited = new HashSet<>();
@@ -148,7 +148,7 @@ public class MainframeScanner {
 
                     BlockEntity be = level.getBlockEntity(pos);
                     if (be instanceof IMainframePart part && part.getMasterPos() != null && !pos.equals(corePos)) {
-                        logToVM(master, "§cすでに他のマシンに組み込まれているパーツがあります: " + pos.toShortString() + "§r");
+                        logToVM(master, "§cすでに他のコンピューターに組み込まれているパーツがあります: " + pos.toShortString() + "§r");
                         return false;
                     }
 

@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class CSharpAgreementTest {
 
-    /** マシンの {@code void Main()} の本体。 */
+    /** コンピューターの {@code void Main()} の本体。 */
     static final List<String> BOTH_ACCEPT = List.of(
             // PC-7c: 補助クラスの自作ブロック
             "public static class Lib { [Block(\"a\")] public static void F() { } } ¦ Lib.F();",
@@ -773,7 +773,7 @@ class CSharpAgreementTest {
             "public static class Lib { protected static int F() => 1; } ¦ Console.WriteLine(nameof(Lib));",
             "public static class Lib { static enum K { A } public static int F() => 1; } ¦ Console.WriteLine(Lib.F());",
             "public static class Lib { public int x; public static int F() => 1; } ¦ Console.WriteLine(Lib.F());",
-            "public static class Lib : MachineScript { public static int F() => 1; } ¦ Console.WriteLine(Lib.F());",
+            "public static class Lib : ComputerScript { public static int F() => 1; } ¦ Console.WriteLine(Lib.F());",
             "public static class Lib { public static async Task F() { await Wait(1); } } ¦ Lib.F();",
             "public static class Lib { public static void F() { Tick += () => { }; } } ¦ Lib.F();",
             "public static class Lib { public static int F() => this.G(); static int G() => 1; } ¦ Lib.F();",
@@ -1928,7 +1928,7 @@ class CSharpAgreementTest {
     void lunexAndCSharpAgree() throws IOException {
         DotNet.require();
         ScriptLedger ledger = ScriptLedger.fromRegistries();
-        Declarations decls = ledger.declarations(ledger.full(HostKind.MACHINE));
+        Declarations decls = ledger.declarations(ledger.full(HostKind.COMPUTER));
         Declarations mobDecls = ledger.declarations(ledger.full(HostKind.MOB));
         Map<String, String> common = new LinkedHashMap<>();
         common.put("GlobalUsings.cs", "global using System;\nglobal using System.Collections.Generic;\nglobal using System.Linq;\n"
@@ -1944,7 +1944,7 @@ class CSharpAgreementTest {
             String row = all.get(i).substring(all.get(i).lastIndexOf('¦') + 1).trim();
             String program = program(row);
             boolean mob = row.startsWith("mob:");
-            HostKind host = mob ? HostKind.MOB : HostKind.MACHINE;
+            HostKind host = mob ? HostKind.MOB : HostKind.COMPUTER;
             each.put("S" + i + ".cs", "#nullable enable\nnamespace S" + i + "\n{\nusing " + CSharpStubs.namespaceOf(host) + ";\n"
                     + classes(all.get(i)) + program + "}\n");
             List<String> codes = new ArrayList<>();
@@ -2018,7 +2018,7 @@ class CSharpAgreementTest {
             return outer + "public class Program : MobScript {\n" + (members.isEmpty() ? "" : members + "\n")
                     + "public override async Task Main(Mob mob) {\n" + body + "\n}\n}\n";
         }
-        return outer + "public class Program : MachineScript {\n" + (members.isEmpty() ? "" : members + "\n")
+        return outer + "public class Program : ComputerScript {\n" + (members.isEmpty() ? "" : members + "\n")
                 + "public override void Main() {\n" + body + "\n}\n}\n";
     }
 }

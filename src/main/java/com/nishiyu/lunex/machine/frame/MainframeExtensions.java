@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.machine.frame;
 
 import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.util.ItemMoves;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -41,12 +41,12 @@ public final class MainframeExtensions {
         public CrafterExtension() { }
 
         @Override
-        public void onAssembled(SimpleMachineBlockEntity master) {
+        public void onAssembled(ComputerBlockEntity master) {
 
         }
 
         @Override
-        public void onDisassembled(SimpleMachineBlockEntity master) {
+        public void onDisassembled(ComputerBlockEntity master) {
 
         }
 
@@ -60,7 +60,7 @@ public final class MainframeExtensions {
         public Object getCapabilityInstance() { return this; }
 
         @Override
-        public void tick(Level level, SimpleMachineBlockEntity master) {
+        public void tick(Level level, ComputerBlockEntity master) {
             if (level.isClientSide) return;
 
             tickCounter++;
@@ -82,7 +82,7 @@ public final class MainframeExtensions {
         }
 
         // ★追加: イベント駆動で外部(ActionProvider)から即時実行するためのパブリックメソッド
-        public void forceCraft(SimpleMachineBlockEntity master, MainframeAdapterBlockEntity crafterAdapter, Level level) {
+        public void forceCraft(ComputerBlockEntity master, MainframeAdapterBlockEntity crafterAdapter, Level level) {
             tryAutoCraft(master, crafterAdapter, level);
         }
 
@@ -90,7 +90,7 @@ public final class MainframeExtensions {
          * 覚えたレシピで 1 回作る。素材がそろわないとき・画面に出した物と違う物ができるとき・できた物の置き場所がないときは、何も変えない。
          * 素材は番号ではなく「何をいくつ」で選び、取り出しと置くのを {@link MainframeStorage#exchange} で一度に行う（S-4）。
          */
-        private void tryAutoCraft(SimpleMachineBlockEntity master, MainframeAdapterBlockEntity crafterAdapter, Level level) {
+        private void tryAutoCraft(ComputerBlockEntity master, MainframeAdapterBlockEntity crafterAdapter, Level level) {
             CompoundTag saved = crafterAdapter.getPersistentData().getCompound("CrafterRecipe");
             Item expected = item(saved.getString("Slot_9"));
             if (expected == Items.AIR) return;
@@ -139,10 +139,10 @@ public final class MainframeExtensions {
         public FurnaceExtension() { }
 
         @Override
-        public void onAssembled(SimpleMachineBlockEntity master) { }
+        public void onAssembled(ComputerBlockEntity master) { }
 
         @Override
-        public void onDisassembled(SimpleMachineBlockEntity master) { }
+        public void onDisassembled(ComputerBlockEntity master) { }
 
         @Override
         public CompoundTag serializeNBT(HolderLookup.Provider provider) { return new CompoundTag(); }
@@ -154,7 +154,7 @@ public final class MainframeExtensions {
         public Object getCapabilityInstance() { return this; }
 
         @Override
-        public void tick(Level level, SimpleMachineBlockEntity master) {
+        public void tick(Level level, ComputerBlockEntity master) {
             if (level.isClientSide) return;
 
             // ★真の解決策: 毎tickの処理を廃止し、Crafterと同様に1秒(20tick)に1回のバッチ処理にする
@@ -178,7 +178,7 @@ public final class MainframeExtensions {
         }
 
         /** 前の版は、焼き始めに素材を取り出していた。その 1 個を倉庫へ返して、今の版の形にする。 */
-        private void returnOldInput(SimpleMachineBlockEntity master, MainframeAdapterBlockEntity adapter) {
+        private void returnOldInput(ComputerBlockEntity master, MainframeAdapterBlockEntity adapter) {
             CompoundTag data = adapter.getPersistentData();
             if (data.getBoolean(INPUT_IN_STORAGE)) return;
             Item target = item(data.getString("SmeltTarget"));
@@ -190,7 +190,7 @@ public final class MainframeExtensions {
         }
 
         /** 1 秒分だけ焼く。素材は、できあがったときに、結果と一度に入れ替える。途中で素材がなくなったら、はじめからになる。 */
-        private void processSmelting(SimpleMachineBlockEntity master, MainframeAdapterBlockEntity adapter, Level level, Item target, Map<Item, Integer> claimed) {
+        private void processSmelting(ComputerBlockEntity master, MainframeAdapterBlockEntity adapter, Level level, Item target, Map<Item, Integer> claimed) {
             CompoundTag data = adapter.getPersistentData();
             List<ItemStack> inputs = master.mainframeStorage.find(target, claimed.getOrDefault(target, 0) + 1);
             if (inputs == null) {
@@ -214,7 +214,7 @@ public final class MainframeExtensions {
             setProgress(adapter, level, cookTime);
         }
 
-        private static boolean finish(SimpleMachineBlockEntity master, Level level, ItemStack in, Item expected) {
+        private static boolean finish(ComputerBlockEntity master, Level level, ItemStack in, Item expected) {
             SingleRecipeInput input = new SingleRecipeInput(in);
             ItemStack result = level.getRecipeManager().getRecipeFor(RecipeType.SMELTING, input, level)
                     .map(r -> r.value().assemble(input, level.registryAccess())).orElse(ItemStack.EMPTY);
@@ -236,10 +236,10 @@ public final class MainframeExtensions {
      */
     public interface IMainframeExtension {
         /** メインフレームが合体・再構築された際に呼ばれます。 */
-        void onAssembled(SimpleMachineBlockEntity master);
+        void onAssembled(ComputerBlockEntity master);
 
         /** メインフレームが解体された際に呼ばれます。 */
-        void onDisassembled(SimpleMachineBlockEntity master);
+        void onDisassembled(ComputerBlockEntity master);
 
         /** 保存処理 */
         CompoundTag serializeNBT(HolderLookup.Provider provider);
@@ -255,7 +255,7 @@ public final class MainframeExtensions {
         /**
          * 毎Tick処理（自動クラフトや定期搬出入など）。
          */
-        default void tick(Level level, SimpleMachineBlockEntity master) {}
+        default void tick(Level level, ComputerBlockEntity master) {}
 
         /** クライアントから受ける操作の名前。ここにない名前は {@link #onActionReceived} に届かない（S-3）。 */
         default java.util.Set<String> actions() {
@@ -264,9 +264,9 @@ public final class MainframeExtensions {
 
         /**
          * 拡張機能専用のカスタムパケットを受け取った際の処理。
-         * （※ブロック単位の処理は ActionProvider で行い、こちらは「マシン全体」の処理用です）
+         * （※ブロック単位の処理は ActionProvider で行い、こちらは「コンピューター全体」の処理用です）
          */
-        default void onActionReceived(String action, String value, SimpleMachineBlockEntity master) {}
+        default void onActionReceived(String action, String value, ComputerBlockEntity master) {}
 
         /**
          * 独自リソース（ガス、マナなど）の現在使用量を報告します。

@@ -6,13 +6,13 @@ import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.bio.entity.ModBehaviors;
 import com.nishiyu.lunex.bio.entity.MobInteractHandler;
 import com.nishiyu.lunex.common.block.LANCableBlock;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.Ownership;
 import com.nishiyu.lunex.gametest.OperationSamples.Sample;
 import com.nishiyu.lunex.gametest.OperationSamples.Scene;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
-import com.nishiyu.lunex.machine.menu.MachineMenus.SimpleMachineMenu;
+import com.nishiyu.lunex.machine.os.ComputerMenu;
 import com.nishiyu.lunex.network.ClientOperations;
 import com.nishiyu.lunex.network.ClientOperations.Target;
 import com.nishiyu.lunex.network.ProgramSync;
@@ -21,7 +21,8 @@ import com.nishiyu.lunex.network.mcnet.MCNetUtil;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.MainframeOverviewActionC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.ProbeUpdateC2SPacket;
-import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.SimpleMachineActionC2SPacket;
+import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.ComputerActionC2SPacket;
+import com.nishiyu.lunex.network.packet.c2s.OsC2SPackets.OsActionC2SPacket;
 import com.nishiyu.lunex.network.packet.s2c.S2CPackets.AppMessageS2CPacket;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -67,9 +68,9 @@ public class OperationGameTests {
         return Vec3.atBottomCenterOf(helper.absolutePos(POS.south(2)));
     }
 
-    private static SimpleMachineBlockEntity machine(GameTestHelper helper, BlockPos pos) {
-        helper.setBlock(pos, ModRegistries.SIMPLE_MACHINE.get());
-        return (SimpleMachineBlockEntity) helper.getBlockEntity(pos);
+    private static ComputerBlockEntity computer(GameTestHelper helper, BlockPos pos) {
+        helper.setBlock(pos, ModRegistries.COMPUTER.get());
+        return (ComputerBlockEntity) helper.getBlockEntity(pos);
     }
 
     // ==========================================
@@ -104,7 +105,7 @@ public class OperationGameTests {
     /** その操作を断る場面。モブは同じワールドなら離れてもよく、ファイルは一度開けばどこからでもよい。プローブと BioPrinter に持ち主はない。 */
     private static Set<Denial> denials(String name, Target target) {
         return switch (target) {
-            case TERMINAL, OVERVIEW, COMPRESS, PORT, ADVANCED -> EnumSet.allOf(Denial.class); // 圧縮の出入口は、枠を出したマシンの持ち主が決める
+            case TERMINAL, OS, OVERVIEW, COMPRESS, PORT, ADVANCED -> EnumSet.allOf(Denial.class); // 圧縮の出入口は、枠を出したコンピューターの持ち主が決める
             case PROBE, BIO_PRINTER -> EnumSet.complementOf(EnumSet.of(Denial.PRIVATE));
             case MOB -> EnumSet.complementOf(EnumSet.of(Denial.FAR));
             case WORKSPACE -> READS.contains(name) ? EnumSet.of(Denial.PRIVATE, Denial.NOT_OPENED) : EnumSet.of(Denial.PRIVATE, Denial.NOT_OPENED, Denial.SPECTATING);
@@ -160,7 +161,7 @@ public class OperationGameTests {
     }
 
     /**
-     * 操作を足したら、見本も足す。画面からの要求は {@link #screensTalkOnlyToTheirViewers}、圧縮マシンの見た目は
+     * 操作を足したら、見本も足す。画面からの要求は {@link #screensTalkOnlyToTheirViewers}、マシンの見た目は
      * {@link CompressGameTests#looksAreKeptOnceAndSentOnRequest} が確かめる。
      */
     @GameTest(template = TEMPLATE, batch = BATCH)
@@ -174,6 +175,11 @@ public class OperationGameTests {
     @GameTest(template = TEMPLATE, batch = BATCH + "_terminal", timeoutTicks = 400)
     public static void terminalOperationsNeedTheOpenTerminal(GameTestHelper helper) {
         check(helper, Target.TERMINAL);
+    }
+
+    @GameTest(template = TEMPLATE, batch = BATCH + "_os", timeoutTicks = 400)
+    public static void osOperationsNeedTheOpenComputer(GameTestHelper helper) {
+        check(helper, Target.OS);
     }
 
     @GameTest(template = TEMPLATE, batch = BATCH + "_overview", timeoutTicks = 400)
@@ -207,12 +213,12 @@ public class OperationGameTests {
     }
 
     @GameTest(template = TEMPLATE, batch = BATCH + "_port", timeoutTicks = 400)
-    public static void portOperationsNeedTheOpenProbe(GameTestHelper helper) {
+    public static void portOperationsNeedTheOpenComputer(GameTestHelper helper) {
         check(helper, Target.PORT);
     }
 
     @GameTest(template = TEMPLATE, batch = BATCH + "_advanced", timeoutTicks = 400)
-    public static void osOperationsNeedTheOpenAdvancedMachine(GameTestHelper helper) {
+    public static void processOperationsNeedTheOpenAdvancedMachine(GameTestHelper helper) {
         check(helper, Target.ADVANCED);
     }
 
@@ -227,9 +233,8 @@ public class OperationGameTests {
             m.level.setBlockAndUpdate(outside, ModRegistries.PROBE_BLOCK.get().defaultBlockState());
             m.player.received();
             Map<String, String> before = m.snapshot();
-            m.player.send(new SimpleMachineActionC2SPacket(m.pos, "no_such_action", "", ""));
-            m.player.send(new SimpleMachineActionC2SPacket(m.pos, "unknown_cmd", "", "x".repeat(300)));
-            m.player.send(new SimpleMachineActionC2SPacket(m.pos, "export", "x".repeat(300), ""));
+            m.player.send(new ComputerActionC2SPacket(m.pos, "no_such_action"));
+            m.player.send(new OsActionC2SPacket(m.player.player.containerMenu.containerId, Target.OS, "line", "1")); // 開いているのは全体画面で、OS ではない
             m.player.send(new MainframeOverviewActionC2SPacket(m.part, "no_such_action", ""));
             m.player.send(new MainframeOverviewActionC2SPacket(outside, "toggle_active", ""));
             m.player.send(new MainframeOverviewActionC2SPacket(m.part, "set_crafter_recipe", "77:minecraft:oak_log"));
@@ -246,17 +251,32 @@ public class OperationGameTests {
             m.clear();
         }
 
+        Scene c = new Scene(helper);
+        try {
+            OperationSamples.all().get("OS/name").prepare().accept(c);
+            c.open(c.player);
+            c.player.received();
+            Map<String, String> before = c.snapshot();
+            int menu = c.player.player.containerMenu.containerId;
+            for (OsActionC2SPacket p : List.of(new OsActionC2SPacket(menu, Target.OS, "no_such_action", ""), new OsActionC2SPacket(menu, Target.OS, "name", "x".repeat(300)), new OsActionC2SPacket(menu, Target.OS, "boot", "../evil.cs"),
+                    new OsActionC2SPacket(menu, Target.OS, "show", ""), new OsActionC2SPacket(menu, Target.COMPRESS, "name", "x".repeat(300)), new OsActionC2SPacket(menu, Target.ADVANCED, "off", ""),
+                    new OsActionC2SPacket(menu, Target.PORT, "mode", "not a place"), new OsActionC2SPacket(menu, Target.TERMINAL, "edit", ""), new OsActionC2SPacket(menu + 1, Target.OS, "name", "x"))) c.player.send(p);
+            helper.assertTrue(c.snapshot().equals(before) && c.player.received().stream().noneMatch(AppMessageS2CPacket.class::isInstance), "OS も変わらない\n前 " + before + "\n後 " + c.snapshot());
+        } finally {
+            c.clear();
+        }
+
         Scene b = new Scene(helper);
         try {
             OperationSamples.all().get("MOB/label").prepare().accept(b);
             b.open(b.player);
             b.player.received();
             Map<String, String> before = b.snapshot();
-            for (String[] c : new String[][]{{"label", "set " + "x".repeat(300)}, {"touch", "x".repeat(300)}, {"toggle_private", ""}, {"set_startup", "a.cs"}, {"no_such_command", ""}}) {
+            for (String[] m2 : new String[][]{{"label", "set " + "x".repeat(300)}, {"touch", "x".repeat(300)}, {"toggle_private", ""}, {"set_startup", "a.cs"}, {"no_such_command", ""}}) {
                 CompoundTag tag = new CompoundTag();
                 tag.putInt("entityId", b.mob.getId());
-                tag.putString("command", c[0]);
-                tag.putString("arg", c[1]);
+                tag.putString("command", m2[0]);
+                tag.putString("arg", m2[1]);
                 b.player.send(new AppMessageC2SPacket("global", "bio_mob_command", tag));
             }
             helper.assertTrue(b.snapshot().equals(before) && b.player.received().isEmpty(), "モブも変わらない\n前 " + before + "\n後 " + b.snapshot());
@@ -270,19 +290,19 @@ public class OperationGameTests {
     @GameTest(template = TEMPLATE, batch = BATCH + "_close", timeoutTicks = 100)
     public static void screensCloseWhenTheyMayNoLongerBeUsed(GameTestHelper helper) {
         Scene s = new Scene(helper);
-        OperationSamples.all().get("TERMINAL/help").prepare().accept(s);
+        OperationSamples.all().get("OS/line").prepare().accept(s);
         s.open(s.player);
         TestPlayer walker = TestPlayer.join(helper, near(helper));
         walker.use(s.pos);
         helper.runAfterDelay(3, () -> {
-            helper.assertTrue(s.player.player.containerMenu instanceof SimpleMachineMenu && walker.player.containerMenu instanceof SimpleMachineMenu, "近くにいる間は開いたまま");
+            helper.assertTrue(s.player.player.containerMenu instanceof ComputerMenu && walker.player.containerMenu instanceof ComputerMenu, "近くにいる間は開いたまま");
             s.makePrivate();
             walker.moveTo(s.level, near(helper).add(0, 60, 0));
         });
         helper.runAfterDelay(6, () -> {
-            helper.assertTrue(s.other.player.containerMenu instanceof SimpleMachineMenu, "非公開にした人は開いたまま");
-            helper.assertTrue(!(s.player.player.containerMenu instanceof SimpleMachineMenu), "ほかの人の画面は閉じる");
-            helper.assertTrue(!(walker.player.containerMenu instanceof SimpleMachineMenu), "離れた人の画面は閉じる");
+            helper.assertTrue(s.other.player.containerMenu instanceof ComputerMenu, "非公開にした人は開いたまま");
+            helper.assertTrue(!(s.player.player.containerMenu instanceof ComputerMenu), "ほかの人の画面は閉じる");
+            helper.assertTrue(!(walker.player.containerMenu instanceof ComputerMenu), "離れた人の画面は閉じる");
             s.clear();
             helper.succeed();
         });
@@ -298,7 +318,7 @@ public class OperationGameTests {
         Scene s = new Scene(helper);
         OperationSamples.all().get("OVERVIEW/lunex:screen_block/set_screen_mode").prepare().accept(s);
         ProgramSync.save(s.ws, "startup.cs", """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         FetchRequest += (playerName, requestId, endpoint, payload) => {
                             Console.WriteLine("fetch " + playerName + " " + endpoint + " " + payload);
@@ -311,8 +331,8 @@ public class OperationGameTests {
                 """, null);
         TestPlayer nether = TestPlayer.join(helper, near(helper));
         nether.moveTo(s.level.getServer().getLevel(Level.NETHER), new Vec3(8.5, 100, 8.5));
-        helper.assertTrue(s.machine.getCore().script().start(""), "起動した: " + s.machine.getCore().script().log());
-        String session = s.machine.getCore().script().screens().getUniversalSessionId();
+        helper.assertTrue(s.computer.getCore().script().start(""), "起動した: " + s.computer.getCore().script().log());
+        String session = s.computer.getCore().script().screens().getUniversalSessionId();
         ItemStack device = new ItemStack(ModRegistries.PORTABLE_SCREEN.get());
         CompoundTag tag = new CompoundTag();
         tag.putUUID("NetworkId", UUID.fromString(session));
@@ -325,7 +345,7 @@ public class OperationGameTests {
             nether.send(fetch(session, "all", "forged"));
             s.player.send(fetch(session + ":10.0.0.5", "all", "forged"));
         }).thenIdle(10).thenExecute(() -> {
-            List<String> log = s.machine.getCore().script().log();
+            List<String> log = s.computer.getCore().script().log();
             helper.assertTrue(log.stream().anyMatch(l -> l.contains("all one")), "見ている人の要求が届く: " + log);
             helper.assertTrue(log.stream().noneMatch(l -> l.contains("forged")), "見ていない人の要求は届かない: " + log);
             List<AppMessageS2CPacket> mine = messages(s.player), others = messages(s.other);
@@ -342,7 +362,7 @@ public class OperationGameTests {
             List<AppMessageS2CPacket> theirs = messages(nether);
             helper.assertTrue(payloads(theirs, "fetch_response").equals(List.of("answer two")) && payloads(theirs, "server_event").equals(List.of("two")), "携帯画面は離れても使える: " + theirs);
             helper.assertTrue(messages(s.player).isEmpty() && messages(s.other).isEmpty(), "携帯画面へのイベントは、持っている人だけ");
-            helper.assertTrue(s.machine.getCore().script().log().stream().noneMatch(l -> l.contains("forged")), "ほかの端末のふりはできない");
+            helper.assertTrue(s.computer.getCore().script().log().stream().noneMatch(l -> l.contains("forged")), "ほかの端末のふりはできない");
             s.clear();
         }).thenSucceed();
     }
@@ -371,13 +391,13 @@ public class OperationGameTests {
     @GameTest(template = TEMPLATE, batch = BATCH)
     public static void aPlacedMachineRemembersWhoPlacedIt(GameTestHelper helper) {
         TestPlayer p = TestPlayer.join(helper, near(helper));
-        p.player.getInventory().setItem(0, new ItemStack(ModRegistries.SIMPLE_MACHINE_ITEM.get()));
+        p.player.getInventory().setItem(0, new ItemStack(ModRegistries.COMPUTER_ITEM.get()));
         p.player.getInventory().selected = 0;
         BlockPos floor = helper.absolutePos(POS.below());
         p.use(floor);
         BlockPos placed = floor.above();
-        helper.assertTrue(helper.getLevel().getBlockEntity(placed) instanceof SimpleMachineBlockEntity, "置けた");
-        CompoundTag data = ((SimpleMachineBlockEntity) helper.getLevel().getBlockEntity(placed)).getCore().persistentData;
+        helper.assertTrue(helper.getLevel().getBlockEntity(placed) instanceof ComputerBlockEntity, "置けた");
+        CompoundTag data = ((ComputerBlockEntity) helper.getLevel().getBlockEntity(placed)).getCore().persistentData;
         helper.assertTrue(p.player.getUUID().equals(Ownership.owner(data)), "設置した人が持ち主: " + data);
         helper.assertTrue(!Ownership.isPrivate(data), "初めは公開");
         helper.succeed();
@@ -391,15 +411,15 @@ public class OperationGameTests {
     }
 
     private static void command(Scene s, TestPlayer p, String arg) {
-        p.send(new SimpleMachineActionC2SPacket(s.pos, "private", "", arg));
+        Scene.type(p, s.pos, "/private " + arg);
     }
 
     @GameTest(template = TEMPLATE, batch = BATCH + "_private", timeoutTicks = 100)
     public static void aPrivateMachineIsOnlyForItsOwnerAndOperators(GameTestHelper helper) {
         Scene s = new Scene(helper);
         try {
-            OperationSamples.all().get("TERMINAL/terminal").prepare().accept(s); // 持ち主のいない、組み立てたマシン
-            CompoundTag data = s.machine.getCore().persistentData;
+            OperationSamples.all().get("TERMINAL/terminal").prepare().accept(s); // 持ち主のいない、組み立てたコンピューター
+            CompoundTag data = s.computer.getCore().persistentData;
             helper.assertTrue(opens(s, s.player) && opens(s, s.other), "初めはだれでも開ける");
             command(s, s.player, "off");
             helper.assertTrue(Ownership.owner(data) == null, "公開のままなら、持ち主は決まらない");
@@ -436,7 +456,7 @@ public class OperationGameTests {
             s.player.permissions = 0;
             helper.assertTrue(opens(s, s.player), "公開なら、だれでも開ける");
             command(s, s.player, "on");
-            helper.assertTrue(!Ownership.isPrivate(data), "持ち主がいるマシンは、ほかの人が非公開にできない");
+            helper.assertTrue(!Ownership.isPrivate(data), "持ち主がいるコンピューターは、ほかの人が非公開にできない");
             helper.succeed();
         } finally {
             s.clear();
@@ -482,7 +502,7 @@ public class OperationGameTests {
         tag.putString("programName", "a.cs");
         tag.putString("command", "boot");
         tag.putString("requestId", "r");
-        p.send(new SimpleMachineActionC2SPacket(pos, "execute", "", "1"));
+        p.send(new ComputerActionC2SPacket(pos, "edit"));
         helper.assertTrue(GameTestArena.loaded(level, chunk) == null, "端末の操作で読み込まない");
         p.send(new MainframeOverviewActionC2SPacket(pos, "stop_vm", ""));
         helper.assertTrue(GameTestArena.loaded(level, chunk) == null, "Overview の操作で読み込まない");
@@ -525,11 +545,11 @@ public class OperationGameTests {
             helper.assertTrue(GameTestArena.loaded(level, beyond) == null, "探索で隣のチャンクを読み込まない");
             helper.assertTrue(!found.contains(master), "使えない親機は見つからないのと同じ: " + found);
 
-            // 離れたルーターの位置を覚えているマシン
+            // 離れたルーターの位置を覚えているコンピューター
             BlockPos inner = start.offset(4, 2, 0); // 端のブロックは、変わるたびにバニラが隣のチャンクを待つ
-            level.setBlock(inner, ModRegistries.SIMPLE_MACHINE.get().defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-            SimpleMachineBlockEntity m = (SimpleMachineBlockEntity) level.getBlockEntity(inner);
-            helper.assertTrue(GameTestArena.loaded(level, beyond) == null, "マシンを置いても、隣のチャンクを読み込まない");
+            level.setBlock(inner, ModRegistries.COMPUTER.get().defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            ComputerBlockEntity m = (ComputerBlockEntity) level.getBlockEntity(inner);
+            helper.assertTrue(GameTestArena.loaded(level, beyond) == null, "コンピューターを置いても、隣のチャンクを読み込まない");
             m.getCore().persistentData.putLong("RouterPos", master.asLong());
             m.getCore().script().screens().getUniversalSessionId();
             helper.assertTrue(GameTestArena.loaded(level, beyond) == null, "覚えているルーターのチャンクを読み込まない");

@@ -1,7 +1,7 @@
-package com.nishiyu.lunex.script.machine;
+package com.nishiyu.lunex.script.computer;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.util.LoadedChunks;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.network.ProgramSync;
@@ -35,12 +35,12 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 /**
- * マシン 1 台の Lunex Script（PL-6。DESIGN_PLAN.md B §5.6）。
+ * コンピューター 1 台の Lunex Script（PL-6。DESIGN_PLAN.md B §5.6）。
  *
  * <ul>
  *   <li><b>起動</b>: ワークスペースの起動プログラム（{@code .cs}）を検査・コンパイルし、{@code public override void Main()} をタスクとして始める。誤りがあれば
  *       動かさず、位置付きの誤りを端末に出す</li>
- *   <li><b>実行</b>: スクリプトはサーバーの tick の終わりに主スレッドで進む（{@link MachineScripts}）。ホストの関数はその場でワールドを読み書きする。
+ *   <li><b>実行</b>: スクリプトはサーバーの tick の終わりに主スレッドで進む（{@link ComputerScripts}）。ホストの関数はその場でワールドを読み書きする。
  *       実行時の誤りは起きた処理（{@code Main} かイベントの関数）だけを止め、端末と、起動した人へ通知する</li>
  *   <li><b>止まる所</b>: 親機が tick しない所にあるか、部品のチャンクが使えない間は進まない（{@link #paused}。S-2）</li>
  *   <li><b>保存</b>: ワールドの保存で実行状態を BE の NBT に書き、読み込み後に続きから動かす（{@code Main} をやり直さない）。戻せないとき
@@ -49,7 +49,7 @@ import java.util.UUID;
  *   <li><b>端末</b>: 1 行を Lunex Script の文（または式）として動かす。行ごとに別のプログラムで、変数は次の行に残らない</li>
  * </ul>
  */
-public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.Radio.Station {
+public final class ComputerHost implements ScriptHost, com.nishiyu.lunex.script.Radio.Station {
 
     public enum State {
         /** 動いていない。 */
@@ -64,7 +64,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     public static final int MAX_CONSOLE = 4;
     static final String TAG = "LunexScript";
 
-    private final SimpleMachineBlockEntity machine;
+    private final ComputerBlockEntity computer;
     private State state = State.STOPPED;
     private ScriptInstance instance;
     private Source source;
@@ -79,6 +79,9 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     private UUID operator;
     /** 読み込んだが、まだ戻していない実行状態（ワールドを読めるようになってから戻す）。 */
     private CompoundTag pendingRestore;
+    /** 最後に起動できなかった理由。起動できたら空に戻る。 */
+    private final StringBuilder trouble = new StringBuilder();
+    private boolean starting;
     /** 部品を待っていることを、もう端末に出した。 */
     private boolean waitingShown;
     /** 戻せなかった実行状態（次に起動するまで NBT に残す）。 */
@@ -88,14 +91,14 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     /** スピーカーを結び付けた画面（止めたときに外す）。 */
     private final Set<net.minecraft.core.BlockPos> linkedScreens = new java.util.HashSet<>();
 
-    public MachineHost(SimpleMachineBlockEntity machine) {
-        this.machine = machine;
+    public ComputerHost(ComputerBlockEntity computer) {
+        this.computer = computer;
         log.add("Lunex Script");
-        MachineScripts.track(this);
+        ComputerScripts.track(this);
     }
 
-    public SimpleMachineBlockEntity machine() {
-        return machine;
+    public ComputerBlockEntity computer() {
+        return computer;
     }
 
     public State state() {
@@ -152,20 +155,20 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     // 機能と権限
     // ==========================================
 
-    /** このマシンの今の機能（メインフレームの部品）。 */
+    /** このコンピューターの今の機能（メインフレームの部品）。 */
     public Set<String> features() {
-        if (machine.getCore() == null || !machine.isMainframeMaster) return Set.of();
-        return machine.getCore().features();
+        if (computer.getCore() == null || !computer.isMainframeMaster) return Set.of();
+        return computer.getCore().features();
     }
 
-    /** このマシンの今の権限（{@link MachineScripts#permissions}）。 */
+    /** このコンピューターの今の権限（{@link ComputerScripts#permissions}）。 */
     public Set<Permission> permissions() {
-        boolean upgrade = machine.getCore() != null && machine.getCore().persistentData.getBoolean("HasCommandUpgrade");
-        return MachineScripts.permissions(upgrade);
+        boolean upgrade = computer.getCore() != null && computer.getCore().persistentData.getBoolean("HasCommandUpgrade");
+        return ComputerScripts.permissions(upgrade);
     }
 
     public ScriptLedger.Context currentContext() {
-        return MachineScripts.context(features(), permissions());
+        return ComputerScripts.context(features(), permissions());
     }
 
     // ==========================================
@@ -182,11 +185,11 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     }
 
     private String workspace() {
-        return machine.getCore() == null ? "" : machine.getCore().getWorkspaceId();
+        return computer.getCore() == null ? "" : computer.getCore().getWorkspaceId();
     }
 
     private MinecraftServer server() {
-        return machine.getLevel() == null ? null : machine.getLevel().getServer();
+        return computer.getLevel() == null ? null : computer.getLevel().getServer();
     }
 
     private WorkspaceFiles.Result read(String file) {
@@ -211,12 +214,27 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
      * @return 動き始めたら true
      */
     public boolean start(String name) {
+        trouble.setLength(0);
+        starting = true;
+        try {
+            return begin(name);
+        } finally {
+            starting = false;
+        }
+    }
+
+    /** 最後に起動できなかった理由。なければ空。 */
+    public String trouble() {
+        return trouble.toString();
+    }
+
+    private boolean begin(String name) {
         if (!partsReady()) return false; // 使える名前が決まらない。待っている続きも捨てない
         stop();
         rejected = null;
         pendingRestore = null;
         markUnsaved();
-        String file = fileName(name == null || name.isBlank() ? machine.getCore().getProgramName() : name);
+        String file = fileName(name == null || name.isBlank() ? computer.getCore().getProgramName() : name);
         program = file;
         WorkspaceFiles.Result read = read(file);
         if (!read.ok()) {
@@ -225,7 +243,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         }
         String text = read.text();
         context = currentContext();
-        MachineScripts.Compiled c = MachineScripts.compile(text, readFiles(), context);
+        ComputerScripts.Compiled c = ComputerScripts.compile(text, readFiles(), context);
         if (!c.ok()) {
             error(t(file + " に誤りがあるので起動しません:", file + " has errors and was not started:"));
             for (String e : c.errors()) error("  " + e);
@@ -233,16 +251,16 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         }
         source = c.source();
         try {
-            instance = ScriptInstance.create(c.program(), MachineScripts.natives(context), this, Limits.DEFAULT);
+            instance = ScriptInstance.create(c.program(), ComputerScripts.natives(context), this, Limits.DEFAULT);
         } catch (ScriptInstance.LinkException e) {
-            error(t(file + " はこのマシンで使えない名前を使っています: ", file + " uses names this machine does not provide: ") + e.missing());
+            error(t(file + " はこのコンピューターで使えない名前を使っています: ", file + " uses names this computer does not provide: ") + e.missing());
             return false;
         } catch (ScriptError e) {
             reportError(e);
             return false;
         }
         instance.start();
-        MachineScripts.add(this, instance);
+        ComputerScripts.add(this, instance);
         state = State.RUNNING;
         openScreens();
         info(t("[System] " + file + " を起動しました", "[System] Started " + file));
@@ -274,12 +292,12 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     public void stop() {
         boolean was = state == State.RUNNING;
         if (instance != null) {
-            MachineScripts.remove(instance);
+            ComputerScripts.remove(instance);
             instance.stop();
             instance = null;
         }
         for (ScriptInstance c : console) {
-            MachineScripts.remove(c);
+            ComputerScripts.remove(c);
             c.stop();
         }
         console.clear();
@@ -308,19 +326,19 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
             pendingRestore = out.getCompound(TAG);
         }
         if (instance != null) {
-            MachineScripts.remove(instance);
+            ComputerScripts.remove(instance);
             instance.stop();
             instance = null;
         }
         for (ScriptInstance c : console) {
-            MachineScripts.remove(c);
+            ComputerScripts.remove(c);
             c.stop();
         }
         console.clear();
         state = State.STOPPED;
         if (screens != null) screens.onShutdown();
         screens = null;
-        MachineScripts.forget(this);
+        ComputerScripts.forget(this);
     }
 
     public boolean isDisposed() {
@@ -346,13 +364,13 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
      */
     @Override
     public boolean paused() {
-        Level level = machine.getLevel();
-        return level == null || !level.shouldTickBlocksAt(machine.getBlockPos()) || !machine.partsLoaded();
+        Level level = computer.getLevel();
+        return level == null || !level.shouldTickBlocksAt(computer.getBlockPos()) || !computer.partsLoaded();
     }
 
     /** 部品を確かめ終えたか。まだなら、待っていることを端末に出す。 */
     private boolean partsReady() {
-        if (machine.isStructureReady()) return true;
+        if (computer.isStructureReady()) return true;
         info(t("[System] 部品の読み込みを待っています。そろってからやり直してください", "[System] Waiting for the parts to load. Try again when they are loaded"));
         changed();
         return false;
@@ -360,8 +378,8 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
 
     /** BE の tick（{@code tick} のイベント）。読み込んだ実行状態があれば、部品がそろってから、ここで戻す。 */
     public void tick() {
-        if (pendingRestore != null && machine.getLevel() != null) {
-            if (machine.isStructureReady()) {
+        if (pendingRestore != null && computer.getLevel() != null) {
+            if (computer.isStructureReady()) {
                 restore();
             } else if (!waitingShown) {
                 waitingShown = true;
@@ -372,12 +390,12 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         if (state == State.RUNNING) fire("Tick");
     }
 
-    /** スクリプトの tick の後（{@link MachineScripts#tick}）。終わったプログラム・端末の行を外し、端末をクライアントへ送る。 */
+    /** スクリプトの tick の後（{@link ComputerScripts#tick}）。終わったプログラム・端末の行を外し、端末をクライアントへ送る。 */
     void afterTick() {
         if (instance != null && instance.takeChanged()) markUnsaved();
         if (state == State.RUNNING && instance != null && (instance.isStopped() || idle(instance))) {
             // main が終わり、購読・待ちも残っていない
-            MachineScripts.remove(instance);
+            ComputerScripts.remove(instance);
             instance.stop();
             instance = null;
             state = State.STOPPED;
@@ -388,14 +406,14 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         for (var it = console.iterator(); it.hasNext(); ) {
             ScriptInstance c = it.next();
             if (c.isStopped() || idle(c)) {
-                MachineScripts.remove(c);
+                ComputerScripts.remove(c);
                 c.stop();
                 it.remove();
             }
         }
         if (logDirty) {
             logDirty = false;
-            machine.sync();
+            computer.sync();
         }
     }
 
@@ -426,18 +444,18 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         List<Source> helpers = readFiles();
         String expr = body.endsWith(";") ? body.substring(0, body.length() - 1) : body;
         String kept = "Console.WriteLine(" + expr + ");";
-        MachineScripts.Compiled c = MachineScripts.compile(wrapLine(kept), helpers, ctx);
+        ComputerScripts.Compiled c = ComputerScripts.compile(wrapLine(kept), helpers, ctx);
         String statement = body.endsWith(";") || body.endsWith("}") ? body : body + ";";
         if (!c.ok()) {
             String json = "Console.WriteLine(Json.Stringify(" + expr + "));";
-            MachineScripts.Compiled j = MachineScripts.compile(wrapLine(json), helpers, ctx);
+            ComputerScripts.Compiled j = ComputerScripts.compile(wrapLine(json), helpers, ctx);
             if (j.ok()) {
                 c = j;
                 kept = json;
             }
         }
         if (!c.ok()) {
-            c = MachineScripts.compile(wrapLine(statement), helpers, ctx);
+            c = ComputerScripts.compile(wrapLine(statement), helpers, ctx);
             kept = statement;
         }
         if (!c.ok()) {
@@ -447,9 +465,9 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         }
         ScriptInstance inst;
         try {
-            inst = ScriptInstance.create(c.program(), MachineScripts.natives(ctx), this, Limits.DEFAULT);
+            inst = ScriptInstance.create(c.program(), ComputerScripts.natives(ctx), this, Limits.DEFAULT);
         } catch (ScriptInstance.LinkException e) {
-            error(t("このマシンで使えない名前: ", "Not available on this machine: ") + e.missing());
+            error(t("このコンピューターで使えない名前: ", "Not available on this computer: ") + e.missing());
             return false;
         } catch (ScriptError e) {
             reportError(e);
@@ -457,21 +475,21 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         }
         inst.start();
         console.add(inst);
-        MachineScripts.add(this, inst);
+        ComputerScripts.add(this, inst);
         history.add(kept);
         return true;
     }
 
     /** 端末の 1 行を 1 つのプログラムにする（{@code Main} の中の 2 行目に置く。誤りの位置は PC-1 より前と同じく 2 行目になる）。 */
     private static String wrapLine(String statement) {
-        return "public class Terminal : " + HostKind.MACHINE.baseClass() + " { public override void Main() {\n"
+        return "public class Terminal : " + HostKind.COMPUTER.baseClass() + " { public override void Main() {\n"
                 + statement + "\n} }\n";
     }
 
     /** 端末で動かせた行を {@code Main} にまとめた書き出し用のプログラム（なければ空）。 */
     public String exportProgram() {
         if (history.isEmpty()) return "";
-        StringBuilder sb = new StringBuilder("public class Program : ").append(HostKind.MACHINE.baseClass())
+        StringBuilder sb = new StringBuilder("public class Program : ").append(HostKind.COMPUTER.baseClass())
                 .append(" {\n    public override void Main() {\n");
         for (String l : history) sb.append("        ").append(l).append('\n');
         sb.append("    }\n}\n");
@@ -524,12 +542,12 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
 
     @Override
     public Object radioWorld() {
-        return machine.isRemoved() || paused() ? null : machine.getLevel();
+        return computer.isRemoved() || paused() ? null : computer.getLevel();
     }
 
     @Override
     public net.minecraft.world.phys.Vec3 radioPosition() {
-        return net.minecraft.world.phys.Vec3.atCenterOf(machine.getBlockPos());
+        return net.minecraft.world.phys.Vec3.atCenterOf(computer.getBlockPos());
     }
 
     @Override
@@ -555,11 +573,11 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         String pos = ScriptErrors.position(error, source);
         String msg = pos + error.message(locale()) + where;
         error(msg);
-        Lunex.LOGGER.debug("[Lunex Script] {} {}: {}", machine.getBlockPos(), program, msg);
-        // /edit で結び付けたマシンのページに行の印を出す（vmId は MachineConsole の open_editor と同じ。1 人用のワールドだけ届く。PL-7）
-        String ws = machine.getWorkspaceId();
+        Lunex.LOGGER.debug("[Lunex Script] {} {}: {}", computer.getBlockPos(), program, msg);
+        // /edit で結び付けたコンピューターのページに行の印を出す（vmId は ComputerConsole の open_editor と同じ。1 人用のワールドだけ届く。PL-7）
+        String ws = computer.getWorkspaceId();
         if (ws != null && !ws.isEmpty()) {
-            com.nishiyu.lunex.network.web.LocalWebSocketServer.sendVmError(com.nishiyu.lunex.network.web.VmKind.MACHINE, "machine_" + ws, program + " " + msg);
+            com.nishiyu.lunex.network.web.LocalWebSocketServer.sendVmError(com.nishiyu.lunex.network.web.VmKind.COMPUTER, "computer_" + ws, program + " " + msg);
         }
         if (operator != null && server() != null) {
             ServerPlayer p = server().getPlayerList().getPlayer(operator);
@@ -579,7 +597,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     /** 画面のセッション（最初に使うときに作る）。 */
     public com.nishiyu.lunex.network.mcnet.ScreenSessionManager screens() {
         if (screens == null) {
-            screens = new com.nishiyu.lunex.network.mcnet.ScreenSessionManager(this, () -> machine,
+            screens = new com.nishiyu.lunex.network.mcnet.ScreenSessionManager(this, () -> computer,
                     (player, requestId, endpoint, payload) -> fire("FetchRequest", player, requestId, endpoint, payload));
         }
         return screens;
@@ -599,9 +617,9 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
             screens.onShutdown();
             screens = null;
         }
-        if (!linkedScreens.isEmpty() && machine.getLevel() != null) {
+        if (!linkedScreens.isEmpty() && computer.getLevel() != null) {
             for (var pos : linkedScreens) {
-                if (com.nishiyu.lunex.common.util.LoadedChunks.blockEntity(machine.getLevel(), pos) instanceof com.nishiyu.lunex.common.block.ScreenBlockEntity sbe) sbe.setLinkedSpeakers(new ArrayList<>());
+                if (com.nishiyu.lunex.common.util.LoadedChunks.blockEntity(computer.getLevel(), pos) instanceof com.nishiyu.lunex.common.block.ScreenBlockEntity sbe) sbe.setLinkedSpeakers(new ArrayList<>());
             }
         }
         linkedScreens.clear();
@@ -612,6 +630,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
     }
 
     private void error(String text) {
+        if (starting && trouble.length() < 1000) trouble.append(trouble.isEmpty() ? "" : "\n").append(text);
         append("§c" + text + "§r");
         changed();
     }
@@ -631,7 +650,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
 
     /** 実行状態が変わったので、チャンクの保存が要る。毎 tick 呼ぶので、隣のブロックへは知らせない（{@code setChanged} は知らせる）。 */
     private void markUnsaved() {
-        if (machine.getLevel() != null && !machine.isRemoved()) LoadedChunks.markUnsaved(machine.getLevel(), machine.getBlockPos());
+        if (computer.getLevel() != null && !computer.isRemoved()) LoadedChunks.markUnsaved(computer.getLevel(), computer.getBlockPos());
     }
 
     /** BE の保存。動いていれば実行状態を書く。 */
@@ -682,14 +701,14 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         }
         String text = read.text();
         context = currentContext();
-        MachineScripts.Compiled c = MachineScripts.compile(text, readFiles(), context);
+        ComputerScripts.Compiled c = ComputerScripts.compile(text, readFiles(), context);
         if (!c.ok()) {
             reject(tag, "PROGRAM_CHANGED", String.join("; ", c.errors()));
             return;
         }
         Snapshot.Result r;
         try {
-            r = ScriptInstance.restore(c.program(), MachineScripts.natives(context), this, Limits.DEFAULT, tag.getByteArray("State"));
+            r = ScriptInstance.restore(c.program(), ComputerScripts.natives(context), this, Limits.DEFAULT, tag.getByteArray("State"));
         } catch (ScriptInstance.LinkException e) {
             reject(tag, "LINK", String.valueOf(e.missing()));
             return;
@@ -701,7 +720,7 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         source = c.source();
         instance = ((Snapshot.Restored) r).instance();
         com.nishiyu.lunex.script.Radio.server().restore(this, instance, tag);
-        MachineScripts.add(this, instance);
+        ComputerScripts.add(this, instance);
         state = State.RUNNING;
         openScreens();
         info(t("[System] " + file + " を続きから動かします", "[System] Resumed " + file));
@@ -746,8 +765,8 @@ public final class MachineHost implements ScriptHost, com.nishiyu.lunex.script.R
         tag.putBoolean("ScriptRunning", isRunning());
     }
 
-    /** 端末の補完の候補（台帳から。このマシンで使える関数）。 */
+    /** 端末の補完の候補（台帳から。このコンピューターで使える関数）。 */
     public List<String> suggestions() {
-        return MachineScripts.suggestions(currentContext());
+        return ComputerScripts.suggestions(currentContext());
     }
 }

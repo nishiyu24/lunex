@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class ScriptStandardLibraryTest {
 
-    private static final String HEAD = "public class Program : MachineScript {\npublic override void Main() {\n";
+    private static final String HEAD = "public class Program : ComputerScript {\npublic override void Main() {\n";
     private static final String TAIL = "\n}\n}\n";
 
     private static ScriptRunner runProgram(String src) {
@@ -467,7 +467,7 @@ class ScriptStandardLibraryTest {
     @Test
     void savedStateKeepsVersionsViewsAndRandom() {
         String src = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         List<int> xs = [1, 2, 3];
                         var d = new Dictionary<string, int>();
@@ -497,7 +497,7 @@ class ScriptStandardLibraryTest {
 
         // 2 つ目の foreach の途中で保存し、復元してから List を変えると、版を覚えているので誤りになる
         String modify = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         List<int> xs = [1, 2, 3];
                         Ping += n => { xs.Add(n); };

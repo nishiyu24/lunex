@@ -100,7 +100,7 @@ class ScriptBlockCaptionTest {
 
     /** 文書の全例と、ここの見本。 */
     private static List<String> samples() throws Exception {
-        List<String> out = new ArrayList<>(List.of(MOB, MACHINE, AI, ScriptOwnBlockTest.PROGRAM));
+        List<String> out = new ArrayList<>(List.of(MOB, COMPUTER, AI, ScriptOwnBlockTest.PROGRAM));
         for (ScriptTestSupport.DocExample e : ScriptTestSupport.docExamples()) {
             assertFalse(Parser.parse(e.code()).hasErrors(), e.toString());
             out.add(e.code());
@@ -285,7 +285,7 @@ class ScriptBlockCaptionTest {
         assertTrue(ja.stream().anyMatch(l -> l.startsWith("見失ったら (なし)")), String.join("\n", ja));
         assertTrue(lines(AI, false).stream().noneMatch(l -> l.matches(".*[ぁ-んァ-ヶ一-龠、。（）].*")), flat(show(AI), false));
         assertTrue(lines(MOB, false).stream().noneMatch(l -> l.matches(".*[ぁ-んァ-ヶ一-龠、。（）].*")), flat(show(MOB), false));
-        assertTrue(lines(MACHINE, false).stream().noneMatch(l -> l.matches(".*[ぁ-んァ-ヶ一-龠、。（）].*")), flat(show(MACHINE), false));
+        assertTrue(lines(COMPUTER, false).stream().noneMatch(l -> l.matches(".*[ぁ-んァ-ヶ一-龠、。（）].*")), flat(show(COMPUTER), false));
     }
 
     @Test
@@ -293,7 +293,7 @@ class ScriptBlockCaptionTest {
         List<String> ja = lines(MOB, true);
         assertTrue(ja.containsAll(List.of("<player> に右クリックされたとき", "攻撃を受けたとき（使える値 <amount>・<source>・<attacker>）（中で待てる）")), String.join("\n", ja));
         // 名前で渡した関数・外す式は、関数の名前が見える
-        List<String> named = lines(MACHINE, true);
+        List<String> named = lines(COMPUTER, true);
         assertTrue(named.containsAll(List.of("side 側のレッドストーンの強さが power に変わったとき", "[OnRedstone]", "[RedstoneChanged] -= [OnRedstone]")), String.join("\n", named));
     }
 
@@ -461,8 +461,8 @@ class ScriptBlockCaptionTest {
             }
             """.replace("new List<int> { }", "new List<int>()");
 
-    private static final String MACHINE = """
-            public class Program : MachineScript {
+    private static final String COMPUTER = """
+            public class Program : ComputerScript {
                 public override void Main() {
                     Tick += () => {
                         Server.Chat("hi");
@@ -470,7 +470,7 @@ class ScriptBlockCaptionTest {
                     RedstoneChanged += OnRedstone;
                     RedstoneChanged -= OnRedstone;
                     Http.Request("http://a", body: "x");
-                    if (int.TryParse("1", out var number)) Machine.Reboot("self");
+                    if (int.TryParse("1", out var number)) Computer.Reboot("self");
                 }
                 void OnRedstone(Direction side, int power) {
                 }

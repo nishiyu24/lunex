@@ -36,7 +36,7 @@ final class ScriptRunner implements ScriptHost {
     }
 
     static final Declarations DECLS = declarations("void ()");
-    /** 入口が {@code async Task Main()} の宣言（試験で Main の中から待つため。§3.2 のマシンの入口は {@code void Main()}）。 */
+    /** 入口が {@code async Task Main()} の宣言（試験で Main の中から待つため。§3.2 のコンピューターの入口は {@code void Main()}）。 */
     static final Declarations ASYNC_DECLS = declarations("Task ()");
 
     private static Declarations declarations(String entry) {
@@ -54,7 +54,7 @@ final class ScriptRunner implements ScriptHost {
             .event(null, "Ping", "Action<int>")
             .event(null, "Message", "Action<string>")
             .global("echo", "void (string text)")
-            .entry(entry, "MachineScript")
+            .entry(entry, "ComputerScript")
             .build();
     }
 

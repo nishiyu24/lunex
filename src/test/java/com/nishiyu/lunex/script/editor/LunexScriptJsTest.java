@@ -41,12 +41,12 @@ class LunexScriptJsTest {
         assertTrue(out.contains("passed"), out);
     }
 
-    /** 試験の文字を Java で解析した応答と、マシンのパレット。 */
+    /** 試験の文字を Java で解析した応答と、コンピューターのパレット。 */
     private static Path blocksFixture() throws IOException {
         com.nishiyu.lunex.script.ScriptLedger ledger = com.nishiyu.lunex.script.ScriptLedger.fromRegistries();
         MemoryStore store = new MemoryStore();
         ScriptEditorService service = new ScriptEditorService(() -> ledger, store);
-        EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws", "");
+        EditorSession s = new EditorSession(EditorSession.Kind.COMPUTER, "ws", "");
         com.google.gson.JsonObject open = new com.google.gson.JsonObject();
         open.addProperty("action", "script_open");
         open.addProperty("docId", "ws/a.cs");
@@ -55,7 +55,7 @@ class LunexScriptJsTest {
         analyze.addProperty("action", "script_analyze");
         analyze.addProperty("docId", "ws/a.cs");
         analyze.addProperty("version", 1);
-        analyze.addProperty("text", "public class Program : MachineScript {\n    public override void Main() {\n        int total = 0;\n"
+        analyze.addProperty("text", "public class Program : ComputerScript {\n    public override void Main() {\n        int total = 0;\n"
                 + "        for (int i = 0; i < 3; i++) {\n            total += i;\n        }\n        Console.WriteLine(total + undefinedName);\n    }\n}\n");
         analyze.addProperty("blocks", true);
         com.google.gson.JsonObject catalog = new com.google.gson.JsonObject();

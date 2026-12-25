@@ -15,7 +15,7 @@ import com.nishiyu.lunex.common.Config;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.block.SpeakerBlockEntity;
 import com.nishiyu.lunex.script.screen.ClientScreenScripts;
 import net.minecraft.client.Minecraft;
@@ -64,7 +64,7 @@ public class EnderFrameIntegration {
             boolean isSameDim = mc.level != null && mc.level.dimension().location().toString().equals(routerDim);
             if (isSameDim && mc.level.isLoaded(routerPos)) {
                 BlockEntity be = mc.level.getBlockEntity(routerPos);
-                if (be instanceof SimpleMachineBlockEntity master) {
+                if (be instanceof ComputerBlockEntity master) {
                     return master.isMainframeMaster && master.getCore() != null && master.getCore().activeFeatures.contains(MainframeConstants.FEATURE_ROUTER);
                 }
                 return false;

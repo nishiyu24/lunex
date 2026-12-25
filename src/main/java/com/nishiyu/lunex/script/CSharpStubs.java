@@ -15,9 +15,9 @@ import java.util.Set;
 /**
  * 宣言台帳の API を C# のクラスとして書く（PC-3）。Lunex Script は C# の部分集合なので、API も C# の型で表せる:
  * 入れ物（{@code Http}）は static class、ホストの型（{@code Mob}）は class、値の型（{@code Pos}）は位置指定の record、
- * イベントは event、ホストの基底クラス（{@code MachineScript} など）は {@code Main}・{@code Wait}・ホストのイベントを持つ抽象クラス。
+ * イベントは event、ホストの基底クラス（{@code ComputerScript} など）は {@code Main}・{@code Wait}・ホストのイベントを持つ抽象クラス。
  *
- * <p>ホストごとに名前空間（{@code Lunex.MachineApi}・{@code Lunex.MobApi}・{@code Lunex.AiApi}・{@code Lunex.ScreenApi}）を分ける
+ * <p>ホストごとに名前空間（{@code Lunex.ComputerApi}・{@code Lunex.MobApi}・{@code Lunex.AiApi}・{@code Lunex.ScreenApi}）を分ける
  * （同じ {@code Mob} でも、個別プログラムでは {@code Task} を返し、共有 AI では {@code Act} を返すため）。
  * 本体は書かない（{@code throw null!}）。C# のコンパイラで、文書の例とひな形がそのまま C# として通ることを確かめるのに使い
  * （試験 {@code CSharpCompileTest}）、文書（{@code docs/csharp/LunexApi.cs}）として IDE で読めるようにする。
@@ -39,11 +39,11 @@ public final class CSharpStubs {
     private CSharpStubs() {
     }
 
-    /** ホストの名前空間（{@code Lunex.MachineApi} など）。 */
+    /** ホストの名前空間（{@code Lunex.ComputerApi} など）。 */
     public static String namespaceOf(HostKind host) {
         // 型の名前（Mob など）と重ならないように Api を付ける
         return "Lunex." + switch (host) {
-            case MACHINE -> "MachineApi";
+            case COMPUTER -> "ComputerApi";
             case MOB -> "MobApi";
             case AI -> "AiApi";
             case SCREEN -> "ScreenApi";
@@ -107,7 +107,7 @@ public final class CSharpStubs {
         // 基底のクラス（Main・Wait・ホストのイベントと関数）
         String base = host.baseClass();
         String[] label = switch (host) {
-            case MACHINE -> new String[]{"マシン", "a machine"};
+            case COMPUTER -> new String[]{"コンピューター", "a computer"};
             case MOB -> new String[]{"モブの個別", "a mob"};
             case AI -> new String[]{"共有 AI ", "a shared AI"};
             case SCREEN -> new String[]{"画面", "a screen"};

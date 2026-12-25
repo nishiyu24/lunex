@@ -1,4 +1,4 @@
-package com.nishiyu.lunex.script.machine;
+package com.nishiyu.lunex.script.computer;
 
 import com.nishiyu.lunex.script.ScriptDirections;
 import com.nishiyu.lunex.script.ScriptLedger;
@@ -28,14 +28,14 @@ import java.util.TreeSet;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * マシンのホストの関数（PL-6）。ゲームの中での動きは {@code MachineScriptGameTests}。
+ * コンピューターのホストの関数（PL-6）。ゲームの中での動きは {@code ComputerScriptGameTests}。
  * <ul>
- *   <li>台帳がマシンに宣言した名前（機能・権限をすべて持つとき）に、どれも実装があること（{@code unconnected} が残らない）。
+ *   <li>台帳がコンピューターに宣言した名前（機能・権限をすべて持つとき）に、どれも実装があること（{@code unconnected} が残らない）。
  *       逆に、実装だけあって台帳にない名前（書き間違い）がないこと</li>
  *   <li>権限の決め方・起動プログラムの名前・ワークスペースの外を指す名前・HTTP のローカル宛ての拒否・NBT から JSON の値への変換</li>
  * </ul>
  */
-class MachineNativesTest {
+class ComputerNativesTest {
 
     private static final ScriptLedger LEDGER = ScriptLedger.fromRegistries();
 
@@ -50,11 +50,11 @@ class MachineNativesTest {
 
     @Test
     void everyMachineNameHasAnImplementationAndNoImplementationIsUndeclared() {
-        MachineNatives natives = new MachineNatives();
-        Set<String> wanted = requested(LEDGER.full(HostKind.MACHINE));
-        assertTrue(wanted.size() > 90, "マシンの名前が少なすぎる: " + wanted.size());
+        ComputerNatives natives = new ComputerNatives();
+        Set<String> wanted = requested(LEDGER.full(HostKind.COMPUTER));
+        assertTrue(wanted.size() > 90, "コンピューターの名前が少なすぎる: " + wanted.size());
         List<String> missing = new ArrayList<>();
-        for (String k : wanted) if (natives.bind(k) == null && LEDGER.implementation(HostKind.MACHINE, k) == null) missing.add(k);
+        for (String k : wanted) if (natives.bind(k) == null && LEDGER.implementation(HostKind.COMPUTER, k) == null) missing.add(k);
         assertEquals(List.of(), missing, "実装のない名前");
 
         Set<String> extra = new TreeSet<>(natives.keys());
@@ -64,8 +64,8 @@ class MachineNativesTest {
 
     @Test
     void bareContextOmitsFeatureAndPermissionNames() {
-        Set<String> bare = requested(MachineScripts.context(Set.of(), Set.of()));
-        assertTrue(bare.contains("Machine.GetLabel"));
+        Set<String> bare = requested(ComputerScripts.context(Set.of(), Set.of()));
+        assertTrue(bare.contains("Computer.GetLabel"));
         assertTrue(bare.contains(".on"), "イベント（Tick += …）の登録");
         assertFalse(bare.contains("Fs.ReadFile"), "file の権限がなければ Fs はない");
         assertFalse(bare.contains("Http.Get"));
@@ -76,26 +76,26 @@ class MachineNativesTest {
 
     @Test
     void screensListLunexScriptNamespaces() {
-        // マシンの全体画面の「Script APIs」
-        java.util.List<String> bare = MachineScripts.namespaces(Set.of(), Set.of());
-        assertTrue(bare.contains("Machine") && bare.contains("Net"), bare.toString());
+        // コンピューターの全体画面の「Script APIs」
+        java.util.List<String> bare = ComputerScripts.namespaces(Set.of(), Set.of());
+        assertTrue(bare.contains("Computer") && bare.contains("Net"), bare.toString());
         assertFalse(bare.contains("Fs") || bare.contains("Http"), "権限がなければ出さない: " + bare);
-        assertTrue(MachineScripts.namespaces(Set.of(), Set.of(Permission.FILE)).contains("Fs"));
+        assertTrue(ComputerScripts.namespaces(Set.of(), Set.of(Permission.FILE)).contains("Fs"));
         String router = com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants.FEATURE_ROUTER;
-        assertEquals(java.util.List.of("Router"), MachineScripts.namespacesUnlockedBy(Set.of(router)), "部品の機能で使えるようになる名前空間");
+        assertEquals(java.util.List.of("Router"), ComputerScripts.namespacesUnlockedBy(Set.of(router)), "部品の機能で使えるようになる名前空間");
     }
 
     @Test
     void machinesAlwaysGetFileAndCommandOnlyWithTheUpgrade() {
-        Set<Permission> plain = MachineScripts.permissions(false);
+        Set<Permission> plain = ComputerScripts.permissions(false);
         assertTrue(plain.contains(Permission.FILE));
         assertFalse(plain.contains(Permission.COMMAND));
         assertTrue(plain.contains(Permission.NETWORK), "設定を読む前は enableHttpApi の既定値（真）");
-        assertTrue(MachineScripts.permissions(true).contains(Permission.COMMAND));
+        assertTrue(ComputerScripts.permissions(true).contains(Permission.COMMAND));
     }
 
     private static final String CHAT_PROGRAM = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 public override void Main() {
                     ChatReceived += (player, message) => { Console.WriteLine(player + message); };
                 }
@@ -104,30 +104,30 @@ class MachineNativesTest {
 
     @Test
     void chatNeedsThePermissionWhichIsOffByDefault() {
-        assertFalse(MachineScripts.permissions(false).contains(Permission.CHAT));
-        assertFalse(MachineScripts.permissions(true).contains(Permission.CHAT), "コマンドのアップグレードでも付かない");
-        MachineScripts.Compiled off = MachineScripts.compile(CHAT_PROGRAM, MachineScripts.context(Set.of(), MachineScripts.permissions(false)));
+        assertFalse(ComputerScripts.permissions(false).contains(Permission.CHAT));
+        assertFalse(ComputerScripts.permissions(true).contains(Permission.CHAT), "コマンドのアップグレードでも付かない");
+        ComputerScripts.Compiled off = ComputerScripts.compile(CHAT_PROGRAM, ComputerScripts.context(Set.of(), ComputerScripts.permissions(false)));
         assertFalse(off.ok());
         assertTrue(off.errors().get(0).contains("ChatReceived"), off.errors().toString());
-        MachineScripts.Compiled on = MachineScripts.compile(CHAT_PROGRAM, MachineScripts.context(Set.of(), Set.of(Permission.CHAT)));
+        ComputerScripts.Compiled on = ComputerScripts.compile(CHAT_PROGRAM, ComputerScripts.context(Set.of(), Set.of(Permission.CHAT)));
         assertTrue(on.ok(), on.errors().toString());
-        String mob = CHAT_PROGRAM.replace("MachineScript", "MobScript").replace("void Main()", "async Task Main(Mob mob)");
+        String mob = CHAT_PROGRAM.replace("ComputerScript", "MobScript").replace("void Main()", "async Task Main(Mob mob)");
         assertFalse(com.nishiyu.lunex.script.mob.MobScripts.compile(mob).ok(), "モブにはない");
     }
 
     @Test
     void chatPrefixesAreRequiredAndRemoved() {
-        assertEquals("open", MachineChat.strip("!", "!open"));
-        assertEquals("open the door", MachineChat.strip("!", "  ! open the door "));
-        assertEquals("!open", MachineChat.strip("!", "!!open"), "除くのは 1 度だけ");
-        assertEquals("open", MachineChat.strip("lx:", "lx:open"));
-        assertNull(MachineChat.strip("!", "open!"));
-        assertNull(MachineChat.strip("!", "!"));
-        assertNull(MachineChat.strip("!", "!   "));
-        assertNull(MachineChat.strip("!", ""));
-        assertNull(MachineChat.strip("", "secret"), "空の記号で全部の発言を渡さない");
-        for (Object bad : new Object[]{null, "", " ", "a b", "/", "/lx", "123456789", 1}) assertFalse(MachineChat.validPrefix(bad), String.valueOf(bad));
-        for (Object good : new Object[]{"!", "lx:", "\u3000x".strip(), "12345678"}) assertTrue(MachineChat.validPrefix(good), String.valueOf(good));
+        assertEquals("open", ComputerChat.strip("!", "!open"));
+        assertEquals("open the door", ComputerChat.strip("!", "  ! open the door "));
+        assertEquals("!open", ComputerChat.strip("!", "!!open"), "除くのは 1 度だけ");
+        assertEquals("open", ComputerChat.strip("lx:", "lx:open"));
+        assertNull(ComputerChat.strip("!", "open!"));
+        assertNull(ComputerChat.strip("!", "!"));
+        assertNull(ComputerChat.strip("!", "!   "));
+        assertNull(ComputerChat.strip("!", ""));
+        assertNull(ComputerChat.strip("", "secret"), "空の記号で全部の発言を渡さない");
+        for (Object bad : new Object[]{null, "", " ", "a b", "/", "/lx", "123456789", 1}) assertFalse(ComputerChat.validPrefix(bad), String.valueOf(bad));
+        for (Object good : new Object[]{"!", "lx:", "\u3000x".strip(), "12345678"}) assertTrue(ComputerChat.validPrefix(good), String.valueOf(good));
     }
 
     @Test
@@ -165,24 +165,24 @@ class MachineNativesTest {
 
     @Test
     void bootProgramNamesDefaultToLunexScript() {
-        assertEquals("startup.cs", MachineHost.fileName(""));
-        assertEquals("startup.cs", MachineHost.fileName(null));
-        assertEquals("miner.cs", MachineHost.fileName("miner"));
-        assertEquals("miner.cs", MachineHost.fileName(" miner.cs "));
-        assertEquals("dir/x.cs", MachineHost.fileName("dir/x"));
+        assertEquals("startup.cs", ComputerHost.fileName(""));
+        assertEquals("startup.cs", ComputerHost.fileName(null));
+        assertEquals("miner.cs", ComputerHost.fileName("miner"));
+        assertEquals("miner.cs", ComputerHost.fileName(" miner.cs "));
+        assertEquals("dir/x.cs", ComputerHost.fileName("dir/x"));
     }
 
     @Test
     void filePathsStayInsideTheWorkspace(@TempDir Path dir) {
         Path base = dir.toAbsolutePath().normalize();
-        assertEquals(base.resolve("a.txt"), MachineNatives.safePath(base, "a.txt"));
-        assertEquals(base.resolve("sub").resolve("b.json"), MachineNatives.safePath(base, "/sub/b.json"));
-        assertNull(MachineNatives.safePath(base, "../x"));
-        assertNull(MachineNatives.safePath(base, "C:/Windows/x"));
-        assertNull(MachineNatives.safePath(base, ".lifespan"));
-        assertNull(MachineNatives.safePath(base, "sub/.lifespan"));
-        assertNull(MachineNatives.safePath(base, "sub/.Lunex-save.tmp"), "Lunex の書きかけ（Windows では大文字でも同じファイル）");
-        assertNull(MachineNatives.safePath(base, null));
+        assertEquals(base.resolve("a.txt"), ComputerNatives.safePath(base, "a.txt"));
+        assertEquals(base.resolve("sub").resolve("b.json"), ComputerNatives.safePath(base, "/sub/b.json"));
+        assertNull(ComputerNatives.safePath(base, "../x"));
+        assertNull(ComputerNatives.safePath(base, "C:/Windows/x"));
+        assertNull(ComputerNatives.safePath(base, ".lifespan"));
+        assertNull(ComputerNatives.safePath(base, "sub/.lifespan"));
+        assertNull(ComputerNatives.safePath(base, "sub/.Lunex-save.tmp"), "Lunex の書きかけ（Windows では大文字でも同じファイル）");
+        assertNull(ComputerNatives.safePath(base, null));
     }
 
     @Test
@@ -209,7 +209,7 @@ class MachineNativesTest {
         list.add(StringTag.valueOf("a"));
         tag.put("list", list);
         tag.put("ints", new IntArrayTag(new int[]{1, 2}));
-        Object v = MachineNatives.tagToJava(tag, 0);
+        Object v = ComputerNatives.tagToJava(tag, 0);
         assertEquals(Map.of("id", "minecraft:stone", "count", 3, "f", 0.5, "list", List.of("a"), "ints", List.of(1, 2)), v);
     }
 
@@ -242,30 +242,30 @@ class MachineNativesTest {
 
     @Test
     void consoleLinesAndBootProgramsCompileAgainstTheMachineDeclarations() {
-        ScriptLedger.Context ctx = MachineScripts.context(Set.of(), MachineScripts.permissions(false));
-        assertTrue(MachineScripts.compile("public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(Machine.GetLabel());\n}\n}\n", ctx).ok());
-        MachineScripts.Compiled bad = MachineScripts.compile("public class Program : MachineScript {\npublic override void Main() {\n    Commands.ExecCommand(\"say hi\");\n}\n}\n", ctx);
-        assertFalse(bad.ok(), "command の権限がないマシンでは commands がない");
+        ScriptLedger.Context ctx = ComputerScripts.context(Set.of(), ComputerScripts.permissions(false));
+        assertTrue(ComputerScripts.compile("public class Program : ComputerScript {\npublic override void Main() {\n    Console.WriteLine(Computer.GetLabel());\n}\n}\n", ctx).ok());
+        ComputerScripts.Compiled bad = ComputerScripts.compile("public class Program : ComputerScript {\npublic override void Main() {\n    Commands.ExecCommand(\"say hi\");\n}\n}\n", ctx);
+        assertFalse(bad.ok(), "command の権限がないコンピューターでは commands がない");
         assertFalse(bad.errors().isEmpty());
         assertTrue(bad.errors().get(0).startsWith("3:"), bad.errors().get(0));
         // 機能・権限の組ごとに 1 組を共有する
-        assertSame(MachineScripts.natives(ctx), MachineScripts.natives(MachineScripts.context(Set.of(), EnumSet.copyOf(MachineScripts.permissions(false)))));
+        assertSame(ComputerScripts.natives(ctx), ComputerScripts.natives(ComputerScripts.context(Set.of(), EnumSet.copyOf(ComputerScripts.permissions(false)))));
     }
 
     @Test
     void anEventDispatchesOnlyToSubscribers() {
-        ScriptLedger.Context ctx = LEDGER.full(HostKind.MACHINE);
+        ScriptLedger.Context ctx = LEDGER.full(HostKind.COMPUTER);
         String src = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         int ticks = 0;
                         Tick += () => { ticks = ticks + 1; };
                     }
                 }
                 """;
-        MachineScripts.Compiled c = MachineScripts.compile(src, ctx);
+        ComputerScripts.Compiled c = ComputerScripts.compile(src, ctx);
         assertTrue(c.ok(), c.errors().toString());
-        ScriptInstance inst = ScriptInstance.create(c.program(), MachineScripts.natives(ctx), new ScriptHost() {
+        ScriptInstance inst = ScriptInstance.create(c.program(), ComputerScripts.natives(ctx), new ScriptHost() {
         }, Limits.DEFAULT);
         assertTrue(inst.invokeMain().ok());
         assertTrue(inst.isSubscribed("Tick"));

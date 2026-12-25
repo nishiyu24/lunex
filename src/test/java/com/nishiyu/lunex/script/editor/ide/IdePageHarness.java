@@ -63,8 +63,8 @@ abstract class IdePageHarness {
         if (view != null) view.close();
     }
 
-    static IdeTarget machine(String file) {
-        return new IdeTarget(EditorSession.Kind.MACHINE, "machine_ws1", "ws1", file, Set.of(), Set.of());
+    static IdeTarget computer(String file) {
+        return new IdeTarget(EditorSession.Kind.COMPUTER, "computer_ws1", "ws1", file, Set.of(), Set.of());
     }
 
     static IdeTarget mob(String file) {
@@ -101,10 +101,15 @@ abstract class IdePageHarness {
             }
 
             @Override
+            public void setWide(boolean on) {
+                shellCalls.add("wide " + on);
+            }
+
+            @Override
             public void close() {
                 shellCalls.add("close");
             }
-        }, prefs, locale);
+        }, prefs, false, locale);
         ui.now(page::start);
         settle();
     }
@@ -244,7 +249,7 @@ abstract class IdePageHarness {
     }
 
     static String program(String body) {
-        return LunexScript.format(Source.of("public class Program : MachineScript {\npublic override void Main() {\n" + body + "\n}\n}\n"));
+        return LunexScript.format(Source.of("public class Program : ComputerScript {\npublic override void Main() {\n" + body + "\n}\n}\n"));
     }
 
     static final String HELLO = program("Console.WriteLine(\"hello\");");

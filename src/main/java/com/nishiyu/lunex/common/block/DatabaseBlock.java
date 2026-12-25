@@ -79,13 +79,13 @@ public class DatabaseBlock extends Block implements EntityBlock {
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof IMainframePart part && part.getMasterPos() != null) {
             BlockEntity masterBe = level.getBlockEntity(part.getMasterPos());
-            if (masterBe instanceof SimpleMachineBlockEntity master) {
+            if (masterBe instanceof ComputerBlockEntity master) {
                 master.disassembleMainframe();
             }
         }
     }
 
-    /** どう壊れても、解体で戻ってきた分も含めて、中身の入ったデータベースを落とす（爆発・{@code Machine.Dig} など）。 */
+    /** どう壊れても、解体で戻ってきた分も含めて、中身の入ったデータベースを落とす（爆発・{@code Computer.Dig} など）。 */
     @Override
     public void onRemove(@NotNull BlockState state, Level level, @NotNull BlockPos pos, @NotNull BlockState newState, boolean isMoving) {
         if (!level.isClientSide && state.getBlock() != newState.getBlock()) {

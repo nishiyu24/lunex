@@ -2,10 +2,10 @@
   "parent": "minecraft:block/block",
   "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "lunex:block/simple_machine_side",
-    "front": "lunex:block/simple_machine_front",
-    "top": "lunex:block/simple_machine_side",
-    "side": "lunex:block/simple_machine_side",
+    "particle": "lunex:block/computer_side",
+    "front": "lunex:block/computer_front",
+    "top": "lunex:block/computer_side",
+    "side": "lunex:block/computer_side",
     "border": "lunex:block/machine_border"
   },
   "elements": [

@@ -35,8 +35,8 @@ import java.util.function.Supplier;
  * <ul>
  *   <li><b>単位</b>: 画面のセッション 1 つに 1 本。{@link #load} で前のプログラムを止めて入れ替える。入口は {@code void Main()}</li>
  *   <li><b>名前</b>: 台帳の {@code screen} の項目（{@code fetch}・{@code Direction}・標準の関数）と、イベント {@code action}（画面の操作）・
- *       {@code server_event}（マシンの {@code screen.broadcastEvent}）</li>
- *   <li><b>fetch</b>: サーバーのマシンへ要求を送り、応答の文字列を {@code Task<string>} で返す。応答が来なければ待ち続ける（セッションを
+ *       {@code server_event}（コンピューターの {@code screen.broadcastEvent}）</li>
+ *   <li><b>fetch</b>: サーバーのコンピューターへ要求を送り、応答の文字列を {@code Task<string>} で返す。応答が来なければ待ち続ける（セッションを
  *       閉じると捨てる）</li>
  *   <li><b>実行</b>: 呼んだスレッド（クライアントの主スレッド）で {@link #tick} から進める。保存はしない（画面を開き直すと最初から）</li>
  * </ul>
@@ -188,7 +188,7 @@ public final class ScreenScripts {
         return fire(sessionId, "ScreenAction", name, value == null ? "" : String.valueOf(value));
     }
 
-    /** マシンからのイベント（{@code Screen.BroadcastEvent}）。登録していれば {@code ServerEvent += (name, json) => …} に渡す。 */
+    /** コンピューターからのイベント（{@code Screen.BroadcastEvent}）。登録していれば {@code ServerEvent += (name, json) => …} に渡す。 */
     public boolean serverEvent(String sessionId, String name, String json) {
         return fire(sessionId, "ServerEvent", name, json == null ? "" : json);
     }

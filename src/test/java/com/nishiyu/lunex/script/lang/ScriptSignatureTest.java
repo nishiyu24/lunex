@@ -30,7 +30,7 @@ class ScriptSignatureTest {
     private static final Declarations DECLS = ScriptRunner.DECLS;
 
     private static Source program(String members) {
-        return new Source("a.cs", LunexScript.format(Source.of("public class Program : MachineScript {\n" + members + "\n}\n")));
+        return new Source("a.cs", LunexScript.format(Source.of("public class Program : ComputerScript {\n" + members + "\n}\n")));
     }
 
     private static int function(BlockTree t, String name) {
@@ -249,7 +249,7 @@ class ScriptSignatureTest {
     @Test
     void commentsAndLineBreaksStayWithTheirArguments() {
         Source p = new Source("a.cs", """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                 void F(
                     int a, // 1 つ目
                     /* 2 つ目 */ int b,

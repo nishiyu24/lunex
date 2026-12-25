@@ -30,7 +30,7 @@ class ScriptEnumTest {
 
     /** クラスのメンバーと Main の本体からプログラムを作る。 */
     private static String program(String members, String body) {
-        return "public class Program : MachineScript {\n" + members + "\npublic override void Main() {\n" + body + "\n}\n}\n";
+        return "public class Program : ComputerScript {\n" + members + "\npublic override void Main() {\n" + body + "\n}\n}\n";
     }
 
     private static List<String> codes(String src) {
@@ -114,7 +114,7 @@ class ScriptEnumTest {
     @Test
     void anInternalClassAllowsPublicMembersOfInternalEnums() {
         // クラスが internal なら、public のメンバーも組み立ての外からは見えない（C# と同じ。CS0050 にならない）
-        String src = "internal class Program : MachineScript {\ninternal enum E { A }\npublic E Get() { return E.A; }\n"
+        String src = "internal class Program : ComputerScript {\ninternal enum E { A }\npublic E Get() { return E.A; }\n"
                 + "public override void Main() {\n}\n}\n";
         assertEquals(List.of(), codes(src));
     }
@@ -192,7 +192,7 @@ class ScriptEnumTest {
                 .event(null, "Ping", "Action<int>")
                 .event(null, "Message", "Action<string>")
                 .global("echo", "void (string text)")
-                .entry("void ()", "MachineScript")
+                .entry("void ()", "ComputerScript")
                 .build();
         var natives = com.nishiyu.lunex.script.lang.run.Natives.standard(noDirection)
                 .subscription(null, c -> null).global("echo", c -> null)

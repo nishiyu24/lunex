@@ -4,10 +4,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.ScreenBlock;
-import com.nishiyu.lunex.common.block.SimpleMachineBlock;
+import com.nishiyu.lunex.common.block.ComputerBlock;
 import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -103,7 +103,7 @@ public class MachineFrameRenderer<T extends BlockEntity & IMainframePart> implem
                 // 1. ベーステクスチャの描画
                 if (isAssembled) {
                     TextureAtlasSprite spriteToUse = baseSprite;
-                    if (blockEntity instanceof SimpleMachineBlockEntity sm && sm.isMainframeMaster && state.hasProperty(SimpleMachineBlock.FACING) && dir == state.getValue(SimpleMachineBlock.FACING)) {
+                    if (blockEntity instanceof ComputerBlockEntity sm && sm.isMainframeMaster && state.hasProperty(ComputerBlock.FACING) && dir == state.getValue(ComputerBlock.FACING)) {
                         spriteToUse = advancedSprite;
                     }
                     drawQuadUV(vertexConsumer, poseEntry, dir, 0, 0, 1, 1, 0, 0, 1, 1, spriteToUse, faceLight, packedOverlay, baseOffset, shade);

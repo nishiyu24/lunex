@@ -33,7 +33,7 @@ class BlockSurfaceTest extends IdePageHarness {
 
     private static final String DOC = "ws1/a.cs";
     private static final String PROGRAM = format("""
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 private int count = 0;
 
                 public override void Main() {
@@ -63,7 +63,7 @@ class BlockSurfaceTest extends IdePageHarness {
     private EditorController.Document start(String text) {
         store.files.put(DOC, text);
         prefs.mode = IdePage.Mode.BLOCKS;
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         analyzed();
         assertTrue(isVisible("surface"));
         assertFalse(isVisible("code"));
@@ -544,7 +544,7 @@ class BlockSurfaceTest extends IdePageHarness {
         store.files.put("ws1/lib/tools.cs", format("public static class Tools {\n    public static int Twice(int n) {\n        return n * 2;\n    }\n}\n"));
         store.files.put(DOC, PROGRAM.replace("Twice(int n)", "Other(int n)").replace("hello \" + count", "hello \" + Tools.Twice(count)"));
         prefs.mode = IdePage.Mode.BLOCKS;
-        open(machine("lib/tools.cs"));
+        open(computer("lib/tools.cs"));
         analyzed();
         assertTrue(isVisible("surface"));
         doubleClick(center(badge("Twice")));
@@ -575,7 +575,7 @@ class BlockSurfaceTest extends IdePageHarness {
     @Test
     void aRangeOfStatementsBecomesAFunction() {
         EditorController.Document d = start(format("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         Console.WriteLine("1");
                         Console.WriteLine("2");
@@ -653,7 +653,7 @@ class BlockSurfaceTest extends IdePageHarness {
         assertFalse(d.text().contains("WriteLine"));
         locale = Locale.ENGLISH;
         prefs.blocks.labels = true;
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         analyzed();
         assertEquals("Show as code", textOf("labels"));
         for (int i = 0; i < textOf("world").length(); i++) assertTrue(textOf("world").replace("はじめ", "").chars().noneMatch(c -> c >= 0x3000), textOf("world"));
@@ -704,7 +704,7 @@ class BlockSurfaceTest extends IdePageHarness {
     /** 描いた高さで並べるので、根は重ならない。 */
     @Test
     void rootsDoNotOverlap() {
-        StringBuilder sb = new StringBuilder("public class Program : MachineScript {\n");
+        StringBuilder sb = new StringBuilder("public class Program : ComputerScript {\n");
         for (int i = 0; i < 6; i++) sb.append("    // 説明 ").append(i).append("\n    void M").append(i).append("(int a) {\n").append("        // あ\n        Console.WriteLine(a);\n".repeat(i * 3 + 1)).append("    }\n");
         EditorController.Document d = start(format(sb + "    public override void Main() {\n    }\n}\n"));
         assertApart(d);
@@ -842,7 +842,7 @@ class BlockSurfaceTest extends IdePageHarness {
         clickFile("a.cs");
         assertTrue(isVisible("surface"), "見せ方は残る");
         assertNotNull(dom().querySelector("#world .root"));
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         assertTrue(isVisible("surface"), "画面を開き直しても残る");
         assertNotSame(d, doc());
     }
@@ -853,7 +853,7 @@ class BlockSurfaceTest extends IdePageHarness {
 
     @Test
     void aBigProgramStaysResponsive() {
-        StringBuilder sb = new StringBuilder("public class Program : MachineScript {\n    int count = 0;\n    public override void Main() {\n    }\n");
+        StringBuilder sb = new StringBuilder("public class Program : ComputerScript {\n    int count = 0;\n    public override void Main() {\n    }\n");
         for (int i = 0; i < 60; i++) sb.append("    void M").append(i).append("(int a) {\n").append("        count += a * 2;\n        Console.WriteLine(\"n\" + count);\n".repeat(6)).append("    }\n");
         EditorController.Document d = start(format(sb + "}\n"));
         System.gc();

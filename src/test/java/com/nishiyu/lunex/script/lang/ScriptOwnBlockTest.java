@@ -26,10 +26,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class ScriptOwnBlockTest {
 
     private static final ScriptLedger LEDGER = ScriptLedger.fromRegistries();
-    private static final Declarations MACHINE = LedgerDeclarations.of(HostKind.MACHINE);
+    private static final Declarations COMPUTER = LedgerDeclarations.of(HostKind.COMPUTER);
 
     static final String PROGRAM = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 public override void Main() {
                     Greet();
                     Say("a", times: 2);
@@ -68,7 +68,7 @@ class ScriptOwnBlockTest {
             """;
 
     private static String program(String members) {
-        return "public class Program : MachineScript {\n" + members + "\npublic override void Main() {\n}\n}\n";
+        return "public class Program : ComputerScript {\n" + members + "\npublic override void Main() {\n}\n}\n";
     }
 
     // ==========================================
@@ -104,14 +104,14 @@ class ScriptOwnBlockTest {
         cases.forEach((members, expected) -> {
             String text = program(members);
             List<String> got = new ArrayList<>();
-            for (Diagnostic d : LunexScript.analyze(text, MACHINE).diagnostics()) got.add(d.code().id() + ":" + text.substring(d.span().start(), d.span().end()));
+            for (Diagnostic d : LunexScript.analyze(text, COMPUTER).diagnostics()) got.add(d.code().id() + ":" + text.substring(d.span().start(), d.span().end()));
             if (!got.equals(List.of(expected))) wrong.add(members + " -> " + got);
         });
         assertEquals(List.of(), wrong);
         // 入口には付けられない。省ける引数はラベルになくてよい
-        String main = "public class Program : MachineScript {\n[Block(\"a\")]\npublic override void Main() {\n}\n}\n";
-        assertEquals(List.of("attribute_place"), LunexScript.analyze(main, MACHINE).diagnostics().stream().map(d -> d.code().id()).toList());
-        assertEquals(List.of(), LunexScript.analyze(program("[Block(\"x\")] void F(int n = 1) { }"), MACHINE).diagnostics());
+        String main = "public class Program : ComputerScript {\n[Block(\"a\")]\npublic override void Main() {\n}\n}\n";
+        assertEquals(List.of("attribute_place"), LunexScript.analyze(main, COMPUTER).diagnostics().stream().map(d -> d.code().id()).toList());
+        assertEquals(List.of(), LunexScript.analyze(program("[Block(\"x\")] void F(int n = 1) { }"), COMPUTER).diagnostics());
     }
 
     /** 入力の途中で落ちない。文の頭の {@code [a, b] = …} は今までどおり式として読む。 */
@@ -119,11 +119,11 @@ class ScriptOwnBlockTest {
     void everyPrefixAndBracketStatementIsReadWithoutFailing() {
         String line = "[Block(\"a {n}\")] private int F(int n) => n;";
         for (int i = 1; i <= line.length(); i++) {
-            LunexScript.analyze("public class Program : MachineScript {\n" + line.substring(0, i), MACHINE);
-            LunexScript.analyze(program(line.substring(0, i)), MACHINE);
+            LunexScript.analyze("public class Program : ComputerScript {\n" + line.substring(0, i), COMPUTER);
+            LunexScript.analyze(program(line.substring(0, i)), COMPUTER);
         }
-        String body = "public class Program : MachineScript {\npublic override void Main() {\nint a = 1;\nint b = 2;\n[a, b] = [b, a];\n}\n}\n";
-        assertTrue(LunexScript.analyze(body, MACHINE).diagnostics().stream().noneMatch(d -> d.code().id().contains("attribute")));
+        String body = "public class Program : ComputerScript {\npublic override void Main() {\nint a = 1;\nint b = 2;\n[a, b] = [b, a];\n}\n}\n";
+        assertTrue(LunexScript.analyze(body, COMPUTER).diagnostics().stream().noneMatch(d -> d.code().id().contains("attribute")));
     }
 
     // ==========================================
@@ -140,7 +140,7 @@ class ScriptOwnBlockTest {
         for (String c : List.of("// 前", "// 横", "// 間", "/* 中 */", "/* 字 */")) assertEquals(once.indexOf(c), once.lastIndexOf(c), c);
         for (String c : List.of("// 前", "// 横", "// 間", "/* 中 */", "/* 字 */")) assertTrue(once.contains(c), c + "\n" + once);
         assertEquals(once, ScriptTestSupport.format(once), "もう一度書式化しても同じ");
-        assertFalse(LunexScript.analyze(once, MACHINE).hasErrors());
+        assertFalse(LunexScript.analyze(once, COMPUTER).hasErrors());
     }
 
     // ==========================================
@@ -181,9 +181,9 @@ class ScriptOwnBlockTest {
         }
 
         static Page of(Source file, Source... helpers) {
-            LunexScript.Analysis a = LunexScript.analyzeFile(Parser.parse(file), List.of(helpers), MACHINE);
+            LunexScript.Analysis a = LunexScript.analyzeFile(Parser.parse(file), List.of(helpers), COMPUTER);
             BlockTree t = BlockTree.of(a.syntax());
-            return new Page(file.text(), t, a, BlockView.build(t, a.check(), LEDGER.blockForms(LEDGER.full(HostKind.MACHINE)), a.source().text()));
+            return new Page(file.text(), t, a, BlockView.build(t, a.check(), LEDGER.blockForms(LEDGER.full(HostKind.COMPUTER)), a.source().text()));
         }
 
         /** {@code fragment} と書いたブロックの見出しの行（部品はコードの文字、欄は [ ]）。 */
@@ -273,7 +273,7 @@ class ScriptOwnBlockTest {
             """);
 
     private static Source user(String body) {
-        return new Source("startup.cs", "public class Program : MachineScript {\n    public override void Main() {\n" + body.indent(8) + "    }\n}\n");
+        return new Source("startup.cs", "public class Program : ComputerScript {\n    public override void Main() {\n" + body.indent(8) + "    }\n}\n");
     }
 
     @Test
@@ -308,17 +308,17 @@ class ScriptOwnBlockTest {
     @Test
     void labelMistakesInAHelperPointIntoTheHelper() {
         Source bad = new Source("lib/Tools.cs", "public static class Tools {\n    [Block(\"a {m} b\")]\n    public static void F() { }\n}\n");
-        LunexScript.Analysis own = LunexScript.analyzeFile(Parser.parse(bad), List.of(), MACHINE);
+        LunexScript.Analysis own = LunexScript.analyzeFile(Parser.parse(bad), List.of(), COMPUTER);
         assertEquals(List.of("block_label_unknown"), own.diagnostics().stream().map(d -> d.code().id()).toList());
         assertEquals("{m}", own.source().slice(own.diagnostics().get(0).span()));
-        LunexScript.Analysis used = LunexScript.analyze(user("Tools.F();"), List.of(bad), MACHINE);
+        LunexScript.Analysis used = LunexScript.analyze(user("Tools.F();"), List.of(bad), COMPUTER);
         assertEquals(List.of("lib/Tools.cs:2:15"), used.diagnostics().stream().map(d -> used.source().locate(d.span().start())).toList());
         assertEquals("{m}", used.source().slice(used.diagnostics().get(0).span()));
     }
 
     @Test
     void changingOnlyALabelOfAHelperKeepsTheSavedState() {
-        String main = "public class Program : MachineScript {\n    public override async Task Main() {\n        int n = 0;\n        while (true) {\n            await Tools.Pause();\n            n++;\n            Console.WriteLine(n);\n        }\n    }\n}\n";
+        String main = "public class Program : ComputerScript {\n    public override async Task Main() {\n        int n = 0;\n        while (true) {\n            await Tools.Pause();\n            n++;\n            Console.WriteLine(n);\n        }\n    }\n}\n";
         CompiledProgram before = LunexScript.compile(Source.of(main), List.of(TOOLS), ScriptRunner.ASYNC_DECLS);
         for (String next : List.of(TOOLS.text().replace("少し待つ", "a moment"), TOOLS.text().replaceAll("(?m)^ *\\[Block\\(.*\\)]\n", ""))) {
             assertNotEquals(TOOLS.text(), next);
@@ -348,7 +348,7 @@ class ScriptOwnBlockTest {
             int seen = 0;
             for (int i = 0; i < p.tree().size(); i++) {
                 if (!(p.tree().node(i) instanceof Ast.Ident id) || !id.name.equals("text") || seen++ != occurrence) continue;
-                Refactor.Result r = Refactor.rename(p.tree(), p.analysis().check(), MACHINE, i, "message");
+                Refactor.Result r = Refactor.rename(p.tree(), p.analysis().check(), COMPUTER, i, "message");
                 assertTrue(r.ok(), r.reason() + r.detail());
                 assertEquals(PROGRAM.replace("{text} を", "{message} を").replace("string text", "string message").replace("WriteLine(text)", "WriteLine(message)"), r.text());
             }
@@ -357,7 +357,7 @@ class ScriptOwnBlockTest {
         // 別の関数の同じ名前の引数は、ラベルも変えない
         for (int i = 0; i < p.tree().size(); i++) {
             if (p.tree().node(i) instanceof Ast.Param a && a.name.name.equals("n") && p.tree().parent(a) instanceof Ast.FunctionDecl f && f.name.name.equals("Plain")) {
-                assertTrue(Refactor.rename(p.tree(), p.analysis().check(), MACHINE, p.tree().id(a.name), "m").text().contains("[Block(\"{n} の 2 倍\")]"));
+                assertTrue(Refactor.rename(p.tree(), p.analysis().check(), COMPUTER, p.tree().id(a.name), "m").text().contains("[Block(\"{n} の 2 倍\")]"));
             }
         }
     }
@@ -369,7 +369,7 @@ class ScriptOwnBlockTest {
         for (At a : List.of(new At(program("[|"), true), new At(program("[Bl|\nvoid F() { }"), true), new At(program("int x = 0;\n[|"), true),
                 new At(program("void F() { [| }"), false), new At(program("int[] x = [|"), false))) {
             int at = a.text().indexOf('|');
-            List<String> labels = Completion.complete(Source.of(a.text().replace("|", "")), at, MACHINE).items().stream().map(Completion.Item::label).toList();
+            List<String> labels = Completion.complete(Source.of(a.text().replace("|", "")), at, COMPUTER).items().stream().map(Completion.Item::label).toList();
             assertEquals(a.attribute(), labels.equals(List.of("Block")), a.text() + labels);
         }
     }

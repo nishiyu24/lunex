@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.gametest;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
 import com.nishiyu.lunex.machine.frame.MainframeScanner;
@@ -82,14 +82,14 @@ final class GameTestArena {
      * @param min 直方体の小さい角（親機からの位置）
      * @param max 直方体の大きい角（親機からの位置）
      */
-    static SimpleMachineBlockEntity assemble(GameTestHelper helper, BlockPos master, BlockPos min, BlockPos max, Map<BlockPos, Block> parts) {
+    static ComputerBlockEntity assemble(GameTestHelper helper, BlockPos master, BlockPos min, BlockPos max, Map<BlockPos, Block> parts) {
         ServerLevel level = helper.getLevel();
         for (BlockPos p : BlockPos.betweenClosed(min, max)) {
-            Block block = p.equals(BlockPos.ZERO) ? ModRegistries.SIMPLE_MACHINE.get() : parts.getOrDefault(p.immutable(), ModRegistries.MACHINE_FRAME.get());
+            Block block = p.equals(BlockPos.ZERO) ? ModRegistries.COMPUTER.get() : parts.getOrDefault(p.immutable(), ModRegistries.MACHINE_FRAME.get());
             // 後から組み立ての入口で設定を入れられるよう、親機は先に置いてあればそのまま使う
             if (!level.getBlockState(master.offset(p)).is(block)) level.setBlockAndUpdate(master.offset(p), block.defaultBlockState());
         }
-        SimpleMachineBlockEntity m = (SimpleMachineBlockEntity) level.getBlockEntity(master);
+        ComputerBlockEntity m = (ComputerBlockEntity) level.getBlockEntity(master);
         helper.assertTrue(MainframeScanner.attemptFormMainframe(level, master, null), "組み立てられる: " + m.getCore().script().log());
         return m;
     }

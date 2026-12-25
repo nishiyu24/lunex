@@ -13,7 +13,7 @@ import java.util.List;
 
 public class TabletItem extends Item {
 
-    @Translatable(en = "Right-click Target Machine: Open BIOS (Settings Menu)", ja = "対象のマシンを右クリック: BIOS(設定メニュー)を開く")
+    @Translatable(en = "Right-click the target computer: Open BIOS (Settings Menu)", ja = "対象のコンピューターを右クリック: BIOS(設定メニュー)を開く")
     public static final String TOOLTIP_RIGHT_CLICK = "tooltip.lunex.tablet.right_click";
 
     public TabletItem(Properties properties) {
@@ -30,7 +30,7 @@ public class TabletItem extends Item {
     public static class Translations implements ITranslationGatherer {
         @Override
         public void gatherTranslations(LunexLanguageProvider provider, String locale) {
-            provider.addTranslation(TOOLTIP_RIGHT_CLICK, "Right-click Target Machine: Open BIOS (Settings Menu)", "対象のマシンを右クリック: BIOS(設定メニュー)を開く");
+            provider.addTranslation(TOOLTIP_RIGHT_CLICK, "Right-click the target computer: Open BIOS (Settings Menu)", "対象のコンピューターを右クリック: BIOS(設定メニュー)を開く");
         }
     }
 }

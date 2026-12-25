@@ -14,7 +14,7 @@ import java.util.Set;
  * 型の宣言（{@code Declarations}）・補完・説明・関数の結び付けは、すべてこの宣言から作る（{@code ScriptLedger}）。
  *
  * <pre>{@code
- * ScriptModuleSpec.builder(HostKind.MACHINE).permission(Permission.NETWORK)
+ * ScriptModuleSpec.builder(HostKind.COMPUTER).permission(Permission.NETWORK)
  *     .describe("ゲームの外への HTTP", "HTTP outside the game")
  *     .alias("HttpResponse", "{ bool Ok; int Status; string Body; string Error; }", "HTTP の応答", "An HTTP response")
  *     .namespace("Http")
@@ -138,7 +138,7 @@ public final class ScriptModuleSpec {
         return hosts.contains(host);
     }
 
-    /** 必要なマシンの機能（{@code MainframeConstants} の feature）。空なら常に使える。 */
+    /** 必要なコンピューターの機能（{@code MainframeConstants} の feature）。空なら常に使える。 */
     public String requiredFeature() {
         return requiredFeature;
     }
@@ -270,7 +270,7 @@ public final class ScriptModuleSpec {
             this.hosts = hosts;
         }
 
-        /** 必要なマシンの機能。満たさないマシンでは、このモジュールの名前が宣言に現れない。 */
+        /** 必要なコンピューターの機能。満たさないコンピューターでは、このモジュールの名前が宣言に現れない。 */
         public Builder requires(String feature) {
             this.requiredFeature = Objects.requireNonNull(feature);
             return this;
@@ -379,7 +379,7 @@ public final class ScriptModuleSpec {
 
         /**
          * 直前の関数・項目の実装（拡張 MOD 用）。所有スレッド（サーバーの主スレッド）で呼ばれる。ホストは
-         * {@code c.instance().host()} で分かる（マシンなら {@code com.nishiyu.lunex.script.machine.MachineHost}）。
+         * {@code c.instance().host()} で分かる（コンピューターなら {@code com.nishiyu.lunex.script.computer.ComputerHost}）。
          */
         public Builder implement(com.nishiyu.lunex.script.lang.run.Natives.Function fn) {
             if (!(last instanceof MemberDraft m)) throw new IllegalStateException("実装を付ける関数・項目がない");

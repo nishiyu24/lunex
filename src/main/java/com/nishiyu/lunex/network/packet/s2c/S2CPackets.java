@@ -44,7 +44,7 @@ public final class S2CPackets {
                 } else if ("server_event".equals(action)) {
                     com.nishiyu.lunex.script.screen.ClientScreenScripts.handleServerEvent(sessionId, payload.getString("eventName"), payload.getString("json"));
                 } else if ("open_editor".equals(action)) {
-                    // マシンの端末の /edit（PL-6c）: このマシンを IDE で開く（機能・権限で補完と検査を絞る。PI-1 からゲーム内）
+                    // コンピューターの端末の /edit（PL-6c）: このコンピューターを IDE で開く（機能・権限で補完と検査を絞る。PI-1 からゲーム内）
                     java.util.Set<String> features = new java.util.TreeSet<>();
                     net.minecraft.nbt.ListTag fl = payload.getList("features", 8);
                     for (int i = 0; i < fl.size(); i++) features.add(fl.getString(i));
@@ -57,7 +57,7 @@ public final class S2CPackets {
                         }
                     }
                     com.nishiyu.lunex.script.editor.ide.IdeScreen.open(new com.nishiyu.lunex.script.editor.ide.IdeTarget(
-                            com.nishiyu.lunex.script.editor.EditorSession.Kind.MACHINE, payload.getString("vmId"), payload.getString("workspaceId"),
+                            com.nishiyu.lunex.script.editor.EditorSession.Kind.COMPUTER, payload.getString("vmId"), payload.getString("workspaceId"),
                             payload.getString("file"), features, perms));
                 } else if (("file_content".equals(action) || "save_result".equals(action) || "file_sources".equals(action) || "file_names".equals(action))
                         && com.nishiyu.lunex.network.PacketProgramStore.complete(payload)) {

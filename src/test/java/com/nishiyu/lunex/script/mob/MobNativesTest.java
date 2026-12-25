@@ -109,11 +109,11 @@ class MobNativesTest {
         String machineOnly = """
                 public class Program : MobScript {
                     public override async Task Main(Mob mob) {
-                        Machine.GetLabel();
+                        Computer.GetLabel();
                     }
                 }
                 """;
-        assertFalse(MobScripts.compile(machineOnly).ok(), "マシンの API はモブにない");
+        assertFalse(MobScripts.compile(machineOnly).ok(), "コンピューターの API はモブにない");
     }
 
     @Test
@@ -132,28 +132,28 @@ class MobNativesTest {
         assertFalse(MobScripts.compile(ok.replace("GetNearbyPlayers(8)", "GetNearbyPlayers()")).ok(), "半径は省けない");
     }
 
-    /** 補助クラス（PC-7a）は、使うプログラムのホストで検査する。待つには {@code Server.Wait}（マシンとモブにある）。 */
+    /** 補助クラス（PC-7a）は、使うプログラムのホストで検査する。待つには {@code Server.Wait}（コンピューターとモブにある）。 */
     @Test
     void helperClassesAreCheckedAgainstTheHostOfTheProgram() {
         List<Source> files = List.of(
                 new Source("Steps.cs", "public static class Steps {\n    public static async Task Twice(Mob mob) {\n        await mob.Forward();\n        await Server.Wait(5);\n        await mob.Forward();\n    }\n}\n"),
                 new Source("Pause.cs", "public static class Pause {\n    public static async Task Long() {\n        await Server.Wait(20);\n    }\n}\n"),
-                new Source("Labels.cs", "public static class Labels {\n    public static string Mine() => Machine.GetLabel();\n}\n"));
+                new Source("Labels.cs", "public static class Labels {\n    public static string Mine() => Computer.GetLabel();\n}\n"));
         String mob = "public class Program : MobScript {\n    public override async Task Main(Mob mob) {\n        LINE\n    }\n}\n";
-        String machine = "public class Program : MachineScript {\n    public override void Main() {\n        LINE\n    }\n}\n";
-        var machineDecls = com.nishiyu.lunex.script.machine.MachineScripts.declarations(
-                com.nishiyu.lunex.script.machine.MachineScripts.context(Set.of(), Set.of()));
+        String computer = "public class Program : ComputerScript {\n    public override void Main() {\n        LINE\n    }\n}\n";
+        var computerDecls = com.nishiyu.lunex.script.computer.ComputerScripts.declarations(
+                com.nishiyu.lunex.script.computer.ComputerScripts.context(Set.of(), Set.of()));
         java.util.function.BiFunction<String, com.nishiyu.lunex.script.lang.types.Declarations, List<String>> check = (text, decls) -> {
             LunexScript.Analysis a = LunexScript.analyze(Source.of(text), files, decls);
             if (!a.hasErrors()) assertNotNull(com.nishiyu.lunex.script.lang.compile.Compiler.compile(a));
             return a.diagnostics().stream().filter(d -> d.isError()).map(d -> a.source().locate(d.span().start()) + " " + d.code().id()).toList();
         };
         assertEquals(List.of(), check.apply(mob.replace("LINE", "await Steps.Twice(mob); await Pause.Long();"), MobScripts.declarations()));
-        assertEquals(List.of(), check.apply(machine.replace("LINE", "Pause.Long(); Console.WriteLine(Labels.Mine());"), machineDecls));
+        assertEquals(List.of(), check.apply(computer.replace("LINE", "Pause.Long(); Console.WriteLine(Labels.Mine());"), computerDecls));
         List<String> onMob = check.apply(mob.replace("LINE", "Console.WriteLine(Labels.Mine());"), MobScripts.declarations());
         assertEquals(1, onMob.size(), onMob.toString());
         assertTrue(onMob.get(0).startsWith("Labels.cs:2:36 "), onMob.toString());
-        assertFalse(check.apply(machine.replace("LINE", "Steps.Twice(null);"), machineDecls).isEmpty(), "Mob の型はマシンにない");
+        assertFalse(check.apply(computer.replace("LINE", "Steps.Twice(null);"), computerDecls).isEmpty(), "Mob の型はコンピューターにない");
     }
 
     @Test
@@ -165,10 +165,10 @@ class MobNativesTest {
                         Radio.StopListening("a");
                 """;
         String mob = "public class Program : MobScript {\n    public override async Task Main(Mob mob) {\n" + body + "    }\n}\n";
-        String machine = "public class Program : MachineScript {\n    public override void Main() {\n" + body + "    }\n}\n";
+        String computer = "public class Program : ComputerScript {\n    public override void Main() {\n" + body + "    }\n}\n";
         assertTrue(MobScripts.compile(mob).ok(), MobScripts.compile(mob).errors().toString());
-        var ctx = com.nishiyu.lunex.script.machine.MachineScripts.context(java.util.Set.of(), java.util.Set.of());
-        assertTrue(com.nishiyu.lunex.script.machine.MachineScripts.compile(machine, ctx).ok(), "部品も権限も要らない");
+        var ctx = com.nishiyu.lunex.script.computer.ComputerScripts.context(java.util.Set.of(), java.util.Set.of());
+        assertTrue(com.nishiyu.lunex.script.computer.ComputerScripts.compile(computer, ctx).ok(), "部品も権限も要らない");
         assertFalse(MobScripts.compile(mob.replace("RadioReceived +=", "mob.RadioReceived +=")).ok(), "基底クラスのイベント");
     }
 

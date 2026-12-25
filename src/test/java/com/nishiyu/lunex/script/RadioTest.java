@@ -6,7 +6,7 @@ import com.nishiyu.lunex.script.lang.run.ScriptError;
 import com.nishiyu.lunex.script.lang.run.ScriptHost;
 import com.nishiyu.lunex.script.lang.run.ScriptInstance;
 import com.nishiyu.lunex.script.lang.run.ScriptScheduler;
-import com.nishiyu.lunex.script.machine.MachineScripts;
+import com.nishiyu.lunex.script.computer.ComputerScripts;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
@@ -21,18 +21,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 無線（PH-4）の規則と上限。マシン・モブへのつなぎは GameTest（{@code RadioGameTests}）で確かめる。 */
+/** 無線（PH-4）の規則と上限。コンピューター・モブへのつなぎは GameTest（{@code RadioGameTests}）で確かめる。 */
 class RadioTest {
 
     private static final String ECHO = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 public override void Main() {
                     RadioReceived += (channel, data) => { Console.WriteLine($"{channel}:{data}"); };
                 }
             }
             """;
     private static final String SILENT = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 public override void Main() {
                     Tick += () => { };
                 }
@@ -82,10 +82,10 @@ class RadioTest {
 
     private Fake station(double x, String program, String... channels) {
         Fake f = new Fake(x);
-        ScriptLedger.Context ctx = MachineScripts.context(Set.of(), Set.of(Permission.FILE));
-        MachineScripts.Compiled c = MachineScripts.compile(program, ctx);
+        ScriptLedger.Context ctx = ComputerScripts.context(Set.of(), Set.of(Permission.FILE));
+        ComputerScripts.Compiled c = ComputerScripts.compile(program, ctx);
         assertTrue(c.ok(), c.errors().toString());
-        f.inst = ScriptInstance.create(c.program(), MachineScripts.natives(ctx), f, Limits.DEFAULT);
+        f.inst = ScriptInstance.create(c.program(), ComputerScripts.natives(ctx), f, Limits.DEFAULT);
         f.inst.start();
         scheduler.add(f.inst);
         scheduler.tick(); // 購読する
@@ -203,7 +203,7 @@ class RadioTest {
     @Test
     void slowHandlersKeepRoomForOtherEvents() {
         Fake slow = station(0, """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         RadioReceived += async (channel, data) => { await Wait(100000); };
                         NetworkUpdated += () => { Console.WriteLine("other"); };

@@ -32,12 +32,13 @@ The script builds the pinned Enderframe commit into `.enderframe/repo`. It uses 
 ### Key Features
 
 **Scripting & Automation (Lunex Script)**  
-Write programs in Lunex Script (`.cs`), Lunex's own statically typed language that is moving to a subset of C#: one class per file deriving from the host's base class (`public class Program : MachineScript { public override void Main() { … } }`), `;`, `int` / `double`, `async` / `await`.  
+Write programs in Lunex Script (`.cs`), Lunex's own statically typed language that is moving to a subset of C#: one class per file deriving from the host's base class (`public class Program : ComputerScript { public override void Main() { … } }`), `;`, `int` / `double`, `async` / `await`.  
 Programs are type-checked and compiled before they run, so most mistakes are reported with a line and column instead of failing mid-run.
 
-**Compressed Machines**  
+**Computers and Machines**  
+Use a Computer to open a monitor in front of the world, with a terminal, your programs and a simulation tab.  
 Build a machine from blocks of Minecraft and other mods in a 16×16×16 frame, let Lunex measure it where it stands, and turn it into one block that looks like a small copy of it.  
-Build a Simple Machine in, and the block becomes an Advanced Machine with its own desktop, terminal and programs.
+Build a Computer in, and the block becomes an Advanced Machine with its own desktop, terminal and programs.
 
 **Custom Mob Engine**  
 Build unique creatures from the ground up.  
@@ -61,7 +62,7 @@ Native support for HTTP requests and WebSocket connections.
 Parse JSON and TXT files directly in-game for real-time data synchronization with external APIs and servers.
 
 **Developer-Friendly Environment**  
-- In-game editor for machine programs, screens, mob programs and shared AIs: drag-and-drop blocks or text, syntax colors, checks as you type, drafts and conflict-safe saving  
+- In-game editor for computer programs, screens, mob programs and shared AIs: drag-and-drop blocks or text, syntax colors, checks as you type, drafts and conflict-safe saving  
 - Browser editor (Monaco) with code completion, a block view and integrated API documentation  
 - Templates included for quick start  
 - `async` / `await` and events instead of busy loops; every script runs within a per-tick instruction budget, so a runaway loop does not freeze the server

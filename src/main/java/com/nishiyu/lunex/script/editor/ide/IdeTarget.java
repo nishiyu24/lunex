@@ -10,7 +10,7 @@ import java.util.Set;
 /**
  * IDE で編集する相手（PI-1）。
  *
- * @param vmId        マシン・モブを指す名前（ブラウザのエディタと同じもの）
+ * @param vmId        コンピューター・モブを指す名前（ブラウザのエディタと同じもの）
  * @param workspace   ワークスペース
  * @param file        はじめに開くファイル（空なら開かない）
  * @param features    使える機能（補完と検査を絞る）

@@ -5,7 +5,7 @@ import com.nishiyu.lunex.common.util.Ownership;
 import com.nishiyu.lunex.machine.compress.AdvancedMachineMenu;
 import com.nishiyu.lunex.machine.compress.ProcessHolder;
 import com.nishiyu.lunex.network.mcnet.IMCNetDevice.IMCNetBlock;
-import com.nishiyu.lunex.script.machine.MachineConsole;
+import com.nishiyu.lunex.script.computer.ComputerConsole;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
@@ -18,8 +18,8 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
-/** AdvancedMachine のブロック。持ち運び・出し入れ・向きは、ふつうの圧縮マシンと同じ。素手で右クリックすると、OS の画面が開く。 */
-public class AdvancedMachineBlock extends CompressedMachineBlock implements IMCNetBlock {
+/** AdvancedMachine のブロック。持ち運び・出し入れ・向きは、ふつうのマシンと同じ。素手で右クリックすると、OS の画面が開く。 */
+public class AdvancedMachineBlock extends MachineBlock implements IMCNetBlock {
 
     public AdvancedMachineBlock(Properties p) {
         super(p);
@@ -36,7 +36,7 @@ public class AdvancedMachineBlock extends CompressedMachineBlock implements IMCN
         return level.isClientSide || type != ModRegistries.ADVANCED_MACHINE_BE.get() ? null : (BlockEntityTicker<T>) (BlockEntityTicker<AdvancedMachineBlockEntity>) AdvancedMachineBlockEntity::tick;
     }
 
-    /** 置いた人が持ち主になる（SimpleMachine と同じ）。 */
+    /** 置いた人が持ち主になる（コンピューターと同じ）。 */
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
@@ -63,7 +63,7 @@ public class AdvancedMachineBlock extends CompressedMachineBlock implements IMCN
             player.sendSystemMessage(h.engine().status());
             return;
         }
-        MachineConsole.grantOnOpen((AdvancedMachineBlockEntity) h, player); // 画面を開いた人は、プログラムをエディタから読み書きできる
+        ComputerConsole.grantOnOpen((AdvancedMachineBlockEntity) h, player); // 画面を開いた人は、プログラムをエディタから読み書きできる
         player.openMenu(new SimpleMenuProvider((id, inventory, p) -> new AdvancedMachineMenu(id, inventory, pos), getName()), pos);
     }
 }

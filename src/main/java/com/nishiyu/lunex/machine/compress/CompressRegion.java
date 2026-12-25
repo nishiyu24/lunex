@@ -2,7 +2,7 @@ package com.nishiyu.lunex.machine.compress;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.LoadedChunks;
 import net.minecraft.core.BlockPos;
@@ -33,11 +33,11 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * 枠: 枠を出した SimpleMachine の背中の側に、1 マス空けて、左右の中央にそろえた 16×16×16（DESIGN_PLAN.md C2）。チャンクの境目とは関わりがなく、
+ * 枠: 枠を出したコンピューターの背中の側に、1 マス空けて、左右の中央にそろえた 16×16×16（DESIGN_PLAN.md C2）。チャンクの境目とは関わりがなく、
  * 4 つのチャンクにまたがることがある。チャンクは別々に保存されるので、保存に付ける物はチャンクごとに分け（{@link #parts}）、入れ替えた結果は
  * まとめて残す（{@link FrameCommit}）。
  *
- * @param frame 枠を出した SimpleMachine。枠の外にあり、圧縮する物に入らない
+ * @param frame 枠を出したコンピューター。枠の外にあり、圧縮する物に入らない
  * @param origin 座標のいちばん小さい角
  */
 public record CompressRegion(BlockPos frame, BlockPos origin, Vec3i size) {
@@ -46,22 +46,22 @@ public record CompressRegion(BlockPos frame, BlockPos origin, Vec3i size) {
     public static final int CELLS = SIZE * SIZE * SIZE;
 
     private static final Vec3i WHOLE = new Vec3i(SIZE, SIZE, SIZE);
-    /** SimpleMachine と枠の間。隣に置いたケーブルや周辺機器が、枠に触れる物として断られないように、空けておく。 */
+    /** コンピューターと枠の間。隣に置いたケーブルや周辺機器が、枠に触れる物として断られないように、空けておく。 */
     private static final int GAP = 1;
 
-    /** @param toward SimpleMachine の背中の向き */
+    /** @param toward Computer の背中の向き */
     public static CompressRegion of(BlockPos frame, Direction toward) {
         Direction right = toward.getClockWise();
         BlockPos a = frame.relative(toward, GAP + 1).relative(right, 1 - SIZE / 2), b = a.relative(toward, SIZE - 1).relative(right, SIZE - 1);
         return new CompressRegion(frame.immutable(), new BlockPos(Math.min(a.getX(), b.getX()), frame.getY(), Math.min(a.getZ(), b.getZ())), WHOLE);
     }
 
-    /** 枠が {@code origin} から始まるようにするには、背中が {@code toward} を向いた SimpleMachine を、どこに置けばよいか。 */
+    /** 枠が {@code origin} から始まるようにするには、背中が {@code toward} を向いたコンピューターを、どこに置けばよいか。 */
     static BlockPos frameFor(BlockPos origin, Direction toward) {
         return origin.subtract(of(BlockPos.ZERO, toward).origin);
     }
 
-    /** 圧縮マシンを置く所: 枠の中で、枠を出した SimpleMachine にいちばん近い所。 */
+    /** マシンを置く所: 枠の中で、枠を出したコンピューターにいちばん近い所。 */
     public BlockPos output() {
         return new BlockPos(Math.clamp(frame.getX(), origin.getX(), origin.getX() + size.getX() - 1), origin.getY(),
                 Math.clamp(frame.getZ(), origin.getZ(), origin.getZ() + size.getZ() - 1));
@@ -160,9 +160,9 @@ public record CompressRegion(BlockPos frame, BlockPos origin, Vec3i size) {
     }
 
     /** 枠の中のコンピューター。一緒に圧縮すると、AdvancedMachine になる。 */
-    public List<SimpleMachineBlockEntity> computers(ServerLevel level) {
-        List<SimpleMachineBlockEntity> out = new ArrayList<>();
-        for (BlockEntity be : blockEntities(level)) if (be instanceof SimpleMachineBlockEntity m && be.getType() == ModRegistries.SIMPLE_MACHINE_BE.get()) out.add(m);
+    public List<ComputerBlockEntity> computers(ServerLevel level) {
+        List<ComputerBlockEntity> out = new ArrayList<>();
+        for (BlockEntity be : blockEntities(level)) if (be instanceof ComputerBlockEntity m && be.getType() == ModRegistries.COMPUTER_BE.get()) out.add(m);
         return out;
     }
 
@@ -239,7 +239,7 @@ public record CompressRegion(BlockPos frame, BlockPos origin, Vec3i size) {
             if (probe.getMasterPos() != null) return CompressText.MAINFRAME_PROBE.with(where(p));
             return ProbePort.of(probe).facing(this) == null ? CompressText.PROBE_INSIDE.with(where(p)) : null;
         }
-        if (be instanceof SimpleMachineBlockEntity m && be.getType() == ModRegistries.SIMPLE_MACHINE_BE.get())
+        if (be instanceof ComputerBlockEntity m && be.getType() == ModRegistries.COMPUTER_BE.get())
             return m.isMainframeMaster || m.getMasterPos() != null ? CompressText.MAINFRAME.with(where(p)) : null;
         return BuiltInRegistries.BLOCK.getKey(s.getBlock()).getNamespace().equals(Lunex.MODID) ? CompressText.OURS.with(s.getBlock().getName(), where(p)) : null;
     }

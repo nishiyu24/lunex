@@ -53,7 +53,7 @@ public class ChunkLoadRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
 
-        // 破壊時に消すための最低限の処理（表示ONになっているマシンのブロックが消滅したらリストから除外）
+        // 破壊時に消すための最低限の処理（表示ONになっているコンピューターのブロックが消滅したらリストから除外）
         activeRenderers.entrySet().removeIf(entry -> mc.level.getBlockEntity(entry.getKey()) == null);
 
         // 上記の除外処理でリストが空になった場合は描画をスキップ

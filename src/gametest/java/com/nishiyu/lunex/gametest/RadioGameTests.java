@@ -5,11 +5,11 @@ import com.nishiyu.lunex.bio.entity.BioMobGenerator;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.bio.entity.ModBehaviors;
 import com.nishiyu.lunex.bio.entity.grid.GridMath.GridDirection;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.script.Radio;
-import com.nishiyu.lunex.script.machine.MachineHost;
+import com.nishiyu.lunex.script.computer.ComputerHost;
 import com.nishiyu.lunex.script.mob.MobHost;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,7 +29,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 無線（PH-4）を、本物のマシンとモブで確かめる。上限と合言葉の規則は単体試験（{@code RadioTest}）。
+ * 無線（PH-4）を、本物のコンピューターとモブで確かめる。上限と合言葉の規則は単体試験（{@code RadioTest}）。
  * 合言葉は試験ごとに変える（並んで動くほかの試験に届かないように）。
  */
 @GameTestHolder(Lunex.MODID)
@@ -37,21 +37,21 @@ import java.util.UUID;
 public class RadioGameTests {
 
     private static final String TEMPLATE = "grid_floor";
-    private static final BlockPos MACHINE = new BlockPos(1, 2, 5);
+    private static final BlockPos COMPUTER = new BlockPos(1, 2, 5);
     private static final BlockPos MOB = new BlockPos(3, 2, 3);
 
     // ==========================================
     // 準備
     // ==========================================
 
-    private static MachineHost machine(GameTestHelper helper, BlockPos pos, String code) {
-        helper.setBlock(pos, ModRegistries.SIMPLE_MACHINE.get());
-        SimpleMachineBlockEntity m = (SimpleMachineBlockEntity) helper.getBlockEntity(pos);
+    private static ComputerHost computer(GameTestHelper helper, BlockPos pos, String code) {
+        helper.setBlock(pos, ModRegistries.COMPUTER.get());
+        ComputerBlockEntity m = (ComputerBlockEntity) helper.getBlockEntity(pos);
         String ws = GameTestArena.workspace(helper, "gt_radio_");
         m.getCore().setWorkspaceId(ws);
         m.getCore().setProgramName("startup.cs");
         ProgramSync.save(ws, "startup.cs", code, null);
-        MachineHost h = m.getCore().script();
+        ComputerHost h = m.getCore().script();
         helper.assertTrue(h.start(""), "起動した: " + h.log());
         return h;
     }
@@ -87,8 +87,8 @@ public class RadioGameTests {
 
     @GameTest(template = TEMPLATE, timeoutTicks = 300)
     public static void aMinerReportsToAMachineAndObeysIt(GameTestHelper helper) {
-        MachineHost h = machine(helper, MACHINE, """
-                public class Program : MachineScript {
+        ComputerHost h = computer(helper, COMPUTER, """
+                public class Program : ComputerScript {
                     public override void Main() {
                         Radio.Listen("mine-1");
                         RadioReceived += (channel, data) => {
@@ -130,7 +130,7 @@ public class RadioGameTests {
                 told[0] = true;
                 helper.assertTrue(h.execute("Radio.Send(\"mine-1\", \"stop\")"), "端末から送る: " + h.log());
             }
-            helper.assertTrue(count(h.log(), "mine-1: stopped") == 1, "マシンの指示で止まる: " + h.log());
+            helper.assertTrue(count(h.log(), "mine-1: stopped") == 1, "コンピューターの指示で止まる: " + h.log());
             helper.assertTrue(count(h.log(), "mine-1: stop") == 1, "自分の送ったものは自分に届かない: " + h.log());
             mob.discard();
         });
@@ -151,8 +151,8 @@ public class RadioGameTests {
                     }
                 }
                 """.formatted(ch));
-        MachineHost h = machine(helper, MACHINE, """
-                public class Program : MachineScript {
+        ComputerHost h = computer(helper, COMPUTER, """
+                public class Program : ComputerScript {
                     int now = 0;
                     public override void Main() {
                         Radio.Listen("%s");
@@ -180,13 +180,13 @@ public class RadioGameTests {
     public static void rangeIsMeasuredFromTheMachineAndTheMob(GameTestHelper helper) {
         String ch = "range-" + UUID.randomUUID();
         String body = "Radio.Listen(\"" + ch + "\");\n        RadioReceived += (channel, data) => { Console.WriteLine(\"got \" + data); };\n";
-        MachineHost h = machine(helper, MACHINE, "public class Program : MachineScript {\n    public override void Main() {\n        " + body + "    }\n}\n");
+        ComputerHost h = computer(helper, COMPUTER, "public class Program : ComputerScript {\n    public override void Main() {\n        " + body + "    }\n}\n");
         CustomBioMobEntity mob = mob(helper, "public class Program : MobScript {\n    public override async Task Main(Mob mob) {\n        " + body + "    }\n}\n");
         MobHost mh = mob.script();
         Object level = helper.getLevel();
         Object nether = helper.getLevel().getServer().getLevel(Level.NETHER);
         helper.runAfterDelay(5, () -> {
-            Vec3 m = Vec3.atCenterOf(helper.absolutePos(MACHINE));
+            Vec3 m = Vec3.atCenterOf(helper.absolutePos(COMPUTER));
             Vec3 b = mob.position();
             Radio radio = Radio.server();
             radio.send(new Fake(level, m.add(0, 63.9, 0)), ch, "machine in");
@@ -196,7 +196,7 @@ public class RadioGameTests {
             radio.send(new Fake(nether, m), ch, "nether");
         });
         helper.runAfterDelay(10, () -> {
-            helper.assertTrue(count(h.log(), "got machine in") == 1 && count(h.log(), "got machine out") == 0, "マシン: " + h.log());
+            helper.assertTrue(count(h.log(), "got machine in") == 1 && count(h.log(), "got machine out") == 0, "コンピューター: " + h.log());
             helper.assertTrue(count(mh.log(), "got mob in") == 1 && count(mh.log(), "got mob out") == 0, "モブ: " + mh.log());
             helper.assertTrue(count(h.log(), "nether") == 0 && count(mh.log(), "nether") == 0, "別のディメンション");
             mob.discard();
@@ -212,18 +212,18 @@ public class RadioGameTests {
     public static void listeningSurvivesSavingAndLoading(GameTestHelper helper) {
         String ch = "save-" + UUID.randomUUID();
         String body = "Radio.Listen(\"" + ch + "\");\n        Console.WriteLine(\"started\");\n        RadioReceived += (channel, data) => { Console.WriteLine(\"got \" + data); };\n";
-        MachineHost h = machine(helper, MACHINE, "public class Program : MachineScript {\n    public override void Main() {\n        " + body + "    }\n}\n");
+        ComputerHost h = computer(helper, COMPUTER, "public class Program : ComputerScript {\n    public override void Main() {\n        " + body + "    }\n}\n");
         CustomBioMobEntity mob = mob(helper, "public class Program : MobScript {\n    public override async Task Main(Mob mob) {\n        " + body + "    }\n}\n");
         var registries = helper.getLevel().registryAccess();
-        MachineHost[] second = {null};
+        ComputerHost[] second = {null};
         CustomBioMobEntity[] copy = {null};
         helper.runAfterDelay(5, () -> {
-            CompoundTag saved = h.machine().saveWithFullMetadata(registries);
+            CompoundTag saved = h.computer().saveWithFullMetadata(registries);
             CompoundTag savedMob = mob.saveWithoutId(new CompoundTag());
-            helper.setBlock(MACHINE, Blocks.AIR);
+            helper.setBlock(COMPUTER, Blocks.AIR);
             mob.discard();
-            helper.setBlock(MACHINE, ModRegistries.SIMPLE_MACHINE.get());
-            SimpleMachineBlockEntity fresh = (SimpleMachineBlockEntity) helper.getBlockEntity(MACHINE);
+            helper.setBlock(COMPUTER, ModRegistries.COMPUTER.get());
+            ComputerBlockEntity fresh = (ComputerBlockEntity) helper.getBlockEntity(COMPUTER);
             fresh.loadWithComponents(saved, registries);
             second[0] = fresh.getCore().script();
             copy[0] = ModRegistries.CUSTOM_BIO_MOB.get().create(helper.getLevel());
@@ -235,7 +235,7 @@ public class RadioGameTests {
             Radio.server().send(new Fake(helper.getLevel(), copy[0].position()), ch, "after");
         });
         helper.runAfterDelay(16, () -> {
-            helper.assertTrue(count(second[0].log(), "got after") == 1, "マシンは聞き続ける: " + second[0].log());
+            helper.assertTrue(count(second[0].log(), "got after") == 1, "コンピューターは聞き続ける: " + second[0].log());
             helper.assertTrue(count(copy[0].script().log(), "got after") == 1, "モブも聞き続ける: " + copy[0].script().log());
             helper.assertTrue(count(second[0].log(), "started") == 0 && count(copy[0].script().log(), "started") == 0, "Main はやり直さない");
             copy[0].discard();
@@ -246,8 +246,8 @@ public class RadioGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 100)
     public static void sendingTooMuchIsRefusedAndTooLongIsAnError(GameTestHelper helper) {
         String ch = "much-" + UUID.randomUUID();
-        MachineHost to = machine(helper, MACHINE, """
-                public class Program : MachineScript {
+        ComputerHost to = computer(helper, COMPUTER, """
+                public class Program : ComputerScript {
                     int n = 0;
                     public override void Main() {
                         Radio.Listen("%s");
@@ -258,8 +258,8 @@ public class RadioGameTests {
                     }
                 }
                 """.formatted(ch));
-        MachineHost from = machine(helper, new BlockPos(5, 2, 5), """
-                public class Program : MachineScript {
+        ComputerHost from = computer(helper, new BlockPos(5, 2, 5), """
+                public class Program : ComputerScript {
                     public override void Main() {
                         sendLater();
                     }

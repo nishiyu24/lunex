@@ -1,4 +1,4 @@
-package com.nishiyu.lunex.script.machine;
+package com.nishiyu.lunex.script.computer;
 
 import com.nishiyu.lunex.common.Config;
 
@@ -83,7 +83,7 @@ final class HttpRequests {
     }
 
     private static Map<String, Object> failed(String error) {
-        return MachineNatives.response(false, 0, "", error);
+        return ComputerNatives.response(false, 0, "", error);
     }
 
     /** つながない理由。つないでよければ null。 */
@@ -119,7 +119,7 @@ final class HttpRequests {
         try (InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
             if (is != null) text = new String(is.readNBytes(MAX_BODY), StandardCharsets.UTF_8);
         }
-        return MachineNatives.response(code < 400, code, text, code < 400 ? "" : "HTTP " + code);
+        return ComputerNatives.response(code < 400, code, text, code < 400 ? "" : "HTTP " + code);
     }
 
     private static boolean isRedirect(int code) {

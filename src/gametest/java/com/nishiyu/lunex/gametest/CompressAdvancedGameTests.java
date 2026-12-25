@@ -3,7 +3,7 @@ package com.nishiyu.lunex.gametest;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.AdvancedMachineBlockEntity;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.Ownership;
 import com.nishiyu.lunex.gametest.compress.CompressDemo;
@@ -11,7 +11,6 @@ import com.nishiyu.lunex.gametest.compress.CompressSamples;
 import com.nishiyu.lunex.machine.compress.AdvancedMachineMenu;
 import com.nishiyu.lunex.machine.compress.CompressBench;
 import com.nishiyu.lunex.machine.compress.CompressRegion;
-import com.nishiyu.lunex.machine.compress.CompressStates;
 import com.nishiyu.lunex.machine.compress.CompressText;
 import com.nishiyu.lunex.machine.compress.FlowKey;
 import com.nishiyu.lunex.machine.compress.MachineProcess;
@@ -20,17 +19,19 @@ import com.nishiyu.lunex.machine.compress.ProcessEngine;
 import com.nishiyu.lunex.machine.compress.ProcessHolder;
 import com.nishiyu.lunex.machine.compress.TrialBubble;
 import com.nishiyu.lunex.machine.menu.MachineMenus.ProbeMenu;
-import com.nishiyu.lunex.machine.menu.MachineMenus.SimpleMachineMenu;
+import com.nishiyu.lunex.machine.os.ComputerMenu;
+import com.nishiyu.lunex.machine.os.OsStates;
 import com.nishiyu.lunex.network.ClientOperations.Target;
 import com.nishiyu.lunex.network.ProgramSync;
-import com.nishiyu.lunex.network.packet.c2s.CompressC2SPackets.CompressActionC2SPacket;
-import com.nishiyu.lunex.script.machine.MachineHost;
+import com.nishiyu.lunex.network.packet.c2s.OsC2SPackets.OsActionC2SPacket;
+import com.nishiyu.lunex.script.computer.ComputerHost;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -50,6 +51,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -58,7 +60,7 @@ import static com.nishiyu.lunex.gametest.CompressGameTests.none;
 import static com.nishiyu.lunex.gametest.CompressGameTests.sample;
 
 /**
- * Probe を出入口に、SimpleMachine を圧縮の道具に使うことと、SimpleMachine を組み込んで圧縮した AdvancedMachine（DESIGN_PLAN.md C）。
+ * Probe を出入口に、コンピューターを圧縮の道具に使うことと、コンピューターを組み込んで圧縮した AdvancedMachine（DESIGN_PLAN.md C）。
  * 機械は、砂 1 個・水 100 mB・2,000 FE から粘土玉 1 個を作る見本（{@code power}）を使う。
  */
 @GameTestHolder(Lunex.MODID)
@@ -70,7 +72,7 @@ public class CompressAdvancedGameTests {
 
     /** 毎 tick 数える。 */
     private static final String COUNTER = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 public override void Main() {
                     int n = 0;
                     Tick += () => {
@@ -85,11 +87,11 @@ public class CompressAdvancedGameTests {
     // 準備
     // ==========================================
 
-    /** 見本の枠の中に、プログラムを入れた SimpleMachine を置く。 */
-    private static SimpleMachineBlockEntity builtIn(GameTestHelper helper, CompressBench f, String code) {
+    /** 見本の枠の中に、プログラムを入れたコンピューターを置く。 */
+    private static ComputerBlockEntity builtIn(GameTestHelper helper, CompressBench f, String code) {
         BlockPos p = f.region().at(8, 1, 8);
-        helper.getLevel().setBlockAndUpdate(p, ModRegistries.SIMPLE_MACHINE.get().defaultBlockState());
-        SimpleMachineBlockEntity m = (SimpleMachineBlockEntity) helper.getLevel().getBlockEntity(p);
+        helper.getLevel().setBlockAndUpdate(p, ModRegistries.COMPUTER.get().defaultBlockState());
+        ComputerBlockEntity m = (ComputerBlockEntity) helper.getLevel().getBlockEntity(p);
         String ws = GameTestArena.workspace(helper, "gt_cm_");
         m.getCore().setWorkspaceId(ws);
         m.setProgramName("startup.cs");
@@ -126,42 +128,42 @@ public class CompressAdvancedGameTests {
         if (power != null) power.receiveEnergy(100_000, false);
     }
 
-    private static int number(MachineHost h) {
+    private static int number(ComputerHost h) {
         return h.log().stream().filter(l -> l.contains("n ")).map(l -> l.replaceAll(".*\\bn (\\d+).*", "$1")).filter(l -> l.matches("\\d+")).mapToInt(Integer::parseInt).max().orElse(-1);
     }
 
-    private static boolean logged(MachineHost h, String text) {
+    private static boolean logged(ComputerHost h, String text) {
         return h.log().stream().anyMatch(l -> l.contains(text));
     }
 
     /** 画面から押したのと同じパケットを送る。 */
-    private static void press(TestPlayer p, Target target, String action, String value) {
-        p.send(new CompressActionC2SPacket(p.player.containerMenu.containerId, target, action, value));
+    static void press(TestPlayer p, Target target, String action, String value) {
+        p.send(new OsActionC2SPacket(p.player.containerMenu.containerId, target, action, value));
     }
 
-    /** シンプルマシンの画面の横の欄。 */
-    private static void bench(TestPlayer p, String action) {
+    /** コンピューターの OS の、シミュレーションのタブ。 */
+    static void bench(TestPlayer p, String action) {
         press(p, Target.COMPRESS, action, "");
     }
 
-    /** OS。 */
+    /** アドバンスドマシンの OS。プログラム・設定・端末は、コンピューターの OS と同じ操作。 */
     private static void os(TestPlayer p, String action, String value) {
-        press(p, Target.ADVANCED, action, value);
+        press(p, Set.of("name", "boot", "start", "stop", "edit", "line").contains(action) ? Target.OS : Target.ADVANCED, action, value);
     }
 
-    /** 横の欄に出ている文。 */
-    private static List<Component> texts(CompoundTag shown) {
+    /** シミュレーションのタブに出ている文。 */
+    static List<Component> texts(CompoundTag shown) {
         return shown.getList("Text", Tag.TAG_STRING).stream().map(t -> CompressText.unpack(t.getAsString())).toList();
     }
 
-    private static CompoundTag shown(GameTestHelper helper, TestPlayer p) {
-        CompoundTag t = CompressStates.state(p.player);
+    static CompoundTag shown(GameTestHelper helper, TestPlayer p) {
+        CompoundTag t = p.player.containerMenu instanceof OsStates.Source os ? os.state(p.player) : null;
         helper.assertTrue(t != null, "見せる内容がある: " + p.player.containerMenu);
         return t;
     }
 
     // ==========================================
-    // Probe と SimpleMachine
+    // Probe と Computer
     // ==========================================
 
     /** 枠の面の Probe は、手の物を見本にし、スニークと素手で入力と出力が替わる。元の画面も開く。枠の外の Probe は、いつもどおり。 */
@@ -192,46 +194,54 @@ public class CompressAdvancedGameTests {
         hold.accept(ItemStack.EMPTY);
         player.use(face);
         helper.assertTrue(player.player.containerMenu instanceof ProbeMenu, "素手なら、元の画面が開く: " + player.player.containerMenu);
-        helper.assertValueEqual(shown(helper, player).getList("Samples", Tag.TAG_COMPOUND).size(), 2, "横の欄に、見本が出る");
-        press(player, Target.PORT, "add", "minecraft:iron_ingot");
-        helper.assertValueEqual(port.samples().get(FlowKey.of(Items.IRON_INGOT)), 3, "欄から増やす");
-        press(player, Target.PORT, "remove", "minecraft:lava");
-        helper.assertValueEqual(port.samples().size(), 1, "欄から消す");
-        press(player, Target.PORT, "mode", "");
-        helper.assertTrue(!port.isInput(), "欄から出力にする");
         player.player.closeContainer();
-        press(player, Target.PORT, "mode", "");
+        // コンピューターの、出入口の一覧
+        player.moveTo(level, f.pos().south(2).getCenter());
+        player.use(f.pos());
+        ListTag ports = shown(helper, player).getList("Ports", Tag.TAG_COMPOUND);
+        String at = String.valueOf(face.asLong());
+        helper.assertTrue(ports.size() == 1 && ports.getCompound(0).getString("Pos").equals(at) && ports.getCompound(0).getList("Samples", Tag.TAG_COMPOUND).size() == 2, "一覧に、出入口と見本が出る: " + ports);
+        press(player, Target.PORT, "add", at + " minecraft:iron_ingot");
+        helper.assertValueEqual(port.samples().get(FlowKey.of(Items.IRON_INGOT)), 3, "一覧から増やす");
+        press(player, Target.PORT, "remove", at + " minecraft:lava");
+        helper.assertValueEqual(port.samples().size(), 1, "一覧から消す");
+        press(player, Target.PORT, "mode", String.valueOf(inside.asLong()));
+        helper.assertTrue(port.isInput() && other.isInput(), "枠の面にない場所は、変えられない");
+        press(player, Target.PORT, "mode", at);
+        helper.assertTrue(!port.isInput(), "一覧から出力にする");
+        player.player.closeContainer();
+        press(player, Target.PORT, "mode", at);
         helper.assertTrue(!port.isInput(), "閉じた後は効かない");
+        player.moveTo(level, r.at(13, 1, 10).getCenter());
         player.player.setShiftKeyDown(true);
         player.use(face);
         player.player.setShiftKeyDown(false);
         helper.assertTrue(port.isInput() && player.player.containerMenu == player.player.inventoryMenu, "スニークと素手で、入力に戻る");
 
-        // 非公開の SimpleMachine の枠は、ほかの人には変えられない
-        f.machine().getPersistentData().putUUID("OwnerUUID", java.util.UUID.randomUUID());
-        f.machine().getPersistentData().putBoolean("IsPrivateMode", true);
+        // 非公開のコンピューターの枠は、ほかの人には変えられない
+        f.computer().getPersistentData().putUUID("OwnerUUID", java.util.UUID.randomUUID());
+        f.computer().getPersistentData().putBoolean("IsPrivateMode", true);
         hold.accept(new ItemStack(Items.GOLD_INGOT));
         player.use(face);
         helper.assertTrue(!port.samples().containsKey(FlowKey.of(Items.GOLD_INGOT)), "ほかの人の枠の見本は変えられない");
-        f.machine().getPersistentData().putBoolean("IsPrivateMode", false);
+        f.computer().getPersistentData().putBoolean("IsPrivateMode", false);
 
         none(helper, f.show(false), "枠をしまう");
         player.use(face);
         helper.assertTrue(!port.samples().containsKey(FlowKey.of(Items.GOLD_INGOT)) && player.player.containerMenu instanceof ProbeMenu, "枠がなければ、いつもの Probe");
-        helper.assertTrue(CompressStates.state(player.player) == null, "横の欄も出ない");
         helper.succeed();
     }
 
-    /** SimpleMachine の元の画面の横の欄だけで、枠を出してから元に戻すまでができる。 */
+    /** コンピューターの OS のシミュレーションのタブだけで、枠を出してから元に戻すまでができる。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 6000)
-    public static void theSimpleMachineScreenDrivesTheTrial(GameTestHelper helper) {
+    public static void theComputerScreenDrivesTheTrial(GameTestHelper helper) {
         CompressBench f = CompressGameTests.frame(helper);
         ServerLevel level = helper.getLevel();
         BlockPos mp = f.region().output();
         none(helper, f.show(false), "枠をしまう");
         TestPlayer player = TestPlayer.join(helper, f.pos().south(2).getCenter());
         player.use(f.pos());
-        helper.assertTrue(player.player.containerMenu.getClass() == SimpleMachineMenu.class, "元の画面: " + player.player.containerMenu);
+        helper.assertTrue(player.player.containerMenu.getClass() == ComputerMenu.class, "OS が開く: " + player.player.containerMenu);
         helper.assertTrue(!shown(helper, player).getBoolean("Shown"), "枠は、押すまで出ない");
         bench(player, "start");
         helper.assertTrue(!f.running() && CompressGameTests.says(texts(shown(helper, player)), CompressText.SHOW_FIRST), "先に枠を出す: " + shown(helper, player));
@@ -244,15 +254,15 @@ public class CompressAdvancedGameTests {
         bench(player, "slow");
         helper.assertValueEqual(f.speed(), 1, "等速");
         bench(player, "fast");
-        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(shown(helper, player).getBoolean("Ready"), "測れる"))
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(shown(helper, player).getString("Phase").equals("READY"), "測れる"))
                 .thenExecute(() -> {
                     bench(player, "compress");
-                    helper.assertTrue(level.getBlockState(mp).is(ModRegistries.COMPRESSED_MACHINE.get()), "コンピューターがなければ、ふつうの圧縮マシン: " + level.getBlockState(mp));
+                    helper.assertTrue(level.getBlockState(mp).is(ModRegistries.MACHINE.get()), "コンピューターがなければ、ふつうのマシン: " + level.getBlockState(mp));
                     bench(player, "undo");
                     helper.assertTrue(level.getBlockState(f.region().at(1, 2, 1)).is(CompressDemo.WASHER.get()), "元に戻る");
                     // 使えない人の操作は効かない
-                    f.machine().getPersistentData().putUUID("OwnerUUID", java.util.UUID.randomUUID());
-                    f.machine().getPersistentData().putBoolean("IsPrivateMode", true);
+                    f.computer().getPersistentData().putUUID("OwnerUUID", java.util.UUID.randomUUID());
+                    f.computer().getPersistentData().putBoolean("IsPrivateMode", true);
                     bench(player, "start");
                     helper.assertTrue(!f.running(), "非公開にされたら、開いたままの画面からも動かせない");
                 })
@@ -263,17 +273,17 @@ public class CompressAdvancedGameTests {
     // AdvancedMachine
     // ==========================================
 
-    /** SimpleMachine を組み込むと AdvancedMachine になり、名前とプログラムの続きを引き継ぐ。元に戻すと、今の続きが SimpleMachine に戻る。 */
+    /** コンピューターを組み込むと AdvancedMachine になり、名前とプログラムの続きを引き継ぐ。元に戻すと、今の続きがコンピューターに戻る。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 6000)
     public static void aBuiltInComputerGoesOnInsideTheMachine(GameTestHelper helper) {
         CompressBench f = sample(helper, "power");
         ServerLevel level = helper.getLevel();
         CompressRegion r = f.region();
         BlockPos mp = r.output(), home = r.at(8, 1, 8);
-        SimpleMachineBlockEntity inner = builtIn(helper, f, COUNTER);
-        inner.setMachineLabel("clay");
+        ComputerBlockEntity inner = builtIn(helper, f, COUNTER);
+        inner.setComputerLabel("clay");
         helper.assertTrue(inner.getCore().script().start(""), "起動: " + inner.getCore().script().log());
-        Supplier<MachineHost> host = () -> ((SimpleMachineBlockEntity) level.getBlockEntity(home)).getCore().script();
+        Supplier<ComputerHost> host = () -> ((ComputerBlockEntity) level.getBlockEntity(home)).getCore().script();
         int[] at = new int[2];
         helper.startSequence().thenIdle(30)
                 .thenExecute(() -> {
@@ -299,7 +309,7 @@ public class CompressAdvancedGameTests {
                 .thenExecute(() -> {
                     AdvancedMachineBlockEntity m = machine(helper, mp);
                     helper.assertValueEqual(CompressGameTests.contents(level, r).size(), 1, "枠の中は、AdvancedMachine だけ");
-                    helper.assertValueEqual(m.getMachineLabel(), "clay", "名前");
+                    helper.assertValueEqual(m.getComputerLabel(), "clay", "名前");
                     int now = number(m.getCore().script());
                     helper.assertTrue(m.getCore().script().isRunning() && now > at[0] && now <= at[0] + 15, "プログラムは、続きから動く: " + at[0] + " → " + now);
                     insert(level, mp, Direction.NORTH, Items.SAND, 2);
@@ -309,14 +319,14 @@ public class CompressAdvancedGameTests {
                 .thenExecute(() -> {
                     AdvancedMachineBlockEntity m = machine(helper, mp);
                     helper.assertValueEqual(m.engine().amount(slot(m.engine(), CLAY)), 2L, "工程も動く");
-                    m.setMachineLabel("renamed");
+                    m.setComputerLabel("renamed");
                     at[1] = number(m.getCore().script());
                     none(helper, f.undo(), "元に戻す");
-                    helper.assertTrue(level.getBlockState(home).is(ModRegistries.SIMPLE_MACHINE.get()), "SimpleMachine に戻る: " + level.getBlockState(home));
+                    helper.assertTrue(level.getBlockState(home).is(ModRegistries.COMPUTER.get()), "Computer に戻る: " + level.getBlockState(home));
                 })
                 .thenIdle(10)
                 .thenExecute(() -> {
-                    helper.assertValueEqual(((SimpleMachineBlockEntity) level.getBlockEntity(home)).getMachineLabel(), "renamed", "変えた名前も戻る");
+                    helper.assertValueEqual(((ComputerBlockEntity) level.getBlockEntity(home)).getComputerLabel(), "renamed", "変えた名前も戻る");
                     int now = number(host.get());
                     helper.assertTrue(host.get().isRunning() && now > at[1] && now <= at[1] + 15, "圧縮していた間の続きから動く: " + at[1] + " → " + now);
                 })
@@ -388,24 +398,24 @@ public class CompressAdvancedGameTests {
                     os(owner, "redstone", "IGNORE");
                     // 名前・起動するプログラム・端末
                     os(owner, "name", "  Clay Works  ");
-                    helper.assertValueEqual(machine(helper, mp).getMachineLabel(), "Clay Works", "名前");
+                    helper.assertValueEqual(machine(helper, mp).getComputerLabel(), "Clay Works", "名前");
                     os(owner, "boot", "../evil.cs");
                     helper.assertValueEqual(machine(helper, mp).getProgramName(), "startup.cs", "使えない名前は受けない");
-                    MachineHost h = machine(helper, mp).getCore().script();
+                    ComputerHost h = machine(helper, mp).getCore().script();
                     os(owner, "start", "startup.cs");
                     helper.assertTrue(h.isRunning(), "起動: " + h.log());
                     os(owner, "line", "1 + 2");
                     os(owner, "line", "/assemble");
-                    helper.assertTrue(logged(h, "Unknown command"), "メインフレームにはならない: " + h.log());
+                    helper.assertTrue(logged(h, CompressText.CMD_UNKNOWN.key()), "メインフレームにはならない: " + h.log());
                 })
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    MachineHost h = machine(helper, mp).getCore().script();
+                    ComputerHost h = machine(helper, mp).getCore().script();
                     os(owner, "stop", "");
                     helper.assertTrue(!h.isRunning() && h.log().stream().anyMatch(l -> l.strip().endsWith("3")), "端末の 1 行も動く: " + h.log());
                     // ほかの人
                     int menu = owner.player.containerMenu.containerId;
-                    other.send(new CompressActionC2SPacket(menu, Target.ADVANCED, "off", ""));
+                    other.send(new OsActionC2SPacket(menu, Target.ADVANCED, "off", ""));
                     helper.assertTrue(engine.get().isOn(), "画面を開いていない人の操作は効かない");
                     other.use(mp);
                     os(other, "off", "");
@@ -473,8 +483,8 @@ public class CompressAdvancedGameTests {
         ServerLevel level = helper.getLevel();
         BlockPos mp = f.region().output();
         ChunkPos c = new ChunkPos(mp);
-        SimpleMachineBlockEntity inner = builtIn(helper, f, """
-                public class Program : MachineScript {
+        ComputerBlockEntity inner = builtIn(helper, f, """
+                public class Program : ComputerScript {
                     public override void Main() {
                         int made = 0;
                         ProcessFinished += times => {
@@ -495,12 +505,12 @@ public class CompressAdvancedGameTests {
         helper.onEachTick(() -> {
             if (on[0] && level.isLoaded(mp) && level.getBlockEntity(mp) instanceof ProcessHolder) feed(level, mp);
         });
-        Supplier<MachineHost> host = () -> machine(helper, mp).getCore().script();
+        Supplier<ComputerHost> host = () -> machine(helper, mp).getCore().script();
         long[] at = new long[1];
         inner.getCore().script().execute("Process.GetState()");
         helper.startSequence().thenIdle(3)
                 .thenExecute(() -> {
-                    helper.assertTrue(logged(inner.getCore().script(), "only works on an Advanced Machine"), "SimpleMachine では使えない: " + inner.getCore().script().log());
+                    helper.assertTrue(logged(inner.getCore().script(), "only works on an Advanced Machine"), "Computer では使えない: " + inner.getCore().script().log());
                     none(helper, f.start(), "始める");
                 })
                 .thenWaitUntil(() -> helper.assertTrue(f.result() != null && f.result().exact(), "くり返しを見つける: " + f.message()))
@@ -516,7 +526,7 @@ public class CompressAdvancedGameTests {
                     helper.assertTrue(logged(host.get(), "made 3 state Running left 1") && logged(host.get(), "made 4 state Stopped left -1"), "残りの回数と様子: " + host.get().log());
                     ProcessEngine e = machine(helper, mp).engine();
                     helper.assertTrue(e.face(slot(e, SAND), Direction.UP) && e.face(slot(e, CLAY), e.front()) && e.limit(slot(e, CLAY)) == 50 && e.auto(slot(e, CLAY)), "面・量・自動の設定が効く");
-                    helper.assertValueEqual(e.front(), Direction.SOUTH, "正面は、SimpleMachine のあった側");
+                    helper.assertValueEqual(e.front(), Direction.SOUTH, "正面は、コンピューターのあった側");
                 })
                 .thenWaitUntil(() -> helper.assertTrue(logged(host.get(), "made 6"), "イベントの中から、また動かせる: " + host.get().log()))
                 .thenExecute(() -> {
@@ -548,8 +558,8 @@ public class CompressAdvancedGameTests {
         ServerLevel level = helper.getLevel();
         CompressRegion r = f.region();
         BlockPos mp = r.output(), to = r.at(4, 3, 9);
-        SimpleMachineBlockEntity inner = builtIn(helper, f, COUNTER);
-        inner.setMachineLabel("clay");
+        ComputerBlockEntity inner = builtIn(helper, f, COUNTER);
+        inner.setComputerLabel("clay");
         String ws = inner.getCore().getWorkspaceId();
         compress(helper, f)
                 .thenExecute(() -> {
@@ -563,11 +573,11 @@ public class CompressAdvancedGameTests {
                 .thenExecute(() -> {
                     CompressGameTests.carry(helper, mp, to);
                     AdvancedMachineBlockEntity m = machine(helper, to);
-                    helper.assertTrue(m.getMachineLabel().equals("clay") && ws.equals(m.getCore().getWorkspaceId()), "名前とプログラムの場所: " + m.getMachineLabel());
+                    helper.assertTrue(m.getComputerLabel().equals("clay") && ws.equals(m.getCore().getWorkspaceId()), "名前とプログラムの場所: " + m.getComputerLabel());
                     helper.assertTrue(m.engine().limit(slot(m.engine(), CLAY)) == 7 && m.engine().auto(slot(m.engine(), SAND)), "設定");
                     helper.assertTrue(m.getCore().script().start(""), "プログラムも動く: " + m.getCore().script().log());
                     none(helper, f.undo(), "どこに置いても、枠の中なら戻せる");
-                    helper.assertTrue(level.getBlockEntity(r.at(8, 1, 8)) instanceof SimpleMachineBlockEntity s && s.getMachineLabel().equals("clay"), "SimpleMachine に戻る");
+                    helper.assertTrue(level.getBlockEntity(r.at(8, 1, 8)) instanceof ComputerBlockEntity s && s.getComputerLabel().equals("clay"), "Computer に戻る");
                     r.entities(level).forEach(net.minecraft.world.entity.Entity::discard);
                 })
                 .thenSucceed();

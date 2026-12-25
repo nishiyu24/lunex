@@ -22,7 +22,7 @@ import com.nishiyu.lunex.machine.menu.MainframeOverviewScreen;
 import com.nishiyu.lunex.machine.menu.PortableScreenScreen;
 import com.nishiyu.lunex.machine.menu.PrinterScreen;
 import com.nishiyu.lunex.machine.menu.ProbeScreen;
-import com.nishiyu.lunex.machine.menu.SimpleMachineScreen;
+import com.nishiyu.lunex.machine.client.os.ComputerScreen;
 import com.nishiyu.lunex.bio.menu.bioentity.BioEntitySettingsScreen;
 import com.nishiyu.lunex.bio.menu.bioprinter.BioPrinterScreen;
 import com.nishiyu.lunex.network.web.LocalWebServer;
@@ -65,7 +65,7 @@ public class ClientModEvents {
             MainframeUIRegistry.register(ModRegistries.PROBE_BLOCK.get(), ProbeUIExtension::new);
             MainframeUIRegistry.register(ModRegistries.SCREEN_BLOCK.get(), ScreenUIExtension::new);
             MainframeUIRegistry.register(ModRegistries.DATABASE_BLOCK.get(), DatabaseUIExtension::new);
-            MainframeUIRegistry.register(ModRegistries.SIMPLE_MACHINE.get(), MachineUIExtension::new);
+            MainframeUIRegistry.register(ModRegistries.COMPUTER.get(), MachineUIExtension::new);
             MainframeUIRegistry.register(net.minecraft.world.level.block.Blocks.CRAFTER, CrafterUIExtension::new);
             MainframeUIRegistry.register(net.minecraft.world.level.block.Blocks.FURNACE, FurnaceUIExtension::new);
         });
@@ -73,7 +73,7 @@ public class ClientModEvents {
 
     @SubscribeEvent
     public static void registerScreens(RegisterMenuScreensEvent event) {
-        event.register(ModRegistries.SIMPLE_MACHINE_MENU.get(), SimpleMachineScreen::new);
+        event.register(ModRegistries.COMPUTER_MENU.get(), ComputerScreen::new);
         event.register(ModRegistries.PROBE_MENU.get(), ProbeScreen::new);
         event.register(ModRegistries.PORTABLE_SCREEN_MENU.get(), PortableScreenScreen::new);
         event.register(ModRegistries.PRINTER_MENU.get(), PrinterScreen::new);
@@ -94,7 +94,7 @@ public class ClientModEvents {
         event.registerBlockEntityRenderer(ModRegistries.ROUTER_BE.get(), MachineFrameRenderer::new);
         event.registerBlockEntityRenderer(ModRegistries.MACHINE_FRAME_BE.get(), MachineFrameRenderer::new);
         event.registerBlockEntityRenderer(ModRegistries.MAINFRAME_ADAPTER_BE.get(), MachineFrameRenderer::new);
-        event.registerBlockEntityRenderer(ModRegistries.SIMPLE_MACHINE_BE.get(), MachineFrameRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistries.COMPUTER_BE.get(), MachineFrameRenderer::new);
 
         event.registerEntityRenderer(ModRegistries.CUSTOM_BIO_MOB.get(), CustomBioMobRenderer::new);
     }

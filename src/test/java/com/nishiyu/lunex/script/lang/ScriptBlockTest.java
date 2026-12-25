@@ -111,7 +111,7 @@ class ScriptBlockTest {
     @Test
     void everyStatementExpressionAndCommentOfTheDocExamplesAppearsInBlocks() throws Exception {
         String extra = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     // 先頭のコメント
                     const int LIMIT = /* 上限 */ 3;
 
@@ -192,7 +192,7 @@ class ScriptBlockTest {
         // 補助クラスを使う例は、ほかのファイルの名前も解決の表に入るので除く（ブロックは 1 ファイルずつ）
         for (ScriptTestSupport.DocExample ex : ScriptTestSupport.docExamples()) if (ex.files().isEmpty()) sources.add(ex.code());
         sources.add("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         for (int i = 0; i < 3; i++) {
                             int sq = i * i;
@@ -221,7 +221,7 @@ class ScriptBlockTest {
                 """);
         int checked = 0;
         for (String src : sources) {
-            Declarations decls = src.startsWith("public class Program : MachineScript {\npublic override void Main() {\n    for") ? ScriptRunner.DECLS : LedgerDeclarations.forExample(src);
+            Declarations decls = src.startsWith("public class Program : ComputerScript {\npublic override void Main() {\n    for") ? ScriptRunner.DECLS : LedgerDeclarations.forExample(src);
             LunexScript.Analysis a = LunexScript.analyze(src, decls);
             assertFalse(a.hasErrors(), () -> a.diagnostics().toString());
             BlockTree t = BlockTree.of(a.syntax());
@@ -260,7 +260,7 @@ class ScriptBlockTest {
         assertTrue(checked > 30, "確かめた参照の数 " + checked);
 
         // 範囲の外: for の変数はループの後で使えない、宣言より前も使えない
-        String src = "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(1);\n    for (int i = 0; i < 3; i++) {\n    }\n    int later = 2;\n    Console.WriteLine(later);\n}\n}\n";
+        String src = "public class Program : ComputerScript {\npublic override void Main() {\n    Console.WriteLine(1);\n    for (int i = 0; i < 3; i++) {\n    }\n    int later = 2;\n    Console.WriteLine(later);\n}\n}\n";
         BlockTree t = tree(src);
         Map<Integer, BlockView.Var> badges = new HashMap<>();
         gatherVars(BlockView.build(t, null), badges);
@@ -285,7 +285,7 @@ class ScriptBlockTest {
 
     @Test
     void diagnosticsPointAtTheSameBlockAsInTheText() {
-        String src = "public class Program : MachineScript {\npublic override void Main() {\n    int x = \"a\";\n    Console.WriteLine(undefinedName);\n}\n}\n";
+        String src = "public class Program : ComputerScript {\npublic override void Main() {\n    int x = \"a\";\n    Console.WriteLine(undefinedName);\n}\n}\n";
         LunexScript.Analysis a = LunexScript.analyze(src, ScriptRunner.DECLS);
         BlockTree t = BlockTree.of(a.syntax());
         List<String> kinds = a.diagnostics().stream().map(d -> BlockTree.kindName(t.node(BlockView.nodeOf(t, d)))).toList();
@@ -298,7 +298,7 @@ class ScriptBlockTest {
     @Test
     void viewCarriesTypesCategoriesAndEventBlocks() {
         BlockView.View root = view("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         RedstoneChanged += (side, power) => {
                             Console.WriteLine(power + 1);
@@ -330,7 +330,7 @@ class ScriptBlockTest {
     // ==========================================
 
     private static final String SAMPLE = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 public override void Main() {
                     // 数える
                     int a = 1; // 最初
@@ -355,7 +355,7 @@ class ScriptBlockTest {
         Ast.Block mainBody = (Ast.Block) ((Ast.FunctionDecl) t.program().members().get(0)).body;
         String main = listOf(t, mainBody, "body");
         String first = applyOk(SAMPLE, x -> new BlockEdit.Insert(main, 0, "Console.WriteLine(0);"));
-        assertTrue(first.startsWith("public class Program : MachineScript {\n    public override void Main() {\n        Console.WriteLine(0);\n        // 数える\n        int a = 1; // 最初\n"), first);
+        assertTrue(first.startsWith("public class Program : ComputerScript {\n    public override void Main() {\n        Console.WriteLine(0);\n        // 数える\n        int a = 1; // 最初\n"), first);
         String middle = applyOk(SAMPLE, x -> new BlockEdit.Insert(main, 1, "Console.WriteLine(0);"));
         assertTrue(middle.contains("int a = 1; // 最初\n        Console.WriteLine(0);\n        int b = 2;"), middle);
         String last = applyOk(SAMPLE, x -> new BlockEdit.Insert(main, mainBody.body.size(), "Console.WriteLine(9);"));
@@ -376,11 +376,11 @@ class ScriptBlockTest {
         String members = listOf(t, t.program().classDecl(), "members");
         String top = applyOk(SAMPLE, x -> new BlockEdit.Insert(members, 1, "int helper() {\n    return 1;\n}"));
         assertTrue(top.endsWith("    }\n\n    int helper() {\n        return 1;\n    }\n}\n") || top.endsWith("    }\n    int helper() {\n        return 1;\n    }\n}\n"), top);
-        assertEquals("public class Program : MachineScript {\n    public override void Main() {}\n}\n",
-                applyOk("", x -> new BlockEdit.Insert("0:body", 0, "public class Program : MachineScript {\npublic override void Main() {\n}\n}")));
+        assertEquals("public class Program : ComputerScript {\n    public override void Main() {}\n}\n",
+                applyOk("", x -> new BlockEdit.Insert("0:body", 0, "public class Program : ComputerScript {\npublic override void Main() {\n}\n}")));
         // 複数の文
         String two = applyOk(SAMPLE, x -> new BlockEdit.Insert(main, 0, "a = 0;\nb = 0;"));
-        assertTrue(two.startsWith("public class Program : MachineScript {\n    public override void Main() {\n        a = 0;\n        b = 0;\n"), two);
+        assertTrue(two.startsWith("public class Program : ComputerScript {\n    public override void Main() {\n        a = 0;\n        b = 0;\n"), two);
     }
 
     @Test
@@ -404,13 +404,13 @@ class ScriptBlockTest {
         String intoLoop = applyOk(SAMPLE, x -> new BlockEdit.Move(x.id(find(x, Ast.VarDecl.class, 1)), listOf(t, wBody, "body"), 1));
         assertTrue(intoLoop.contains("while (a < 3) {\n            a++;\n            int b = 2;\n        }"), intoLoop);
         String outOfIf = applyOk(SAMPLE, x -> new BlockEdit.Move(t.id(iff.then), listOf(t, mainBody, "body"), 0));
-        assertTrue(outOfIf.startsWith("public class Program : MachineScript {\n    public override void Main() {\n        Console.WriteLine(a);\n") && outOfIf.contains("if (a < b) {}"), outOfIf);
+        assertTrue(outOfIf.startsWith("public class Program : ComputerScript {\n    public override void Main() {\n        Console.WriteLine(a);\n") && outOfIf.contains("if (a < b) {}"), outOfIf);
         // 同じ位置は何も変えない
         assertEquals(ScriptTestSupport.format(SAMPLE), applyOk(SAMPLE, x -> new BlockEdit.Move(t.id(a), listOf(t, mainBody, "body"), 1)));
         // 自分の中へは動かせない
         assertEquals(BlockEdit.BAD_TARGET, reject(SAMPLE, x -> new BlockEdit.Move(t.id(w), listOf(t, wBody, "body"), 0)));
         // 括弧のない本体の中の文を、同じ本体の外側の if の本体へ（除いた後の文字で囲む）
-        String nested = "public class Program : MachineScript {\npublic override void Main() {\n    if (true) while (false) Console.WriteLine(1);\n}\n}\n";
+        String nested = "public class Program : ComputerScript {\npublic override void Main() {\n    if (true) while (false) Console.WriteLine(1);\n}\n}\n";
         BlockTree nt = tree(nested);
         Ast.If outer = (Ast.If) find(nt, Ast.If.class, 0);
         Ast.While inner = (Ast.While) outer.then;
@@ -420,7 +420,7 @@ class ScriptBlockTest {
 
     @Test
     void replaceKeepsTheStructureAndRejectsCodeThatWouldBreakIt() {
-        String src = "public class Program : MachineScript {\npublic override void Main() {\n    int x = 2 * 3;\n    Console.WriteLine(x);\n}\n}\n";
+        String src = "public class Program : ComputerScript {\npublic override void Main() {\n    int x = 2 * 3;\n    Console.WriteLine(x);\n}\n}\n";
         BlockTree t = tree(src);
         Ast.Binary mul = (Ast.Binary) find(t, Ast.Binary.class, 0);
         // 演算の途中は括弧で囲む（2 * (1 + 2)）
@@ -457,17 +457,17 @@ class ScriptBlockTest {
         assertEquals(BlockEdit.BAD_INDEX, reject(src, x -> new BlockEdit.Insert(body, 5, "x++;")));
         assertEquals(BlockEdit.NOT_STATEMENT, reject(src, x -> new BlockEdit.Delete(t.id(mul))));
         // コメントは置き換えても残る
-        String withComment = "public class Program : MachineScript {\npublic override void Main() {\n    // 前\n    Console.WriteLine(1); // 後\n}\n}\n";
+        String withComment = "public class Program : ComputerScript {\npublic override void Main() {\n    // 前\n    Console.WriteLine(1); // 後\n}\n}\n";
         BlockTree ct = tree(withComment);
         Ast.Stmt only = ((Ast.Block) ((Ast.FunctionDecl) ct.program().members().get(0)).body).body.get(0);
         String replaced = applyOk(withComment, x -> new BlockEdit.Replace(ct.id(only), "Console.WriteLine(2);"));
-        assertEquals("public class Program : MachineScript {\n    public override void Main() {\n        // 前\n        Console.WriteLine(2); // 後\n    }\n}\n", replaced);
+        assertEquals("public class Program : ComputerScript {\n    public override void Main() {\n        // 前\n        Console.WriteLine(2); // 後\n    }\n}\n", replaced);
     }
 
     /** {@code case} の最後に足しても、行末のコメントはそれぞれの文に残る（つながって 1 つにならない）。 */
     @Test
     void appendingToACaseKeepsTheTrailingCommentsApart() {
-        String src = "public class Program : MachineScript {\npublic override void Main() {\nint a = 1;\nConsole.WriteLine(4); // c4\nswitch (a) {\ncase 1:\nConsole.WriteLine(23); // c23\n"
+        String src = "public class Program : ComputerScript {\npublic override void Main() {\nint a = 1;\nConsole.WriteLine(4); // c4\nswitch (a) {\ncase 1:\nConsole.WriteLine(23); // c23\n"
                 + "case 2:\nConsole.WriteLine(5); /* a */ // b\n// 単独\n}\n}\n}\n";
         BlockTree t = tree(src);
         Ast.Stmt moved = (Ast.Stmt) find(t, Ast.ExprStmt.class, 0);
@@ -559,7 +559,7 @@ class ScriptBlockTest {
     @Test
     void movingAStatementIntoAnotherListPreservesItsStructure() {
         String src = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         int total = 0;
                         for (int i = 0; i < 3; i++) {

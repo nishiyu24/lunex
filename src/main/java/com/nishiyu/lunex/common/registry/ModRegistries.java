@@ -18,8 +18,8 @@ import com.nishiyu.lunex.common.item.TabletItem;
 import com.nishiyu.lunex.common.item.WrenchItem;
 import com.nishiyu.lunex.common.block.CameraBlock;
 import com.nishiyu.lunex.common.block.CameraBlockEntity;
-import com.nishiyu.lunex.common.block.CompressedMachineBlock;
-import com.nishiyu.lunex.common.block.CompressedMachineBlockEntity;
+import com.nishiyu.lunex.common.block.MachineBlock;
+import com.nishiyu.lunex.common.block.MachineBlockEntity;
 import com.nishiyu.lunex.common.block.DatabaseBlock;
 import com.nishiyu.lunex.common.block.DatabaseBlockEntity;
 import com.nishiyu.lunex.common.block.LANCableBlock;
@@ -35,8 +35,8 @@ import com.nishiyu.lunex.common.block.RouterBlock;
 import com.nishiyu.lunex.common.block.RouterBlockEntity;
 import com.nishiyu.lunex.common.block.ScreenBlock;
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlock;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlock;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.block.SpeakerBlock;
 import com.nishiyu.lunex.common.block.SpeakerBlockEntity;
 import com.nishiyu.lunex.machine.compress.AdvancedMachineMenu;
@@ -49,7 +49,7 @@ import com.nishiyu.lunex.machine.menu.MachineMenus.MainframeOverviewMenu;
 import com.nishiyu.lunex.machine.menu.MachineMenus.PortableScreenMenu;
 import com.nishiyu.lunex.machine.menu.MachineMenus.PrinterMenu;
 import com.nishiyu.lunex.machine.menu.MachineMenus.ProbeMenu;
-import com.nishiyu.lunex.machine.menu.MachineMenus.SimpleMachineMenu;
+import com.nishiyu.lunex.machine.os.ComputerMenu;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -83,6 +83,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
  * MOD の全登録（ブロック・アイテム・BlockEntity・Menu・クリエイティブタブ・エンティティ・データコンポーネント・
  * アタッチメント・Capability・エンティティ属性）。{@code Lunex} のコンストラクタから {@link #register} を 1 度だけ呼ぶ。
@@ -96,9 +98,9 @@ public final class ModRegistries {
 
     public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(BuiltInRegistries.BLOCK, Lunex.MODID);
 
-    @Translatable(en = "Simple Machine", ja = "シンプルマシン")
-    public static final DeferredHolder<Block, SimpleMachineBlock> SIMPLE_MACHINE = BLOCKS.register("simple_machine",
-            () -> new SimpleMachineBlock(Block.Properties.of().strength(5.0F, 6.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    @Translatable(en = "Computer", ja = "コンピューター")
+    public static final DeferredHolder<Block, ComputerBlock> COMPUTER = BLOCKS.register("computer",
+            () -> new ComputerBlock(Block.Properties.of().strength(5.0F, 6.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
 
     @Translatable(en = "Screen", ja = "スクリーン")
     public static final DeferredHolder<Block, ScreenBlock> SCREEN_BLOCK = BLOCKS.register("screen_block",
@@ -144,10 +146,10 @@ public final class ModRegistries {
             () -> new DatabaseBlock(Block.Properties.of().strength(5.0F, 6.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
 
     /** 圧縮してできた 1 ブロック（DESIGN_PLAN.md C）。作れるのは枠の圧縮だけなので、レシピもクリエイティブの一覧もない。 */
-    @Translatable(en = "Compressed Machine", ja = "圧縮マシン")
-    public static final DeferredHolder<Block, CompressedMachineBlock> COMPRESSED_MACHINE = BLOCKS.register("compressed_machine", () -> new CompressedMachineBlock(compressed()));
+    @Translatable(en = "Machine", ja = "マシン")
+    public static final DeferredHolder<Block, MachineBlock> MACHINE = BLOCKS.register("machine", () -> new MachineBlock(compressed()));
 
-    /** シンプルマシンを組み込んで圧縮した 1 ブロック。 */
+    /** コンピューターを組み込んで圧縮した 1 ブロック。 */
     @Translatable(en = "Advanced Machine", ja = "アドバンスドマシン")
     public static final DeferredHolder<Block, AdvancedMachineBlock> ADVANCED_MACHINE = BLOCKS.register("advanced_machine", () -> new AdvancedMachineBlock(compressed()));
 
@@ -159,8 +161,8 @@ public final class ModRegistries {
 
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(BuiltInRegistries.ITEM, Lunex.MODID);
 
-    @Translatable(en = "Simple Machine", ja = "シンプルマシン")
-    public static final DeferredHolder<Item, BlockItem> SIMPLE_MACHINE_ITEM = ITEMS.register("simple_machine", () -> new BlockItem(SIMPLE_MACHINE.get(), new Item.Properties()));
+    @Translatable(en = "Computer", ja = "コンピューター")
+    public static final DeferredHolder<Item, BlockItem> COMPUTER_ITEM = ITEMS.register("computer", () -> new BlockItem(COMPUTER.get(), new Item.Properties()));
 
     @Translatable(en = "Screen", ja = "スクリーン")
     public static final DeferredHolder<Item, BlockItem> SCREEN_BLOCK_ITEM = ITEMS.register("screen_block", () -> new BlockItem(SCREEN_BLOCK.get(), new Item.Properties()));
@@ -189,7 +191,7 @@ public final class ModRegistries {
     @Translatable(en = "Bio Printer", ja = "バイオプリンター")
     public static final DeferredHolder<Item, BlockItem> BIO_PRINTER_BLOCK_ITEM = ITEMS.register("bio_printer_block", () -> new BlockItem(BIO_PRINTER_BLOCK.get(), new Item.Properties()));
 
-    @Translatable(en = "Screwdriver", ja = "ドライバー", descEn = "Used for configuring machines.", descJa = "マシンの設定に使用します。")
+    @Translatable(en = "Screwdriver", ja = "ドライバー", descEn = "Used for configuring machines.", descJa = "コンピューターの設定に使用します。")
     public static final DeferredHolder<Item, WrenchItem> WRENCH = ITEMS.register("wrench", () -> new WrenchItem(new Item.Properties().stacksTo(1)));
 
     @Translatable(en = "Programmer Tablet", ja = "プログラム登録タブレット")
@@ -210,8 +212,8 @@ public final class ModRegistries {
     @Translatable(en = "Database", ja = "データベース")
     public static final DeferredHolder<Item, BlockItem> DATABASE_BLOCK_ITEM = ITEMS.register("database_block", () -> new BlockItem(DATABASE_BLOCK.get(), new Item.Properties()));
 
-    @Translatable(en = "Compressed Machine", ja = "圧縮マシン")
-    public static final DeferredHolder<Item, BlockItem> COMPRESSED_MACHINE_ITEM = ITEMS.register("compressed_machine", () -> new BlockItem(COMPRESSED_MACHINE.get(), new Item.Properties().stacksTo(1)));
+    @Translatable(en = "Machine", ja = "マシン")
+    public static final DeferredHolder<Item, BlockItem> MACHINE_ITEM = ITEMS.register("machine", () -> new BlockItem(MACHINE.get(), new Item.Properties().stacksTo(1)));
 
     @Translatable(en = "Advanced Machine", ja = "アドバンスドマシン")
     public static final DeferredHolder<Item, BlockItem> ADVANCED_MACHINE_ITEM = ITEMS.register("advanced_machine", () -> new BlockItem(ADVANCED_MACHINE.get(), new Item.Properties().stacksTo(1)));
@@ -220,7 +222,7 @@ public final class ModRegistries {
 
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(BuiltInRegistries.BLOCK_ENTITY_TYPE, Lunex.MODID);
 
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SimpleMachineBlockEntity>> SIMPLE_MACHINE_BE = BLOCK_ENTITIES.register("simple_machine", () -> BlockEntityType.Builder.of(SimpleMachineBlockEntity::new, SIMPLE_MACHINE.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ComputerBlockEntity>> COMPUTER_BE = BLOCK_ENTITIES.register("computer", () -> BlockEntityType.Builder.of(ComputerBlockEntity::new, COMPUTER.get()).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ScreenBlockEntity>> SCREEN_BE = BLOCK_ENTITIES.register("screen_block", () -> BlockEntityType.Builder.of(ScreenBlockEntity::new, SCREEN_BLOCK.get()).build(null));
 
@@ -242,7 +244,7 @@ public final class ModRegistries {
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DatabaseBlockEntity>> DATABASE_BE = BLOCK_ENTITIES.register("database_block", () -> BlockEntityType.Builder.of(DatabaseBlockEntity::new, DATABASE_BLOCK.get()).build(null));
 
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CompressedMachineBlockEntity>> COMPRESSED_MACHINE_BE = BLOCK_ENTITIES.register("compressed_machine", () -> BlockEntityType.Builder.of(CompressedMachineBlockEntity::new, COMPRESSED_MACHINE.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachineBlockEntity>> MACHINE_BE = BLOCK_ENTITIES.register("machine", () -> BlockEntityType.Builder.of(MachineBlockEntity::new, MACHINE.get()).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AdvancedMachineBlockEntity>> ADVANCED_MACHINE_BE = BLOCK_ENTITIES.register("advanced_machine", () -> BlockEntityType.Builder.of(AdvancedMachineBlockEntity::new, ADVANCED_MACHINE.get()).build(null));
 
@@ -250,7 +252,7 @@ public final class ModRegistries {
 
     public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(BuiltInRegistries.MENU, Lunex.MODID);
 
-    public static final DeferredHolder<MenuType<?>, MenuType<SimpleMachineMenu>> SIMPLE_MACHINE_MENU = MENUS.register("simple_machine", () -> IMenuTypeExtension.create((windowId, inv, data) -> new SimpleMachineMenu(windowId, inv, data.readBlockPos())));
+    public static final DeferredHolder<MenuType<?>, MenuType<ComputerMenu>> COMPUTER_MENU = MENUS.register("computer", () -> IMenuTypeExtension.create((windowId, inv, data) -> new ComputerMenu(windowId, inv, data.readBlockPos())));
 
     public static final DeferredHolder<MenuType<?>, MenuType<ProbeMenu>> PROBE_MENU = MENUS.register("probe_menu", () -> IMenuTypeExtension.create((windowId, inv, data) -> new ProbeMenu(windowId, inv, data.readBlockPos())));
 
@@ -277,10 +279,10 @@ public final class ModRegistries {
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> LUNEX_TAB = CREATIVE_MODE_TABS.register("lunex_tab", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.lunex"))
             .withTabsBefore(CreativeModeTabs.COMBAT)
-            .icon(() -> SIMPLE_MACHINE_ITEM.get().getDefaultInstance())
+            .icon(() -> COMPUTER_ITEM.get().getDefaultInstance())
             .displayItems((parameters, output) -> {
                 output.accept(MACHINE_FRAME_ITEM.get());
-                output.accept(SIMPLE_MACHINE_ITEM.get());
+                output.accept(COMPUTER_ITEM.get());
                 output.accept(ROUTER_BLOCK_ITEM.get());
                 output.accept(DATABASE_BLOCK_ITEM.get());
                 output.accept(PRINTER_ITEM.get());
@@ -323,9 +325,9 @@ public final class ModRegistries {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<ProbePort>> COMPRESS_PORT = ATTACHMENTS.register("compress_port",
             () -> AttachmentType.builder(holder -> new ProbePort((ProbeBlockEntity) holder)).serialize(ProbePort.SAVED).build());
 
-    /** シンプルマシンに付ける、圧縮の機能。 */
+    /** コンピューターに付ける、圧縮の機能。 */
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<CompressBench>> COMPRESS_BENCH = ATTACHMENTS.register("compress_bench",
-            () -> AttachmentType.builder(holder -> new CompressBench((SimpleMachineBlockEntity) holder)).serialize(CompressBench.SAVED).build());
+            () -> AttachmentType.builder(holder -> new CompressBench((ComputerBlockEntity) holder)).serialize(CompressBench.SAVED).build());
 
     /** 試運転している枠の、始める前の構造。これの付いたチャンクは、試運転の途中で保存された。 */
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<CompoundTag>> COMPRESS_TRIAL = ATTACHMENTS.register("compress_trial",
@@ -386,7 +388,16 @@ public final class ModRegistries {
     private ModRegistries() {
     }
 
+    /** 前の版の ID を、今の ID に読み替える。置いてある物・持ち物・しまってある元の構造が、名前を変えた後も読める。 */
+    private static void aliases() {
+        for (DeferredRegister<?> r : List.of(BLOCKS, ITEMS, BLOCK_ENTITIES)) {
+            r.addAlias(id("simple_machine"), COMPUTER.getId());
+            r.addAlias(id("compressed_machine"), MACHINE.getId());
+        }
+    }
+
     public static void register(IEventBus modEventBus) {
+        aliases();
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
         BLOCK_ENTITIES.register(modEventBus);
@@ -436,7 +447,7 @@ public final class ModRegistries {
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, PROBE_BE.get(), ProbePort::items);
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, PROBE_BE.get(), ProbePort::fluids);
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, PROBE_BE.get(), ProbePort::power);
-        registerProcess(event, COMPRESSED_MACHINE_BE.get());
+        registerProcess(event, MACHINE_BE.get());
         registerProcess(event, ADVANCED_MACHINE_BE.get());
     }
 

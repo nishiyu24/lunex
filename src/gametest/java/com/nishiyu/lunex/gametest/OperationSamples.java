@@ -8,8 +8,8 @@ import com.nishiyu.lunex.bio.entity.traits.ModTraits;
 import com.nishiyu.lunex.bio.entity.traits.TraitRegistry;
 import com.nishiyu.lunex.common.block.AdvancedMachineBlockEntity;
 import com.nishiyu.lunex.common.block.BioPrinterBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlock;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlock;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.Ownership;
 import com.nishiyu.lunex.common.util.ProgramFiles;
@@ -21,16 +21,17 @@ import com.nishiyu.lunex.machine.compress.MachineProcess;
 import com.nishiyu.lunex.machine.compress.ProcessEngine;
 import com.nishiyu.lunex.machine.frame.MainframeActionProviders.CrafterActionProvider;
 import com.nishiyu.lunex.machine.frame.MainframeActionProviders.FurnaceActionProvider;
+import com.nishiyu.lunex.machine.os.ComputerMenu;
 import com.nishiyu.lunex.network.ClientOperations.Target;
 import com.nishiyu.lunex.network.ProgramPackets;
 import com.nishiyu.lunex.network.ProgramSync;
 import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.BioPrinterAiC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.BioPrinterSelectC2SPacket;
-import com.nishiyu.lunex.network.packet.c2s.CompressC2SPackets.CompressActionC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.MainframeOverviewActionC2SPacket;
 import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.ProbeUpdateC2SPacket;
-import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.SimpleMachineActionC2SPacket;
+import com.nishiyu.lunex.network.packet.c2s.MachineC2SPackets.ComputerActionC2SPacket;
+import com.nishiyu.lunex.network.packet.c2s.OsC2SPackets.OsActionC2SPacket;
 import com.nishiyu.lunex.script.ai.AiDefinitions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -76,7 +77,7 @@ final class OperationSamples {
 
     /** プログラムの中身（動き続けるだけ）。 */
     private static final String MOB_PROGRAM = "public class Program : MobScript {\n    public override async Task Main(Mob mob) {\n        await Wait(1000);\n    }\n}\n";
-    private static final String MACHINE_PROGRAM = "public class Program : MachineScript {\n    public override void Main() {\n        Tick += () => { };\n    }\n}\n";
+    private static final String COMPUTER_PROGRAM = "public class Program : ComputerScript {\n    public override void Main() {\n        Tick += () => { };\n    }\n}\n";
 
     /** 1 つの操作。{@code prepare} は場面を作り、{@code packet} は画面を開いた後に作る。 */
     record Sample(Target target, Consumer<Scene> prepare, Function<Scene, CustomPacketPayload> packet) {
@@ -98,7 +99,7 @@ final class OperationSamples {
         TestPlayer player;
         /** 別の人（持ち主になる）。 */
         TestPlayer other;
-        SimpleMachineBlockEntity machine;
+        ComputerBlockEntity computer;
         CustomBioMobEntity mob;
         BioPrinterBlockEntity printer;
         /** 部品の位置。 */
@@ -133,16 +134,22 @@ final class OperationSamples {
             }
         }
 
+        /** 開いているコンピューターの端末で、1 行打つ。組み立てた物は、全体画面から端末を開く。 */
+        static void type(TestPlayer p, BlockPos computer, String line) {
+            if (!(p.player.containerMenu instanceof ComputerMenu)) p.send(new ComputerActionC2SPacket(computer, "terminal"));
+            p.send(new OsActionC2SPacket(p.player.containerMenu.containerId, Target.OS, "line", line));
+        }
+
         /** 別の人が開いて、非公開にする。 */
         void makePrivate() {
             if (mob != null) {
                 open(other);
                 other.send(mobCommand(this, "set_private", "true", ""));
             } else {
-                other.use(machine.getBlockPos());
-                other.send(new SimpleMachineActionC2SPacket(machine.getBlockPos(), "private", "", "on"));
+                other.use(computer.getBlockPos());
+                type(other, computer.getBlockPos(), "/private on");
             }
-            CompoundTag data = mob != null ? mob.getPersistentData() : machine.getCore().persistentData;
+            CompoundTag data = mob != null ? mob.getPersistentData() : computer.getCore().persistentData;
             helper.assertTrue(Ownership.isPrivate(data) && other.player.getUUID().equals(Ownership.owner(data)), "非公開にした: " + data);
         }
 
@@ -159,11 +166,11 @@ final class OperationSamples {
                 BlockEntity be = level.getBlockEntity(p);
                 out.put("block " + p.toShortString(), level.getBlockState(p) + (be == null ? "" : " " + be.saveWithFullMetadata(level.registryAccess())));
             }
-            if (machine != null) {
-                out.put("log", machine.getCore().script().log().toString());
-                out.put("machine", machine.getCore().script().isRunning() + " " + machine.isMainframeMaster);
-                CompressBench bench = CompressBench.of(machine);
-                if (bench != null) out.put("compress", bench.isShown() + " " + bench.running() + " " + bench.speed() + " " + bench.message());
+            if (computer != null) {
+                out.put("log", computer.getCore().script().log().toString());
+                out.put("machine", computer.getCore().script().isRunning() + " " + computer.isMainframeMaster);
+                CompressBench bench = CompressBench.of(computer);
+                if (bench != null) out.put("compress", bench.isShown() + " " + bench.phase() + " " + bench.speed() + " " + bench.name() + " " + bench.message());
             }
             if (mob != null) {
                 out.put("mob", mob.saveWithoutId(new CompoundTag()).toString());
@@ -189,7 +196,7 @@ final class OperationSamples {
         }
 
         void clear() {
-            CompressBench bench = machine == null ? null : CompressBench.of(machine);
+            CompressBench bench = computer == null ? null : CompressBench.of(computer);
             if (bench != null && bench.running()) bench.stop(null);
             player.leave();
             other.leave();
@@ -203,14 +210,14 @@ final class OperationSamples {
     // 対象を置く
     // ==========================================
 
-    private static void machine(Scene s) {
-        s.level.setBlockAndUpdate(s.pos, ModRegistries.SIMPLE_MACHINE.get().defaultBlockState());
+    private static void computer(Scene s) {
+        s.level.setBlockAndUpdate(s.pos, ModRegistries.COMPUTER.get().defaultBlockState());
         s.level.setBlockAndUpdate(s.pos.east(), ModRegistries.MACHINE_FRAME.get().defaultBlockState());
-        s.machine = (SimpleMachineBlockEntity) s.level.getBlockEntity(s.pos);
+        s.computer = (ComputerBlockEntity) s.level.getBlockEntity(s.pos);
         workspace(s);
-        s.machine.getCore().setWorkspaceId(s.ws);
-        s.machine.getCore().setProgramName("startup.cs");
-        ProgramSync.save(s.ws, "startup.cs", MACHINE_PROGRAM, null);
+        s.computer.getCore().setWorkspaceId(s.ws);
+        s.computer.getCore().setProgramName("startup.cs");
+        ProgramSync.save(s.ws, "startup.cs", COMPUTER_PROGRAM, null);
     }
 
     private static void workspace(Scene s) {
@@ -221,7 +228,7 @@ final class OperationSamples {
     /** 3×3×3 のメインフレーム。中心は、ものを入れられるようにデータベース。{@code block} は、データベースなら中心、そうでなければ上の面に置く。 */
     private static Consumer<Scene> mainframe(Block block) {
         return s -> {
-            machine(s);
+            computer(s);
             BlockPos center = new BlockPos(1, 1, -1);
             Block database = ModRegistries.DATABASE_BLOCK.get();
             BlockPos at = block == database ? center : center.above();
@@ -260,16 +267,16 @@ final class OperationSamples {
         s.helper.assertTrue(s.mob.script().start("mob.cs"), "モブのプログラムが動く: " + s.mob.script().log());
     }
 
-    /** 圧縮の枠に使う場所。広く読み込むので、試験ごとに 1 つを使い回す。プローブは、一緒に片付くように、マシンの近くに置く（{@link Scene#clear}）。 */
+    /** 圧縮の枠に使う場所。広く読み込むので、試験ごとに 1 つを使い回す。プローブは、一緒に片付くように、コンピューターの近くに置く（{@link Scene#clear}）。 */
     private static final Map<GameTestHelper, BlockPos> FRAMES = new WeakHashMap<>();
 
     private static CompressBench bench(Scene s) {
         s.at(FRAMES.computeIfAbsent(s.helper, h -> CompressGameTests.frame(h).pos()));
-        s.level.setBlockAndUpdate(s.pos, ModRegistries.SIMPLE_MACHINE.get().defaultBlockState().setValue(SimpleMachineBlock.FACING, Direction.SOUTH));
-        s.machine = (SimpleMachineBlockEntity) s.level.getBlockEntity(s.pos);
+        s.level.setBlockAndUpdate(s.pos, ModRegistries.COMPUTER.get().defaultBlockState().setValue(ComputerBlock.FACING, Direction.SOUTH));
+        s.computer = (ComputerBlockEntity) s.level.getBlockEntity(s.pos);
         workspace(s);
-        s.machine.getCore().setWorkspaceId(s.ws);
-        return CompressBench.of(s.machine);
+        s.computer.getCore().setWorkspaceId(s.ws);
+        return CompressBench.of(s.computer);
     }
 
     private static void frame(Scene s) {
@@ -278,20 +285,20 @@ final class OperationSamples {
 
     private static void ready(Scene s) {
         frame(s);
-        CompressGameTests.port(s.level, CompressBench.of(s.machine).region().at(8, 0, 15), false);
+        CompressGameTests.port(s.level, CompressBench.of(s.computer).region().at(8, 0, 15), false);
     }
 
     private static void trial(Scene s) {
         ready(s);
-        CompressGameTests.none(s.helper, CompressBench.of(s.machine).start(), "試運転");
+        CompressGameTests.none(s.helper, CompressBench.of(s.computer).start(), "試運転");
     }
 
     /** 枠の面のプローブ。 */
     private static void port(Scene s) {
         frame(s);
-        BlockPos p = CompressBench.of(s.machine).region().at(8, 0, 15);
+        BlockPos p = CompressBench.of(s.computer).region().at(8, 0, 15);
         CompressGameTests.port(s.level, p, true).sample(FlowKey.of(Items.IRON_INGOT), 2);
-        s.at(p);
+        s.part = p;
     }
 
     /** 石炭 1 個からダイヤモンド 1 個を作り、3 個できている。 */
@@ -303,11 +310,11 @@ final class OperationSamples {
         CompoundTag tag = be.saveWithoutMetadata(s.level.registryAccess()).copy();
         tag.getCompound(ProcessEngine.TAG).putLongArray("Ready", new long[]{3});
         be.loadWithComponents(tag, s.level.registryAccess());
-        s.machine = be;
+        s.computer = be;
         workspace(s);
         be.getCore().setWorkspaceId(s.ws);
         be.getCore().setProgramName("startup.cs");
-        ProgramSync.save(s.ws, "startup.cs", MACHINE_PROGRAM, null);
+        ProgramSync.save(s.ws, "startup.cs", COMPUTER_PROGRAM, null);
     }
 
     // ==========================================
@@ -353,8 +360,8 @@ final class OperationSamples {
 
     private static final Map<String, Sample> ALL = new TreeMap<>();
 
-    private static void terminal(String action, String payload, Consumer<Scene> prepare) {
-        ALL.put(Target.TERMINAL + "/" + action, new Sample(Target.TERMINAL, prepare, s -> new SimpleMachineActionC2SPacket(s.pos, action, "", payload)));
+    private static void terminal(String action, Consumer<Scene> prepare) {
+        ALL.put(Target.TERMINAL + "/" + action, new Sample(Target.TERMINAL, prepare, s -> new ComputerActionC2SPacket(s.pos, action)));
     }
 
     private static void probe(ProbeUpdateC2SPacket.Action action, String name) {
@@ -371,15 +378,16 @@ final class OperationSamples {
     }
 
     private static void workspace(String action, Function<Scene, CompoundTag> tag) {
-        ALL.put(Target.WORKSPACE + "/" + action, new Sample(Target.WORKSPACE, OperationSamples::machine, s -> new AppMessageC2SPacket("global", action, tag.apply(s))));
+        ALL.put(Target.WORKSPACE + "/" + action, new Sample(Target.WORKSPACE, OperationSamples::computer, s -> new AppMessageC2SPacket("global", action, tag.apply(s))));
     }
 
-    private static void compress(Target target, String action, String value, Consumer<Scene> prepare) {
-        ALL.put(target + "/" + action, new Sample(target, prepare, s -> new CompressActionC2SPacket(s.player.player.containerMenu.containerId, target, action, value)));
+    /** OS の画面の操作。出入口の操作には、場所を付ける。 */
+    private static void os(Target target, String action, String value, Consumer<Scene> prepare) {
+        ALL.put(target + "/" + action, new Sample(target, prepare, s -> new OsActionC2SPacket(s.player.player.containerMenu.containerId, target, action, target == Target.PORT ? s.part.asLong() + value : value)));
     }
 
     private static void overview(Block block, String action, String payload, Consumer<Scene> more) {
-        Consumer<Scene> prepare = mainframe(block == ModRegistries.SIMPLE_MACHINE.get() ? null : block);
+        Consumer<Scene> prepare = mainframe(block == ModRegistries.COMPUTER.get() ? null : block);
         ALL.put(Target.OVERVIEW + "/" + BuiltInRegistries.BLOCK.getKey(block) + "/" + action, new Sample(Target.OVERVIEW, more == null ? prepare : prepare.andThen(more),
                 s -> new MainframeOverviewActionC2SPacket(s.part, action, payload)));
     }
@@ -387,21 +395,11 @@ final class OperationSamples {
     static Map<String, Sample> all() {
         if (!ALL.isEmpty()) return ALL;
 
-        Consumer<Scene> logged = s -> {
-            machine(s);
-            s.machine.getCore().script().system("before");
-        };
-        terminal("execute", "1 + 41", OperationSamples::machine);
-        terminal("clear", "", logged);
-        terminal("wipe", "", logged);
-        terminal("help", "", OperationSamples::machine);
-        terminal("assemble", "", OperationSamples::machine);
-        terminal("tidy", "", OperationSamples::machine);
-        terminal("edit", "", OperationSamples::machine);
-        terminal("private", "on", OperationSamples::machine);
-        terminal("terminal", "", mainframe(null));
-        terminal("unknown_cmd", "/x", OperationSamples::machine);
-        terminal("export", "", OperationSamples::machine);
+        terminal("terminal", mainframe(null));
+        terminal("edit", OperationSamples::computer);
+
+        os(Target.OS, "stop", "", ((Consumer<Scene>) OperationSamples::computer).andThen(s -> s.helper.assertTrue(s.computer.getCore().script().start(""), "プログラムが動く")));
+        for (String[] a : new String[][]{{"name", "Named"}, {"boot", "a.cs"}, {"start", "startup.cs"}, {"edit", "a.cs"}, {"line", "1 + 41"}}) os(Target.OS, a[0], a[1], OperationSamples::computer);
 
         probe(ProbeUpdateC2SPacket.Action.TOGGLE_VISIBLE, "");
         probe(ProbeUpdateC2SPacket.Action.TOGGLE_FACE, "");
@@ -436,9 +434,9 @@ final class OperationSamples {
         workspace("sync_programs", OperationSamples::saveAll);
         workspace("delete_program", s -> tag("programName", s.ws + "/a.cs", "requestId", "r"));
 
-        Block machine = ModRegistries.SIMPLE_MACHINE.get(), database = ModRegistries.DATABASE_BLOCK.get(), screen = ModRegistries.SCREEN_BLOCK.get(), probe = ModRegistries.PROBE_BLOCK.get();
-        overview(machine, "start_vm", "", null);
-        overview(machine, "stop_vm", "", s -> s.machine.getCore().setRunning(true));
+        Block computer = ModRegistries.COMPUTER.get(), database = ModRegistries.DATABASE_BLOCK.get(), screen = ModRegistries.SCREEN_BLOCK.get(), probe = ModRegistries.PROBE_BLOCK.get();
+        overview(computer, "start_vm", "", null);
+        overview(computer, "stop_vm", "", s -> s.computer.getCore().setRunning(true));
         overview(database, "set_priority", "5", null);
         overview(screen, "set_screen_mode", "x", null);
         overview(screen, "set_screen_filter", "x", null);
@@ -448,7 +446,7 @@ final class OperationSamples {
         overview(probe, "set_nbt_filter", "x", null);
         Consumer<Scene> recipe = s -> {
             new CrafterActionProvider().handleAction("set_crafter_recipe", "0:minecraft:oak_log", part(s), s.level, s.player.player);
-            s.machine.mainframeStorage.insert(new ItemStack(Items.OAK_LOG, 4), false);
+            s.computer.mainframeStorage.insert(new ItemStack(Items.OAK_LOG, 4), false);
         };
         overview(Blocks.CRAFTER, "set_crafter_recipe", "0:minecraft:oak_log", null);
         overview(Blocks.CRAFTER, "toggle_autocraft", "", recipe);
@@ -458,23 +456,22 @@ final class OperationSamples {
         overview(Blocks.FURNACE, "toggle_autosmelt", "",
                 s -> new FurnaceActionProvider().handleAction("set_furnace_target", "minecraft:raw_iron", part(s), s.level, s.player.player));
 
-        compress(Target.COMPRESS, "show", "", OperationSamples::bench);
-        compress(Target.COMPRESS, "hide", "", OperationSamples::frame);
-        compress(Target.COMPRESS, "start", "", OperationSamples::ready);
-        compress(Target.COMPRESS, "slow", "", OperationSamples::trial);
-        compress(Target.COMPRESS, "fast", "", ((Consumer<Scene>) OperationSamples::trial).andThen(s -> CompressBench.of(s.machine).setSpeed(1)));
-        compress(Target.COMPRESS, "stop", "", OperationSamples::trial);
+        os(Target.COMPRESS, "show", "", OperationSamples::bench);
+        os(Target.COMPRESS, "hide", "", OperationSamples::frame);
+        os(Target.COMPRESS, "name", "Mill", OperationSamples::frame);
+        os(Target.COMPRESS, "start", "", OperationSamples::ready);
+        os(Target.COMPRESS, "slow", "", OperationSamples::trial);
+        os(Target.COMPRESS, "fast", "", ((Consumer<Scene>) OperationSamples::trial).andThen(s -> CompressBench.of(s.computer).setSpeed(1)));
+        os(Target.COMPRESS, "stop", "", OperationSamples::trial);
         // 測り終わる前なので、どちらも理由が画面に出るだけ。実際に圧縮して戻すのは CompressAdvancedGameTests
-        compress(Target.COMPRESS, "compress", "", OperationSamples::frame);
-        compress(Target.COMPRESS, "undo", "", OperationSamples::frame);
-        compress(Target.PORT, "mode", "", OperationSamples::port);
-        for (String action : List.of("add", "less", "remove")) compress(Target.PORT, action, "minecraft:iron_ingot", OperationSamples::port);
+        os(Target.COMPRESS, "compress", "", OperationSamples::frame);
+        os(Target.COMPRESS, "undo", "", OperationSamples::frame);
+        os(Target.PORT, "mode", "", OperationSamples::port);
+        for (String action : List.of("add", "less", "remove")) os(Target.PORT, action, " minecraft:iron_ingot", OperationSamples::port);
 
-        compress(Target.ADVANCED, "on", "", ((Consumer<Scene>) OperationSamples::advanced).andThen(s -> ((AdvancedMachineBlockEntity) s.machine).engine().setOn(false)));
-        compress(Target.ADVANCED, "stop", "", ((Consumer<Scene>) OperationSamples::advanced).andThen(s -> s.helper.assertTrue(s.machine.getCore().script().start(""), "プログラムが動く")));
-        for (String action : List.of("off", "take")) compress(Target.ADVANCED, action, "", OperationSamples::advanced);
-        for (String[] a : new String[][]{{"run", "3"}, {"redstone", "NEED"}, {"limit", "-1 5"}, {"face", "0 up"}, {"auto", "0"}, {"name", "Named"}, {"boot", "a.cs"}, {"start", "startup.cs"},
-                {"edit", "a.cs"}, {"line", "1 + 2"}}) compress(Target.ADVANCED, a[0], a[1], OperationSamples::advanced);
+        os(Target.ADVANCED, "on", "", ((Consumer<Scene>) OperationSamples::advanced).andThen(s -> ((AdvancedMachineBlockEntity) s.computer).engine().setOn(false)));
+        for (String action : List.of("off", "take")) os(Target.ADVANCED, action, "", OperationSamples::advanced);
+        for (String[] a : new String[][]{{"run", "3"}, {"redstone", "NEED"}, {"limit", "-1 5"}, {"face", "0 up"}, {"auto", "0"}}) os(Target.ADVANCED, a[0], a[1], OperationSamples::advanced);
         return ALL;
     }
 

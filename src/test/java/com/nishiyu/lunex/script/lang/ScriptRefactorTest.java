@@ -75,7 +75,7 @@ class ScriptRefactorTest {
     @Test
     void extractedStatementsTakeOuterVariablesAsParametersAndBehaveTheSame() {
         String src = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         int total = 0;
                         var label = "sum";
@@ -101,7 +101,7 @@ class ScriptRefactorTest {
     @Test
     void awaitMakesAnAsyncFunctionThatIsAwaited() {
         String src = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         int n = 3;
                         Console.WriteLine("start");
@@ -120,7 +120,7 @@ class ScriptRefactorTest {
     @Test
     void eventHandlersAndClosuresStillSeeTheSameValues() {
         String src = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         int[] seen = [0];
                         int offset = 10;
@@ -145,7 +145,7 @@ class ScriptRefactorTest {
     @Test
     void narrowedNullableVariablesBecomeNonNullParameters() {
         String src = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     string? pick(int n) {
                         return n > 0 ? "abc" : null;
                     }
@@ -168,21 +168,21 @@ class ScriptRefactorTest {
 
     @Test
     void extractionThatWouldChangeTheMeaningIsRefused() {
-        String assigns = "public class Program : MachineScript {\npublic override void Main() {\n    int total = 0;\n    total += 1;\n    Console.WriteLine(total);\n}\n}\n";
+        String assigns = "public class Program : ComputerScript {\npublic override void Main() {\n    int total = 0;\n    total += 1;\n    Console.WriteLine(total);\n}\n}\n";
         assertEquals("assigns_outer", extract(assigns, 0, 1, 1, "f").reason());
-        String usedAfter = "public class Program : MachineScript {\npublic override void Main() {\n    int a = 1;\n    Console.WriteLine(a);\n}\n}\n";
+        String usedAfter = "public class Program : ComputerScript {\npublic override void Main() {\n    int a = 1;\n    Console.WriteLine(a);\n}\n}\n";
         assertEquals("used_after", extract(usedAfter, 0, 0, 0, "f").reason());
-        String returns = "public class Program : MachineScript {\n    int g() {\n        Console.WriteLine(1);\n        return 2;\n    }\n\n    public override void Main() {\n        Console.WriteLine(g());\n    }\n}\n";
+        String returns = "public class Program : ComputerScript {\n    int g() {\n        Console.WriteLine(1);\n        return 2;\n    }\n\n    public override void Main() {\n        Console.WriteLine(g());\n    }\n}\n";
         assertEquals("return", extract(returns, 0, 0, 1, "f").reason());
-        String breaks = "public class Program : MachineScript {\npublic override void Main() {\n    for (int i = 0; i < 3; i++) {\n        Console.WriteLine(i);\n        break;\n    }\n}\n}\n";
+        String breaks = "public class Program : ComputerScript {\npublic override void Main() {\n    for (int i = 0; i < 3; i++) {\n        Console.WriteLine(i);\n        break;\n    }\n}\n}\n";
         assertEquals("jump", extract(breaks, 1, 0, 1, "f").reason());
-        String continues = "public class Program : MachineScript {\npublic override void Main() {\n    for (int i = 0; i < 3; i++) {\n        continue;\n    }\n}\n}\n";
+        String continues = "public class Program : ComputerScript {\npublic override void Main() {\n    for (int i = 0; i < 3; i++) {\n        continue;\n    }\n}\n}\n";
         assertEquals("jump", extract(continues, 1, 0, 0, "f").reason());
-        String localFn = "public class Program : MachineScript {\npublic override void Main() {\n    void hello() {\n        Console.WriteLine(1);\n    }\n    hello();\n}\n}\n";
+        String localFn = "public class Program : ComputerScript {\npublic override void Main() {\n    void hello() {\n        Console.WriteLine(1);\n    }\n    hello();\n}\n}\n";
         assertEquals("local_function", extract(localFn, 0, 1, 1, "f").reason());
         // ラムダが捕まえる変数が後で変わる（元は新しい値を見る）
         String captured = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         int n = 1;
                         Ping += v => {
@@ -195,7 +195,7 @@ class ScriptRefactorTest {
         assertEquals("reassigned_outer", extract(captured, 0, 1, 1, "f").reason());
         // await の後で読む変数が他のタスクで変わりうる
         String waits = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         int n = 1;
                         Ping += v => {
@@ -209,14 +209,14 @@ class ScriptRefactorTest {
         assertEquals("reassigned_outer", extract(waits, 0, 2, 3, "f").reason());
         // 書けない型（unnamed_type）は、PC-3 でオブジェクト { … } をなくしてから書く手段がない（値の型にはすべて名前がある）
         // 名前と場所
-        String ok = "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(1);\n}\n}\n";
+        String ok = "public class Program : ComputerScript {\npublic override void Main() {\n    Console.WriteLine(1);\n}\n}\n";
         assertEquals("name_in_use", extract(ok, 0, 0, 0, "Main").reason());
         assertEquals("name_in_use", extract(ok, 0, 0, 0, "Console").reason());
         assertEquals("bad_name", extract(ok, 0, 0, 0, "1x").reason());
         assertEquals("bad_name", extract(ok, 0, 0, 0, "while").reason());
         assertEquals("top_level", Refactor.extract(target(ok, ScriptRunner.DECLS).tree(), target(ok, ScriptRunner.DECLS).analysis().check(),
                 ScriptRunner.DECLS, "0:body", 0, 0, "f").reason());
-        String broken = "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(undefinedName);\n}\n}\n";
+        String broken = "public class Program : ComputerScript {\npublic override void Main() {\n    Console.WriteLine(undefinedName);\n}\n}\n";
         assertEquals("has_errors", extract(broken, 0, 0, 0, "f").reason());
         assertEquals("bad_index", extract(ok, 0, 0, 3, "f").reason());
     }
@@ -266,7 +266,7 @@ class ScriptRefactorTest {
     @Test
     void renameChangesTheDeclarationAndEveryReferenceOnly() {
         String src = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     int helper(int x) => x + 1;
 
                     public override void Main() {

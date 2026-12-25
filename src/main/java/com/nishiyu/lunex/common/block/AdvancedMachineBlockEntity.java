@@ -1,10 +1,10 @@
 package com.nishiyu.lunex.common.block;
 
 import com.nishiyu.lunex.common.registry.ModRegistries;
-import com.nishiyu.lunex.machine.compress.CompressStates;
 import com.nishiyu.lunex.machine.compress.ProcessEngine;
 import com.nishiyu.lunex.machine.compress.ProcessHolder;
-import com.nishiyu.lunex.script.machine.ProcessNatives;
+import com.nishiyu.lunex.machine.os.OsStates;
+import com.nishiyu.lunex.script.computer.ProcessNatives;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -16,13 +16,13 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.List;
 
 /**
- * AdvancedMachine: SimpleMachine を組み込んで圧縮した機械。工程を進める {@link ProcessEngine} と、組み込んだコンピューターそのもの（名前・持ち主・
- * プログラム・動いている続き）の両方を持つ。端末・エディタ・ネットワークは、SimpleMachine の仕組みをそのまま使う。
+ * AdvancedMachine: Computer を組み込んで圧縮した機械。工程を進める {@link ProcessEngine} と、組み込んだコンピューターそのもの（名前・持ち主・
+ * プログラム・動いている続き）の両方を持つ。端末・エディタ・ネットワークは、コンピューターの仕組みをそのまま使う。
  */
-public class AdvancedMachineBlockEntity extends SimpleMachineBlockEntity implements ProcessHolder {
+public class AdvancedMachineBlockEntity extends ComputerBlockEntity implements ProcessHolder {
 
     private final ProcessEngine engine = new ProcessEngine(this);
-    /** クライアントへの更新を作っている間。工程の数は、画面を開いた人にだけ送る（{@link CompressStates}）。 */
+    /** クライアントへの更新を作っている間。工程の数は、画面を開いた人にだけ送る（{@link OsStates}）。 */
     private boolean updating;
 
     public AdvancedMachineBlockEntity(BlockPos pos, BlockState state) {
@@ -39,12 +39,23 @@ public class AdvancedMachineBlockEntity extends SimpleMachineBlockEntity impleme
         return engine;
     }
 
-    /** 枠の中の SimpleMachine の続きにする。 */
+    @Override
+    public String name() {
+        return getComputerLabel() == null ? "" : getComputerLabel();
+    }
+
+    /** 組み込んだコンピューターの名前にする。 */
+    @Override
+    public void setName(String name) {
+        setComputerLabel(name);
+    }
+
+    /** 枠の中のコンピューターの続きにする。 */
     public void install(CompoundTag computer) {
         if (level != null) loadWithComponents(computer, level.registryAccess());
     }
 
-    /** 元の SimpleMachine に戻す中身。 */
+    /** 元のコンピューターに戻す中身。 */
     public CompoundTag computer(HolderLookup.Provider reg) {
         CompoundTag t = saveWithoutMetadata(reg).copy();
         t.remove(ProcessEngine.TAG);
@@ -53,7 +64,7 @@ public class AdvancedMachineBlockEntity extends SimpleMachineBlockEntity impleme
 
     @Override
     public ItemStack toItem() {
-        String label = getMachineLabel();
+        String label = getComputerLabel();
         return engine.toItem(new ItemStack(ModRegistries.ADVANCED_MACHINE_ITEM.get()), label == null || label.isBlank() ? getBlockState().getBlock().getName() : Component.literal(label));
     }
 
@@ -66,7 +77,7 @@ public class AdvancedMachineBlockEntity extends SimpleMachineBlockEntity impleme
     }
 
     static void tick(Level level, BlockPos pos, BlockState state, AdvancedMachineBlockEntity be) {
-        SimpleMachineBlockEntity.tick(level, pos, state, be);
+        ComputerBlockEntity.tick(level, pos, state, be);
         be.engine.serverTick();
     }
 

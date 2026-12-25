@@ -12,7 +12,7 @@
     "R": { "item": "minecraft:redstone" }
   },
   "result": {
-    "id": "lunex:simple_machine",
+    "id": "lunex:computer",
     "count": 1
   }
 }

@@ -3,39 +3,28 @@ package com.nishiyu.lunex.machine.client.compress;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.nishiyu.enderframelib.client.ClientWebManager;
-import com.nishiyu.enderframelib.client.SessionContext;
-import com.nishiyu.enderframelib.client.gui.AbstractEnderContainerScreen;
 import com.nishiyu.lunex.common.block.AdvancedMachineBlockEntity;
 import com.nishiyu.lunex.machine.client.compress.AdvancedMachinePage.App;
+import com.nishiyu.lunex.machine.client.os.OsScreen;
 import com.nishiyu.lunex.machine.compress.AdvancedMachineMenu;
-import com.nishiyu.lunex.machine.compress.CompressStates;
 import com.nishiyu.lunex.network.ClientOperations.Target;
-import com.nishiyu.lunex.network.packet.c2s.CompressC2SPackets.CompressActionC2SPacket;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
-import java.util.function.Consumer;
 
 /**
  * アドバンスドマシンの OS の画面。頁は {@link AdvancedMachinePage}。机の後ろには、圧縮した機械そのものを描く。
- * 内容は {@link CompressStates} が送ってくる物だけを見せ、押したことはサーバーへ送るだけで、ここでは何も決めない。
+ * 端末・プログラム・設定は {@link OsScreen}。
  */
-final class AdvancedMachineScreen extends AbstractEnderContainerScreen<AdvancedMachineMenu> {
+final class AdvancedMachineScreen extends OsScreen<AdvancedMachineMenu, AdvancedMachinePage> {
 
     private static final int BAR = 34, TASK = 44, ICONS = 104;
 
@@ -45,27 +34,15 @@ final class AdvancedMachineScreen extends AbstractEnderContainerScreen<AdvancedM
     }
 
     private final Map<App, Window> windows = new EnumMap<>(App.class);
-    private final AdvancedMachinePage page;
-    /** 入力欄に、今入っている文字。 */
-    private final Map<String, String> inputs = new HashMap<>(Map.of("runs", "10"));
-    private final List<String> typed = new ArrayList<>();
-    private int back, top;
+    private int top;
     private boolean placed;
 
     private @Nullable App dragged;
     private double grabX, grabY;
 
-    private @Nullable CompoundTag shown;
-    private List<String> log = List.of();
-    private String clock = "";
-
     AdvancedMachineScreen(AdvancedMachineMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, "lunex_advanced_machine_" + UUID.randomUUID());
-        viewportMarginRatio = 1;
-        page = new AdvancedMachinePage(id -> {
-            SessionContext s = ClientWebManager.getSession(sessionId);
-            return s == null ? null : s.element(id);
-        });
+        super(menu, inventory, title, AdvancedMachinePage::new);
+        inputs.put("runs", "10");
         for (App a : App.values()) windows.put(a, new Window());
         open(App.MACHINE);
     }
@@ -73,12 +50,6 @@ final class AdvancedMachineScreen extends AbstractEnderContainerScreen<AdvancedM
     @Override
     protected String buildInitialHtml() {
         return AdvancedMachinePage.html();
-    }
-
-    /** 頁を触る。論理のスレッドで、頼んだ順に動く。 */
-    private void page(Consumer<AdvancedMachinePage> action) {
-        SessionContext s = ClientWebManager.getSession(sessionId);
-        if (s != null) s.post(() -> action.accept(page));
     }
 
     @Override
@@ -202,12 +173,28 @@ final class AdvancedMachineScreen extends AbstractEnderContainerScreen<AdvancedM
     // 操作
     // ==========================================
 
+    @Override
+    protected boolean inTerminal() {
+        return front() == App.TERMINAL;
+    }
+
+    @Override
+    protected List<String> commands() {
+        return List.of("/help", "/clear", "/wipe", "/edit", "/private", "/exit");
+    }
+
+    @Override
+    protected Screen again() {
+        return new AdvancedMachineScreen(menu, inventory, title);
+    }
+
     private void act(String action, String value) {
-        PacketDistributor.sendToServer(new CompressActionC2SPacket(menu.containerId, Target.ADVANCED, action, value));
+        act(Target.ADVANCED, action, value);
     }
 
     @Override
     protected void registerWebActions() {
+        super.registerWebActions();
         onActionPrefix("app:", id -> press(App.valueOf(id)));
         onActionPrefix("close:", id -> {
             windows.get(App.valueOf(id)).open = false;
@@ -216,96 +203,25 @@ final class AdvancedMachineScreen extends AbstractEnderContainerScreen<AdvancedM
         onActionPrefix("act:", s -> act(s.substring(0, s.indexOf(':')), s.substring(s.indexOf(':') + 1)));
         onAction("toggle", () -> act(shown != null && shown.getBoolean("On") ? "off" : "on", ""));
         onAction("runs", () -> act("run", inputs.get("runs")));
-        onAction("name", () -> submit("s-name"));
-        onAction("new", () -> submit("p-new"));
         onActionPrefix("limit:", s -> submit("limit" + s.substring(0, s.indexOf(' '))));
     }
 
     @Override
-    protected void onWebInputChanged(String id, String text) {
-        inputs.put(id, text);
-    }
-
-    @Override
-    protected void onWebInputSubmitted(String id, String text) {
-        inputs.put(id, text);
-        submit(id);
-    }
-
-    /** 欄で Enter を押したか、横のボタンを押したとき。 */
-    private void submit(String id) {
+    protected boolean submit(String id) {
+        if (super.submit(id)) return true;
         String text = inputs.getOrDefault(id, "").strip();
-        if (text.isEmpty()) return;
-        switch (id) {
-            case "runs" -> act("run", text);
-            case "s-name" -> act("name", text);
-            case "p-new" -> {
-                act("edit", text);
-                clear(id);
-            }
-            case "t-in" -> {
-                if (typed.isEmpty() || !typed.getLast().equals(text)) typed.add(text);
-                back = typed.size();
-                act("line", text);
-                clear(id);
-            }
-            default -> {
-                if (id.startsWith("limit") && shown != null) act("limit", shown.getList("Slots", 10).getCompound(Integer.parseInt(id.substring(5))).getInt("Slot") + " " + text);
-            }
-        }
-    }
-
-    private void clear(String id) {
-        inputs.remove(id);
-        page(p -> p.clearInput(id));
-    }
-
-    @Override
-    public boolean keyPressed(int key, int scan, int modifiers) {
-        if (key == GLFW.GLFW_KEY_F5) return true; // 頁を読み直すと、窓と打った文字が消える
-        if ((key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) && front() == App.TERMINAL && !typed.isEmpty()) {
-            back = Math.clamp(back + (key == GLFW.GLFW_KEY_UP ? -1 : 1), 0, typed.size());
-            String line = back < typed.size() ? typed.get(back) : "";
-            inputs.put("t-in", line);
-            page(p -> {
-                p.clearInput("t-in");
-                p.input("t-in", line);
-                p.focus("t-in");
-            });
-            return true;
-        }
-        return super.keyPressed(key, scan, modifiers);
+        if (text.isEmpty()) return true;
+        if (id.equals("runs")) act("run", text);
+        else if (id.startsWith("limit") && shown != null) act("limit", shown.getList("Slots", 10).getCompound(Integer.parseInt(id.substring(5))).getInt("Slot") + " " + text);
+        return true;
     }
 
     // ==========================================
     // 見せる
     // ==========================================
 
-    @Override
-    protected void containerTick() {
-        super.containerTick();
-        CompoundTag now = CompressStates.shown(menu.containerId);
-        if (now != null && now != shown) {
-            shown = now;
-            page(p -> p.update(now));
-        }
-        AdvancedMachineBlockEntity be = machine();
-        if (be == null || minecraft == null || minecraft.level == null) return;
-        List<String> lines = List.copyOf(be.getCore().clientTerminalLog);
-        if (!lines.equals(log)) {
-            log = lines;
-            page(p -> p.log(lines));
-        }
-        long time = minecraft.level.getDayTime() + 6000;
-        String text = String.format(Locale.ROOT, "%02d:%02d", time / 1000 % 24, time % 1000 * 60 / 1000);
-        if (!text.equals(clock)) {
-            clock = text;
-            page(p -> p.clock(text));
-        }
-    }
-
     private @Nullable AdvancedMachineBlockEntity machine() {
-        return minecraft != null && minecraft.level != null && minecraft.level.getBlockEntity(menu.blockPos) instanceof AdvancedMachineBlockEntity be ? be : null;
+        return computer() instanceof AdvancedMachineBlockEntity be ? be : null;
     }
 
     /** 机の後ろに、圧縮した機械をゆっくり回して描く。 */

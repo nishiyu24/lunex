@@ -8,11 +8,11 @@ import com.nishiyu.lunex.machine.frame.MainframeExtensions.IMainframeExtension;
 import com.nishiyu.lunex.network.ClientOperations;
 import com.nishiyu.lunex.network.ClientOperations.Target;
 import com.nishiyu.lunex.network.OperationAccess;
-import com.nishiyu.lunex.script.machine.MachineConsole;
+import com.nishiyu.lunex.script.computer.ComputerConsole;
 import com.nishiyu.lunex.common.block.MainframeAdapterBlockEntity;
 import com.nishiyu.lunex.common.block.ProbeBlock;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
@@ -31,27 +31,23 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.Locale;
 
 /**
- * マシン画面（シンプルマシン・プローブ・メインフレーム概要）からサーバーへの操作パケット（登録は {@link com.nishiyu.lunex.network.NetworkHandler}）。
+ * コンピューター画面（コンピューター・プローブ・メインフレーム概要）からサーバーへの操作パケット（登録は {@link com.nishiyu.lunex.network.NetworkHandler}）。
  * 受ける操作は {@link ClientOperations}、対象の確認は {@link OperationAccess}。
  */
 public final class MachineC2SPackets {
 
-    /** ファイルの名前の長さの上限。 */
-    private static final int MAX_NAME = 128;
-
     private MachineC2SPackets() {
     }
 
-    public record SimpleMachineActionC2SPacket(BlockPos pos, String action, String name, String payload) implements CustomPacketPayload {
+    /** 組み立てたメインフレームの全体画面の、「Terminal」と「Edit」。ほかの操作は OS の画面からする（{@link OsC2SPackets}）。 */
+    public record ComputerActionC2SPacket(BlockPos pos, String action) implements CustomPacketPayload {
 
-        public static final Type<SimpleMachineActionC2SPacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Lunex.MODID, "simple_machine_action"));
+        public static final Type<ComputerActionC2SPacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Lunex.MODID, "computer_action"));
 
-        public static final StreamCodec<FriendlyByteBuf, SimpleMachineActionC2SPacket> STREAM_CODEC = StreamCodec.composite(
-                BlockPos.STREAM_CODEC, SimpleMachineActionC2SPacket::pos,
-                ByteBufCodecs.STRING_UTF8, SimpleMachineActionC2SPacket::action,
-                ByteBufCodecs.STRING_UTF8, SimpleMachineActionC2SPacket::name,
-                ByteBufCodecs.STRING_UTF8, SimpleMachineActionC2SPacket::payload,
-                SimpleMachineActionC2SPacket::new
+        public static final StreamCodec<FriendlyByteBuf, ComputerActionC2SPacket> STREAM_CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC, ComputerActionC2SPacket::pos,
+                ByteBufCodecs.STRING_UTF8, ComputerActionC2SPacket::action,
+                ComputerActionC2SPacket::new
         );
 
         @Override
@@ -59,12 +55,13 @@ public final class MachineC2SPackets {
             return TYPE;
         }
 
-        public static void handle(SimpleMachineActionC2SPacket packet, IPayloadContext context) {
+        public static void handle(ComputerActionC2SPacket packet, IPayloadContext context) {
             context.enqueueWork(() -> {
-                if (!(context.player() instanceof ServerPlayer player)
-                        || !ClientOperations.accepts(Target.TERMINAL, packet.action(), packet.payload()) || packet.name().length() > MAX_NAME) return;
-                SimpleMachineBlockEntity machine = OperationAccess.terminal(player, packet.pos());
-                if (machine != null) MachineConsole.handle(machine, player, packet.action(), packet.name(), packet.payload());
+                if (!(context.player() instanceof ServerPlayer player) || !ClientOperations.accepts(Target.TERMINAL, packet.action())) return;
+                ComputerBlockEntity computer = OperationAccess.terminal(player, packet.pos());
+                if (computer == null) return;
+                if (packet.action().equals("terminal")) ComputerConsole.openTerminal(computer, player);
+                else ComputerConsole.edit(computer, player, "");
             });
         }
     }
@@ -171,10 +168,10 @@ public final class MachineC2SPackets {
                 }
 
                 // 部品の処理で済まなければ、親機の拡張へ
-                if (be instanceof SimpleMachineBlockEntity machine && machine.isMainframeMaster) {
-                    for (IMainframeExtension ext : machine.extensions.values()) {
+                if (be instanceof ComputerBlockEntity computer && computer.isMainframeMaster) {
+                    for (IMainframeExtension ext : computer.extensions.values()) {
                         if (ClientOperations.acceptsOverview(ext.actions(), packet.action(), packet.payload())) {
-                            ext.onActionReceived(packet.action(), packet.payload(), machine);
+                            ext.onActionReceived(packet.action(), packet.payload(), computer);
                         }
                     }
                 }

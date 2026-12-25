@@ -30,25 +30,25 @@ public class ProgramSyncGameTests {
     public static void savingChecksTheBaseRevision(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_sync_");
         String empty = ProgramFiles.revision("");
-        ProgramSync.SaveResult first = ProgramSync.save(ws, "a.cs", "public class Program : MachineScript {\npublic override void Main() {}\n}\n", empty);
+        ProgramSync.SaveResult first = ProgramSync.save(ws, "a.cs", "public class Program : ComputerScript {\npublic override void Main() {}\n}\n", empty);
         helper.assertTrue(first.status() == ProgramSync.Outcome.SAVED, "新しいファイルは空の版を基準に保存できる: " + first);
-        helper.assertTrue(first.revision().equals(ProgramFiles.revision("public class Program : MachineScript {\npublic override void Main() {}\n}\n")), "新しい版");
-        helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("public class Program : MachineScript {\npublic override void Main() {}\n}\n"), "読み直せる");
+        helper.assertTrue(first.revision().equals(ProgramFiles.revision("public class Program : ComputerScript {\npublic override void Main() {}\n}\n")), "新しい版");
+        helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("public class Program : ComputerScript {\npublic override void Main() {}\n}\n"), "読み直せる");
         helper.assertTrue(Files.exists(WorkspaceManager.getBaseDir().resolve(ws).resolve("a.cs")), ".cs のまま保存");
 
         // 別の編集が先に保存した後、古い版を基準にした保存は拒む
-        ProgramSync.SaveResult stale = ProgramSync.save(ws, "a.cs", "public class Program : MachineScript {\npublic override void Main() { }\n}\n", empty);
+        ProgramSync.SaveResult stale = ProgramSync.save(ws, "a.cs", "public class Program : ComputerScript {\npublic override void Main() { }\n}\n", empty);
         helper.assertTrue(stale.status() == ProgramSync.Outcome.CONFLICT, "古い版を基準にした保存: " + stale);
         helper.assertTrue(stale.revision().equals(first.revision()), "今の版を返す");
-        helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("public class Program : MachineScript {\npublic override void Main() {}\n}\n"), "上書きしない");
+        helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("public class Program : ComputerScript {\npublic override void Main() {}\n}\n"), "上書きしない");
 
-        ProgramSync.SaveResult next = ProgramSync.save(ws, "a.cs", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n", first.revision());
+        ProgramSync.SaveResult next = ProgramSync.save(ws, "a.cs", "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n", first.revision());
         helper.assertTrue(next.status() == ProgramSync.Outcome.SAVED, "今の版を基準にすれば保存できる: " + next);
 
         // 版を渡さない保存は上書きする
-        ProgramSync.SaveResult plain = ProgramSync.save(ws, "boot", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n", null);
+        ProgramSync.SaveResult plain = ProgramSync.save(ws, "boot", "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n", null);
         helper.assertTrue(plain.status() == ProgramSync.Outcome.SAVED, "版を渡さない保存");
-        helper.assertTrue(ProgramSync.read(ws, "boot.cs").text().equals("public class Program : MachineScript {\npublic override void Main() {\n}\n}\n"), "拡張子のない名前は .cs");
+        helper.assertTrue(ProgramSync.read(ws, "boot.cs").text().equals("public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n"), "拡張子のない名前は .cs");
         helper.succeed();
     }
 

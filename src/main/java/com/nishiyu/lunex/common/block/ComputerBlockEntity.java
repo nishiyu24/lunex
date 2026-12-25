@@ -34,7 +34,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
 
-public class SimpleMachineBlockEntity extends BlockEntity implements IMainframePart, IMCNetDevice {
+public class ComputerBlockEntity extends BlockEntity implements IMainframePart, IMCNetDevice {
 
     private static final String TAG_FEATURES = "ActiveFeatures";
 
@@ -100,12 +100,12 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
         }
     };
 
-    public SimpleMachineBlockEntity(BlockPos pos, BlockState state) {
-        this(ModRegistries.SIMPLE_MACHINE_BE.get(), pos, state);
+    public ComputerBlockEntity(BlockPos pos, BlockState state) {
+        this(ModRegistries.COMPUTER_BE.get(), pos, state);
     }
 
     /** コンピューターを内蔵する、ほかの種類のブロックのため。 */
-    protected SimpleMachineBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+    protected ComputerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
 
         // 仮想コアの初期化
@@ -124,6 +124,9 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
     }
 
     public MainframeCore getCore() { return this.core; }
+
+    /** クライアントへの更新を作っている間か。付けたデータが、送らなくてよい物を省くのに使う。 */
+    public boolean isWritingUpdateTag() { return this.writingUpdateTag; }
 
     @Override
     public boolean isNetworkActive() { return true; }
@@ -169,8 +172,8 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
 
     // 古い参照元との互換性のためのデリゲートメソッド
     public UUID getMachineId() { return this.core.machineId; }
-    public String getMachineLabel() { return this.core.getMachineLabel(); }
-    public void setMachineLabel(String label) { this.core.setMachineLabel(label); }
+    public String getComputerLabel() { return this.core.getComputerLabel(); }
+    public void setComputerLabel(String label) { this.core.setComputerLabel(label); }
     public String getProgramName() { return this.core.getProgramName(); }
     public void setProgramName(String name) { this.core.setProgramName(name); }
     public String getWorkspaceId() { return this.core.getWorkspaceId(); }
@@ -374,10 +377,10 @@ public class SimpleMachineBlockEntity extends BlockEntity implements IMainframeP
     @Override
     public void onLoad() {
         super.onLoad();
-        // スクリプトの実行状態は loadAdditional で受け取り、最初の tick で戻す（MachineHost）
+        // スクリプトの実行状態は loadAdditional で受け取り、最初の tick で戻す（ComputerHost）
     }
 
-    public static void tick(Level level, BlockPos pos, BlockState state, SimpleMachineBlockEntity entity) {
+    public static void tick(Level level, BlockPos pos, BlockState state, ComputerBlockEntity entity) {
         if (level.isClientSide || entity.core == null || entity.core.isDisposed()) return;
 
         if (entity.isMainframeMaster && entity.partsLoaded()) {

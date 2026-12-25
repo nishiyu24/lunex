@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** 補助クラスのあるワークスペースでの編集（PC-7b）: ファイル 1 つの検査・補完・説明・ドラッグの判定・ファイルをまたぐ名前の変更。 */
 class ScriptLibraryEditTest {
 
-    private static final Declarations DECLS = TestDeclarations.MACHINE;
+    private static final Declarations DECLS = TestDeclarations.COMPUTER;
 
     private static final Source STORAGE = new Source("lib/Storage.cs", """
             public static class Storage {
@@ -45,7 +45,7 @@ class ScriptLibraryEditTest {
             """);
 
     private static Source program(String path, String body) {
-        return new Source(path, "public class Program : MachineScript {\n    public override void Main() {\n" + body.strip().indent(8) + "    }\n}\n");
+        return new Source(path, "public class Program : ComputerScript {\n    public override void Main() {\n" + body.strip().indent(8) + "    }\n}\n");
     }
 
     private static LunexScript.Analysis analyze(Source file, Source... others) {

@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class ScriptLinqTest {
 
-    private static final String HEAD = "public class Program : MachineScript {\npublic override void Main() {\n";
+    private static final String HEAD = "public class Program : ComputerScript {\npublic override void Main() {\n";
     private static final String TAIL = "\n}\n}\n";
 
     private static ScriptRunner runProgram(String src, Limits limits) {
@@ -208,7 +208,7 @@ class ScriptLinqTest {
 
     /** LINQ を一通り使う重いプログラム（関数の中でも命令を使い、途中で予算が切れる）。 */
     private static final String HEAVY = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 static int Slow(int v) {
                     int s = 0;
                     for (int i = 0; i < 6; i++) s += i;
@@ -263,7 +263,7 @@ class ScriptLinqTest {
     @Test
     void queriesAndEnumeratorsSurviveSaveAndRestore() {
         String src = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     IEnumerable<int> saved = [];
                     public override async Task Main() {
                         List<int> xs = [5, 3, 8, 1, 9, 2];

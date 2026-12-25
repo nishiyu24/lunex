@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class ScriptBenchTest {
 
     private static final String LOOP = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 public override void Main() {
                     int sum = 0;
                     for (int i = 0; i < 2000000; i++) {
@@ -29,7 +29,7 @@ class ScriptBenchTest {
             """;
 
     private static final String CLOSURES = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 public override void Main() {
                     int[] xs = [];
                     for (int i = 0; i < 2000; i++) {
@@ -82,7 +82,7 @@ class ScriptBenchTest {
     @Test
     void snapshotSize() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         var m = new Dictionary<string, int>();
                         for (int i = 0; i < 1000; i++) {

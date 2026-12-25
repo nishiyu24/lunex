@@ -5,7 +5,7 @@ import com.nishiyu.lunex.bio.entity.BioMobGenerator;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.bio.entity.ModBehaviors;
 import com.nishiyu.lunex.common.Config;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.ProgramFiles;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
@@ -17,8 +17,8 @@ import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
 import com.nishiyu.lunex.script.ai.AiDefinitions;
 import com.nishiyu.lunex.script.editor.ScriptEditorService;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
-import com.nishiyu.lunex.script.machine.MachineConsole;
-import com.nishiyu.lunex.script.machine.MachineHost;
+import com.nishiyu.lunex.script.computer.ComputerConsole;
+import com.nishiyu.lunex.script.computer.ComputerHost;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -58,7 +58,7 @@ import java.util.stream.Stream;
 
 /**
  * プログラムのファイルを失わない（S-1。DESIGN_PLAN.md B §6.2）。ファイルはディスクに直接置き、サーバーがまだ一度も読んでいない状態
- * （起動し直した直後と同じ）から、利用者と同じ入口（組み立てたマシンへのディスク、エディタとモブの設定画面のパケット）で操作する。
+ * （起動し直した直後と同じ）から、利用者と同じ入口（組み立てたコンピューターへのディスク、エディタとモブの設定画面のパケット）で操作する。
  */
 @GameTestHolder(Lunex.MODID)
 @PrefixGameTestTemplate(false)
@@ -67,7 +67,7 @@ public class ProgramStorageGameTests {
     private static final String TEMPLATE = "grid_floor";
     private static final BlockPos POS = new BlockPos(3, 2, 3);
     private static final byte[] SHIFT_JIS = {(byte) 0x83, (byte) 0x65, (byte) 0x83, (byte) 0x58, (byte) 0x83, 0x67};
-    private static final String PROGRAM = "public class Program : MachineScript {\n    public override void Main() {\n    }\n}\n";
+    private static final String PROGRAM = "public class Program : ComputerScript {\n    public override void Main() {\n    }\n}\n";
 
     // ==========================================
     // 用意
@@ -158,13 +158,13 @@ public class ProgramStorageGameTests {
         quietly(() -> new AppMessageC2SPacket("global", action, tag).handleFor(player));
     }
 
-    /** 単純なマシンと機械の枠を並べ、端末の {@code /assemble} で組み立てる。 */
-    private static SimpleMachineBlockEntity assemble(GameTestHelper helper, ServerPlayer player, String ws) {
-        helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
+    /** 単純なコンピューターと機械の枠を並べ、端末の {@code /assemble} で組み立てる。 */
+    private static ComputerBlockEntity assemble(GameTestHelper helper, ServerPlayer player, String ws) {
+        helper.setBlock(POS, ModRegistries.COMPUTER.get());
         helper.setBlock(POS.east(), ModRegistries.MACHINE_FRAME.get());
-        SimpleMachineBlockEntity m = (SimpleMachineBlockEntity) helper.getBlockEntity(POS);
+        ComputerBlockEntity m = (ComputerBlockEntity) helper.getBlockEntity(POS);
         m.getCore().setWorkspaceId(ws);
-        quietly(() -> MachineConsole.handle(m, player, "assemble", "", ""));
+        quietly(() -> ComputerConsole.line(m, player, "/assemble"));
         helper.assertTrue(m.isMainframeMaster, "組み立てた: " + m.getCore().script().log());
         return m;
     }
@@ -225,7 +225,7 @@ public class ProgramStorageGameTests {
     public static void aDiskChangesOnlyItsOwnFile(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         String ws = GameTestArena.workspace(helper, "gt_store_disk_");
-        SimpleMachineBlockEntity m = assemble(helper, player, ws);
+        ComputerBlockEntity m = assemble(helper, player, ws);
         Map<String, String> before = seed(ws);
         helper.assertTrue(useDisk(helper, player, disk("miner", "// miner")) == InteractionResult.SUCCESS, "入れた");
         helper.assertTrue(m.getCore().getWorkspaceId().equals(ws), "ワークスペースは変わらない");
@@ -394,13 +394,13 @@ public class ProgramStorageGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void scriptsUseTheSameRulesForFiles(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_store_fs_");
-        helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
-        MachineHost h = ((SimpleMachineBlockEntity) helper.getBlockEntity(POS)).getCore().script();
-        h.machine().getCore().setWorkspaceId(ws);
+        helper.setBlock(POS, ModRegistries.COMPUTER.get());
+        ComputerHost h = ((ComputerBlockEntity) helper.getBlockEntity(POS)).getCore().script();
+        h.computer().getCore().setWorkspaceId(ws);
         Map<String, String> before = seed(ws);
         put(ws, ".lunex-save.tmp", "half");
         ProgramSync.save(ws, "startup.cs", """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         Console.WriteLine("data " + Fs.ReadFile("data.json"));
                         Console.WriteLine("legacy " + (Fs.ReadFile("legacy.cs") == null) + " " + Fs.SaveFile("legacy.cs", "x"));
@@ -428,9 +428,9 @@ public class ProgramStorageGameTests {
     @GameTest(template = TEMPLATE, timeoutTicks = 20)
     public static void startingAnUnreadableProgramSaysSo(GameTestHelper helper) {
         String ws = GameTestArena.workspace(helper, "gt_store_run_");
-        helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
-        MachineHost h = ((SimpleMachineBlockEntity) helper.getBlockEntity(POS)).getCore().script();
-        h.machine().getCore().setWorkspaceId(ws);
+        helper.setBlock(POS, ModRegistries.COMPUTER.get());
+        ComputerHost h = ((ComputerBlockEntity) helper.getBlockEntity(POS)).getCore().script();
+        h.computer().getCore().setWorkspaceId(ws);
         seed(ws);
         helper.assertTrue(!h.start("legacy.cs"), "始まらない");
         helper.assertTrue(h.log().stream().anyMatch(l -> l.contains("UTF-8")), "「ない」ではなく、読めない理由を示す: " + h.log());

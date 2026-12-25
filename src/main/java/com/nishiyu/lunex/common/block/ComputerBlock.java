@@ -6,8 +6,8 @@ import com.nishiyu.lunex.common.util.Ownership;
 import com.nishiyu.lunex.network.OperationAccess;
 import com.nishiyu.lunex.network.mcnet.IMCNetDevice.IMCNetBlock;
 import com.nishiyu.lunex.machine.menu.MachineMenus.MainframeOverviewMenu;
-import com.nishiyu.lunex.machine.menu.MachineMenus.SimpleMachineMenu;
-import com.nishiyu.lunex.script.machine.MachineConsole;
+import com.nishiyu.lunex.machine.os.ComputerMenu;
+import com.nishiyu.lunex.script.computer.ComputerConsole;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -31,7 +31,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-public class SimpleMachineBlock extends Block implements EntityBlock, IMCNetBlock {
+public class ComputerBlock extends Block implements EntityBlock, IMCNetBlock {
 
     public static final BooleanProperty ASSEMBLED = BooleanProperty.create("assembled");
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
@@ -43,7 +43,7 @@ public class SimpleMachineBlock extends Block implements EntityBlock, IMCNetBloc
     public static final BooleanProperty EAST = BlockStateProperties.EAST;
     public static final BooleanProperty WEST = BlockStateProperties.WEST;
 
-    public SimpleMachineBlock(Properties properties) {
+    public ComputerBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.stateDefinition.any()
                 .setValue(ASSEMBLED, false)
@@ -67,14 +67,14 @@ public class SimpleMachineBlock extends Block implements EntityBlock, IMCNetBloc
 
     @Override
     public BlockEntity newBlockEntity(@NotNull BlockPos pos, @NotNull BlockState state) {
-        return new SimpleMachineBlockEntity(pos, state);
+        return new ComputerBlockEntity(pos, state);
     }
 
     @org.jetbrains.annotations.Nullable
     @Override
     public <T extends BlockEntity> net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(Level level, @NotNull BlockState state, net.minecraft.world.level.block.entity.@NotNull BlockEntityType<T> type) {
         if (level.isClientSide) return null;
-        return createTickerHelper(type, ModRegistries.SIMPLE_MACHINE_BE.get(), SimpleMachineBlockEntity::tick);
+        return createTickerHelper(type, ModRegistries.COMPUTER_BE.get(), ComputerBlockEntity::tick);
     }
 
     @SuppressWarnings("unchecked")
@@ -94,12 +94,12 @@ public class SimpleMachineBlock extends Block implements EntityBlock, IMCNetBloc
     private void triggerDisassembly(Level level, BlockPos pos) {
         if (level.isClientSide) return;
         BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity instanceof SimpleMachineBlockEntity machineEntity) {
-            if (machineEntity.isMainframeMaster) {
-                machineEntity.disassembleMainframe();
-            } else if (machineEntity.getMasterPos() != null) {
-                BlockEntity masterBe = level.getBlockEntity(machineEntity.getMasterPos());
-                if (masterBe instanceof SimpleMachineBlockEntity master) {
+        if (blockEntity instanceof ComputerBlockEntity computerEntity) {
+            if (computerEntity.isMainframeMaster) {
+                computerEntity.disassembleMainframe();
+            } else if (computerEntity.getMasterPos() != null) {
+                BlockEntity masterBe = level.getBlockEntity(computerEntity.getMasterPos());
+                if (masterBe instanceof ComputerBlockEntity master) {
                     master.disassembleMainframe();
                 }
             }
@@ -109,7 +109,7 @@ public class SimpleMachineBlock extends Block implements EntityBlock, IMCNetBloc
     @Override
     public @NotNull BlockState playerWillDestroy(Level level, @NotNull BlockPos pos, @NotNull BlockState state, @NotNull Player player) {
         BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity instanceof SimpleMachineBlockEntity sm) {
+        if (blockEntity instanceof ComputerBlockEntity sm) {
             if (!level.isClientSide) {
                 triggerDisassembly(level, pos);
 
@@ -146,27 +146,27 @@ public class SimpleMachineBlock extends Block implements EntityBlock, IMCNetBloc
     @Override
     public void setPlacedBy(@NotNull Level level, @NotNull BlockPos pos, @NotNull BlockState state, @Nullable LivingEntity placer, @NotNull ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
-        if (!level.isClientSide && level.getBlockEntity(pos) instanceof SimpleMachineBlockEntity machine) {
-            Ownership.placedBy(machine.getCore().persistentData, placer);
-            machine.setChanged();
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof ComputerBlockEntity computer) {
+            Ownership.placedBy(computer.getCore().persistentData, placer);
+            computer.setChanged();
         }
     }
 
     @Override
     protected @NotNull InteractionResult useWithoutItem(@NotNull BlockState state, Level level, @NotNull BlockPos pos, @NotNull Player player, @NotNull BlockHitResult hitResult) {
-        if (!(player instanceof ServerPlayer serverPlayer) || !(level.getBlockEntity(pos) instanceof SimpleMachineBlockEntity machine)) return InteractionResult.SUCCESS;
+        if (!(player instanceof ServerPlayer serverPlayer) || !(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer)) return InteractionResult.SUCCESS;
         // ほかの親機の部品になっているなら、親機を開く
-        InteractionResult delegated = machine.delegateToMaster(level, player, hitResult);
+        InteractionResult delegated = computer.delegateToMaster(level, player, hitResult);
         if (delegated != null) return delegated;
-        if (!OperationAccess.mayUseOrTell(machine, serverPlayer)) return InteractionResult.CONSUME;
+        if (!OperationAccess.mayUseOrTell(computer, serverPlayer)) return InteractionResult.CONSUME;
 
-        // 画面を開いた人は、このマシンのワークスペースをエディタから読み書きできる（PL-6c）
-        MachineConsole.grantOnOpen(machine, serverPlayer);
+        // 画面を開いた人は、このコンピューターのワークスペースをエディタから読み書きできる（PL-6c）
+        ComputerConsole.grantOnOpen(computer, serverPlayer);
         if (state.getValue(ASSEMBLED)) {
             serverPlayer.openMenu(new SimpleMenuProvider((id, inventory, p) -> new MainframeOverviewMenu(id, inventory, pos), Component.literal("Mainframe Overview")), pos);
             return InteractionResult.CONSUME;
         }
-        serverPlayer.openMenu(new SimpleMenuProvider((id, inventory, p) -> new SimpleMachineMenu(id, inventory, pos), Component.literal("Core Terminal")), pos);
+        serverPlayer.openMenu(new SimpleMenuProvider((id, inventory, p) -> new ComputerMenu(id, inventory, pos), getName()), pos);
         return InteractionResult.SUCCESS;
     }
 }

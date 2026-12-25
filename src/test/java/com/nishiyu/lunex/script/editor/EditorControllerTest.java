@@ -70,7 +70,7 @@ class EditorControllerTest {
 
     private EditorController controller(String scope) {
         EditorController c = new EditorController(new EditorController.Services(ENGINE, store, drafts, desk.worker::add,
-                desk.ui::add, desk::later, RootLayout.ESTIMATE, 200), new EditorSession(EditorSession.Kind.MACHINE, "ws1", ""), scope);
+                desk.ui::add, desk::later, RootLayout.ESTIMATE, 200), new EditorSession(EditorSession.Kind.COMPUTER, "ws1", ""), scope);
         c.setListener((doc, change) -> events.add(change.name()));
         return c;
     }
@@ -89,7 +89,7 @@ class EditorControllerTest {
     }
 
     private static String program(String members) {
-        return com.nishiyu.lunex.script.lang.LunexScript.format(com.nishiyu.lunex.script.lang.Source.of("public class Program : MachineScript {\n" + members + "\n}\n"));
+        return com.nishiyu.lunex.script.lang.LunexScript.format(com.nishiyu.lunex.script.lang.Source.of("public class Program : ComputerScript {\n" + members + "\n}\n"));
     }
 
     private static final String TWO = program("""
@@ -410,7 +410,7 @@ class EditorControllerTest {
 
     @Test
     void positionsSurviveSavingFormattingAndRenaming() {
-        String messy = "public class Program : MachineScript {\n  int count=0;\n public override void Main()   {\n Helper( 1 ) ;\n}\n void Helper( int   n ) { Console.WriteLine(n); }\n}";
+        String messy = "public class Program : ComputerScript {\n  int count=0;\n public override void Main()   {\n Helper( 1 ) ;\n}\n void Helper( int   n ) { Console.WriteLine(n); }\n}";
         store.files.put(DOC, messy);
         EditorController.Document d = open();
         place(d, "method:Helper(int)", 700, 80);
@@ -702,8 +702,8 @@ class EditorControllerTest {
         store.files.put(DOC, TWO);
         assertEquals("screen", done(editor.open("ws1/panel.cs", "")).doc().host().id());
         assertEquals(List.of(), editor.document("ws1/panel.cs").diagnostics());
-        assertEquals("machine", done(editor.open(DOC, "")).doc().host().id());
-        assertEquals("machine", done(editor.open("ws1/panel.cs", "machine")).doc().host().id(), "指定があればそのとおり");
+        assertEquals("computer", done(editor.open(DOC, "")).doc().host().id());
+        assertEquals("computer", done(editor.open("ws1/panel.cs", "computer")).doc().host().id(), "指定があればそのとおり");
 
         store.files.put("lunex_ai/guard.cs", ScriptEditorService.template(com.nishiyu.lunex.script.lang.decl.HostKind.AI));
         store.files.put("mob1/a.cs", ScriptEditorService.template(com.nishiyu.lunex.script.lang.decl.HostKind.MOB));
@@ -807,7 +807,7 @@ class EditorControllerTest {
                             if (!cancelled[0]) task.run();
                         }));
                         return () -> cancelled[0] = true;
-                    }, RootLayout.ESTIMATE, 5_000), new EditorSession(EditorSession.Kind.MACHINE, "ws1", ""), "threads");
+                    }, RootLayout.ESTIMATE, 5_000), new EditorSession(EditorSession.Kind.COMPUTER, "ws1", ""), "threads");
             CompletableFuture<EditorController.Opened> opened = c.open(DOC, "");
             pump(ui, opened::isDone);
             EditorController.Document d = opened.join().doc();

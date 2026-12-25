@@ -450,25 +450,28 @@ public final class ProbePort {
     // 見せる
     // ==========================================
 
-    /** Probe の画面の横に出す内容。 */
-    CompoundTag state() {
+    /** 出入口の一覧の 1 行（コンピューターの OS）。 */
+    CompoundTag state(CompressRegion r) {
         CompoundTag t = new CompoundTag();
+        Direction face = trying() ? side() : facing(r);
+        t.putString("Pos", String.valueOf(pos().asLong()));
+        t.putString("Where", pos().toShortString());
+        t.putString("Face", face == null ? "" : CompressText.pack(ProcessEngine.name(face)));
         t.putBoolean("Input", isInput());
-        t.putBoolean("Running", trying());
         t.putString("Text", trying() ? CompressText.pack(flow()) : "");
-        List<CompoundTag> list = new ArrayList<>();
+        ListTag list = new ListTag();
         samples.forEach((k, n) -> {
-            CompoundTag s = CompressStates.key(k);
+            CompoundTag s = k.shown();
             s.putInt("N", n);
             list.add(s);
         });
-        t.put("Samples", CompressStates.list(list));
+        t.put("Samples", list);
         return t;
     }
 
     /** 画面から押したとき。 */
     void act(String action, String value) {
-        if (trying() || be.getLevel() == null || CompressBench.locked(be.getLevel(), pos())) return;
+        if (trying() || be.getLevel() == null) return;
         if (action.equals("mode")) {
             setInput(!isInput());
             return;

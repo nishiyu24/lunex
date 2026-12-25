@@ -18,33 +18,11 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Objects;
 
 /**
- * マシン系ブロック・アイテムの Menu（対応する Screen は同じパッケージ）。
+ * コンピューター系ブロック・アイテムの Menu（対応する Screen は同じパッケージ）。
  */
 public final class MachineMenus {
 
     private MachineMenus() {
-    }
-
-    public static class SimpleMachineMenu extends AbstractContainerMenu {
-
-        public final BlockPos blockPos;
-        private final Level level;
-
-        public SimpleMachineMenu(int containerId, Inventory playerInventory, BlockPos pos) {
-            super(ModRegistries.SIMPLE_MACHINE_MENU.get(), containerId);
-            this.blockPos = pos;
-            this.level = playerInventory.player.level();
-        }
-
-        @Override
-        public ItemStack quickMoveStack(Player player, int index) {
-            return ItemStack.EMPTY; // インベントリを持たないため処理なし
-        }
-
-        @Override
-        public boolean stillValid(Player player) {
-            return OperationAccess.canStayOpen(level, blockPos, ModRegistries.SIMPLE_MACHINE.get(), player);
-        }
     }
 
     public static class MainframeOverviewMenu extends AbstractContainerMenu {
@@ -86,7 +64,7 @@ public final class MachineMenus {
                 if (index < 36) {
                     if (!level.isClientSide) {
                         net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(masterPos);
-                        if (be instanceof com.nishiyu.lunex.common.block.SimpleMachineBlockEntity master) {
+                        if (be instanceof com.nishiyu.lunex.common.block.ComputerBlockEntity master) {
                             ItemStack remainder = master.mainframeStorage.insert(itemstack1, false);
 
                             if (remainder.getCount() != itemstack1.getCount()) {
@@ -118,7 +96,7 @@ public final class MachineMenus {
 
         @Override
         public boolean stillValid(@NotNull Player player) {
-            return OperationAccess.canStayOpen(level, masterPos, ModRegistries.SIMPLE_MACHINE.get(), player);
+            return OperationAccess.canStayOpen(level, masterPos, ModRegistries.COMPUTER.get(), player);
         }
     }
 

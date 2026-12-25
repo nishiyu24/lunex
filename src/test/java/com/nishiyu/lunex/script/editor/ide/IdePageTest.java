@@ -11,6 +11,8 @@ import io.github.bulixengine.web.Element;
 import io.github.bulixengine.web.HTMLInputElement;
 import io.github.bulixengine.web.Node;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -53,23 +55,44 @@ class IdePageTest extends IdePageHarness {
         assertTrue(textOf("message").contains("保存しました"), textOf("message"));
     }
 
+    /** コンピューターからは、小さい画面ではモニター 1 台分（680×400）で開く。上の段は 1 行のままで、はみ出さない。広げるのは、押したときだけ。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"ja", "en"})
+    void theToolbarFitsTheMonitorAndCanBeWidened(String language) throws Exception {
+        locale = Locale.forLanguageTag(language);
+        store.files.put("ws1/a_program_with_a_long_name.cs", HELLO);
+        open(computer("a_program_with_a_long_name.cs"));
+        view.resize(680, 400);
+        frame(16);
+        assertTrue(isVisible("modes"));
+        assertTrue(id("top").getBoundingClientRect().getHeight() < 42, "1 行: " + id("top").getBoundingClientRect().getHeight());
+        DOMRect last = id("close").getBoundingClientRect();
+        assertTrue(last.getX() + last.getWidth() <= 680, "はみ出さない: " + (last.getX() + last.getWidth()));
+        screenshot("monitor_" + language);
+        click("widen");
+        assertEquals(IdeText.NARROW.get(locale), textOf("widen"));
+        click("widen");
+        assertEquals(IdeText.WIDEN.get(locale), textOf("widen"));
+        assertEquals(List.of("wide true", "wide false"), shellCalls);
+    }
+
     @Test
-    void aMachineProgramIsWrittenAndSaved() {
-        open(machine(""));
+    void aComputerProgramIsWrittenAndSaved() {
+        open(computer(""));
         assertTrue(isVisible("empty"));
-        assertFalse(isVisible("places"), "マシンの置き場所は 1 つ");
+        assertFalse(isVisible("places"), "コンピューターの置き場所は 1 つ");
         create("door", null);
-        assertEquals("マシンのプログラム", textOf("host"));
-        writeAndSave("ws1/door.cs", ScriptEditorService.template(HostKind.MACHINE), "\"Hello!\"", "\"こんにちは \" + (1 + 2)");
+        assertEquals("コンピューターのプログラム", textOf("host"));
+        writeAndSave("ws1/door.cs", ScriptEditorService.template(HostKind.COMPUTER), "\"Hello!\"", "\"こんにちは \" + (1 + 2)");
     }
 
     @Test
     void aScreenIsWrittenAndSaved() {
-        open(machine(""));
+        open(computer(""));
         create("panel", HostKind.SCREEN);
         assertEquals("画面", textOf("host"));
         writeAndSave("ws1/panel.cs", ScriptEditorService.template(HostKind.SCREEN), "\"Hello!\"", "\"画面\"");
-        open(machine("panel.cs"));
+        open(computer("panel.cs"));
         assertEquals("画面", textOf("host"), "開き直しても、基底のクラスで画面になる");
     }
 
@@ -95,7 +118,7 @@ class IdePageTest extends IdePageHarness {
 
     @Test
     void otherTextFilesAndHelperClassesAreSavedToo() {
-        open(machine(""));
+        open(computer(""));
         create("page.html", null);
         assertEquals("文字", textOf("host"));
         type("<p>あ</p>  ");
@@ -115,7 +138,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void theCodeIsColoredAndTheCaretFollowsClicksAndKeys() {
         store.files.put("ws1/a.cs", HELLO);
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         assertEquals(HELLO, text());
         assertEquals("public", dom().querySelector("#code .k").getTextContent());
         assertEquals("\"hello\"", dom().querySelector("#code .s").getTextContent());
@@ -136,7 +159,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void everyKeyboardEditKeepsTheTextAndTheViewTogether() {
         store.files.put("ws1/a.txt", "one\ntwo\n\nfour");
-        open(machine("a.txt"));
+        open(computer("a.txt"));
         key("End");
         key("Enter");
         type("新しい行");
@@ -185,7 +208,7 @@ class IdePageTest extends IdePageHarness {
     void arrowKeysNeverLeaveTheEditor() {
         store.files.put("ws1/a.cs", HELLO);
         for (boolean settled : new boolean[]{true, false}) {
-            open(machine("a.cs"));
+            open(computer("a.cs"));
             int length = editor.document("ws1/a.cs").text().length();
             for (String way : List.of("ArrowRight", "ArrowLeft")) {
                 for (int i = 1; i <= length + 2; i++) { // 端を越えても
@@ -206,7 +229,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void movingUpAndDownKeepsTheColumnAcrossShortLines() {
         store.files.put("ws1/a.txt", "abcdef\n\nあいう\nxy\nabcdef");
-        open(machine("a.txt"));
+        open(computer("a.txt"));
         for (int i = 0; i < 4; i++) key("ArrowRight");
         List<String> seen = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
@@ -225,7 +248,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void cutCopyAndPasteUseTheClipboard() {
         store.files.put("ws1/a.txt", "one\n\n<b>&three\nfour");
-        open(machine("a.txt"));
+        open(computer("a.txt"));
         key("ArrowDown", "ArrowDown", KeyMods.SHIFT);
         key("ArrowDown", "ArrowDown", KeyMods.SHIFT);
         key("End", "End", KeyMods.SHIFT);
@@ -256,7 +279,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void undoIsAvailableFromTheButtonsAndKeepsTheCaretNearTheChange() {
         store.files.put("ws1/a.cs", HELLO);
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         assertTrue(id("undo").hasAttribute("disabled"));
         key("ArrowDown");
         key("ArrowDown");
@@ -276,7 +299,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void compositionTextIsTakenFromTheDocumentWhenItEnds() {
         store.files.put("ws1/a.cs", HELLO);
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         key("End");
         view.input().dispatch(new HostInput.CompositionStart());
         view.input().dispatch(new HostInput.CompositionUpdate("にほん", 3));
@@ -300,7 +323,7 @@ class IdePageTest extends IdePageHarness {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 300; i++) sb.append("line ").append(i).append('\n');
         store.files.put("ws1/a.txt", sb + "x".repeat(400));
-        open(machine("a.txt"));
+        open(computer("a.txt"));
         key("End", "End", KeyMods.CONTROL);
         assertCaretVisible();
         key("Home");
@@ -337,7 +360,7 @@ class IdePageTest extends IdePageHarness {
     /** 行の終わりへ飛び、少しずつ戻り、先頭へ戻る。 */
     private void assertCaretFollowsALine(String line) {
         store.files.put("ws1/a.txt", "first\n" + line);
-        open(machine("a.txt"));
+        open(computer("a.txt"));
         key("End", "End", KeyMods.CONTROL);
         assertCaretVisible();
         assertTrue(id("scroll").getScrollLeft() > 0);
@@ -362,7 +385,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void windowsLineEndingsAreShownAndMarkedAtTheRightPlace() {
         store.files.put("ws1/a.cs", HELLO.replace("\"hello\"", "nope").replace("\n", "\r\n"));
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         assertEquals("nope", dom().querySelector("#code .err").getTextContent());
         key("ArrowDown");
         type(" ");
@@ -377,7 +400,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void problemsAreListedAndClickingOneGoesThere() throws Exception {
         store.files.put("ws1/a.cs", program("Console.WriteLine(1);\nint n = \"x\";\nConsole.WriteLine(nope);"));
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         assertEquals(2, dom().querySelectorAll("#problems .row").getLength());
         assertTrue(textOf("problems-head").contains("(2)"));
         Element second = (Element) dom().querySelectorAll("#problems .row").item(1);
@@ -401,7 +424,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void aFileWithErrorsIsNotSavedAndTheCaretGoesToTheFirstOne() {
         store.files.put("ws1/a.cs", HELLO);
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         key("End", "End", KeyMods.CONTROL);
         type("}");
         ctrl("s");
@@ -419,7 +442,7 @@ class IdePageTest extends IdePageHarness {
     void aConflictAsksBeforeReplacingTheOtherSave() {
         store.files.put("ws1/a.cs", HELLO);
         String theirs = HELLO.replace("hello", "theirs");
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         String mine = HELLO + "// mine\n";
         key("End", "End", KeyMods.CONTROL);
         type("// mine");
@@ -443,7 +466,7 @@ class IdePageTest extends IdePageHarness {
     void unreadableFilesAreMarkedAndNotOpenedAsEmpty() {
         store.files.putAll(java.util.Map.of("ws1/a.cs", HELLO, "ws1/old.txt", "?"));
         store.refuseLoad.put("ws1/old.txt", "unreadable");
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         assertTrue(textOf("files").contains("old.txt （読めない）"), textOf("files"));
         clickFile("old.txt");
         assertTrue(textOf("message").contains("UTF-8"), textOf("message"));
@@ -459,7 +482,7 @@ class IdePageTest extends IdePageHarness {
     void unsavedTextComesBackAsADraftAndCanBeDiscarded() {
         store.files.put("ws1/a.cs", HELLO);
         store.files.put("ws1/b.cs", HELLO.replace("hello", "b"));
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         type("// draft ");
         String mine = text();
         clickFile("b.cs");
@@ -473,7 +496,7 @@ class IdePageTest extends IdePageHarness {
         assertTrue(page.hasUnsaved());
         ui.detach(page::stop); // 画面を閉じる
         settle();
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         assertEquals(mine, text());
         assertTrue(isVisible("banner"));
         click("banner-yes");
@@ -485,7 +508,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void aSaveThatEndsAfterTheScreenClosedStillCounts() {
         store.files.put("ws1/a.cs", HELLO);
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         type("   // one\n"); // 保存で書式が変わるので、応答を落とすと下書きが残る
         ctrlWithoutSettling("s");
         ui.detach(page::stop);
@@ -493,7 +516,7 @@ class IdePageTest extends IdePageHarness {
         settle();
         String saved = store.files.get("ws1/a.cs");
         assertTrue(saved.startsWith("// one"), saved);
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         assertFalse(isVisible("banner"), "保存した文字の下書きは残らない");
         assertEquals(saved, text());
         type("// two\n");
@@ -509,7 +532,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void anUnansweredSaveIsReportedAndNothingIsLost() throws Exception {
         store.files.put("ws1/a.cs", HELLO);
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         type("// x\n");
         String mine = text();
         store.hang = true;
@@ -524,7 +547,7 @@ class IdePageTest extends IdePageHarness {
     void savingAHelperClassTellsWhichProgramsAreAffected() {
         store.files.put("ws1/lib/Tools.cs", "public static class Tools {\n    public static int Twice(int n) {\n        return n * 2;\n    }\n}\n");
         store.files.put("ws1/a.cs", program("Console.WriteLine(Tools.Twice(2));"));
-        open(machine("lib/Tools.cs"));
+        open(computer("lib/Tools.cs"));
         for (int i = 0; i < 2; i++) key("ArrowDown");
         key("End");
         key("Backspace");
@@ -545,7 +568,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void filesAreGroupedAndDeletingAsksFirst() {
         store.files.putAll(java.util.Map.of("ws1/b.cs", HELLO, "ws1/lib/T.cs", "public static class T {\n}\n", "ws1/a.html", "<p>", "ws2/other.cs", HELLO));
-        open(machine("b.cs"));
+        open(computer("b.cs"));
         List<String> rows = new ArrayList<>();
         for (Node n = id("files").getFirstChild(); n != null; n = n.getNextSibling()) rows.add(n.getTextContent());
         assertEquals(List.of("a.html", "b.cs", "lib/", "T.cs"), rows);
@@ -563,7 +586,7 @@ class IdePageTest extends IdePageHarness {
     @Test
     void badNamesAreRefusedAndExistingFilesAreOpened() {
         store.files.put("ws1/a.cs", HELLO);
-        open(machine(""));
+        open(computer(""));
         for (String bad : List.of("../x", "a//b", ".hidden", "")) {
             create(bad, null);
             assertTrue(textOf("message").contains("この名前は使えません"), bad + ": " + textOf("message"));
@@ -571,14 +594,14 @@ class IdePageTest extends IdePageHarness {
         }
         create("a.cs", HostKind.SCREEN);
         assertEquals(HELLO, text(), "ある名前なら、ひな形で上書きしない");
-        assertEquals("マシンのプログラム", textOf("host"));
+        assertEquals("コンピューターのプログラム", textOf("host"));
         assertTrue(textOf("message").contains("もうあります"));
     }
 
     @Test
     void theBrowserOpensOnlySavedFilesAndCloseIsPassedOn() {
         store.files.put("ws1/a.cs", HELLO);
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         type("//\n");
         click("browser");
         assertEquals(List.of(), shellCalls);
@@ -597,7 +620,7 @@ class IdePageTest extends IdePageHarness {
     void theTextsFollowTheLanguage() {
         locale = Locale.ENGLISH;
         store.files.put("ws1/a.cs", program("int n = \"x\";"));
-        open(machine("a.cs"));
+        open(computer("a.cs"));
         assertEquals("Save", textOf("save"));
         assertEquals("Ln 1, Col 1", textOf("caret"));
         for (IdeText t : IdeText.values()) {
@@ -616,7 +639,7 @@ class IdePageTest extends IdePageHarness {
         StringBuilder body = new StringBuilder();
         for (int i = 0; i < 990; i++) body.append("Console.WriteLine(\"行 ").append(i).append("\");\n");
         store.files.put("ws1/big.cs", program(body.toString()));
-        open(machine("big.cs"));
+        open(computer("big.cs"));
         for (int i = 0; i < 500; i++) view.input().dispatch(HostInput.keyDown("ArrowDown", "ArrowDown", 0));
         key("End");
         long[] times = new long[60];

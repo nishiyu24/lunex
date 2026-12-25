@@ -4,7 +4,7 @@ import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
 import com.nishiyu.lunex.bio.entity.CustomBioMobEntity;
 import com.nishiyu.lunex.bio.entity.ModBehaviors;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.common.util.Ownership;
 import com.nishiyu.lunex.common.util.WorkspaceFiles;
@@ -15,8 +15,8 @@ import com.nishiyu.lunex.network.packet.c2s.AppMessageC2SPacket;
 import com.nishiyu.lunex.script.ai.AiDefinitions;
 import com.nishiyu.lunex.script.editor.ScriptEditorService;
 import com.nishiyu.lunex.script.lang.decl.HostKind;
-import com.nishiyu.lunex.script.machine.MachineConsole;
-import com.nishiyu.lunex.script.machine.MachineHost;
+import com.nishiyu.lunex.script.computer.ComputerConsole;
+import com.nishiyu.lunex.script.computer.ComputerHost;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -37,7 +37,7 @@ import java.util.UUID;
 
 /**
  * ワークスペースを読み書きしてよいか（PL-6c。{@link WorkspaceAccess}）のワールド上の試験。エディタの読み書き・消去（{@code sync_program}・
- * {@code editor_request_program}・{@code delete_program}）とモブのファイル管理は、OP・1 人用のワールドの持ち主・ゲームの中でそのマシンか
+ * {@code editor_request_program}・{@code delete_program}）とモブのファイル管理は、OP・1 人用のワールドの持ち主・ゲームの中でそのコンピューターか
  * モブを開いた人だけ。試験の偽のプレイヤーは OP ではない。
  */
 @GameTestHolder(Lunex.MODID)
@@ -83,12 +83,12 @@ public class WorkspaceAccessGameTests {
         MinecraftServer server = helper.getLevel().getServer();
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         String ws = GameTestArena.workspace(helper, "gt_access_acc_");
-        ProgramSync.save(ws, "a.cs", "public class Program : MachineScript {\npublic override void Main() {\n}\n}\n", null);
+        ProgramSync.save(ws, "a.cs", "public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n", null);
         helper.assertTrue(!WorkspaceAccess.canEdit(player, ws), "試験のプレイヤーは OP ではなく、まだ開いていない");
 
         send(player, "sync_program", program(ws + "/a.cs", "changed"));
         send(player, "delete_program", program(ws + "/a.cs", null));
-        helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("public class Program : MachineScript {\npublic override void Main() {\n}\n}\n"), "読み書きできない人の保存・消去は行わない");
+        helper.assertTrue(ProgramSync.read(ws, "a.cs").text().equals("public class Program : ComputerScript {\npublic override void Main() {\n}\n}\n"), "読み書きできない人の保存・消去は行わない");
 
         WorkspaceAccess.grant(player, ws);
         helper.assertTrue(WorkspaceAccess.canEdit(player, ws), "開いた人は読み書きできる");
@@ -172,9 +172,9 @@ public class WorkspaceAccessGameTests {
     public static void openingAMachineAllowsItsWorkspaceUnlessItIsSomeoneElsesPrivateMachine(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
 
-        helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
-        SimpleMachineBlockEntity open = (SimpleMachineBlockEntity) helper.getBlockEntity(POS);
-        helper.assertTrue(open.getCore().getWorkspaceId().isEmpty(), "新しいマシンにはまだワークスペースがない");
+        helper.setBlock(POS, ModRegistries.COMPUTER.get());
+        ComputerBlockEntity open = (ComputerBlockEntity) helper.getBlockEntity(POS);
+        helper.assertTrue(open.getCore().getWorkspaceId().isEmpty(), "新しいコンピューターにはまだワークスペースがない");
         BlockPos abs = helper.absolutePos(POS);
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(abs), Direction.UP, abs, false);
         quietly(() -> helper.getLevel().getBlockState(abs).useWithoutItem(helper.getLevel(), player, hit));
@@ -183,27 +183,25 @@ public class WorkspaceAccessGameTests {
         helper.assertTrue(WorkspaceAccess.canEdit(player, ws), "開いた人は読み書きできる");
 
         BlockPos other = POS.east(2);
-        helper.setBlock(other, ModRegistries.SIMPLE_MACHINE.get());
-        SimpleMachineBlockEntity priv = (SimpleMachineBlockEntity) helper.getBlockEntity(other);
+        helper.setBlock(other, ModRegistries.COMPUTER.get());
+        ComputerBlockEntity priv = (ComputerBlockEntity) helper.getBlockEntity(other);
         Ownership.setPrivate(priv.getCore().persistentData, helper.makeMockServerPlayerInLevel(), true);
         BlockPos abs2 = helper.absolutePos(other);
         quietly(() -> helper.getLevel().getBlockState(abs2).useWithoutItem(helper.getLevel(), player, new BlockHitResult(Vec3.atCenterOf(abs2), Direction.UP, abs2, false)));
-        helper.assertTrue(!WorkspaceAccess.canEdit(player, MachineConsole.ensureWorkspace(priv)), "他人の個人用のマシンは開いても読み書きできない");
+        helper.assertTrue(!WorkspaceAccess.canEdit(player, ComputerConsole.ensureWorkspace(priv)), "他人の個人用のコンピューターは開いても読み書きできない");
         helper.succeed();
     }
 
     @GameTest(template = TEMPLATE)
     public static void theEditCommandLinksTheEditorToTheMachine(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
-        SimpleMachineBlockEntity m = (SimpleMachineBlockEntity) helper.getBlockEntity(POS);
-        MachineHost host = m.getCore().script();
-        quietly(() -> MachineConsole.handle(m, player, "edit", "", ""));
+        helper.setBlock(POS, ModRegistries.COMPUTER.get());
+        ComputerBlockEntity m = (ComputerBlockEntity) helper.getBlockEntity(POS);
+        ComputerHost host = m.getCore().script();
+        quietly(() -> ComputerConsole.line(m, player, "/edit"));
         String ws = m.getCore().getWorkspaceId();
         helper.assertTrue(!ws.isEmpty() && WorkspaceAccess.canEdit(player, ws), "/edit でワークスペースを決めて読み書きできるようにする");
-        helper.assertTrue(host.log().stream().anyMatch(l -> l.contains("Opening the editor")), "端末に知らせる: " + host.log());
-
-        MachineConsole.handle(m, player, "help", "", "");
+        ComputerConsole.line(m, player, "/help");
         helper.assertTrue(host.log().stream().anyMatch(l -> l.contains("/edit")), "/help に /edit が出る");
         helper.succeed();
     }

@@ -3,7 +3,7 @@ package com.nishiyu.lunex.script;
 import com.nishiyu.lunex.script.ai.AiDefinition;
 import com.nishiyu.lunex.script.ai.AiLibrary;
 import com.nishiyu.lunex.script.lang.Source;
-import com.nishiyu.lunex.script.machine.MachineScripts;
+import com.nishiyu.lunex.script.computer.ComputerScripts;
 import com.nishiyu.lunex.script.mob.MobScripts;
 import org.junit.jupiter.api.Test;
 
@@ -17,10 +17,10 @@ class ScriptHostLibraryTest {
 
     private static final Source MATH = new Source("MathX.cs", "public static class MathX {\n    public static int Twice(int n) => n * 2;\n}\n");
     private static final Source BROKEN = new Source("Broken.cs", "public static class Broken {\n    public static int F() => \"x\";\n}\n");
-    private static final ScriptLedger.Context CTX = MachineScripts.context(Set.of(), MachineScripts.permissions(false));
+    private static final ScriptLedger.Context CTX = ComputerScripts.context(Set.of(), ComputerScripts.permissions(false));
 
-    private static String machine(String body) {
-        return "public class Program : MachineScript {\n    public override void Main() {\n        " + body + "\n    }\n}\n";
+    private static String computer(String body) {
+        return "public class Program : ComputerScript {\n    public override void Main() {\n        " + body + "\n    }\n}\n";
     }
 
     private static String mob(String body) {
@@ -29,14 +29,14 @@ class ScriptHostLibraryTest {
 
     @Test
     void machineAndMobProgramsUseHelpersOfTheirWorkspace() {
-        List<Source> files = List.of(BROKEN, MATH, new Source("a.cs", machine("Console.WriteLine(1);")));
-        MachineScripts.Compiled ok = MachineScripts.compile(machine("Console.WriteLine(MathX.Twice(2));"), files, CTX);
+        List<Source> files = List.of(BROKEN, MATH, new Source("a.cs", computer("Console.WriteLine(1);")));
+        ComputerScripts.Compiled ok = ComputerScripts.compile(computer("Console.WriteLine(MathX.Twice(2));"), files, CTX);
         assertTrue(ok.ok(), "使わない補助クラスの誤りは関係ない: " + ok.errors());
         MobScripts.Compiled m = MobScripts.compile(mob("Console.WriteLine(MathX.Twice(2));"), files);
         assertTrue(m.ok(), m.errors().toString());
-        assertFalse(MachineScripts.compile(machine("Console.WriteLine(MathX.Twice(2));"), CTX).ok(), "ファイルがなければ使えない");
+        assertFalse(ComputerScripts.compile(computer("Console.WriteLine(MathX.Twice(2));"), CTX).ok(), "ファイルがなければ使えない");
 
-        MachineScripts.Compiled bad = MachineScripts.compile(machine("Console.WriteLine(Broken.F());"), files, CTX);
+        ComputerScripts.Compiled bad = ComputerScripts.compile(computer("Console.WriteLine(Broken.F());"), files, CTX);
         assertFalse(bad.ok());
         assertTrue(bad.errors().get(0).startsWith("Broken.cs:2:"), "誤りの位置にファイルの名前: " + bad.errors());
         assertTrue(MobScripts.compile(mob("Console.WriteLine(Broken.F());"), files).errors().get(0).startsWith("Broken.cs:2:"));
@@ -44,15 +44,15 @@ class ScriptHostLibraryTest {
 
     @Test
     void theProgramIdFollowsTheHelpersItUses() {
-        String text = machine("Console.WriteLine(MathX.Twice(2));");
-        String id = MachineScripts.compile(text, List.of(MATH), CTX).program().id();
-        assertEquals(id, MachineScripts.compile(text, List.of(BROKEN, new Source("MathX.cs", "// 注\n" + MATH.text())), CTX).program().id(), "コメントと使わないファイル");
-        assertNotEquals(id, MachineScripts.compile(text, List.of(new Source("MathX.cs", MATH.text().replace("n * 2", "n + n"))), CTX).program().id());
+        String text = computer("Console.WriteLine(MathX.Twice(2));");
+        String id = ComputerScripts.compile(text, List.of(MATH), CTX).program().id();
+        assertEquals(id, ComputerScripts.compile(text, List.of(BROKEN, new Source("MathX.cs", "// 注\n" + MATH.text())), CTX).program().id(), "コメントと使わないファイル");
+        assertNotEquals(id, ComputerScripts.compile(text, List.of(new Source("MathX.cs", MATH.text().replace("n * 2", "n + n"))), CTX).program().id());
     }
 
     @Test
     void aHelperFileDoesNotRunByItself() {
-        List<String> errors = MachineScripts.compile(MATH.text(), List.of(MATH), CTX).errors();
+        List<String> errors = ComputerScripts.compile(MATH.text(), List.of(MATH), CTX).errors();
         assertEquals(1, errors.size(), errors.toString());
         assertTrue(errors.get(0).contains("MathX"), errors.toString());
         assertEquals(errors, MobScripts.compile(MATH.text()).errors());

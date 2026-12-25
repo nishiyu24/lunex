@@ -9,7 +9,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * プログラムのいるワールドの時刻・天気・近くのプレイヤー（PH-3。DESIGN_PLAN.md B5.12）。マシンと個別プログラムの {@code Server} で
+ * プログラムのいるワールドの時刻・天気・近くのプレイヤー（PH-3。DESIGN_PLAN.md B5.12）。コンピューターと個別プログラムの {@code Server} で
  * 同じ値になるよう、ここだけで決める。チャンクは読み込まない。
  */
 public final class ServerViews {

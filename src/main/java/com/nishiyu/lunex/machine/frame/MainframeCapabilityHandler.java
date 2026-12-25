@@ -4,7 +4,7 @@ import com.nishiyu.lunex.common.registry.ModRegistries;
 
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.core.component.DataComponents;
@@ -32,7 +32,7 @@ public class MainframeCapabilityHandler {
 
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, typed, (be, side) -> {
             if (be instanceof ProbeBlockEntity probe) {
-                SimpleMachineBlockEntity master = getMaster(probe);
+                ComputerBlockEntity master = getMaster(probe);
                 if (master != null) return new ProbeItemHandlerWrapper(master.mainframeStorage.port(), probe);
             }
             return null;
@@ -40,18 +40,18 @@ public class MainframeCapabilityHandler {
 
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, typed, (be, side) -> {
             if (be instanceof ProbeBlockEntity probe) {
-                SimpleMachineBlockEntity master = getMaster(probe);
+                ComputerBlockEntity master = getMaster(probe);
                 if (master != null) return new ProbeEnergyStorageWrapper(master.energyStorage, probe);
             }
             return null;
         });
     }
 
-    private static SimpleMachineBlockEntity getMaster(BlockEntity be) {
-        if (be instanceof SimpleMachineBlockEntity master && master.isMainframeMaster) return master;
+    private static ComputerBlockEntity getMaster(BlockEntity be) {
+        if (be instanceof ComputerBlockEntity master && master.isMainframeMaster) return master;
         if (be instanceof IMainframePart part && part.getMasterPos() != null && be.getLevel() != null) {
             BlockEntity masterBe = com.nishiyu.lunex.common.util.LoadedChunks.blockEntity(be.getLevel(), part.getMasterPos());
-            if (masterBe instanceof SimpleMachineBlockEntity master && master.isMainframeMaster) return master;
+            if (masterBe instanceof ComputerBlockEntity master && master.isMainframeMaster) return master;
         }
         return null;
     }

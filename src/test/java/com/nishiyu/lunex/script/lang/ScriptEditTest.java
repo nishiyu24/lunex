@@ -52,7 +52,7 @@ class ScriptEditTest {
     @Test
     void namesFollowTheCheckerScope() {
         Completion.Result r = complete("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         int a = 1;
                         {
@@ -65,7 +65,7 @@ class ScriptEditTest {
                     int helper() => 1;
                     const int LIMIT = 5;
                 }
-                """, TestDeclarations.MACHINE);
+                """, TestDeclarations.COMPUTER);
         List<String> names = labels(r);
         assertTrue(names.contains("a"), names.toString());
         assertFalse(names.contains("inner"), "ブロックの外");
@@ -108,12 +108,12 @@ class ScriptEditTest {
     @Test
     void variableBeingDeclaredIsNotOffered() {
         Completion.Result r = complete("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         int count = |;
                     }
                 }
-                """, TestDeclarations.MACHINE);
+                """, TestDeclarations.COMPUTER);
         assertFalse(labels(r).contains("count"));
     }
 
@@ -141,7 +141,7 @@ class ScriptEditTest {
         assertEquals("mob", r.items().get(0).label(), labels(r).toString());
 
         Completion.Result typed = complete("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         int n = 3;
                         double d = 1.5;
@@ -149,19 +149,19 @@ class ScriptEditTest {
                         int m = |;
                     }
                 }
-                """, TestDeclarations.MACHINE);
+                """, TestDeclarations.COMPUTER);
         assertTrue(item(typed, "n").expected());
         assertFalse(item(typed, "d").expected(), "double は int に渡せない");
         assertFalse(item(typed, "s").expected());
         assertEquals("n", typed.items().get(0).label());
 
         Completion.Result bool = complete("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         bool ok = |;
                     }
                 }
-                """, TestDeclarations.MACHINE);
+                """, TestDeclarations.COMPUTER);
         assertTrue(item(bool, "true").expected() && item(bool, "false").expected());
         assertFalse(item(bool, "null").expected());
     }
@@ -210,74 +210,74 @@ class ScriptEditTest {
         assertEquals("Mob.Command", item(mob, "Command").qualified());
 
         Completion.Result ns = complete("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         Http.G|
                     }
                 }
-                """, TestDeclarations.MACHINE);
+                """, TestDeclarations.COMPUTER);
         assertEquals(List.of("Get"), labels(ns));
         assertEquals("Http.Get", ns.items().get(0).qualified());
-        assertEquals(new Span(86, 87), ns.replace(), "置き換えるのは入力中の語");
+        assertEquals(new Span(87, 88), ns.replace(), "置き換えるのは入力中の語");
 
         Completion.Result str = complete("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         var s = "x";
                         var n = s.|;
                     }
                 }
-                """, TestDeclarations.MACHINE);
+                """, TestDeclarations.COMPUTER);
         assertTrue(labels(str).containsAll(List.of("Length", "Contains", "Split", "Trim")), labels(str).toString());
 
         Completion.Result arr = complete("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         int[] xs = [1, 2];
                         xs.|
                     }
                 }
-                """, TestDeclarations.MACHINE);
+                """, TestDeclarations.COMPUTER);
         assertTrue(labels(arr).containsAll(List.of("Length", "Contains", "ToList")), labels(arr).toString());
         assertFalse(labels(arr).contains("Add"), "配列は大きさを変えられない");
 
         Completion.Result list = complete("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         List<int> xs = [1, 2];
                         xs.|
                     }
                 }
-                """, TestDeclarations.MACHINE);
+                """, TestDeclarations.COMPUTER);
         assertTrue(labels(list).containsAll(List.of("Count", "Add", "ConvertAll", "FindAll", "RemoveAt")), labels(list).toString());
         // LINQ（PC-6c）: 配列・List・並びに出る。ThenBy は OrderBy の結果だけ
         assertTrue(labels(list).containsAll(List.of("Where", "Select", "OrderBy", "Sum", "FirstOrDefault", "ToDictionary")), labels(list).toString());
         assertTrue(labels(arr).containsAll(List.of("Where", "Select", "Max", "Reverse")), labels(arr).toString());
         assertFalse(labels(list).contains("ThenBy"));
         Completion.Result ordered = complete("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         List<int> xs = [1, 2];
                         var o = xs.OrderBy(x => x);
                         o.|
                     }
                 }
-                """, TestDeclarations.MACHINE);
+                """, TestDeclarations.COMPUTER);
         assertTrue(labels(ordered).containsAll(List.of("ThenBy", "ThenByDescending", "Where", "First")), labels(ordered).toString());
         assertEquals("observe Func<Func<int, bool>, IEnumerable<int>>", item(ordered, "Where").detail());
 
         Completion.Result dict = complete("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         Dictionary<string, int> d = new();
                         d.|
                     }
                 }
-                """, TestDeclarations.MACHINE);
+                """, TestDeclarations.COMPUTER);
         assertTrue(labels(dict).containsAll(List.of("Count", "ContainsKey", "Keys", "Values", "Remove")), labels(dict).toString());
 
         Completion.Result obj = complete("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         RedstoneChanged += async (side, power) => {
                             var res = await Http.Get("u");
@@ -285,7 +285,7 @@ class ScriptEditTest {
                         };
                     }
                 }
-                """, TestDeclarations.MACHINE);
+                """, TestDeclarations.COMPUTER);
         assertEquals(List.of("Body", "Error", "Ok", "Status", "ToString"), labels(obj)); // record は ToString() を持つ（PC-6d）
         assertEquals("int", item(obj, "Status").detail());
 
@@ -308,16 +308,16 @@ class ScriptEditTest {
     @Test
     void noCandidatesInsideStringsCommentsAndNumbers() {
         for (String src : List.of(
-                "public class Program : MachineScript {\npublic override void Main() {\n    Console.WriteLine(\"ab|c\");\n}\n}\n",
-                "public class Program : MachineScript {\npublic override void Main() {\n    // co|mment\n}\n}\n",
-                "public class Program : MachineScript {\npublic override void Main() {\n    /* blo|ck */\n}\n}\n",
-                "public class Program : MachineScript {\npublic override void Main() {\n    var x = 1.|\n}\n}\n",
-                "public class Program : MachineScript {\npublic override void Main() {\n    var x = 12|3;\n}\n}\n",
-                "public class Program : MachineScript {\npublic override void Main() {\n    var s = $\"a{1}b|c\";\n}\n}\n")) {
-            assertEquals(List.of(), labels(complete(src, TestDeclarations.MACHINE)), src);
+                "public class Program : ComputerScript {\npublic override void Main() {\n    Console.WriteLine(\"ab|c\");\n}\n}\n",
+                "public class Program : ComputerScript {\npublic override void Main() {\n    // co|mment\n}\n}\n",
+                "public class Program : ComputerScript {\npublic override void Main() {\n    /* blo|ck */\n}\n}\n",
+                "public class Program : ComputerScript {\npublic override void Main() {\n    var x = 1.|\n}\n}\n",
+                "public class Program : ComputerScript {\npublic override void Main() {\n    var x = 12|3;\n}\n}\n",
+                "public class Program : ComputerScript {\npublic override void Main() {\n    var s = $\"a{1}b|c\";\n}\n}\n")) {
+            assertEquals(List.of(), labels(complete(src, TestDeclarations.COMPUTER)), src);
         }
         // 補間の {…} の中は式
-        Completion.Result interp = complete("public class Program : MachineScript {\npublic override void Main() {\n    int n = 1;\n    var s = $\"a{|}\";\n}\n}\n", TestDeclarations.MACHINE);
+        Completion.Result interp = complete("public class Program : ComputerScript {\npublic override void Main() {\n    int n = 1;\n    var s = $\"a{|}\";\n}\n}\n", TestDeclarations.COMPUTER);
         assertTrue(labels(interp).contains("n"), labels(interp).toString());
     }
 
@@ -325,12 +325,12 @@ class ScriptEditTest {
     void outsideCheckedCodeFallsBackToTopLevelNames() {
         // 型を書く位置（検査が名前の式として届かない）
         Completion.Result r = complete("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         Ht| x = null;
                     }
                 }
-                """, TestDeclarations.MACHINE);
+                """, TestDeclarations.COMPUTER);
         assertTrue(labels(r).contains("HttpResponse"), labels(r).toString());
         assertTrue(labels(r).contains("Http"));
     }
@@ -369,7 +369,7 @@ class ScriptEditTest {
 
         // LINQ（PC-6c）: 選んだ型で示す
         String linq = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         List<int> xs = [1, 2];
                         var q = xs.Where(x => x > 1).OrderBy(x => -x);
@@ -378,9 +378,9 @@ class ScriptEditTest {
                 }
                 """;
         Source ls = Source.of(linq);
-        assertEquals("IOrderedEnumerable<int>", Hover.at(ls, linq.indexOf("q ="), TestDeclarations.MACHINE).type());
-        assertEquals("int", Hover.at(ls, linq.indexOf("m ="), TestDeclarations.MACHINE).type());
-        assertEquals("observe Func<Func<int, bool>, IEnumerable<int>>", Hover.at(ls, linq.indexOf("Where"), TestDeclarations.MACHINE).type());
+        assertEquals("IOrderedEnumerable<int>", Hover.at(ls, linq.indexOf("q ="), TestDeclarations.COMPUTER).type());
+        assertEquals("int", Hover.at(ls, linq.indexOf("m ="), TestDeclarations.COMPUTER).type());
+        assertEquals("observe Func<Func<int, bool>, IEnumerable<int>>", Hover.at(ls, linq.indexOf("Where"), TestDeclarations.COMPUTER).type());
     }
 
     // ==========================================
@@ -411,8 +411,8 @@ class ScriptEditTest {
 
     @Test
     void diagnosticPositionsUseMonacoConventions() {
-        String src = "public class Program : MachineScript {\npublic override void Main() {\r\n    var 名前 = \"😀😀\"; undeclaredName = 1;\r    int y = 2\n    Console.WriteLine(名前 + y);\n}\n}\n";
-        LunexScript.Analysis a = LunexScript.analyze(src, TestDeclarations.MACHINE);
+        String src = "public class Program : ComputerScript {\npublic override void Main() {\r\n    var 名前 = \"😀😀\"; undeclaredName = 1;\r    int y = 2\n    Console.WriteLine(名前 + y);\n}\n}\n";
+        LunexScript.Analysis a = LunexScript.analyze(src, TestDeclarations.COMPUTER);
         Source s = a.syntax().source();
         Map<String, Ranges.Range> byCode = a.diagnostics().stream()
                 .collect(Collectors.toMap(d -> d.code().id(), d -> Ranges.display(s, d.span()), (x, y) -> x));

@@ -18,8 +18,8 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * ブラウザのエディタのひな形（PL-6c）。マシンのページのひな形（{@code web/js/templates.js}）は Lunex Script で、機能・権限のない
- * マシンの宣言で診断 0 件・正規形であること。ホストごとの既定のひな形（{@link ScriptEditorService#template}）も同じ。
+ * ブラウザのエディタのひな形（PL-6c）。コンピューターのページのひな形（{@code web/js/templates.js}）は Lunex Script で、機能・権限のない
+ * コンピューターの宣言で診断 0 件・正規形であること。ホストごとの既定のひな形（{@link ScriptEditorService#template}）も同じ。
  */
 class EditorTemplatesTest {
 
@@ -50,7 +50,7 @@ class EditorTemplatesTest {
     void webTemplatesAreLunexScriptForAMachineWithoutFeatures() throws IOException {
         List<String> templates = webTemplates();
         assertTrue(templates.size() >= 3, "ひな形が読めない: " + templates.size());
-        Declarations decls = LEDGER.declarations(new ScriptLedger.Context(HostKind.MACHINE, java.util.Set.of(), java.util.Set.of()));
+        Declarations decls = LEDGER.declarations(new ScriptLedger.Context(HostKind.COMPUTER, java.util.Set.of(), java.util.Set.of()));
         for (String t : templates) {
             assertFalse(t.contains("${") || t.contains("\\"), "試験が文字のまま読めない書き方: " + t);
             assertClean(t, decls);

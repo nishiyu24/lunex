@@ -63,7 +63,7 @@ public class CameraBlockEntity extends BlockEntity implements IMCNetDevice {
         tag.put("PhotoList", listTag);
         tag.putString("VideoData", videoData);
 
-        // ネットワークの API（マシンのプログラム）から参照できるよう persistentData にも同期
+        // ネットワークの API（コンピューターのプログラム）から参照できるよう persistentData にも同期
         this.persistentData.put("PhotoList", listTag.copy());
         this.persistentData.putString("VideoData", videoData);
         tag.put("NetworkData", this.persistentData.copy());

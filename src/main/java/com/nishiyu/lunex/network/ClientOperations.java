@@ -20,7 +20,7 @@ public final class ClientOperations {
 
     /** 操作の対象。確かめ方は、対象ごとに 1 つ（{@link OperationAccess}・{@link WorkspaceAccess}・{@code ScreenSessionManager}）。 */
     public enum Target {
-        /** マシンの端末。 */
+        /** 組み立てたメインフレームの全体画面から、端末とエディタを開く。 */
         TERMINAL,
         /** メインフレームの全体画面の、部品ごとの操作。 */
         OVERVIEW,
@@ -32,13 +32,15 @@ public final class ClientOperations {
         WORKSPACE,
         /** 画面のスクリプト。 */
         SCREEN,
-        /** 圧縮の枠（シンプルマシンの画面の横の欄）。 */
+        /** コンピューターとアドバンスドマシンの OS の、端末・プログラム・設定。 */
+        OS,
+        /** コンピューターの OS の、シミュレーションのタブ。 */
         COMPRESS,
-        /** 圧縮の出入口（プローブの画面の横の欄）。 */
+        /** 同じタブの、出入口の一覧。値の初めは、出入口の場所。 */
         PORT,
-        /** アドバンスドマシンの OS。 */
+        /** アドバンスドマシンの OS の、機械の窓。 */
         ADVANCED,
-        /** 圧縮マシンの見た目のデータ。番号を知っている人には、だれにでも返す（{@code LookStore}）。 */
+        /** マシンの見た目のデータ。番号を知っている人には、だれにでも返す（{@code LookStore}）。 */
         LOOK
     }
 
@@ -52,20 +54,21 @@ public final class ClientOperations {
     private static final Map<Target, Map<String, Integer>> TABLE = new LinkedHashMap<>();
 
     static {
-        add(Target.TERMINAL, Short.MAX_VALUE, "execute");
-        add(Target.TERMINAL, SHORT, "clear", "wipe", "help", "assemble", "tidy", "edit", "private", "terminal", "unknown_cmd", "export");
+        add(Target.TERMINAL, 0, "terminal", "edit");
         add(Target.PROBE, SHORT, "toggle_visible", "toggle_face", "set_name");
         add(Target.BIO_PRINTER, SHORT, "toggle_trait", "toggle_behavior", "select_ai");
         add(Target.MOB, SHORT, "request_bio_info", "set_private", "toggle_debug", "clear_error", "label", "appearance", "open_inventory", "release_grid",
                 "wipe_memory", "boot", "reboot", "stop", "sync_files", "touch", "rm", "rename", "create_grid_sample");
         add(Target.WORKSPACE, ANY, "editor_request_program", "editor_request_sources", "editor_request_files", "sync_program", "sync_programs", "delete_program");
         add(Target.SCREEN, Short.MAX_VALUE, "fetch_request");
+        add(Target.OS, 0, "stop");
+        add(Target.OS, SHORT, "name", "boot", "start", "edit");
+        add(Target.OS, Short.MAX_VALUE, "line");
         add(Target.COMPRESS, 0, "show", "hide", "start", "fast", "slow", "stop", "compress", "undo");
-        add(Target.PORT, 0, "mode");
-        add(Target.PORT, SHORT, "add", "less", "remove");
-        add(Target.ADVANCED, 0, "on", "off", "take", "stop");
-        add(Target.ADVANCED, SHORT, "run", "redstone", "limit", "face", "auto", "name", "boot", "start", "edit");
-        add(Target.ADVANCED, Short.MAX_VALUE, "line");
+        add(Target.COMPRESS, SHORT, "name");
+        add(Target.PORT, SHORT, "mode", "add", "less", "remove");
+        add(Target.ADVANCED, 0, "on", "off", "take");
+        add(Target.ADVANCED, SHORT, "run", "redstone", "limit", "face", "auto");
         add(Target.LOOK, 64, "request");
     }
 

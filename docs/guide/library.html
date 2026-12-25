@@ -25,7 +25,7 @@
 </ul>
 <strong>Write programs</strong>
 <ul>
-  <li><a href="machines.html">Machines</a></li>
+  <li><a href="machines.html">Computers and machines</a></li>
   <li><a href="mob-programs.html">Mob programs</a></li>
   <li><a href="shared-ai.html">Shared AI</a></li>
 </ul>
@@ -61,7 +61,7 @@
 
 <p>The standard library uses C# names and types. Most calls return the same results as .NET 10 with invariant globalization, and Lunex reports an error where it does not. Tests compare dictionary order, records, strings, number formatting and case conversion with .NET. This program prints the keys of a dictionary, an average and a die roll.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         List&lt;string&gt; names = ["iron", "gold"];
         names.Add("coal");
@@ -108,7 +108,7 @@
 
 <p>Write a width after a comma and a format after a colon inside an interpolated string. <code>TryParse</code> reads a number from text and reports whether it succeeded.</p>
 
-<pre><code class="language-csharp">public class Gauge : MachineScript {
+<pre><code class="language-csharp">public class Gauge : ComputerScript {
     public override void Main() {
         double fuel = 1234.567;
         int count = 7;
@@ -158,11 +158,11 @@
 
 <h2 id="characters">Characters, indexes and ranges</h2>
 
-<p>This machine program finds a path through a small text map. It uses a queue, a set, characters and a range:</p>
+<p>This computer program finds a path through a small text map. It uses a queue, a set, characters and a range:</p>
 
 <pre><code class="language-csharp">using System.Text;
 
-public class Route : MachineScript {
+public class Route : ComputerScript {
     public override void Main() {
         string[] map = ["S.#", "..#", "#.E"];
         var seen = new HashSet&lt;(int, int)&gt;();
@@ -222,7 +222,7 @@ public class Route : MachineScript {
 
 <p>Arrays, lists, dictionaries, their <code>Keys</code> and <code>Values</code>, and every LINQ result have the LINQ methods below. As in C#, LINQ is lazy. Methods that return a sequence, such as <code>Where</code> and <code>OrderBy</code>, only describe the query. Lunex calls your functions when you read the result with <code>foreach</code>, <code>ToList</code>, <code>First</code>, <code>Count</code> or a similar method, and each read starts again from the current contents. Lunex calls your functions in the same order and the same number of times as .NET 10.</p>
 
-<pre><code class="language-csharp">public class Program : MachineScript {
+<pre><code class="language-csharp">public class Program : ComputerScript {
     public override void Main() {
         List&lt;int&gt; levels = [12, 3, 25, 7, 18];
         var high = levels.Where(n =&gt; n &gt;= 10).OrderByDescending(n =&gt; n);

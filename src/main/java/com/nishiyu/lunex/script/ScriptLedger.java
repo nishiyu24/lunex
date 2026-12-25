@@ -64,7 +64,7 @@ public final class ScriptLedger {
     public record Node(ResourceLocation id, BtNodeSpec spec) {
     }
 
-    /** 宣言を作る条件: ホストと、マシンの機能・権限。 */
+    /** 宣言を作る条件: ホストと、コンピューターの機能・権限。 */
     public record Context(HostKind host, Set<String> features, Set<Permission> permissions) {
         public Context {
             features = Set.copyOf(features);

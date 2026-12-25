@@ -25,10 +25,10 @@ final class LedgerDeclarations {
         });
     }
 
-    /** 例のクラスの基底からホストを選ぶ（PC-1。{@code : AiScript} は AI、{@code : MobScript} は個別プログラムなど。なければマシン）。 */
+    /** 例のクラスの基底からホストを選ぶ（PC-1。{@code : AiScript} は AI、{@code : MobScript} は個別プログラムなど。なければコンピューター）。 */
     static HostKind hostOf(String code) {
         for (HostKind h : HostKind.values()) if (code.contains(": " + h.baseClass() + " {")) return h;
-        return HostKind.MACHINE;
+        return HostKind.COMPUTER;
     }
 
     static Declarations forExample(String code) {

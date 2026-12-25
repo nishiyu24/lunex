@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  * <ul>
  *   <li>接続元: {@code Origin} がエディタのページでない接続は 403 で拒む（{@link WebSocketFrames#isAllowedOrigin}）。
  *       以前はほかのサイトのページからも接続でき、ファイルを書けた</li>
- *   <li>接続ごとのセッション: エディタの種類（マシン・エンティティ）ごとに有効な接続は 1 つ。新しい接続が来ると古い接続に
+ *   <li>接続ごとのセッション: エディタの種類（コンピューター・エンティティ）ごとに有効な接続は 1 つ。新しい接続が来ると古い接続に
  *       {@code session_closed}（{@code replaced}）を送って閉じる。以前は古いタブへの応答が新しいタブに届いていた。
  *       応答は要求した接続にだけ返し、書き込みは接続ごとに 1 つずつ行う</li>
  *   <li>編集対象の切り替え（{@link #setActiveVm}）で、開いている Lunex Script の文書を無効にする（ブラウザは開き直す）</li>
@@ -220,7 +220,7 @@ public class LocalWebSocketServer {
                     out.flush();
                     return;
                 }
-                VmKind kind = hs.path().contains("entity") ? VmKind.ENTITY : VmKind.MACHINE;
+                VmKind kind = hs.path().contains("entity") ? VmKind.ENTITY : VmKind.COMPUTER;
                 EditorProtocol.Link link = link(kind);
                 EditorSession session = new EditorSession(EditorProtocol.sessionKind(kind), link.workspaceId(), link.lockedFile());
                 applyCapabilities(kind, session);

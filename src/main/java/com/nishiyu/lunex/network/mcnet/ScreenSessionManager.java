@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.network.mcnet;
 
 import com.nishiyu.lunex.common.block.ScreenBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.item.ARGlassesItem;
 import com.nishiyu.lunex.common.item.PortableScreenItem;
 import com.nishiyu.lunex.common.util.LoadedChunks;
@@ -38,7 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Enderframe から切り離している間は {@link ScreenSession}（内容を保持するだけの仮置き）を使う。
  */
 public class ScreenSessionManager {
-    /** 画面スクリプトの fetch を受け取る側（Lunex Script のマシン。PL-6）。 */
+    /** 画面スクリプトの fetch を受け取る側（Lunex Script のコンピューター。PL-6）。 */
     @FunctionalInterface
     public interface FetchHandler {
         void onFetch(String playerName, String requestId, String endpoint, String payload);
@@ -46,16 +46,16 @@ public class ScreenSessionManager {
 
     private static final Map<Object, ScreenSessionManager> MANAGERS = new ConcurrentHashMap<>();
 
-    /** セッションの持ち主（Lunex Script のマシンのホスト）。 */
+    /** セッションの持ち主（Lunex Script のコンピューターのホスト）。 */
     private final Object owner;
-    private final java.util.function.Supplier<SimpleMachineBlockEntity> machine;
+    private final java.util.function.Supplier<ComputerBlockEntity> computer;
     private final FetchHandler fetchHandler;
     private final String fallbackSessionId;
     private final Map<String, ScreenSession> sessions = new ConcurrentHashMap<>();
 
-    public ScreenSessionManager(Object owner, java.util.function.Supplier<SimpleMachineBlockEntity> machine, FetchHandler fetchHandler) {
+    public ScreenSessionManager(Object owner, java.util.function.Supplier<ComputerBlockEntity> computer, FetchHandler fetchHandler) {
         this.owner = owner;
-        this.machine = machine;
+        this.computer = computer;
         this.fetchHandler = fetchHandler;
 
         ScreenSessionManager oldManager = MANAGERS.put(owner, this);
@@ -65,7 +65,7 @@ public class ScreenSessionManager {
 
         String determinedId = UUID.randomUUID().toString();
 
-        SimpleMachineBlockEntity sm = machine.get();
+        ComputerBlockEntity sm = computer.get();
         if (sm != null) {
             CompoundTag data = sm.getCore().persistentData;
             if (data.contains("NetworkId")) {
@@ -129,7 +129,7 @@ public class ScreenSessionManager {
     /** {@code Screen.SendFetchResponse}: 要求した人だけに返す。知らない番号・もう応答した番号は、何もしない。 */
     public void respond(String id, String json) {
         Waiting w = waiting.remove(id);
-        SimpleMachineBlockEntity sm = machine.get();
+        ComputerBlockEntity sm = computer.get();
         if (w == null || sm == null || !(sm.getLevel() instanceof ServerLevel level)) return;
         ServerPlayer player = level.getServer().getPlayerList().getPlayer(w.player());
         if (player == null) return;
@@ -144,14 +144,14 @@ public class ScreenSessionManager {
      * 身に付けている人。
      */
     public List<ServerPlayer> viewers(String sessionId) {
-        SimpleMachineBlockEntity sm = machine.get();
+        ComputerBlockEntity sm = computer.get();
         if (sm == null || !(sm.getLevel() instanceof ServerLevel level)) return List.of();
         return viewerIds(sessionId).stream().map(level.getServer().getPlayerList()::getPlayer).filter(Objects::nonNull).toList();
     }
 
     /** 画面の探索は、1 tick に 1 回だけ（クライアントが違う ID を送り続けても、増えない）。 */
     private Set<UUID> viewerIds(String sessionId) {
-        SimpleMachineBlockEntity sm = machine.get();
+        ComputerBlockEntity sm = computer.get();
         if (sm == null || !(sm.getLevel() instanceof ServerLevel level)) return Set.of();
         if (viewersAt != level.getGameTime()) {
             viewersAt = level.getGameTime();
@@ -190,12 +190,12 @@ public class ScreenSessionManager {
     }
 
     public String getUniversalSessionId() {
-        SimpleMachineBlockEntity sm = machine.get();
+        ComputerBlockEntity sm = computer.get();
         if (sm != null && sm.getLevel() != null) {
             if (sm.getCore().persistentData.contains("RouterPos")) {
                 BlockPos routerPos = BlockPos.of(sm.getCore().persistentData.getLong("RouterPos"));
                 BlockEntity be = LoadedChunks.blockEntity(sm.getLevel(), routerPos);
-                if (be instanceof SimpleMachineBlockEntity router && router.isMainframeMaster && router.getCore().machineId != null) {
+                if (be instanceof ComputerBlockEntity router && router.isMainframeMaster && router.getCore().machineId != null) {
                     return router.getCore().machineId.toString();
                 }
             }
@@ -251,7 +251,7 @@ public class ScreenSessionManager {
         return List.of(getSession(targetStr));
     }
 
-    /** この ID が、このマシンのセッションでありうるか（{@code block:} は、画面を探さないと分からない）。 */
+    /** この ID が、このコンピューターのセッションでありうるか（{@code block:} は、画面を探さないと分からない）。 */
     private boolean mayOwn(String clientId) {
         String id = getUniversalSessionId();
         return clientId.equals(id) || clientId.startsWith(id + ":") || clientId.startsWith("block:");
@@ -267,7 +267,7 @@ public class ScreenSessionManager {
 
     public List<ScreenBlockEntity> getScreensFast(String targetStr) {
         List<ScreenBlockEntity> screens = new ArrayList<>();
-        SimpleMachineBlockEntity sm = machine.get();
+        ComputerBlockEntity sm = computer.get();
         if (sm == null || sm.getLevel() == null) return screens;
 
         if (targetStr != null && targetStr.matches("^\\d+\\.\\d+\\.\\d+\\.\\d+$")) {

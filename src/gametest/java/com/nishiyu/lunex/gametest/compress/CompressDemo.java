@@ -45,7 +45,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
- * 圧縮マシンを試すための、開発用の物。見本の機械（電気と水）、見本を建てるコマンド（{@code /lunex_sample furnace}）と、試作（CM-0）のときの
+ * マシンを試すための、開発用の物。見本の機械（電気と水）、見本を建てるコマンド（{@code /lunex_sample furnace}）と、試作（CM-0）のときの
  * 開発用ワールドの引き継ぎ。
  */
 public final class CompressDemo {
@@ -66,9 +66,9 @@ public final class CompressDemo {
 
     static {
         TABS.register("compress_demo", () -> CreativeModeTab.builder()
-                .title(Component.literal("Lunex 圧縮マシンの見本")).icon(() -> new ItemStack(ModRegistries.SIMPLE_MACHINE_ITEM.get()))
+                .title(Component.literal("Lunex マシンの見本")).icon(() -> new ItemStack(ModRegistries.COMPUTER_ITEM.get()))
                 .displayItems((p, out) -> {
-                    out.accept(ModRegistries.SIMPLE_MACHINE_ITEM.get());
+                    out.accept(ModRegistries.COMPUTER_ITEM.get());
                     out.accept(ModRegistries.PROBE_BLOCK.get());
                     out.accept(WASHER_ITEM.get());
                     out.accept(GENERATOR_ITEM.get());
@@ -94,7 +94,7 @@ public final class CompressDemo {
     private static int sample(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
         ServerPlayer player = c.getSource().getPlayerOrException();
         CompressBench frame = nearest(player);
-        List<String> problems = frame == null ? List.of("近くに、枠を出したシンプルマシンがありません") : CompressSamples.build(StringArgumentType.getString(c, "name"), frame);
+        List<String> problems = frame == null ? List.of("近くに、枠を出したコンピューターがありません") : CompressSamples.build(StringArgumentType.getString(c, "name"), frame);
         for (String p : problems) c.getSource().sendFailure(Component.literal(p));
         if (!problems.isEmpty()) return 0;
         c.getSource().sendSuccess(() -> Component.literal("見本を建てました").withStyle(ChatFormatting.GREEN), false);
@@ -124,16 +124,16 @@ public final class CompressDemo {
 
     private static void aliases() {
         BLOCKS.addAlias(old("cm_port"), ModRegistries.PROBE_BLOCK.getId());
-        BLOCKS.addAlias(old("cm_frame"), ModRegistries.SIMPLE_MACHINE.getId());
-        BLOCKS.addAlias(old("cm_machine"), ModRegistries.COMPRESSED_MACHINE.getId());
+        BLOCKS.addAlias(old("cm_frame"), ModRegistries.COMPUTER.getId());
+        BLOCKS.addAlias(old("cm_machine"), ModRegistries.MACHINE.getId());
         BLOCKS.addAlias(old("cm_advanced"), ModRegistries.ADVANCED_MACHINE.getId());
         ITEMS.addAlias(old("cm_port"), ModRegistries.PROBE_BLOCK.getId());
-        ITEMS.addAlias(old("cm_frame"), ModRegistries.SIMPLE_MACHINE_ITEM.getId());
-        ITEMS.addAlias(old("cm_machine"), ModRegistries.COMPRESSED_MACHINE_ITEM.getId());
+        ITEMS.addAlias(old("cm_frame"), ModRegistries.COMPUTER_ITEM.getId());
+        ITEMS.addAlias(old("cm_machine"), ModRegistries.MACHINE_ITEM.getId());
         ITEMS.addAlias(old("cm_advanced"), ModRegistries.ADVANCED_MACHINE_ITEM.getId());
         TYPES.addAlias(old("cm_port"), ModRegistries.PROBE_BE.getId());
-        TYPES.addAlias(old("cm_frame"), ModRegistries.SIMPLE_MACHINE_BE.getId());
-        TYPES.addAlias(old("cm_machine"), ModRegistries.COMPRESSED_MACHINE_BE.getId());
+        TYPES.addAlias(old("cm_frame"), ModRegistries.COMPUTER_BE.getId());
+        TYPES.addAlias(old("cm_machine"), ModRegistries.MACHINE_BE.getId());
         TYPES.addAlias(old("cm_advanced"), ModRegistries.ADVANCED_MACHINE_BE.getId());
         ATTACHMENTS.addAlias(old("cm_bench"), ModRegistries.id("compress_bench"));
         ATTACHMENTS.addAlias(old("cm_port"), ModRegistries.id("compress_port"));

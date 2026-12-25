@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 圧縮マシンの、人に見せる文（英語と日本語）。言語ファイルは、データ生成がここから作る。サーバーは、文ではなくキーと値のまま送るので、
+ * マシンの、人に見せる文（英語と日本語）。言語ファイルは、データ生成がここから作る。サーバーは、文ではなくキーと値のまま送るので、
  * 読む人の言語で出る。
  */
 public enum CompressText {
@@ -42,22 +42,20 @@ public enum CompressText {
     CONFIRMING_REPEAT("Confirming that the work repeats (%s/%s)", "同じ動きのくり返しを確かめています（%s/%s 回）"),
     PROGRESS("Trial: %s s", "試運転 %s 秒"),
     PROGRESS_FAST("Trial: %s s (%s× speed)", "試運転 %s 秒（%s 倍速）"),
-    IN_OUT("In: %s. Out: %s", "入 %s、出 %s"),
     TRIAL_STARTED("The trial has started", "試運転を始めました"),
     REPEAT_FOUND("The same work was seen %s times: %s", "同じ動きのくり返しを %s 回確かめました: %s"),
     MEAN_FOUND("The work varies at random, so it was decided once %s averages of 5 minutes agreed (estimated on the low side; the longer it runs, the closer it gets): %s",
             "動きが乱数で変わるので、5 分ずつの平均が %s 回そろったところで決めました（少なめに見ています。続けるほど、本当の値に近づきます）: %s"),
-    PRESS_COMPRESS("Press \"Compress\" on the Simple Machine to finish", "シンプルマシンの画面の「圧縮する」で、1 ブロックになります"),
+    PRESS_COMPRESS("Press \"Compress\" (or type /compress in the terminal) to turn it into one block", "「圧縮する」を押すと（端末なら /compress）、1 ブロックになります"),
 
     // ---- 試運転・圧縮・元に戻す
-    CHAT("[Compress] %s", "[圧縮] %s"),
-    SHOW_FIRST("Press \"Show the frame\" first", "先に「枠を出す」を押してください"),
+    SHOW_FIRST("Show the frame first (open the Simulation tab, or type /frame in the terminal)", "先に枠を出してください（シミュレーションのタブを開くか、端末で /frame）"),
     FRAME_SHOWN("The blue lines are the frame. Build your machine inside and put Probes on its faces", "青い線の中が枠です。その中に機械を建て、枠の面にプローブを置いてください"),
-    TWO_FRAMES("This frame overlaps the frame of another Simple Machine. Hide one of them or move it", "ほかのシンプルマシンの枠と重なっています。どちらかの枠をしまうか、離してください"),
+    FRAME_HIDDEN("The frame is hidden", "枠をしまいました"),
+    TWO_FRAMES("This frame overlaps the frame of another Computer. Hide one of them or move it", "ほかのコンピューターの枠と重なっています。どちらかの枠をしまうか、離してください"),
     NOT_LOADED("The surroundings of the frame are not loaded yet. Try again in a moment", "枠のまわりが、まだ読み込まれていません。少し待って、もう一度押してください"),
     SAVING_IS_OFF("Saving is turned off on this world (it may be being backed up). Try again later", "このワールドは、保存が止められています（バックアップ中かもしれません）。後で、もう一度押してください"),
     NOT_DURING_TRIAL("This cannot be done during a trial", "試運転の間はできません"),
-    ONLY_DURING_TRIAL("The speed can only be changed during a trial", "速さは、試運転の間だけ変えられます"),
     ALREADY_TRYING("Another trial is running in the same place", "同じ所で、もう試運転しています"),
     NO_WALL("Another mod interferes, so the inside of the frame cannot be separated from the outside. Trials are disabled because items could be duplicated",
             "ほかの MOD とぶつかっていて、枠の中と外を仕切れません。物が増えるおそれがあるので、試運転は使えません"),
@@ -70,22 +68,22 @@ public enum CompressText {
     CANNOT_SAVE("The original build could not be written to a file: %s", "元の構造をファイルに書けませんでした: %s"),
     COMPRESSED("Compressed. Sneak and right-click it with empty hands to carry it", "圧縮しました。スニークして、素手で右クリックすると持ち運べます"),
     COMPRESSED_ADVANCED("Compressed. It has a computer inside, so it became an Advanced Machine", "圧縮しました。コンピューターが入っているので、アドバンスドマシンになりました"),
-    PUT_ONE_BACK("Put the one compressed machine you want to undo inside the frame", "戻したい圧縮マシンを、枠の中に 1 つだけ置いてください"),
+    PUT_ONE_BACK("Put the one machine you want to undo inside the frame", "戻したいマシンを、枠の中に 1 つだけ置いてください"),
     NO_ORIGINAL("The original build cannot be read (it was already undone, or it belongs to another world)", "元の構造を読めません（もう戻した物か、別のワールドの物です）"),
-    OTHER_PLACE("It can only be undone where it was compressed. Put this Simple Machine at %s (%s), facing the same way, so that the frame matches",
-            "圧縮したのと同じ場所でだけ戻せます。このシンプルマシンを、同じ向きで %s（%s）に置くと、枠がそろいます"),
+    OTHER_PLACE("It can only be undone where it was compressed. Put this Computer at %s (%s), facing the same way, so that the frame matches",
+            "圧縮したのと同じ場所でだけ戻せます。このコンピューターを、同じ向きで %s（%s）に置くと、枠がそろいます"),
     UNKNOWN_BLOCKS("The original build has unknown blocks (was a mod removed?)", "知らないブロックがあります（MOD を抜いていませんか）"),
-    CLEAR_FRAME("Clear everything but the compressed machine from the frame", "枠の中を、圧縮マシンのほかは空けてください"),
+    CLEAR_FRAME("Clear everything but the machine from the frame", "枠の中を、マシンのほかは空けてください"),
     CANNOT_USE_ORIGINAL("The file of the original build cannot be used: %s", "元の構造のファイルを使えません: %s"),
     RESTORED("The original build is back", "元に戻しました"),
-    LOST("Fluids and energy left in the machine cannot be carried by hand and were discarded: %s", "圧縮マシンに残っていた液体と電力は、手に持てないので捨てました: %s"),
+    LOST("Fluids and energy left in the machine cannot be carried by hand and were discarded: %s", "マシンに残っていた液体と電力は、手に持てないので捨てました: %s"),
 
     // ---- 始める前に断る理由
     NO_OUTPUT("There is no output Probe. Put a Probe on a face of the frame, then sneak and right-click it with empty hands to make it an output",
             "出力のプローブがありません。枠の面にプローブを置き、スニークして素手で右クリックすると、出力に変わります"),
     NO_SAMPLE("The input Probe at %s has no sample. Right-click it with a material or a filled bucket (for energy, put it next to a machine that takes energy)",
             "入力のプローブに見本がありません。材料か、液体の入ったバケツを手に持って右クリックしてください（電力を入れるなら、電力を受け取る機械の隣に置きます）: %s"),
-    ONE_COMPUTER("Only one Simple Machine can be compressed together", "一緒に圧縮できるシンプルマシンは、1 つだけです"),
+    ONE_COMPUTER("Only one Computer can be compressed together", "一緒に圧縮できるコンピューターは、1 つだけです"),
     DENIED("%s at %s cannot be compressed", "圧縮できないブロック（%s）があります: %s"),
     MAINFRAME_PROBE("The Probe at %s belongs to a mainframe and cannot be used", "メインフレームの部品のプローブは使えません: %s"),
     PROBE_INSIDE("The Probe at %s is not on a face of the frame. Put it in the outermost layer", "プローブが枠の面にありません。いちばん外側のマスに置いてください: %s"),
@@ -120,16 +118,16 @@ public enum CompressText {
     FLOW_IN("Supplied (endless): %s", "入れた量（いくらでも出ます）: %s"),
     FLOW_OUT("Received (this is a trial, so it cannot be taken): %s", "出た量（試運転なので、受け取れません）: %s"),
 
-    // ---- 圧縮マシン
+    // ---- マシン
     RUNNING("Running", "稼働中"),
     NO_MATERIAL("Waiting for materials", "材料を待っています"),
     FULL("The output is full", "出力がいっぱいです"),
     STOPPED("Stopped", "止めてあります"),
     REDSTONE("Stopped by redstone", "信号で止まっています"),
-    EMPTY_MACHINE("Empty compressed machine", "空の圧縮マシン"),
+    EMPTY_MACHINE("Empty machine", "空のマシン"),
     UNREADABLE("Stopped: this machine uses something that no longer exists (was a mod removed?). Its data is kept", "止めてあります: 今はない物を使う工程です（MOD を抜いていませんか）。データは残してあります"),
     STATUS("%s | Materials: %s | Finished: %s", "%s ｜ 材料 %s ｜ 完成 %s"),
-    TITLE("--- Compressed Machine ---", "―― 圧縮マシン ――"),
+    TITLE("--- %s ---", "―― %s ――"),
     MAKES("Makes %s: %s (out: %s)", "できる %s: %s（出る面 %s）"),
     NEEDS("Needs %s: %s (in: %s)", "要る %s: %s（入れる面 %s）"),
     CARRY("Sneak and right-click with empty hands to carry it", "スニークして、素手で右クリックすると持ち運べます"),
@@ -140,28 +138,11 @@ public enum CompressText {
     WEST("West", "西"),
     EAST("East", "東"),
 
-    // ---- 画面の横の欄
-    PANEL("Compress", "圧縮"),
-    PANEL_SHOW("Show the frame", "枠を出す"),
-    PANEL_HIDE("Hide the frame", "枠をしまう"),
-    PANEL_START("Start a trial", "試運転する"),
-    PANEL_STOP("Stop", "やめる"),
-    PANEL_FAST("Speed up", "倍速にする"),
-    PANEL_SLOW("Normal speed", "等速にする"),
-    PANEL_COMPRESS("Compress", "圧縮する"),
-    PANEL_UNDO("Undo", "元に戻す"),
-    PANEL_PORT("Compress port", "圧縮の出入口"),
-    PANEL_INPUT("Input", "入力"),
-    PANEL_OUTPUT("Output", "出力"),
-    PANEL_OUTPUT_HELP("Collect the products here", "できた物を、ここに集めてください"),
-    PANEL_POWER_HELP("Without a sample it supplies energy. Right-click the Probe with a material or a bucket to add a sample",
-            "見本がないので、電力を出します。材料やバケツを手に持ってプローブを右クリックすると、見本になります"),
-    PANEL_WEIGHT_HELP("The numbers are the mixing ratio", "数は、出す割合です"),
-
     // ---- OS
     OS_MACHINE("Machine", "機械"),
     OS_TERMINAL("Terminal", "端末"),
     OS_FILES("Programs", "プログラム"),
+    OS_SIMULATION("Simulation", "シミュレーション"),
     OS_SETTINGS("Settings", "設定"),
     OS_MATERIALS("Materials", "材料"),
     OS_NO_MATERIALS("It needs no materials", "材料は要りません"),
@@ -208,7 +189,65 @@ public enum CompressText {
     OS_BOOT_PROGRAM("Startup program", "起動するプログラム"),
     OS_PROGRAM("Program: %s", "プログラム %s"),
     OS_CARRY_HELP("To carry it, close this screen, then sneak and right-click with empty hands. Its contents, settings and programs stay inside.",
-            "運ぶときは、画面を閉じ、スニークして素手で右クリックします。中身・設定・プログラムは、そのまま残ります。");
+            "運ぶときは、画面を閉じ、スニークして素手で右クリックします。中身・設定・プログラムは、そのまま残ります。"),
+    OS_ENTER("Run", "実行"),
+    OS_CLEAR("Clear", "表示を消す"),
+    OS_COPY("Copy the log", "記録を写す"),
+    OS_WIPE("Stop everything and wipe", "止めて消去"),
+    OS_EXPORT("Print to a disk", "ディスクに書き出す"),
+    OS_EXPORT_NAME("Name of the program", "プログラムの名前"),
+    OS_LINE_HELP("Enter runs it, Shift+Enter adds a line, Tab completes, ↑↓ recalls", "Enter で実行、Shift+Enter で行を足す、Tab で補う、↑↓ で前の行"),
+
+    // ---- OS のシミュレーションのタブ
+    OS_NO_SIMULATION("An assembled mainframe cannot compress machines. Use a Computer on its own", "組み立てたメインフレームでは、圧縮はできません。組み立てていないコンピューターを使ってください"),
+    SIM_IDLE("Ready to try", "試運転を待っています"),
+    SIM_RUNNING("Trial running", "試運転中"),
+    SIM_READY("Can be compressed", "圧縮できます"),
+    SIM_FAILED("Failed", "失敗しました"),
+    SIM_HIDDEN("The frame is hidden", "枠をしまっています"),
+    SIM_FRAME("Frame", "枠"),
+    SIM_ON("Shown", "出す"),
+    SIM_OFF("Hidden", "しまう"),
+    SIM_START("Start a trial", "試運転を始める"),
+    SIM_STOP("Stop the trial", "試運転をやめる"),
+    SIM_SPEED("Speed", "速さ"),
+    SIM_NORMAL("Normal", "等速"),
+    SIM_FAST("%s×", "%s 倍速"),
+    SIM_IN("Went in", "入った量"),
+    SIM_OUT("Came out", "出た量"),
+    SIM_NONE("Nothing yet", "まだありません"),
+    SIM_NAME("Name of the machine (optional)", "マシンに付ける名前（なくてもよい）"),
+    SIM_COMPRESS("Compress", "圧縮する"),
+    SIM_UNDO("Undo", "元に戻す"),
+    SIM_UNDO_HELP("Undo rebuilds the original from the machine placed inside the frame", "「元に戻す」は、枠の中に置いたマシンを、建てたときの形に戻します"),
+    SIM_PORTS("Ports (Probes on the faces of the frame)", "出入口（枠の面に置いたプローブ）"),
+    SIM_NO_PORTS("Put Probes on the faces of the frame. Right-click one with a material to supply it, or sneak and right-click with empty hands to make it an output",
+            "枠の面にプローブを置いてください。材料を手に持って右クリックすると、それを入れる口になります。スニークして素手で右クリックすると、出す口に変わります"),
+    SIM_INPUT("Input", "入力"),
+    SIM_OUTPUT("Output", "出力"),
+    SIM_SUPPLIES_POWER("Energy (no sample)", "電力（見本なし）"),
+    SIM_COLLECTS("Collects the products", "できた物を集めます"),
+    SIM_HISTORY("History", "これまでの結果"),
+    HISTORY_COMPRESSED("Compressed \"%s\": %s", "「%s」に圧縮しました: %s"),
+
+    // ---- 端末の命令
+    CMD_HELP("Commands", "使える命令"),
+    CMD_CLEAR("%s - Clear the screen", "%s － 表示を消す"),
+    CMD_WIPE("%s - Stop everything and wipe the terminal", "%s － 動いている物をすべて止めて、端末を消す"),
+    CMD_EDIT("%s - Open this computer's programs in the editor", "%s － このコンピューターのプログラムを、エディタで開く"),
+    CMD_PRIVATE("%s - Who can use this computer", "%s － 使える人を決める"),
+    CMD_FRAME("%s - Show or hide the frame", "%s － 枠を出す・しまう"),
+    CMD_TRIAL("%s - Start a trial, see how it goes, stop it, or change its speed", "%s － 試運転を始める・進みを見る・やめる・速さを変える"),
+    CMD_COMPRESS("%s - Compress the build in the frame into one machine", "%s － 枠の中の機械を、1 つのマシンに圧縮する"),
+    CMD_UNDO("%s - Rebuild the original from the machine in the frame", "%s － 枠の中のマシンを、元に戻す"),
+    CMD_ASSEMBLE("%s - Assemble the mainframe", "%s － メインフレームを組み立てる"),
+    CMD_TIDY("%s - Compact the storage slots of the mainframe", "%s － メインフレームの倉庫のスロットを詰める"),
+    CMD_EXPORT("%s - Print the lines typed so far to a disk, with a printer next to this computer", "%s － 打った行をプログラムにして、隣のプリンターでディスクに書き出す"),
+    CMD_EXIT("%s - Close this screen", "%s － 画面を閉じる"),
+    CMD_SCRIPT("Anything else runs as Lunex Script, one statement or expression at a time (e.g. %s)", "ほかは、Lunex Script の 1 つの文か式として動かします（例: %s）"),
+    CMD_USAGE("Usage: %s", "使い方: %s"),
+    CMD_UNKNOWN("Unknown command: %s (/help lists them)", "知らない命令です: %s（/help で一覧）"),
+    CMD_DONE("Done", "済みました");
 
     private final String en, ja;
 
@@ -253,6 +292,25 @@ public enum CompressText {
         ListTag out = new ListTag();
         for (Component c : all) out.add(StringTag.valueOf(pack(c)));
         return out;
+    }
+
+    /** 端末の行にする。端末の行は文字だけなので、読む人の言語で出るように、訳す前の形に印を付けて入れる。 @param color 先に付ける {@code §} の色や字下げ */
+    public static String line(String color, Component text) {
+        return color + MARK + pack(text);
+    }
+
+    /** 私用領域の文字。制御文字だと、記録を XML などに書けなくなる。 */
+    private static final char MARK = '\uE000';
+
+    /** {@link #line} の行を、今の言語の文にする。ほかの行は、そのまま返す。 */
+    public static String readLine(String line) {
+        int at = line.indexOf(MARK);
+        if (at < 0) return line;
+        try {
+            return line.substring(0, at) + unpack(line.substring(at + 1)).getString();
+        } catch (RuntimeException e) { // プログラムが、同じ印を書いた
+            return line;
+        }
     }
 
     public static Component unpack(String json) {

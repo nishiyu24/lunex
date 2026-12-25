@@ -104,7 +104,7 @@ public class MainframeComponentRegistry {
                 .addPlacement(MainframeConstants.PLACEMENT_INSIDE)
                 .build());
 
-        register(ModRegistries.SIMPLE_MACHINE.get(), MainframeComponentData.builder()
+        register(ModRegistries.COMPUTER.get(), MainframeComponentData.builder()
                 .maxCount(10)
                 .addPlacement(MainframeConstants.PLACEMENT_EDGE)
                 .addPlacement(MainframeConstants.PLACEMENT_FACE)
@@ -204,7 +204,7 @@ public class MainframeComponentRegistry {
 
         /**
          * マスターノード生成時に、登録されたすべての拡張を実体化してマップとして返します。
-         * （LUNEXコアのSimpleMachineBlockEntity内で自動的に呼ばれます）
+         * （LUNEXコアのComputerBlockEntity内で自動的に呼ばれます）
          */
         public static Map<ResourceLocation, IMainframeExtension> createAllInstances() {
             Map<ResourceLocation, IMainframeExtension> instances = new ConcurrentHashMap<>();

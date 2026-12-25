@@ -33,7 +33,7 @@ class ScriptExecTest {
     }
 
     private static List<String> run(String body) {
-        ScriptRunner r = runProgram("public class Program : MachineScript {\npublic override void Main() {\n" + body + "\n}\n}\n");
+        ScriptRunner r = runProgram("public class Program : ComputerScript {\npublic override void Main() {\n" + body + "\n}\n}\n");
         assertEquals(List.of(), r.reported.stream().map(e -> e.describe(r.program.source())).toList(), "実行時の誤り");
         return r.logs;
     }
@@ -46,7 +46,7 @@ class ScriptExecTest {
 
     /** 誤りで止まることを確かめ、その誤りを返す。 */
     private static ScriptError failing(String body) {
-        ScriptRunner r = runProgram("public class Program : MachineScript {\npublic override void Main() {\n" + body + "\n}\n}\n");
+        ScriptRunner r = runProgram("public class Program : ComputerScript {\npublic override void Main() {\n" + body + "\n}\n}\n");
         assertEquals(1, r.reported.size(), "誤りの数: " + r.reported);
         return r.reported.get(0);
     }
@@ -187,7 +187,7 @@ class ScriptExecTest {
     @Test
     void randomIntExpressionsMatchJavaSemantics() {
         Random rnd = new Random(7);
-        StringBuilder src = new StringBuilder("public class Program : MachineScript {\npublic override void Main() {\n");
+        StringBuilder src = new StringBuilder("public class Program : ComputerScript {\npublic override void Main() {\n");
         // 定数の式ではなく変数の式にする（定数の計算のあふれは C# と同じくコンパイル時の誤り）
         for (int i = 0; i < INT_POOL.length; i++) src.append("int v").append(i).append(" = ").append(INT_POOL[i]).append(";\n");
         List<String> expected = new ArrayList<>();
@@ -272,7 +272,7 @@ class ScriptExecTest {
     void randomDoubleExpressionsMatchJava() {
         Random rnd = new Random(11);
         double[] pool = {0.5, 1.25, -3.0, 1e-3, 7.0, 100.125, 3.0};
-        StringBuilder src = new StringBuilder("public class Program : MachineScript {\npublic override void Main() {\n");
+        StringBuilder src = new StringBuilder("public class Program : ComputerScript {\npublic override void Main() {\n");
         List<String> expected = new ArrayList<>();
         String[] ops = {"+", "-", "*", "/", "%"};
         for (int i = 0; i < 300; i++) {
@@ -317,7 +317,7 @@ class ScriptExecTest {
 
     @Test
     void errorPositionsPointAtTheFailingExpression() {
-        ScriptRunner r = runProgram("public class Program : MachineScript {\npublic override void Main() {\n    int zero = 0;\n    Console.WriteLine(10 / zero);\n}\n}\n");
+        ScriptRunner r = runProgram("public class Program : ComputerScript {\npublic override void Main() {\n    int zero = 0;\n    Console.WriteLine(10 / zero);\n}\n}\n");
         ScriptError e = r.reported.get(0);
         assertEquals(4, r.program.source().position(e.span().start()).line());
         assertEquals("Main", e.function());
@@ -508,7 +508,7 @@ class ScriptExecTest {
     @Test
     void topLevelFunctionsAndConstants() {
         ScriptRunner r = runProgram("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     const int LIMIT = 3;
                     const string NAME = "lx";
                     int Twice(int x) => x * 2;
@@ -639,9 +639,9 @@ class ScriptExecTest {
 
     @Test
     void programIdIgnoresCommentsFormattingAndLocalNames() {
-        String a = "public class Program : MachineScript {\npublic override void Main() {\n    int count = 1;\n    Console.WriteLine(count + 1);\n}\n}\n";
-        String b = "// コメント\npublic class Program:MachineScript{public override void Main(){int   n=1; /* x */ Console.WriteLine(n+1);}}";
-        String c = "public class Program : MachineScript {\npublic override void Main() {\n    int count = 1;\n    Console.WriteLine(count + 2);\n}\n}\n";
+        String a = "public class Program : ComputerScript {\npublic override void Main() {\n    int count = 1;\n    Console.WriteLine(count + 1);\n}\n}\n";
+        String b = "// コメント\npublic class Program:ComputerScript{public override void Main(){int   n=1; /* x */ Console.WriteLine(n+1);}}";
+        String c = "public class Program : ComputerScript {\npublic override void Main() {\n    int count = 1;\n    Console.WriteLine(count + 2);\n}\n}\n";
         String idA = ScriptRunner.compile(a).id();
         assertEquals(idA, ScriptRunner.compile(b).id(), "書式・コメント・ローカル変数の名前だけの違い");
         assertNotEquals(idA, ScriptRunner.compile(c).id(), "実行内容の違い");

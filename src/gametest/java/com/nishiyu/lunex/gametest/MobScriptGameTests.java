@@ -301,7 +301,7 @@ public class MobScriptGameTests {
         String err = mob.getPersistentData().getString("LastError");
         helper.assertTrue(err.contains("missing.cs"), "拡張子のない名前は .cs を探す: " + err);
 
-        ProgramSync.save(mob.workspaceId, "bad.cs", "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    Machine.GetLabel();\n}\n}\n", null);
+        ProgramSync.save(mob.workspaceId, "bad.cs", "public class Program : MobScript {\npublic override async Task Main(Mob mob) {\n    Computer.GetLabel();\n}\n}\n", null);
         helper.assertTrue(!host.start("bad.cs"), "型の誤りがあれば動かさない");
         err = mob.getPersistentData().getString("LastError");
         helper.assertTrue(err.contains("bad.cs") && err.contains("3:"), "位置付きの誤り: " + err);

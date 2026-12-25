@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ScriptConcurrencyTest {
 
     private static final String COUNTER = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 public override void Main() {
                     int total = 0;
                     int seen = 0;
@@ -115,7 +115,7 @@ class ScriptConcurrencyTest {
     void hostCompletionsFromVirtualThreadsResumeEachTaskOnce() throws Exception {
         int requests = 100;
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         async Task<int> Fetch(int i) {
                             var res = await Http.Get($"https://example.com/{i}");
@@ -153,7 +153,7 @@ class ScriptConcurrencyTest {
     @Test
     void instancesOnSeparateVirtualThreadsDoNotInterfere() throws Exception {
         String src = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         var m = new Dictionary<string, int>();
                         int x = 1;

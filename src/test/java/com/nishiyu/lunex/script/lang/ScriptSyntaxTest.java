@@ -314,10 +314,10 @@ class ScriptSyntaxTest {
                         + " (typed (:nullable :Entity) [(decl e _)]) (function private static :int F [] 1)])])",
                 AstDump.dump(parseClean("using System.Collections.Generic;\npublic class P : AiScript { public readonly int n = 1; Entity? e; private static int F() => 1; }").program()));
         // 修飾子は C# の慣例の順（アクセス → static → override → readonly）に並べる。メンバーの字下げは 4 字。空行は書いたとおり
-        String messy = "using System;\nusing Lunex;\npublic class P:MachineScript{static private int F(){return 1;}\nreadonly public int n=1;const int K=2;public override void Main(){Console.WriteLine(F());}}";
-        assertEquals("using System;\nusing Lunex;\npublic class P : MachineScript {\n    private static int F() { return 1; }\n    public readonly int n = 1;\n"
+        String messy = "using System;\nusing Lunex;\npublic class P:ComputerScript{static private int F(){return 1;}\nreadonly public int n=1;const int K=2;public override void Main(){Console.WriteLine(F());}}";
+        assertEquals("using System;\nusing Lunex;\npublic class P : ComputerScript {\n    private static int F() { return 1; }\n    public readonly int n = 1;\n"
                 + "    const int K = 2;\n    public override void Main() { Console.WriteLine(F()); }\n}\n", ScriptTestSupport.format(messy));
-        assertEquals("public class P : MachineScript {}\n", ScriptTestSupport.format("public class P : MachineScript { }"));
+        assertEquals("public class P : ComputerScript {}\n", ScriptTestSupport.format("public class P : ComputerScript { }"));
     }
 
     // ------------------------------------------------------------------

@@ -69,7 +69,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
         if (level.getGameTime() % 20L != 0L) return;
 
         BlockEntity masterBe = LoadedChunks.blockEntity(level, be.mainframeMasterPos); // 親機のチャンクを読み込ませない
-        if (!(masterBe instanceof SimpleMachineBlockEntity master) || !master.isMainframeMaster) return;
+        if (!(masterBe instanceof ComputerBlockEntity master) || !master.isMainframeMaster) return;
 
         String mode = be.getPersistentData().getString("IOMode");
         if (mode.isEmpty()) mode = "IN";
@@ -153,8 +153,8 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
      */
     public void checkRedstoneInputs() {
         if (this.level == null || this.level.isClientSide) return;
-        com.nishiyu.lunex.script.machine.MachineHost host = null;
-        if (this.mainframeMasterPos != null && LoadedChunks.blockEntity(this.level, this.mainframeMasterPos) instanceof SimpleMachineBlockEntity master
+        com.nishiyu.lunex.script.computer.ComputerHost host = null;
+        if (this.mainframeMasterPos != null && LoadedChunks.blockEntity(this.level, this.mainframeMasterPos) instanceof ComputerBlockEntity master
                 && master.getCore() != null) host = master.getCore().script();
         for (Direction dir : Direction.values()) {
             int power = this.level.getSignal(this.worldPosition.relative(dir), dir);
@@ -174,7 +174,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
     public <T> T getExtensionCapability(ResourceLocation extensionId) {
         if (this.mainframeMasterPos != null && this.level != null) {
             BlockEntity masterBe = LoadedChunks.blockEntity(this.level, this.mainframeMasterPos);
-            if (masterBe instanceof SimpleMachineBlockEntity master && master.isMainframeMaster) {
+            if (masterBe instanceof ComputerBlockEntity master && master.isMainframeMaster) {
                 IMainframeExtension ext = master.getExtension(extensionId);
                 if (ext != null) return (T) ext.getCapabilityInstance();
             }
@@ -203,7 +203,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
         if (data.contains("RouterPos")) {
             BlockPos routerPos = BlockPos.of(data.getLong("RouterPos"));
             BlockEntity be = LoadedChunks.blockEntity(this.level, routerPos);
-            if (be instanceof SimpleMachineBlockEntity master) {
+            if (be instanceof ComputerBlockEntity master) {
                 // ★修正: getCore() 経由に変更
                 if (master.getCore().virtualStorage != null) {
                     master.getCore().virtualStorage.onStorageChanged(this.level);
@@ -218,7 +218,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
         if (data.contains("RouterPos")) {
             BlockPos routerPos = BlockPos.of(data.getLong("RouterPos"));
             BlockEntity be = LoadedChunks.blockEntity(this.level, routerPos);
-            if (be instanceof SimpleMachineBlockEntity master) {
+            if (be instanceof ComputerBlockEntity master) {
                 // ★修正: getCore() 経由に変更
                 if (master.getCore().virtualStorage != null) {
                     master.getCore().virtualStorage.addDeviceNode(this.getBlockPos(), this.level, false);
@@ -236,7 +236,7 @@ public class ProbeBlockEntity extends BlockEntity implements MenuProvider, IMCNe
             CompoundTag data = this.getPersistentData();
             if (data.contains("RouterPos")) {
                 BlockPos routerPos = BlockPos.of(data.getLong("RouterPos"));
-                if (LoadedChunks.blockEntity(this.level, routerPos) instanceof SimpleMachineBlockEntity master && master.getCore().virtualStorage != null) {
+                if (LoadedChunks.blockEntity(this.level, routerPos) instanceof ComputerBlockEntity master && master.getCore().virtualStorage != null) {
                     master.getCore().virtualStorage.removeDeviceNode(this.getBlockPos());
                 }
             }

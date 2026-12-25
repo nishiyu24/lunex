@@ -193,31 +193,31 @@ class EditorConnectionTest {
     void fileRequestsKeepTheirShape() {
         FakeBackend backend = new FakeBackend();
         EditorProtocol p = new EditorProtocol(backend, new ScriptEditorService(ScriptLedger::fromRegistries, null));
-        EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "");
+        EditorSession s = new EditorSession(EditorSession.Kind.COMPUTER, "ws1", "");
         EditorProtocol.Link link = new EditorProtocol.Link("vm_ws1", "ws1", "", "page.html");
 
-        JsonObject api = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"get_api_data\",\"msgId\":1}"));
+        JsonObject api = p.handle(s, VmKind.COMPUTER, link, json("{\"action\":\"get_api_data\",\"msgId\":1}"));
         assertEquals("api_data", api.get("type").getAsString());
         assertEquals(1, api.get("msgId").getAsInt());
         assertEquals("ja_jp", api.get("mcLang").getAsString());
 
-        JsonObject files = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"get_files\",\"msgId\":2}"));
+        JsonObject files = p.handle(s, VmKind.COMPUTER, link, json("{\"action\":\"get_files\",\"msgId\":2}"));
         assertEquals("file_list", files.get("type").getAsString());
         assertEquals("page.html", files.getAsJsonObject("workspaces").getAsJsonArray("ws1").get(0).getAsString());
 
-        JsonObject load = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"load_file\",\"msgId\":3,\"programName\":\"ws1/page.html\"}"));
+        JsonObject load = p.handle(s, VmKind.COMPUTER, link, json("{\"action\":\"load_file\",\"msgId\":3,\"programName\":\"ws1/page.html\"}"));
         assertEquals("file_data", load.get("type").getAsString());
         assertEquals("ws1/page.html", load.get("programName").getAsString());
         assertEquals("<p>hi</p>", load.get("content").getAsString());
         assertFalse(load.has("error"));
-        JsonObject failed = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"load_file\",\"msgId\":3,\"programName\":\"ws1/legacy.txt\"}"));
+        JsonObject failed = p.handle(s, VmKind.COMPUTER, link, json("{\"action\":\"load_file\",\"msgId\":3,\"programName\":\"ws1/legacy.txt\"}"));
         assertEquals("load_failed", failed.get("error").getAsString());
         assertFalse(failed.has("content"), "空の内容として開かせない（S-1）");
         backend.calls.removeLast();
 
-        JsonObject save = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"save_file\",\"msgId\":4,\"programName\":\"ws1/page.html\",\"content\":\"x = 1\"}"));
+        JsonObject save = p.handle(s, VmKind.COMPUTER, link, json("{\"action\":\"save_file\",\"msgId\":4,\"programName\":\"ws1/page.html\",\"content\":\"x = 1\"}"));
         assertEquals("saved", save.get("type").getAsString());
-        JsonObject del = p.handle(s, VmKind.MACHINE, link, json("{\"action\":\"delete_file\",\"msgId\":5,\"programName\":\"ws1/old.txt\"}"));
+        JsonObject del = p.handle(s, VmKind.COMPUTER, link, json("{\"action\":\"delete_file\",\"msgId\":5,\"programName\":\"ws1/old.txt\"}"));
         assertEquals("deleted", del.get("type").getAsString());
 
         JsonObject info = p.handle(s, VmKind.ENTITY, link, json("{\"action\":\"get_link_info\",\"msgId\":6}"));
@@ -232,20 +232,20 @@ class EditorConnectionTest {
     void fileRequestsRejectNamesOutsideTheWorkspace() {
         FakeBackend backend = new FakeBackend();
         EditorProtocol p = new EditorProtocol(backend, new ScriptEditorService(ScriptLedger::fromRegistries, null));
-        EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "");
+        EditorSession s = new EditorSession(EditorSession.Kind.COMPUTER, "ws1", "");
         for (String bad : List.of("ws1/../../mods/evil.jar", "../x/a.txt", "ws1/a\\\\..\\\\b.txt", "ws1/.hidden")) {
-            JsonObject save = p.handle(s, VmKind.MACHINE, EditorProtocol.Link.NONE,
+            JsonObject save = p.handle(s, VmKind.COMPUTER, EditorProtocol.Link.NONE,
                     json("{\"action\":\"save_file\",\"programName\":\"" + bad + "\",\"content\":\"x\"}"));
             assertEquals("save_rejected", save.get("type").getAsString(), bad);
             assertEquals("bad_name", save.get("reason").getAsString());
-            JsonObject del = p.handle(s, VmKind.MACHINE, EditorProtocol.Link.NONE, json("{\"action\":\"delete_file\",\"programName\":\"" + bad + "\"}"));
+            JsonObject del = p.handle(s, VmKind.COMPUTER, EditorProtocol.Link.NONE, json("{\"action\":\"delete_file\",\"programName\":\"" + bad + "\"}"));
             assertEquals("delete_rejected", del.get("type").getAsString(), bad);
-            JsonObject load = p.handle(s, VmKind.MACHINE, EditorProtocol.Link.NONE, json("{\"action\":\"load_file\",\"programName\":\"" + bad + "\"}"));
+            JsonObject load = p.handle(s, VmKind.COMPUTER, EditorProtocol.Link.NONE, json("{\"action\":\"load_file\",\"programName\":\"" + bad + "\"}"));
             assertEquals("bad_name", load.get("error").getAsString(), bad);
             assertFalse(load.has("content"));
         }
         assertEquals(List.of(), backend.calls, "ゲームへは送らない");
-        JsonObject unknown = p.handle(s, VmKind.MACHINE, EditorProtocol.Link.NONE, json("{\"action\":\"nope\",\"msgId\":9}"));
+        JsonObject unknown = p.handle(s, VmKind.COMPUTER, EditorProtocol.Link.NONE, json("{\"action\":\"nope\",\"msgId\":9}"));
         assertEquals("error", unknown.get("type").getAsString());
         assertEquals(9, unknown.get("msgId").getAsInt(), "知らない要求にも応答する（ブラウザが待ち続けない）");
     }
@@ -433,7 +433,7 @@ class EditorConnectionTest {
                 return new CompletableFuture<>();
             }
         }, 100);
-        EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "");
+        EditorSession s = new EditorSession(EditorSession.Kind.COMPUTER, "ws1", "");
         JsonObject r = svc.handle(s, json("{\"action\":\"script_open\",\"docId\":\"ws1/a.cs\"}"));
         assertEquals("load_failed", r.get("reason").getAsString());
         assertEquals(java.util.Set.of(), s.openDocuments());

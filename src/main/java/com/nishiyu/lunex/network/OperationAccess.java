@@ -5,13 +5,13 @@ import com.nishiyu.lunex.bio.menu.bioentity.BioEntitySettingsMenu;
 import com.nishiyu.lunex.bio.menu.bioprinter.BioPrinterMenu;
 import com.nishiyu.lunex.common.block.BioPrinterBlockEntity;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.util.LoadedChunks;
 import com.nishiyu.lunex.common.util.Ownership;
 import com.nishiyu.lunex.machine.frame.IMainframePart;
 import com.nishiyu.lunex.machine.menu.MachineMenus.MainframeOverviewMenu;
 import com.nishiyu.lunex.machine.menu.MachineMenus.ProbeMenu;
-import com.nishiyu.lunex.machine.menu.MachineMenus.SimpleMachineMenu;
+import com.nishiyu.lunex.machine.os.ComputerMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <ul>
  *   <li>対象は、送った人が今開いている画面のもの。届いた座標や番号は、それと同じかを確かめるためだけに使う</li>
- *   <li>マシン・プローブ・BioPrinter は、同じワールドで、バニラの容器と同じ距離にいる間だけ</li>
+ *   <li>コンピューター・プローブ・BioPrinter は、同じワールドで、バニラの容器と同じ距離にいる間だけ</li>
  *   <li>モブは、同じワールドにいる間（離れてもよい）</li>
  *   <li>非公開のものは、持ち主と管理者だけ（{@link Ownership}）。観戦中は、どれもできない</li>
  * </ul>
@@ -42,16 +42,16 @@ public final class OperationAccess {
     // パケットの対象
     // ==========================================
 
-    /** マシンの端末の操作。端末か、組み立てた後の Overview を開いている人だけ。 */
+    /** コンピューターの端末の操作。端末か、組み立てた後の Overview を開いている人だけ。 */
     @Nullable
-    public static SimpleMachineBlockEntity terminal(ServerPlayer player, BlockPos pos) {
+    public static ComputerBlockEntity terminal(ServerPlayer player, BlockPos pos) {
         BlockPos open = switch (player.containerMenu) {
-            case SimpleMachineMenu m -> m.blockPos;
+            case ComputerMenu m -> m.blockPos;
             case MainframeOverviewMenu m -> m.getMasterPos();
             default -> null;
         };
         if (!pos.equals(open) || !usable(player)) return null;
-        return LoadedChunks.blockEntity(player.level(), open) instanceof SimpleMachineBlockEntity m && m.getCore() != null ? m : null;
+        return LoadedChunks.blockEntity(player.level(), open) instanceof ComputerBlockEntity m && m.getCore() != null ? m : null;
     }
 
     /** Overview の操作。開いているメインフレームの親機か部品だけ。 */
@@ -59,7 +59,7 @@ public final class OperationAccess {
     public static BlockEntity overviewPart(ServerPlayer player, BlockPos pos) {
         if (!(player.containerMenu instanceof MainframeOverviewMenu menu) || !usable(player)) return null;
         BlockPos masterPos = menu.getMasterPos();
-        if (!(LoadedChunks.blockEntity(player.level(), masterPos) instanceof SimpleMachineBlockEntity master)) return null;
+        if (!(LoadedChunks.blockEntity(player.level(), masterPos) instanceof ComputerBlockEntity master)) return null;
         if (pos.equals(masterPos)) return master;
         return master.isMainframeMaster && master.mainframeParts.contains(pos) ? LoadedChunks.blockEntity(player.level(), pos) : null;
     }
@@ -103,12 +103,12 @@ public final class OperationAccess {
         return false;
     }
 
-    /** {@code player} を止める決まりがあれば、それを持つマシンの値。なければ null。 */
+    /** {@code player} を止める決まりがあれば、それを持つコンピューターの値。なければ null。 */
     @Nullable
     private static CompoundTag privateData(@Nullable BlockEntity be, ServerPlayer player) {
-        if (be instanceof SimpleMachineBlockEntity m && m.getCore() != null && !Ownership.mayUse(m.getCore().persistentData, player)) return m.getCore().persistentData;
+        if (be instanceof ComputerBlockEntity m && m.getCore() != null && !Ownership.mayUse(m.getCore().persistentData, player)) return m.getCore().persistentData;
         if (be instanceof IMainframePart part && part.getMasterPos() != null && !part.getMasterPos().equals(be.getBlockPos()) && be.getLevel() != null
-                && LoadedChunks.blockEntity(be.getLevel(), part.getMasterPos()) instanceof SimpleMachineBlockEntity master && master.getCore() != null) {
+                && LoadedChunks.blockEntity(be.getLevel(), part.getMasterPos()) instanceof ComputerBlockEntity master && master.getCore() != null) {
             return master.getCore().persistentData;
         }
         return null;

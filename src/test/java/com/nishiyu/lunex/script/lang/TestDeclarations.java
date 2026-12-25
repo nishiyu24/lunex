@@ -44,17 +44,17 @@ final class TestDeclarations {
             .shared()
             .build();
 
-    /** マシンのイベントと HTTP（§3.2）。入口は {@code public override void Main()}（基底 MachineScript）。 */
-    static final Declarations MACHINE = Declarations.standard()
+    /** コンピューターのイベントと HTTP（§3.2）。入口は {@code public override void Main()}（基底 ComputerScript）。 */
+    static final Declarations COMPUTER = Declarations.standard()
             .opaque("Direction")
             .alias("HttpResponse", "{ bool Ok; int Status; string Body; string Error; }")
             .namespace("Http")
             .member("Http", "Get", "Task<HttpResponse> (string url)")
             .event(null, "RedstoneChanged", "Action<Direction, int>")
-            .entry("void ()", "MachineScript")
+            .entry("void ()", "ComputerScript")
             .build();
 
     /** 入口を求めない宣言（関数や文を切り出して調べる試験）。 */
     static final Declarations AI_SNIPPET = AI.withoutEntry();
-    static final Declarations MACHINE_SNIPPET = MACHINE.withoutEntry();
+    static final Declarations COMPUTER_SNIPPET = COMPUTER.withoutEntry();
 }

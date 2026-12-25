@@ -45,7 +45,7 @@ class DeclarationLedgerTest {
         // PE-2 のセンサーの種類 14、PE-3 の技の見本 3
         assertEquals(14, lunex(ModRegistries.SENSOR_REGISTRY));
         assertEquals(3, lunex(ModRegistries.SKILL_REGISTRY));
-        // PL-3 の Lunex Script の API の宣言（共通の型・マシン 16・マシンとモブの無線・BioMob 3・画面 1）
+        // PL-3 の Lunex Script の API の宣言（共通の型・コンピューター 16・コンピューターとモブの無線・BioMob 3・画面 1）
         assertEquals(22, lunex(ModRegistries.SCRIPT_MODULE_REGISTRY));
     }
 
@@ -132,7 +132,7 @@ class DeclarationLedgerTest {
         assertEquals(List.of(ModBehaviors.MECHANICAL.getId()), exclusive);
         assertFalse(ModBehaviors.MECHANICAL.get().isUnlocked(Map.of()), "プログラム制御は素材が必要");
         Map<String, Integer> mats = new HashMap<>();
-        mats.put(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(ModRegistries.SIMPLE_MACHINE_ITEM.get()).toString(), 1);
+        mats.put(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(ModRegistries.COMPUTER_ITEM.get()).toString(), 1);
         assertFalse(ModBehaviors.MECHANICAL.get().isUnlocked(mats), "機械ポイントが 15% 未満");
         mats.put("minecraft:redstone", 10);
         assertTrue(ModBehaviors.MECHANICAL.get().isUnlocked(mats));
@@ -146,7 +146,7 @@ class DeclarationLedgerTest {
         assertEquals("behavior.lunex.mechanical.name", BehaviorSpec.nameKey(ModBehaviors.MECHANICAL.getId()));
         assertEquals("Program Control", ModBehaviors.MECHANICAL.get().nameEn());
         assertTrue(BehaviorSpec.allMaterials().contains(Items.LEAD));
-        assertTrue(BehaviorSpec.allMaterials().contains(ModRegistries.SIMPLE_MACHINE_ITEM.get()));
+        assertTrue(BehaviorSpec.allMaterials().contains(ModRegistries.COMPUTER_ITEM.get()));
     }
 
     // ==========================================

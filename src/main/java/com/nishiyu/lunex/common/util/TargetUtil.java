@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.common.util;
 
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.network.mcnet.MCNetUtil;
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
 import net.minecraft.core.BlockPos;
@@ -21,8 +21,8 @@ public class TargetUtil {
         for (BlockPos p : connected) {
             BlockEntity be = level.getBlockEntity(p);
             if (be != null) {
-                // ★修正: SimpleMachineBlockEntity の場合は getCore() 経由で NBT を取得
-                if (be instanceof SimpleMachineBlockEntity sm && sm.getCore() != null) {
+                // ★修正: ComputerBlockEntity の場合は getCore() 経由で NBT を取得
+                if (be instanceof ComputerBlockEntity sm && sm.getCore() != null) {
                     CompoundTag data = sm.getCore().persistentData;
                     if (sm.isMainframeMaster) {
                         if (data.contains("MainframeNetworkTag") && !data.getString("MainframeNetworkTag").isEmpty()) {
@@ -47,13 +47,13 @@ public class TargetUtil {
         if (targetStr == null || sourceBE == null || sourceBE.getLevel() == null) return false;
         if (!targetStr.matches("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$")) return false;
 
-        SimpleMachineBlockEntity router = null;
+        ComputerBlockEntity router = null;
         // ルーターの機能を持つ親機か
-        if (sourceBE instanceof SimpleMachineBlockEntity sm && sm.isMainframeMaster && sm.getCore() != null && sm.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
+        if (sourceBE instanceof ComputerBlockEntity sm && sm.isMainframeMaster && sm.getCore() != null && sm.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
             router = sm;
         } else {
             CompoundTag data;
-            if (sourceBE instanceof SimpleMachineBlockEntity sm && sm.getCore() != null) {
+            if (sourceBE instanceof ComputerBlockEntity sm && sm.getCore() != null) {
                 data = sm.getCore().persistentData;
             } else {
                 data = sourceBE.getPersistentData();
@@ -62,7 +62,7 @@ public class TargetUtil {
             if (data.contains("RouterPos")) {
                 BlockPos routerPos = BlockPos.of(data.getLong("RouterPos"));
                 BlockEntity be = LoadedChunks.blockEntity(sourceBE.getLevel(), routerPos);
-                if (be instanceof SimpleMachineBlockEntity sm && sm.isMainframeMaster && sm.getCore() != null && sm.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
+                if (be instanceof ComputerBlockEntity sm && sm.isMainframeMaster && sm.getCore() != null && sm.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER)) {
                     router = sm;
                 }
             }

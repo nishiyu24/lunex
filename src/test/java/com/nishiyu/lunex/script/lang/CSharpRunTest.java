@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CSharpRunTest {
 
     /**
-     * {@code Main} の本体。Lunex では {@code MachineScript} の {@code void Main()}、C# でも同じ形で動かす。
+     * {@code Main} の本体。Lunex では {@code ComputerScript} の {@code void Main()}、C# でも同じ形で動かす。
      * {@code @@} の前はクラスのメンバー（{@link CSharpAgreementTest#program}）。
      */
     static final List<String> CASES = List.of(
@@ -1856,7 +1856,7 @@ class CSharpRunTest {
         // .NET
         StringBuilder cs = new StringBuilder("#nullable enable\n");
         cs.append("""
-                public abstract class MachineScript {
+                public abstract class ComputerScript {
                     public abstract void Main();
                     protected Task Wait(int ticks) => Clock.Wait(ticks);
                 }

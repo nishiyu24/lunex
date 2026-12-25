@@ -7,10 +7,10 @@ import com.nishiyu.lunex.bio.entity.ModBehaviors;
 import com.nishiyu.lunex.bio.entity.BioMobGenerator;
 import com.nishiyu.lunex.common.Config;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.network.ProgramSync;
-import com.nishiyu.lunex.script.machine.MachineHost;
+import com.nishiyu.lunex.script.computer.ComputerHost;
 import com.nishiyu.lunex.script.mob.MobHost;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
@@ -44,7 +44,7 @@ import java.util.function.Consumer;
  * 時刻・天気・近くのプレイヤー・チャット（PH-3）。
  * <ul>
  *   <li>ガイドの「夜だけ明かりをつける」「近づいた人に扉を開ける」「呼びかけで扉を開ける」の例が、実際のブロックを動かす</li>
- *   <li>マシンと個別プログラムで同じ値になる。ネザーでは雨が降らない</li>
+ *   <li>コンピューターと個別プログラムで同じ値になる。ネザーでは雨が降らない</li>
  *   <li>チャットは、設定で許したとき、近くの人の、記号で始まる発言だけが届く</li>
  * </ul>
  * 時刻・天気・設定はワールド全体に効くので、ほかの試験と別の組（batch）で 1 つずつ動かす。
@@ -62,9 +62,9 @@ public class ServerWorldGameTests {
     // ==========================================
 
     /** 親機・フレーム・プローブ（ネットワークのタグ {@code tag}）の 3 つを並べたメインフレーム。まだ起動しない。 */
-    private static SimpleMachineBlockEntity machine(GameTestHelper helper, String tag, String code) {
-        helper.setBlock(POS, ModRegistries.SIMPLE_MACHINE.get());
-        SimpleMachineBlockEntity m = (SimpleMachineBlockEntity) helper.getBlockEntity(POS);
+    private static ComputerBlockEntity computer(GameTestHelper helper, String tag, String code) {
+        helper.setBlock(POS, ModRegistries.COMPUTER.get());
+        ComputerBlockEntity m = (ComputerBlockEntity) helper.getBlockEntity(POS);
         String ws = GameTestArena.workspace(helper, "gt_world_");
         m.getCore().setWorkspaceId(ws);
         m.getCore().setProgramName("startup.cs");
@@ -74,8 +74,8 @@ public class ServerWorldGameTests {
         return m;
     }
 
-    private static MachineHost start(GameTestHelper helper, String tag, String code) {
-        MachineHost h = machine(helper, tag, code).getCore().script();
+    private static ComputerHost start(GameTestHelper helper, String tag, String code) {
+        ComputerHost h = computer(helper, tag, code).getCore().script();
         helper.assertTrue(h.start(""), "起動した: " + h.log());
         return h;
     }
@@ -112,7 +112,7 @@ public class ServerWorldGameTests {
         for (ServerPlayer p : players) helper.getLevel().getServer().getPlayerList().remove(p);
     }
 
-    /** マシンの中心から東へ {@code blocks} 離れた所。 */
+    /** コンピューターの中心から東へ {@code blocks} 離れた所。 */
     private static Vec3 east(double blocks) {
         return Vec3.atCenterOf(POS).add(blocks, 0, 0);
     }
@@ -140,7 +140,7 @@ public class ServerWorldGameTests {
         helper.setBlock(lamp, Blocks.REDSTONE_LAMP);
         level.setDayTime(day + 1000);
         start(helper, "lamp", """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         watch();
                     }
@@ -167,7 +167,7 @@ public class ServerWorldGameTests {
                 .thenSucceed();
     }
 
-    /** {@code Server.Wait}（PC-7a）は、マシンでもモブでも {@code Wait} と同じだけ待つ。0 は同じ誤り。 */
+    /** {@code Server.Wait}（PC-7a）は、コンピューターでもモブでも {@code Wait} と同じだけ待つ。0 は同じ誤り。 */
     @GameTest(template = TEMPLATE, batch = "lunex_pc7_wait", timeoutTicks = 200)
     public static void serverWaitTakesAsLongAsWait(GameTestHelper helper) {
         String members = """
@@ -177,11 +177,11 @@ public class ServerWorldGameTests {
                     async Task Static() { await Server.Wait(12); Console.WriteLine($"static {n}"); await Server.Wait(0); Console.WriteLine("not reached"); }
                 """;
         String body = "        Count();\n        Plain();\n        Static();\n";
-        MachineHost machine = start(helper, "x", "public class Program : MachineScript {\n" + members + "    public override void Main() {\n" + body + "    }\n}\n");
+        ComputerHost computer = start(helper, "x", "public class Program : ComputerScript {\n" + members + "    public override void Main() {\n" + body + "    }\n}\n");
         MobHost mob = mobProgram(helper, new BlockPos(5, 2, 5),
                 "public class Program : MobScript {\n" + members + "    public override async Task Main(Mob mob) {\n" + body + "        await Wait(60);\n    }\n}\n");
         helper.succeedWhen(() -> {
-            for (List<String> log : List.of(machine.log(), mob.log())) {
+            for (List<String> log : List.of(computer.log(), mob.log())) {
                 String plain = last(log, "plain "), other = last(log, "static ");
                 helper.assertTrue(!plain.isEmpty() && plain.substring(6).equals(other.substring(Math.min(7, other.length()))), "同じ長さ: " + log);
                 int waited = Integer.parseInt(plain.substring(6));
@@ -205,13 +205,13 @@ public class ServerWorldGameTests {
         long original = level.getDayTime();
         level.setDayTime(24000L * 5 + 23999);
         level.setWeatherParameters(6000, 0, false, false);
-        MachineHost machine = start(helper, "x", "public class Program : MachineScript {\n    public override void Main() {\n        report();\n    }\n\n    async Task report() {\n" + REPORT + "    }\n}\n");
+        ComputerHost computer = start(helper, "x", "public class Program : ComputerScript {\n    public override void Main() {\n        report();\n    }\n\n    async Task report() {\n" + REPORT + "    }\n}\n");
         MobHost mob = mobProgram(helper, new BlockPos(5, 2, 5), "public class Program : MobScript {\n    public override async Task Main(Mob mob) {\n" + REPORT + "    }\n}\n");
         // 時刻は試験の前後で 1 tick ずれるので、天気と分けて比べる
         Consumer<String> both = weather -> {
-            String a = last(machine.log(), "now ");
+            String a = last(computer.log(), "now ");
             String b = last(mob.log(), "now ");
-            helper.assertTrue(!a.isEmpty() && a.equals(b), "マシンとモブで同じ: " + a + " / " + b);
+            helper.assertTrue(!a.isEmpty() && a.equals(b), "コンピューターとモブで同じ: " + a + " / " + b);
             helper.assertTrue(a.endsWith(weather), "天気: " + a + " / " + weather);
             int time = Integer.parseInt(a.split(" ")[1]);
             int behind = Math.floorMod((int) Math.floorMod(level.getDayTime(), 24000L) - time, 24000);
@@ -244,7 +244,7 @@ public class ServerWorldGameTests {
         helper.setBlock(door, Blocks.IRON_DOOR);
         helper.setBlock(door.above(), Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
         start(helper, "door", """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         watch();
                     }
@@ -283,8 +283,8 @@ public class ServerWorldGameTests {
         ServerPlayer nether = player(helper, "gt_nether", east(1));
         Vec3 same = helper.absoluteVec(east(1));
         nether.teleportTo(helper.getLevel().getServer().getLevel(Level.NETHER), same.x, same.y, same.z, 0, 0);
-        MachineHost h = start(helper, "x", """
-                public class Program : MachineScript {
+        ComputerHost h = start(helper, "x", """
+                public class Program : ComputerScript {
                     public override void Main() {
                         Console.WriteLine("five " + string.Join(",", Server.GetNearbyPlayers(5)));
                         Console.WriteLine("zero " + Server.GetNearbyPlayers(0).Length);
@@ -331,7 +331,7 @@ public class ServerWorldGameTests {
     }
 
     private static final String CHAT_SAMPLE = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         ChatReceived += (player, message) => {
                             Console.WriteLine($"{player}: {message}");
@@ -350,8 +350,8 @@ public class ServerWorldGameTests {
         BlockPos door = PROBE.west();
         helper.setBlock(door, Blocks.IRON_DOOR);
         helper.setBlock(door.above(), Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
-        SimpleMachineBlockEntity m = machine(helper, "door", CHAT_SAMPLE);
-        MachineHost h = m.getCore().script();
+        ComputerBlockEntity m = computer(helper, "door", CHAT_SAMPLE);
+        ComputerHost h = m.getCore().script();
         helper.assertFalse(Config.ENABLE_CHAT_EVENT.get(), "既定は無効");
         helper.assertFalse(h.start(""), "許していなければ、使うプログラムは起動しない");
         helper.assertTrue(h.log().stream().anyMatch(l -> l.contains("ChatReceived")), "理由が端末に出る: " + h.log());

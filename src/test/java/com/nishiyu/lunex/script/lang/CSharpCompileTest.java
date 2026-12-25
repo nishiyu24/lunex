@@ -133,7 +133,7 @@ class CSharpCompileTest {
         String js = Files.readString(root.resolve("src/main/resources/web/js/templates.js"), StandardCharsets.UTF_8).replace("\r\n", "\n");
         Matcher m = TEMPLATE.matcher(js);
         int n = 0;
-        while (m.find()) out.add(new Program("templates.js #" + (++n), HostKind.MACHINE, m.group(1)));
+        while (m.find()) out.add(new Program("templates.js #" + (++n), HostKind.COMPUTER, m.group(1)));
         for (HostKind h : HostKind.values()) out.add(new Program("template " + h.id(), h, ScriptEditorService.template(h)));
         out.add(new Program("MobGridController.SAMPLE_PROGRAM", HostKind.MOB, MobGridController.MobGridTemplates.SAMPLE_PROGRAM));
         out.add(new Program("MobGridController.ORE_SAMPLE_PROGRAM", HostKind.MOB, MobGridController.MobGridTemplates.ORE_SAMPLE_PROGRAM));

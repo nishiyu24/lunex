@@ -1,6 +1,7 @@
 package com.nishiyu.lunex.machine.compress;
 
 import com.nishiyu.lunex.common.registry.ModRegistries;
+import com.nishiyu.lunex.machine.os.OsStates;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
@@ -32,7 +33,7 @@ public final class Compression {
 
     /** 圧縮してできた物のアイテムか。 */
     static boolean isMachine(ItemStack s) {
-        return s.is(ModRegistries.COMPRESSED_MACHINE_ITEM.get()) || s.is(ModRegistries.ADVANCED_MACHINE_ITEM.get());
+        return s.is(ModRegistries.MACHINE_ITEM.get()) || s.is(ModRegistries.ADVANCED_MACHINE_ITEM.get());
     }
 
     public static void register(IEventBus modBus) {
@@ -40,9 +41,9 @@ public final class Compression {
         FrameCommit.register(NeoForge.EVENT_BUS);
         TrialLock.register(NeoForge.EVENT_BUS);
         TrialWatch.register(NeoForge.EVENT_BUS);
-        CompressStates.register(NeoForge.EVENT_BUS);
+        OsStates.register(NeoForge.EVENT_BUS);
         LookStore.register(NeoForge.EVENT_BUS);
-        // 圧縮マシンは 1 つしかない。クリエイティブでは、置いても手に残り、持ち物がいっぱいのときに拾うと消えるので、どちらも防ぐ
+        // マシンは 1 つしかない。クリエイティブでは、置いても手に残り、持ち物がいっぱいのときに拾うと消えるので、どちらも防ぐ
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (BlockEvent.EntityPlaceEvent e) -> {
             if (!(e.getEntity() instanceof Player p) || !p.hasInfiniteMaterials() || !(e.getLevel().getBlockEntity(e.getPos()) instanceof ProcessHolder h) || h.engine().id() == null) return;
             for (InteractionHand hand : InteractionHand.values()) if (h.engine().id().equals(ProcessEngine.idOf(p.getItemInHand(hand)))) p.setItemInHand(hand, ItemStack.EMPTY);

@@ -61,7 +61,7 @@ public final class Declarations {
     }
 
     /**
-     * プログラムのクラスが継承する基底のクラス（{@code AiScript}・{@code MachineScript} など。PC-1）。入口があるときだけ決まる。
+     * プログラムのクラスが継承する基底のクラス（{@code AiScript}・{@code ComputerScript} など。PC-1）。入口があるときだけ決まる。
      * null なら基底を書かない（入口を求めない宣言）。
      */
     public String baseClass() {

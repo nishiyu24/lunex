@@ -1,6 +1,6 @@
 package com.nishiyu.lunex.machine.compress;
 
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderGetter;
@@ -13,6 +13,7 @@ import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
@@ -106,7 +107,7 @@ public final class StructureSnapshot {
         for (Tag t : snapshot.getList("BlockEntities", Tag.TAG_COMPOUND)) {
             int cell = ((CompoundTag) t).getInt("Cell");
             BlockEntity be = level.getBlockEntity(region.at(cell));
-            if (be == null || be instanceof SimpleMachineBlockEntity) continue; // 端末の文は、見た目ではない
+            if (be == null || be instanceof ComputerBlockEntity) continue; // 端末の文は、見た目ではない
             CompoundTag e = new CompoundTag();
             e.putInt("Cell", cell);
             e.put("Nbt", be.getUpdateTag(level.registryAccess()).copy());
@@ -118,10 +119,10 @@ public final class StructureSnapshot {
 
     /** 控えた構造の中のコンピューターの中身を、{@code now} に入れ替える。 */
     static void setComputer(CompoundTag saved, CompoundTag now) {
-        String id = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModRegistries.SIMPLE_MACHINE_BE.get()).toString();
         for (Tag t : saved.getList("BlockEntities", Tag.TAG_COMPOUND)) {
             CompoundTag e = (CompoundTag) t, old = e.getCompound("Nbt");
-            if (!old.getString("id").equals(id)) continue;
+            ResourceLocation id = ResourceLocation.tryParse(old.getString("id"));
+            if (id == null || BuiltInRegistries.BLOCK_ENTITY_TYPE.get(id) != ModRegistries.COMPUTER_BE.get()) continue; // 前の版の ID でしまった物もある
             CompoundTag next = now.copy();
             for (String key : new String[]{"id", "x", "y", "z"}) next.put(key, old.get(key));
             e.put("Nbt", next);
@@ -177,9 +178,9 @@ public final class StructureSnapshot {
             level.sendBlockUpdated(p, s, s, Block.UPDATE_CLIENTS);
         }
         long now = level.getGameTime();
-        schedule(saved.getList("BlockTicks", Tag.TAG_COMPOUND), id -> BuiltInRegistries.BLOCK.getOptional(net.minecraft.resources.ResourceLocation.tryParse(id)),
+        schedule(saved.getList("BlockTicks", Tag.TAG_COMPOUND), id -> BuiltInRegistries.BLOCK.getOptional(ResourceLocation.tryParse(id)),
                 now, level, t -> level.getBlockTicks().schedule(t));
-        schedule(saved.getList("FluidTicks", Tag.TAG_COMPOUND), id -> BuiltInRegistries.FLUID.getOptional(net.minecraft.resources.ResourceLocation.tryParse(id)),
+        schedule(saved.getList("FluidTicks", Tag.TAG_COMPOUND), id -> BuiltInRegistries.FLUID.getOptional(ResourceLocation.tryParse(id)),
                 now, level, t -> level.getFluidTicks().schedule(t));
     }
 
@@ -198,7 +199,7 @@ public final class StructureSnapshot {
     /** 知らない ID があるか（MOD を抜いたとき）。戻すと、そのブロックが消える。 */
     static boolean unknown(CompoundTag saved) {
         for (Tag t : saved.getList("Palette", Tag.TAG_COMPOUND)) {
-            if (BuiltInRegistries.BLOCK.getOptional(net.minecraft.resources.ResourceLocation.tryParse(((CompoundTag) t).getString("Name"))).isEmpty()) return true;
+            if (BuiltInRegistries.BLOCK.getOptional(ResourceLocation.tryParse(((CompoundTag) t).getString("Name"))).isEmpty()) return true;
         }
         return false;
     }

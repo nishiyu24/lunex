@@ -29,7 +29,7 @@ class ScriptTaskTest {
     @Test
     void infiniteLoopIsSuspendedAndOtherTasksStillRun() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         Ping += n => {
                             Console.WriteLine($"ping {n}");
@@ -52,10 +52,10 @@ class ScriptTaskTest {
 
     @Test
     void aNativeThatStopsItsOwnInstanceEndsTheRunSafely() {
-        // マシンの machine.shutdown("self") のように、ホストの関数が自分の実行状態を止める（PL-6）
+        // コンピューターの machine.shutdown("self") のように、ホストの関数が自分の実行状態を止める（PL-6）
         ScriptRunner r = new ScriptRunner(SMALL);
         r.program = ScriptRunner.compile("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         Ping += n => {
                             echo("stop");
@@ -92,10 +92,10 @@ class ScriptTaskTest {
     @Test
     void oneInstanceCannotStarveAnother() {
         Limits limits = SMALL.withTickBudget(1_000).withInstanceBudget(800);
-        ScriptRunner busy = ScriptRunner.start("public class Program : MachineScript {\npublic override void Main() {\n    while (true) {\n    }\n}\n}\n", limits);
+        ScriptRunner busy = ScriptRunner.start("public class Program : ComputerScript {\npublic override void Main() {\n    while (true) {\n    }\n}\n}\n", limits);
         ScriptRunner other = new ScriptRunner(limits);
         other.program = ScriptRunner.compile("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         for (int i = 0; i < 3; i++) {
                             Console.WriteLine($"tick {i}");
@@ -118,7 +118,7 @@ class ScriptTaskTest {
     void sharedVariablesInterleaveAtBudgetBoundaries() {
         // 2 つのタスクが同じ変数を数える。予算切れで交互に止まるが、1 命令の中では割り込まれない
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         int counter = 0;
                         async Task Count(string name) {
@@ -144,7 +144,7 @@ class ScriptTaskTest {
     @Test
     void asyncCallsRunSynchronouslyUntilTheFirstAwait() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         async Task<int> Work() {
                             Console.WriteLine("work start");
@@ -168,7 +168,7 @@ class ScriptTaskTest {
     @Test
     void waitResumesAfterExactlyNTicksAndRejectsZero() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         Console.WriteLine("a");
                         await Wait(1);
@@ -188,7 +188,7 @@ class ScriptTaskTest {
     @Test
     void failuresPropagateToAwaitersButAreReportedOnce() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         async Task<int> Bad() {
                             await Wait(1);
@@ -210,7 +210,7 @@ class ScriptTaskTest {
     @Test
     void eventsAreDeliveredInAcceptanceOrderAtTheNextTick() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         Message += s => {
                             Console.WriteLine(s);
@@ -236,7 +236,7 @@ class ScriptTaskTest {
 
     @Test
     void eventQueueOverflowIsReportedNotDropped() {
-        ScriptRunner r = ScriptRunner.start("public class Program : MachineScript {\npublic override void Main() {\n    Ping += n => {\n    };\n}\n}\n",
+        ScriptRunner r = ScriptRunner.start("public class Program : ComputerScript {\npublic override void Main() {\n    Ping += n => {\n    };\n}\n}\n",
                 Limits.DEFAULT.withMaxQueuedEvents(2));
         r.ticks(1);
         assertTrue(r.inst.dispatch("Ping", 1));
@@ -252,7 +252,7 @@ class ScriptTaskTest {
     @Test
     void tooManyTasksIsAnError() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         async Task Sleep() {
                             await Wait(100);
@@ -275,7 +275,7 @@ class ScriptTaskTest {
     void syncInvokeHasItsOwnBudgetAndCannotAwait() {
         ScriptRunner r = new ScriptRunner(Limits.DEFAULT.withSyncBudget(1_000));
         r.program = ScriptRunner.compile("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     int Square(int x) => x * x;
                     int Spin() {
                         while (true) {
@@ -299,13 +299,13 @@ class ScriptTaskTest {
         assertTrue(main.ok());
         assertEquals(List.of(), r.reported);
         ScriptRunner spin = new ScriptRunner(Limits.DEFAULT.withSyncBudget(1_000));
-        spin.program = ScriptRunner.compile("public class Program : MachineScript {\npublic override void Main() {\n    while (true) {\n    }\n}\n}\n");
+        spin.program = ScriptRunner.compile("public class Program : ComputerScript {\npublic override void Main() {\n    while (true) {\n    }\n}\n}\n");
         spin.inst = ScriptInstance.create(spin.program, spin.natives, spin, spin.limits);
         ScriptInstance.InvokeResult res = spin.inst.invokeMain();
         assertFalse(res.ok());
         assertEquals(RuntimeCode.SYNC_BUDGET, res.error().code());
         ScriptRunner await = new ScriptRunner(Limits.DEFAULT);
-        await.program = ScriptRunner.compile("public class Program : MachineScript {\npublic override async Task Main() {\n    await Wait(1);\n}\n}\n");
+        await.program = ScriptRunner.compile("public class Program : ComputerScript {\npublic override async Task Main() {\n    await Wait(1);\n}\n}\n");
         await.inst = ScriptInstance.create(await.program, await.natives, await, await.limits);
         ScriptInstance.InvokeResult res2 = await.inst.invokeMain();
         assertFalse(res2.ok());
@@ -317,7 +317,7 @@ class ScriptTaskTest {
     // ------------------------------------------------------------------
 
     private static final String HTTP_PROGRAM = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 public override async Task Main() {
                     Console.WriteLine("request");
                     var res = await Http.Get("https://example.com/a");
@@ -397,7 +397,7 @@ class ScriptTaskTest {
     @Test
     void restoreContinuesMidLoopWithoutRerunningMain() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     const int STEPS = 4;
                     public override async Task Main() {
                         Console.WriteLine("init");
@@ -420,7 +420,7 @@ class ScriptTaskTest {
     @Test
     void restoreKeepsSharedCapturesAndCycles() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         int count = 0;
                         Action inc = () => { count++; };
@@ -454,7 +454,7 @@ class ScriptTaskTest {
     void namedArgumentsWaitingInTheMiddleSurviveARestore() {
         // c: の値を読み終え、a: の await で止まった所で保存する（並べ替える前の値がスタックに残る）
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         async Task<int> Later(int v) {
                             await Wait(1);
@@ -477,7 +477,7 @@ class ScriptTaskTest {
     @Test
     void dictionarySlotsAndRecordsSurviveARestore() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         Dictionary<string, int> d = new();
                         d["a"] = 1;
@@ -507,7 +507,7 @@ class ScriptTaskTest {
     @Test
     void eventsTakeLambdasAndNamedFunctionsWithPlusEquals() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     int total = 0;
 
                     void OnPing(int n) {
@@ -540,7 +540,7 @@ class ScriptTaskTest {
     @Test
     void eventsRemoveHandlersWithMinusEqualsLikeCSharp() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     void OnPing(int n) {
                         Console.WriteLine($"named {n}");
                     }
@@ -579,7 +579,7 @@ class ScriptTaskTest {
     @Test
     void restoreKeepsSubscriptionsWithoutDuplicating() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         int seen = 0;
                         Ping += n => {
@@ -604,7 +604,7 @@ class ScriptTaskTest {
     @Test
     void restoreInsideArrayCallbacksAndNestedAsync() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         async Task<int> Slow(int x) {
                             await Wait(1);
@@ -643,7 +643,7 @@ class ScriptTaskTest {
     @Test
     void restoreRejectsChangedProgramsButIgnoresComments() {
         String src = """
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         while (true) {
                             Console.WriteLine("x");
@@ -666,7 +666,7 @@ class ScriptTaskTest {
 
     @Test
     void pinsSurviveSaveAndOtherFormatVersionsAreRejected() throws java.io.IOException {
-        String src = "public class Program : MachineScript {\npublic override async Task Main() {\n    await Wait(100);\n}\n}\n";
+        String src = "public class Program : ComputerScript {\npublic override async Task Main() {\n    await Wait(100);\n}\n}\n";
         ScriptRunner r = ScriptRunner.start(src);
         r.ticks(1);
         r.inst.pin("tree", List.of("priority", 2.0));
@@ -703,7 +703,7 @@ class ScriptTaskTest {
 
     @Test
     void restoreRejectsCorruptOrForeignData() {
-        ScriptRunner r = ScriptRunner.start("public class Program : MachineScript {\npublic override async Task Main() {\n    await Wait(5);\n}\n}\n");
+        ScriptRunner r = ScriptRunner.start("public class Program : ComputerScript {\npublic override async Task Main() {\n    await Wait(5);\n}\n}\n");
         r.ticks(1);
         byte[] data = r.inst.save();
         byte[] flipped = data.clone();
@@ -728,7 +728,7 @@ class ScriptTaskTest {
     @Test
     void restoreResolvesHostValuesAgain() {
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override void Main() {
                         Seen += (who, power) => {
                             Console.WriteLine($"power {power}");
@@ -752,7 +752,7 @@ class ScriptTaskTest {
     void enumValuesSurviveSaveAndRestore() {
         // PC-6a: enum の値は型の名前と番号で保存する（ホストに解決を頼まない）。プログラムの enum・台帳の enum・辞書の鍵・待っている間の変数
         ScriptRunner r = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     enum State { Idle, Walking = 5, Done }
                     State state = State.Walking;
                     Dictionary<State, Direction> seen = new();
@@ -786,7 +786,7 @@ class ScriptTaskTest {
     @Test
     void savedStateIsDeterministic() {
         ScriptRunner a = ScriptRunner.start("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     public override async Task Main() {
                         var m = new Dictionary<string, int>();
                         m["a"] = 1;
@@ -805,7 +805,7 @@ class ScriptTaskTest {
     // ---- 止まる・保存が要る（S-2） ----
 
     private static final String TWO_WAITS = """
-            public class Program : MachineScript {
+            public class Program : ComputerScript {
                 public override async Task Main() {
                     Ping += n => Console.WriteLine($"ping {n}");
                     await Wait(5);
@@ -837,7 +837,7 @@ class ScriptTaskTest {
 
     @Test
     void aPausedInstanceDoesNotHoldBackTheOthers() {
-        ScriptRunner stuck = ScriptRunner.start("public class Program : MachineScript {\npublic override void Main() {\n    while (true) {\n    }\n}\n}\n", SMALL);
+        ScriptRunner stuck = ScriptRunner.start("public class Program : ComputerScript {\npublic override void Main() {\n    while (true) {\n    }\n}\n}\n", SMALL);
         ScriptRunner other = new ScriptRunner(SMALL);
         other.program = ScriptRunner.compile(TWO_WAITS);
         other.inst = ScriptInstance.create(other.program, other.natives, other, SMALL);

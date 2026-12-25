@@ -93,7 +93,7 @@ public class MainframeAdapterBlockEntity extends BlockEntity implements IMainfra
     public void notifyMasterDisassembly() {
         if (this.level != null && !this.level.isClientSide && this.masterPos != null) {
             BlockEntity masterBe = this.level.getBlockEntity(this.masterPos);
-            if (masterBe instanceof SimpleMachineBlockEntity master) {
+            if (masterBe instanceof ComputerBlockEntity master) {
                 master.disassembleMainframe();
             }
         }

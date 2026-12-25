@@ -59,11 +59,11 @@ class ScriptBlockSurfaceTest {
         }
     }
 
-    private static final Declarations MACHINE = LedgerDeclarations.of(HostKind.MACHINE);
-    private static final String HEAD = "public class Program : MachineScript {\n    public override void Main() {\n";
+    private static final Declarations COMPUTER = LedgerDeclarations.of(HostKind.COMPUTER);
+    private static final String HEAD = "public class Program : ComputerScript {\n    public override void Main() {\n";
 
     private static Page main(String body) {
-        return Page.of(HEAD + body.indent(8) + "    }\n}\n", MACHINE);
+        return Page.of(HEAD + body.indent(8) + "    }\n}\n", COMPUTER);
     }
 
     // ==========================================
@@ -73,7 +73,7 @@ class ScriptBlockSurfaceTest {
     @Test
     void shapesFollowTheSyntaxAndTheCheckedType() {
         Page p = Page.of("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     int count = 0;
 
                     record Spot(int X, int Z) {
@@ -99,7 +99,7 @@ class ScriptBlockSurfaceTest {
                         if (any is int n) Inner();
                     }
                 }
-                """.replace("object? any = count;\n        if (any is int n) Inner();", "if (count is > 0) Inner();"), MACHINE);
+                """.replace("object? any = count;\n        if (any is int n) Inner();", "if (count is > 0) Inner();"), COMPUTER);
         assertFalse(p.analysis().hasErrors(), () -> p.analysis().diagnostics().toString());
         Map<Integer, BlockView.View> views = new HashMap<>();
         index(p.view(), views);
@@ -157,14 +157,14 @@ class ScriptBlockSurfaceTest {
     // ==========================================
 
     private static List<String> keys(String src) {
-        return BlockRoots.of(Page.of(src, MACHINE).tree()).stream().map(BlockRoots.Root::key).toList();
+        return BlockRoots.of(Page.of(src, COMPUTER).tree()).stream().map(BlockRoots.Root::key).toList();
     }
 
     @Test
     void rootKeysNameTheMembersAndIgnoreFormatting() {
         String src = """
                 using System;
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     int a = 1, b = 2;
                     enum State { Idle }
                     record Spot(int X);
@@ -178,11 +178,11 @@ class ScriptBlockSurfaceTest {
                 "method:Twice(int)", "method:Twice(int)#2");
         assertEquals(expected, keys(src));
         assertEquals(expected, keys(ScriptTestSupport.format(src)), "書式化しても同じ鍵");
-        List<BlockRoots.Root> roots = BlockRoots.of(Page.of(src, MACHINE).tree());
+        List<BlockRoots.Root> roots = BlockRoots.of(Page.of(src, COMPUTER).tree());
         assertEquals(List.of("method:Main()"), roots.stream().filter(BlockRoots.Root::entry).map(BlockRoots.Root::key).toList());
         // クラスの外の誤った宣言も、面から消えない
         assertEquals(List.of("method:Main()", "class:Other"),
-                keys("public class Program : MachineScript {\n    public override void Main() {\n    }\n}\nclass Other {\n    int x = 0;\n}\n"));
+                keys("public class Program : ComputerScript {\n    public override void Main() {\n    }\n}\nclass Other {\n    int x = 0;\n}\n"));
         assertEquals(List.of("method:Lone()"), keys("void Lone() {\n}\n"), "クラスのない文字");
     }
 
@@ -192,7 +192,7 @@ class ScriptBlockSurfaceTest {
         Random rnd = new Random(20261222);
         int moved = 0;
         for (int round = 0; round < 60; round++) {
-            StringBuilder sb = new StringBuilder("public class Program : MachineScript {\n");
+            StringBuilder sb = new StringBuilder("public class Program : ComputerScript {\n");
             int n = 2 + rnd.nextInt(5);
             for (int i = 0; i < n; i++) {
                 String name = "f" + rnd.nextInt(3); // 同じ名前（同じ鍵）が重なる
@@ -201,7 +201,7 @@ class ScriptBlockSurfaceTest {
             sb.append("    public override void Main() {\n        Console.WriteLine(\"main\");\n    }\n}\n");
             String src = sb.toString();
             for (int step = 0; step < 6; step++) {
-                BlockTree before = Page.of(src, MACHINE).tree();
+                BlockTree before = Page.of(src, COMPUTER).tree();
                 BlockTree.StmtList members = BlockRoots.members(before);
                 int size = members.items().size();
                 int pick = rnd.nextInt(size);
@@ -213,7 +213,7 @@ class ScriptBlockSurfaceTest {
                 };
                 BlockEdit.Result r = BlockEdit.apply(before, op);
                 assertTrue(r.ok(), r.reason());
-                BlockTree after = Page.of(r.text(), MACHINE).tree();
+                BlockTree after = Page.of(r.text(), COMPUTER).tree();
                 BlockRoots.Change c = BlockRoots.change(before, after, op);
                 Map<String, String> marksBefore = marks(before);
                 Map<String, String> marksAfter = marks(after);
@@ -342,7 +342,7 @@ class ScriptBlockSurfaceTest {
 
     @Test
     void rootsDroppedOnNothingOnlyMove() {
-        Page p = Page.of("using System;\npublic class Program : MachineScript {\n    int count = 0;\n\n    public override void Main() {\n    }\n}\n", MACHINE);
+        Page p = Page.of("using System;\npublic class Program : ComputerScript {\n    int count = 0;\n\n    public override void Main() {\n    }\n}\n", COMPUTER);
         for (BlockRoots.Root r : BlockRoots.of(p.tree())) {
             BlockDrop.Place place = assertInstanceOf(BlockDrop.Place.class, p.drop().judge(new BlockDrop.Existing(r.node()), CANVAS));
             assertEquals(new BlockDrop.Place(r.key(), new RootLayout.Point(300, 40)), place);
@@ -355,7 +355,7 @@ class ScriptBlockSurfaceTest {
     @Test
     void methodsAndFieldsDroppedOnNothingBecomeNewRootsAtTheEnd() {
         Page p = Page.of("""
-                public class Program : MachineScript {
+                public class Program : ComputerScript {
                     void helper() {
                     }
 
@@ -366,12 +366,12 @@ class ScriptBlockSurfaceTest {
                         Console.WriteLine(Inner(1));
                     }
                 }
-                """, MACHINE);
+                """, COMPUTER);
         Map<String, String> made = new TreeMap<>();
         for (String code : List.of("void helper() {\n}", "int count = 0;", "const int LIMIT = 10;", "record Point(int X, int Y);")) {
             BlockDrop.NewRoot n = assertInstanceOf(BlockDrop.NewRoot.class, p.drop().judge(new BlockDrop.Code(code, null), CANVAS), code);
             assertEquals(new RootLayout.Point(300, 40), n.at());
-            Page after = Page.of(n.text(), MACHINE);
+            Page after = Page.of(n.text(), COMPUTER);
             assertFalse(after.analysis().hasErrors(), () -> n.text() + after.analysis().diagnostics());
             List<BlockRoots.Root> roots = BlockRoots.of(after.tree());
             made.put(code, roots.get(roots.size() - 1).key());
@@ -383,7 +383,7 @@ class ScriptBlockSurfaceTest {
         assertEquals("record:Point", made.get("record Point(int X, int Y);"));
         // メソッドの中の関数は、クラスのメソッドになる（中の変数の宣言は文なので消える）
         BlockDrop.NewRoot out = assertInstanceOf(BlockDrop.NewRoot.class, p.drop().judge(new BlockDrop.Existing(find(p, Ast.FunctionDecl.class, "Inner")), CANVAS));
-        assertFalse(Page.of(out.text(), MACHINE).analysis().hasErrors(), out.text());
+        assertFalse(Page.of(out.text(), COMPUTER).analysis().hasErrors(), out.text());
         assertEquals(List.of("method:helper()", "method:Main()", "method:Inner(int)"), keys(out.text()));
     }
 
@@ -454,7 +454,7 @@ class ScriptBlockSurfaceTest {
         assertEquals(BlockDrop.OUT_OF_SCOPE, refused(p.drop().judge(new BlockDrop.Badge(badge.get("later")), five)), "宣言より前");
         assertTrue(edited(p.drop().judge(new BlockDrop.Badge(badge.get("n")), seven)).contains("n = n - n;"));
         // クラスのフィールドを、同じ名前のローカル変数がある所に置くと、別の変数になってしまう
-        Page f = Page.of("public class Program : MachineScript {\n    int n = 1;\n\n    public override void Main() {\n        int n = 2;\n        Console.WriteLine(3);\n    }\n}\n", MACHINE);
+        Page f = Page.of("public class Program : ComputerScript {\n    int n = 1;\n\n    public override void Main() {\n        int n = 2;\n        Console.WriteLine(3);\n    }\n}\n", COMPUTER);
         int field = f.tree().id(((Ast.VarDecl) f.tree().node(f.node("int n = 1;"))).declarators.get(0).name);
         assertEquals(BlockDrop.SHADOWED, refused(f.drop().judge(new BlockDrop.Badge(field), new BlockDrop.Slot(f.node("3")))));
     }

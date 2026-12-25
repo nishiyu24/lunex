@@ -48,6 +48,9 @@ final class IdePage {
         /** クリップボードに入れる（公開の DOM にはまだ口がない）。 */
         void copy(String text);
 
+        /** 画面いっぱいに広げる・元の大きさに戻す。 */
+        void setWide(boolean on);
+
         void close();
     }
 
@@ -74,6 +77,7 @@ final class IdePage {
     private final Prefs prefs;
 
     private boolean alive = true;
+    private boolean wide;
     /** 表示している置き場所。 */
     private String workspace;
     /** 表示している文書（なければ null）。 */
@@ -89,8 +93,10 @@ final class IdePage {
     private Runnable bannerYes;
     private Runnable bannerNo;
 
-    IdePage(Window window, IdeUi ui, EditorController editor, IdeTarget target, Shell shell, Prefs prefs, Locale locale) {
+    /** @param wide 初めから広げてあるか */
+    IdePage(Window window, IdeUi ui, EditorController editor, IdeTarget target, Shell shell, Prefs prefs, boolean wide, Locale locale) {
         this.window = window;
+        this.wide = wide;
         this.dom = window.getDocument();
         this.ui = ui;
         this.editor = editor;
@@ -181,6 +187,7 @@ final class IdePage {
         label("mode-blocks", IdeText.MODE_BLOCKS);
         label("delete", IdeText.DELETE);
         label("close", IdeText.CLOSE);
+        label("widen", wide ? IdeText.NARROW : IdeText.WIDEN);
         label("new", IdeText.NEW);
         label("refresh", IdeText.REFRESH);
         label("create", IdeText.CREATE);
@@ -197,6 +204,11 @@ final class IdePage {
         click("mode-blocks", () -> mode(Mode.BLOCKS));
         click("delete", this::askDelete);
         click("close", shell::close);
+        click("widen", () -> {
+            wide = !wide;
+            label("widen", wide ? IdeText.NARROW : IdeText.WIDEN);
+            shell.setWide(wide);
+        });
         click("new", () -> newForm(true));
         click("refresh", this::refresh);
         click("create", this::create);
@@ -317,7 +329,7 @@ final class IdePage {
         if (target.workspaces().size() > 1) {
             for (String w : target.workspaces()) {
                 IdeText name = w.equals(AiDefinitions.FOLDER) ? IdeText.PLACE_AI
-                        : target.kind() == EditorSession.Kind.ENTITY ? IdeText.PLACE_MOB : IdeText.PLACE_MACHINE;
+                        : target.kind() == EditorSession.Kind.ENTITY ? IdeText.PLACE_MOB : IdeText.PLACE_COMPUTER;
                 sb.append("<button data-workspace=\"").append(escape(w)).append("\"").append(w.equals(workspace) ? " class=\"on\"" : "").append(">")
                         .append(escape(t(name))).append("</button>");
             }
@@ -644,7 +656,7 @@ final class IdePage {
 
     private static IdeText hostName(HostKind h) {
         return switch (h) {
-            case MACHINE -> IdeText.HOST_MACHINE;
+            case COMPUTER -> IdeText.HOST_COMPUTER;
             case SCREEN -> IdeText.HOST_SCREEN;
             case MOB -> IdeText.HOST_MOB;
             case AI -> IdeText.HOST_AI;

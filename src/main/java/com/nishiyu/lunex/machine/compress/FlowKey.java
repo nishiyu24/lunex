@@ -94,6 +94,16 @@ public final class FlowKey {
         return name().copy().append(isItem() ? " ×" + n : " " + n + " " + kind.unit);
     }
 
+    /** 画面に出す、名前と絵の元。 */
+    CompoundTag shown() {
+        CompoundTag t = new CompoundTag();
+        t.putString("Id", toString());
+        t.putString("Kind", kind().name());
+        t.putString("Name", CompressText.pack(name()));
+        t.putString("Unit", kind().unit);
+        return t;
+    }
+
     static void add(Map<FlowKey, Long> into, FlowKey key, long n) {
         if (n != 0) into.merge(key, n, Long::sum);
     }

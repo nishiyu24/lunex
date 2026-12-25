@@ -15,7 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * マシンとモブの持ち主と「非公開」（S-3。DESIGN_PLAN.md B §5.8）。保存の鍵はこのクラスだけが読み書きする。{@code data} は、マシンなら
+ * コンピューターとモブの持ち主と「非公開」（S-3。DESIGN_PLAN.md B §5.8）。保存の鍵はこのクラスだけが読み書きする。{@code data} は、コンピューターなら
  * {@code MainframeCore.persistentData}、モブなら {@code getPersistentData()}。
  *
  * <ul>

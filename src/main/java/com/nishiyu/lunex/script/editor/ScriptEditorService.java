@@ -635,7 +635,7 @@ public final class ScriptEditorService {
     public static String template(HostKind host) {
         String head = "public class Program : " + host.baseClass() + " {\n";
         return head + switch (host) {
-            case MACHINE, SCREEN -> "    public override void Main() {\n        Console.WriteLine(\"Hello!\");\n    }\n";
+            case COMPUTER, SCREEN -> "    public override void Main() {\n        Console.WriteLine(\"Hello!\");\n    }\n";
             case MOB -> "    public override async Task Main(Mob mob) {\n        Console.WriteLine(\"Hello!\");\n    }\n";
             case AI -> "    public override Node Main(Mob mob) {\n        return Bt.Run(() => mob.LookAround());\n    }\n";
         } + "}\n";

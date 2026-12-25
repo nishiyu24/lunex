@@ -43,7 +43,7 @@ public final class EditorProtocol {
     }
 
     public static EditorSession.Kind sessionKind(VmKind kind) {
-        return kind == VmKind.ENTITY ? EditorSession.Kind.ENTITY : EditorSession.Kind.MACHINE;
+        return kind == VmKind.ENTITY ? EditorSession.Kind.ENTITY : EditorSession.Kind.COMPUTER;
     }
 
     /** {@code linked_vm} の通知。 */

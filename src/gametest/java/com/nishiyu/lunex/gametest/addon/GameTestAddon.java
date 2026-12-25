@@ -83,7 +83,7 @@ public final class GameTestAddon {
 
     /** 5. Lunex Script の宣言: 関数 GtAddon.Ping とその実装（implement。PL-6）。 */
     public static final DeferredHolder<ScriptModuleSpec, ScriptModuleSpec> SCRIPT = SCRIPT_MODULES.register("gtaddon",
-            () -> ScriptModuleSpec.builder(HostKind.MACHINE, HostKind.MOB)
+            () -> ScriptModuleSpec.builder(HostKind.COMPUTER, HostKind.MOB)
                     .describe("GameTest の拡張 MOD", "GameTest addon")
                     .namespace("GtAddon")
                     .function("Ping", "string (string text)").doc("受け取った文字列に pong: を付けて返します。", "Returns the given text prefixed with pong:.")

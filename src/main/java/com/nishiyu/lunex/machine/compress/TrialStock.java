@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.machine.compress;
 
 import com.nishiyu.lunex.common.block.ProbeBlock;
-import com.nishiyu.lunex.common.block.SimpleMachineBlock;
+import com.nishiyu.lunex.common.block.ComputerBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -53,7 +53,7 @@ public record TrialStock(Map<FlowKey, Long> saved, Map<FlowKey, Long> seen) {
         HolderLookup.Provider reg = level.registryAccess();
         region.forEach(p -> {
             BlockState s = level.getBlockState(p);
-            if (s.isAir() || s.getBlock() instanceof ProbeBlock || s.getBlock() instanceof SimpleMachineBlock) return; // 口がいくらでも出すプローブと、止まっているコンピューター
+            if (s.isAir() || s.getBlock() instanceof ProbeBlock || s.getBlock() instanceof ComputerBlock) return; // 口がいくらでも出すプローブと、止まっているコンピューター
             Item item = WeatheringCopper.getFirst(s.getBlock()).asItem(); // 銅が錆びるのは、使ったのではない
             if (item != Items.AIR) FlowKey.add(both, FlowKey.of(item), 1);
             FluidState fluid = s.getFluidState();

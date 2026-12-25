@@ -26,7 +26,7 @@
 </ul>
 <strong>Write programs</strong>
 <ul>
-  <li><a href="machines.html">Machines</a></li>
+  <li><a href="machines.html">Computers and machines</a></li>
   <li><a href="mob-programs.html">Mob programs</a></li>
   <li><a href="shared-ai.html">Shared AI</a></li>
 </ul>
@@ -48,15 +48,15 @@
 <article>
 <p class="eyebrow">Minecraft 1.21.1</p>
 <h1>Lunex scripting</h1>
-<p class="lead">Program machines and mobs in Minecraft with a language based on C#. Start with the first script, then choose the guide for the thing you want to control.</p>
+<p class="lead">Program computers and mobs in Minecraft with a language based on C#. Start with the first script, then choose the guide for the thing you want to control.</p>
 
 <h2 id="first">1. Run your first script</h2>
 
 <ol>
-  <li>Open a machine terminal. Enter <code>1 + 2</code> and look for <code>3</code>.</li>
-  <li>Enter <code>/edit</code> to open the machine’s boot program in the in-game editor. A new machine uses <code>startup.cs</code>.</li>
+  <li>Place a <strong>Computer</strong> and use it to open its terminal. Enter <code>1 + 2</code> and look for <code>3</code>.</li>
+  <li>Enter <code>/edit</code> to open the computer’s boot program in the in-game editor. A new computer uses <code>startup.cs</code>.</li>
   <li>Press <kbd>Ctrl</kbd>+<kbd>A</kbd>, paste the <a href="language.html#starter">starter program</a> over the template and press <strong>Save</strong>.</li>
-  <li>Assemble a mainframe and press <strong>Start VM</strong>, as described in <a href="machines.html#boot">Boot a machine</a>. The terminal prints the greeting.</li>
+  <li>Close the editor, open the <strong>Programs</strong> tab and press <strong>Run</strong> next to the file, as described in <a href="machines.html#boot">Run a program</a>. The terminal prints the greeting.</li>
 </ol>
 
 <h2 id="choose">2. Choose what to control</h2>
@@ -64,7 +64,7 @@
 <div class="cards">
   <a href="machines.html">
     <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="21" rx="3"/><path d="m8 11 5 5-5 5m8-1h8"/></svg>
-    <strong>Machines →</strong>Start a program from the terminal and react to storage, redstone or network changes.
+    <strong>Computers and machines →</strong>Start a program from the terminal and react to storage, redstone or network changes.
   </a>
   <a href="mob-programs.html">
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4v5M7 24v4m18-4v4M9 15h3m8 0h3m-11 5h8"/><rect x="4" y="9" width="24" height="16" rx="4"/><circle cx="16" cy="3" r="1.5"/></svg>
@@ -86,8 +86,8 @@
 <tr><td>Light a lamp at night</td><td><a href="machines.html#night-light">Light a lamp at night</a></td><td><code>Server.GetDayTime</code></td></tr>
 <tr><td>Open a door when someone comes near</td><td><a href="machines.html#door">Open a door for visitors</a></td><td><code>Server.GetNearbyPlayers</code></td></tr>
 <tr><td>Turn a machine you built into one block</td><td><a href="machines.html#compress">Compress a machine into one block</a></td><td><code>Process.Run</code>, <code>ProcessFinished</code></td></tr>
-<tr><td>Let two machines talk</td><td><a href="machines.html#network">Send a network reply</a></td><td><code>NetReceive</code>, <code>Net.Send</code></td></tr>
-<tr><td>Show a mob’s progress on a machine</td><td><a href="machines.html#radio">Talk to mobs by radio</a></td><td><code>Radio.Send</code>, <code>RadioReceived</code></td></tr>
+<tr><td>Let two computers talk</td><td><a href="machines.html#network">Send a network reply</a></td><td><code>NetReceive</code>, <code>Net.Send</code></td></tr>
+<tr><td>Show a mob’s progress on a computer</td><td><a href="machines.html#radio">Talk to mobs by radio</a></td><td><code>Radio.Send</code>, <code>RadioReceived</code></td></tr>
 <tr><td>Read data from a website</td><td><a href="machines.html#http">Read HTTP and JSON</a></td><td><code>Http.Get</code>, <code>Json.Parse</code></td></tr>
 <tr><td>Dig eight blocks in order</td><td><a href="mob-programs.html#tunnel">Dig a tunnel</a></td><td><code>mob.Dig</code>, <code>await</code></td></tr>
 <tr><td>Have a mob follow or stay on command</td><td><a href="shared-ai.html#companion">Companion</a></td><td><code>mob.Click</code>, <code>mob.MoveTo</code></td></tr>

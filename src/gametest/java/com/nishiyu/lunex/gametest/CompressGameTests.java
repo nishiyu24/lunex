@@ -1,10 +1,10 @@
 package com.nishiyu.lunex.gametest;
 
 import com.nishiyu.lunex.Lunex;
-import com.nishiyu.lunex.common.block.CompressedMachineBlock;
-import com.nishiyu.lunex.common.block.CompressedMachineBlockEntity;
+import com.nishiyu.lunex.common.block.MachineBlock;
+import com.nishiyu.lunex.common.block.MachineBlockEntity;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlock;
+import com.nishiyu.lunex.common.block.ComputerBlock;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.gametest.compress.CompressDemo;
 import com.nishiyu.lunex.gametest.compress.CompressSamples;
@@ -47,7 +47,6 @@ import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
-import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.level.ServerLevel;
@@ -151,7 +150,7 @@ public class CompressGameTests {
     /** 枠の中の、チャンクの境目。見本の機械とベルトが、どちらにもまたがる。 */
     private static final int EDGE_X = 4, EDGE_Z = 9;
 
-    /** 離れた所に、枠を出した SimpleMachine を置く。枠はその北に出て、4 つのチャンクにまたがる。 */
+    /** 離れた所に、枠を出したコンピューターを置く。枠はその北に出て、4 つのチャンクにまたがる。 */
     static CompressBench frame(GameTestHelper helper) {
         ChunkPos c = GameTestArena.farChunk(helper);
         BlockPos origin = new BlockPos(c.getMinBlockX() + 16 - EDGE_X, Y, c.getMinBlockZ() + 16 - EDGE_Z);
@@ -163,7 +162,7 @@ public class CompressGameTests {
     }
 
     static CompressBench bench(GameTestHelper helper, BlockPos pos, Direction front) {
-        helper.getLevel().setBlockAndUpdate(pos, ModRegistries.SIMPLE_MACHINE.get().defaultBlockState().setValue(SimpleMachineBlock.FACING, front));
+        helper.getLevel().setBlockAndUpdate(pos, ModRegistries.COMPUTER.get().defaultBlockState().setValue(ComputerBlock.FACING, front));
         return CompressBench.of(helper.getLevel().getBlockEntity(pos));
     }
 
@@ -205,14 +204,14 @@ public class CompressGameTests {
         return all.stream().anyMatch(c -> says(c, t));
     }
 
-    static CompressedMachineBlockEntity machine(GameTestHelper helper, CompressBench f) {
+    static MachineBlockEntity machine(GameTestHelper helper, CompressBench f) {
         return machine(helper, f.region().output());
     }
 
-    private static CompressedMachineBlockEntity machine(GameTestHelper helper, BlockPos p) {
+    private static MachineBlockEntity machine(GameTestHelper helper, BlockPos p) {
         BlockEntity be = helper.getLevel().getBlockEntity(p);
-        helper.assertTrue(be instanceof CompressedMachineBlockEntity, "圧縮マシンがある: " + be);
-        return (CompressedMachineBlockEntity) be;
+        helper.assertTrue(be instanceof MachineBlockEntity, "マシンがある: " + be);
+        return (MachineBlockEntity) be;
     }
 
     /** 試運転の間、枠の中の側として読む。外からは見えない。 */
@@ -285,8 +284,8 @@ public class CompressGameTests {
         pickUp(helper, player, from);
         for (Direction look : new Direction[]{Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.NORTH}) {
             player.player.setYRot(look.toYRot());
-            Rotation turned = CompressedMachineBlock.rotation(place(helper, player, from).getBlockState().getValue(CompressedMachineBlock.FACING));
-            helper.assertValueEqual(turned.rotate(Direction.SOUTH), look.getOpposite(), look + " を見て置く: SimpleMachine のあった側が、手前を向く");
+            Rotation turned = MachineBlock.rotation(place(helper, player, from).getBlockState().getValue(MachineBlock.FACING));
+            helper.assertValueEqual(turned.rotate(Direction.SOUTH), look.getOpposite(), look + " を見て置く: Computer のあった側が、手前を向く");
             pickUp(helper, player, from);
         }
         // 最後は北を見ているので、枠と同じ向きになる
@@ -381,14 +380,14 @@ public class CompressGameTests {
                     helper.assertValueEqual(count(p, true, Items.COAL) * 8, iron, "石炭 1 個で 8 個");
                     near(helper, (double) iron / p.ticks(), 8 / 200.0, 0.02, "かまど 8 台の速さ");
                     none(helper, f.compress(), "圧縮する");
-                    CompressedMachineBlockEntity m = machine(helper, f);
-                    helper.assertValueEqual(contents(level, region).size(), 1, "枠の中は圧縮マシンだけ");
+                    MachineBlockEntity m = machine(helper, f);
+                    helper.assertValueEqual(contents(level, region).size(), 1, "枠の中はマシンだけ");
                     helper.assertTrue(region.entities(level).isEmpty(), "物が落ちていない");
                     CompoundTag shape = look(level, m.engine().look());
                     int[] look = shape.getIntArray("Cells");
                     for (int i = 0; i < 256; i++) helper.assertTrue(!shape.getList("Palette", 10).getCompound(look[i]).getString("Name").equals("minecraft:air"), "床に穴がない: " + region.at(i));
                     BlockPos mp = m.getBlockPos();
-                    helper.assertValueEqual(mp, region.frame().north(2), "SimpleMachine の背中の、枠の中に出る");
+                    helper.assertValueEqual(mp, region.frame().north(2), "Computer の背中の、枠の中に出る");
                     helper.assertTrue(side(level, mp, Direction.SOUTH) == null, "ポートのない面は閉じている");
                     helper.assertValueEqual(insert(level, mp, Direction.EAST, Items.RAW_IRON, 1), 0, "出力の面からは入らない");
                     helper.assertValueEqual(insert(level, mp, Direction.NORTH, Items.DIRT, 1), 0, "測っていない物は入らない");
@@ -517,7 +516,7 @@ public class CompressGameTests {
     public static void aMachineWithMissingItemsStopsAndKeepsItsData(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos p = helper.absolutePos(new BlockPos(3, 2, 3));
-        level.setBlockAndUpdate(p, ModRegistries.COMPRESSED_MACHINE.get().defaultBlockState());
+        level.setBlockAndUpdate(p, ModRegistries.MACHINE.get().defaultBlockState());
         Set<Direction> up = EnumSet.of(Direction.UP), down = EnumSet.of(Direction.DOWN);
         machine(helper, p).engine().init(UUID.randomUUID(), new MachineProcess(List.of(new MachineProcess.Entry(FlowKey.of(Items.COAL), 1, up), new MachineProcess.Entry(FlowKey.of(Items.SAND), 1, up)),
                 List.of(new MachineProcess.Entry(FlowKey.of(Items.DIAMOND), 1, down)), 1, 5, true), "", Direction.SOUTH);
@@ -719,7 +718,7 @@ public class CompressGameTests {
         level.setBlockAndUpdate(r.at(4, 1, 4), ModRegistries.PROBE_BLOCK.get().defaultBlockState());
         refused(helper, f, CompressText.PROBE_INSIDE);
         // コンピューターは 1 つだけ。ほかの Lunex のブロックは、入れられない
-        for (int z : new int[]{4, 6}) level.setBlockAndUpdate(r.at(4, 1, z), ModRegistries.SIMPLE_MACHINE.get().defaultBlockState());
+        for (int z : new int[]{4, 6}) level.setBlockAndUpdate(r.at(4, 1, z), ModRegistries.COMPUTER.get().defaultBlockState());
         refused(helper, f, CompressText.ONE_COMPUTER);
         level.setBlockAndUpdate(r.at(4, 1, 6), ModRegistries.DATABASE_BLOCK.get().defaultBlockState());
         refused(helper, f, CompressText.OURS);
@@ -737,7 +736,7 @@ public class CompressGameTests {
         helper.assertTrue(!f.running(), "始まっていない");
     }
 
-    /** 枠は、置いた人の見ている先に、SimpleMachine から 1 マス空けて、左右の中央にそろって出る。チャンクのどこに置いても、同じ形になる。 */
+    /** 枠は、置いた人の見ている先に、コンピューターから 1 マス空けて、左右の中央にそろって出る。チャンクのどこに置いても、同じ形になる。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void theFrameStandsOutsideWhatItCompresses(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -749,7 +748,7 @@ public class CompressGameTests {
             level.setBlockAndUpdate(p.below(), Blocks.STONE.defaultBlockState());
             player.moveTo(level, p.relative(d.getOpposite(), 2).getCenter());
             player.player.setYRot(d.toYRot());
-            player.player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistries.SIMPLE_MACHINE_ITEM.get()));
+            player.player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModRegistries.COMPUTER_ITEM.get()));
             player.player.gameMode.useItemOn(player.player, level, player.player.getMainHandItem(), InteractionHand.MAIN_HAND, new BlockHitResult(p.getCenter(), Direction.UP, p.below(), false));
             CompressBench placed = CompressBench.of(level.getBlockEntity(p));
             helper.assertTrue(placed != null && !placed.isShown(), "置ける。初めは枠を出さない: " + d);
@@ -759,8 +758,8 @@ public class CompressGameTests {
             helper.assertTrue(!now.contains(p.relative(d)) && now.contains(p.relative(d, 2)) && now.contains(p.relative(d, 17)) && !now.contains(p.relative(d, 18)), at + "1 マス空けて、16 マス先まで");
             BlockPos near = p.relative(d, 2);
             helper.assertTrue(now.contains(near.relative(right, 8)) && !now.contains(near.relative(right, 9)) && now.contains(near.relative(right, -7)) && !now.contains(near.relative(right, -8)), at + "左右の中央");
-            helper.assertTrue(now.contains(near.above(15)) && !now.contains(near.above(16)) && !now.contains(near.below()), at + "SimpleMachine の高さから 16 マス");
-            helper.assertValueEqual(now.output(), near, at + "圧縮マシンは、背中のいちばん近い所に出る");
+            helper.assertTrue(now.contains(near.above(15)) && !now.contains(near.above(16)) && !now.contains(near.below()), at + "Computer の高さから 16 マス");
+            helper.assertValueEqual(now.output(), near, at + "マシンは、背中のいちばん近い所に出る");
             level.removeBlock(p, false);
         }
         helper.succeed();
@@ -916,7 +915,7 @@ public class CompressGameTests {
 
     /**
      * 圧縮するときも元に戻すときも、枠の 4 つのチャンクは、その場でまとめて保存される。その途中で落ちて、一部のチャンクだけが保存されていても、次に始める
-     * ときに、圧縮マシンか元の構造の、どちらか一方だけになる。
+     * ときに、マシンか元の構造の、どちらか一方だけになる。
      */
     @GameTest(template = TEMPLATE, timeoutTicks = 6000)
     public static void aFrameAcrossChunksIsSavedAsOne(GameTestHelper helper) {
@@ -935,16 +934,16 @@ public class CompressGameTests {
                     helper.assertTrue(trial.size() == 4 && trial.stream().allMatch(t -> t.getList("Parts", 10).size() == 1), "4 つのチャンクに、元の構造が付いている");
                     file[0] = pendingDuring(level, () -> none(helper, f.compress(), "圧縮する"));
                     helper.assertTrue(file[0] != null && !Files.exists(pending(level)), "決まった結果を書いてから保存し、終われば消す");
-                    helper.assertValueEqual(onDisk(level, r), List.of("lunex:compressed_machine"), "もう保存されている");
+                    helper.assertValueEqual(onDisk(level, r), List.of("lunex:machine"), "もう保存されている");
                     Map<String, String> compressed = contents(level, r);
-                    // 落ちたときのディスク: 圧縮マシンのチャンクは試運転の途中のまま、ほかも一部は元の構造のまま
+                    // 落ちたときのディスク: マシンのチャンクは試運転の途中のまま、ほかも一部は元の構造のまま
                     level.removeBlock(r.output(), false);
                     fourBarrels(level, r);
                     for (int i = 0; i < 4; i++) chunks(level, r).get(i).setData(ModRegistries.COMPRESS_TRIAL, trial.get(i));
                     for (LevelChunk c : chunks(level, r)) NeoForge.EVENT_BUS.post(new ChunkEvent.Load(c, false));
                     restartWith(helper, file[0]);
-                    helper.assertValueEqual(contents(level, r), compressed, "圧縮マシンだけになる");
-                    helper.assertValueEqual(onDisk(level, r), List.of("lunex:compressed_machine"), "それも保存されている");
+                    helper.assertValueEqual(contents(level, r), compressed, "マシンだけになる");
+                    helper.assertValueEqual(onDisk(level, r), List.of("lunex:machine"), "それも保存されている");
                 })
                 .thenIdle(3)
                 .thenExecute(() -> {
@@ -968,8 +967,8 @@ public class CompressGameTests {
                     file[0] = pendingDuring(level, () -> none(helper, g.undo(), "教えた場所からなら戻せる"));
                     helper.assertTrue(file[0] != null && !Files.exists(pending(level)), "戻すときも同じ");
                     helper.assertValueEqual(contents(level, r), before, "元に戻る");
-                    helper.assertTrue(onDisk(level, r).stream().noneMatch(s -> s.equals("lunex:compressed_machine")) && onDisk(level, r).size() > 12, "もう保存されている: " + onDisk(level, r));
-                    // 落ちたときのディスク: 圧縮マシンがまだあり、元の構造は一部だけ
+                    helper.assertTrue(onDisk(level, r).stream().noneMatch(s -> s.equals("lunex:machine")) && onDisk(level, r).size() > 12, "もう保存されている: " + onDisk(level, r));
+                    // 落ちたときのディスク: マシンがまだあり、元の構造は一部だけ
                     level.setBlockAndUpdate(r.output(), machine);
                     for (BlockPos p : barrels.subList(0, 2)) level.removeBlock(p, false);
                     restartWith(helper, file[0]);
@@ -1258,7 +1257,10 @@ public class CompressGameTests {
         pig.setNoAi(true);
         pig.setAge(-10000); // 子豚は、1 回動くたびに 1 つ育つ
         level.addFreshEntity(pig);
-        helper.assertTrue(!f.setSpeed(TrialBubble.FAST).isEmpty(), "試運転の前は変えられない");
+        for (int speed : new int[]{1, TrialBubble.FAST}) {
+            none(helper, f.setSpeed(speed), "次に始めるときの速さを決める");
+            helper.assertValueEqual(f.speed(), speed, "次の速さ");
+        }
         none(helper, f.start(), "始める");
         ItemEntity[] born = new ItemEntity[1];
         long[] at = new long[7];
@@ -1306,7 +1308,7 @@ public class CompressGameTests {
                 })
                 .thenIdle(2)
                 .thenExecute(() -> {
-                    helper.assertTrue(held(level, in.above()) >= 27 * 64 - 1, "SimpleMachine を壊しても、始める前に戻る: " + held(level, in.above()));
+                    helper.assertTrue(held(level, in.above()) >= 27 * 64 - 1, "Computer を壊しても、始める前に戻る: " + held(level, in.above()));
                     pig.discard();
                 })
                 .thenSucceed();
@@ -1524,13 +1526,9 @@ public class CompressGameTests {
                     player.use(mp); // バケツは、どの面に使ってもよい
                     helper.assertTrue(player.player.getMainHandItem().is(Items.BUCKET), "手でも水を足せる: " + player.player.getMainHandItem());
                     level.removeBlock(plant, false);
-                    player.received(Object.class);
                     none(helper, f.undo(), "元に戻す");
                     helper.assertValueEqual(String.valueOf(contents(level, r)), String.valueOf(before), "見本の水も、始める前のまま");
-                })
-                .thenIdle(2)
-                .thenExecute(() -> {
-                    List<Component> said = player.received(ClientboundSystemChatPacket.class).stream().map(ClientboundSystemChatPacket::content).filter(c -> says(c, CompressText.LOST)).toList();
+                    List<Component> said = f.message().stream().filter(c -> says(c, CompressText.LOST)).toList();
                     helper.assertTrue(says(said, CompressText.POWER) && said.toString().contains("mB"), "手に持てない残りは、捨てたと知らせる: " + said);
                     helper.assertTrue(level.getBlockEntity(washer) != null, "洗浄機も戻る");
                 })

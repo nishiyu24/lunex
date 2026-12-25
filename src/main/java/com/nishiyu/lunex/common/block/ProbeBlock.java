@@ -94,7 +94,7 @@ public class ProbeBlock extends Block implements EntityBlock, IMCNetBlock {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof IMainframePart part && part.getMasterPos() != null) {
                 BlockEntity masterBe = level.getBlockEntity(part.getMasterPos());
-                if (masterBe instanceof SimpleMachineBlockEntity master) {
+                if (masterBe instanceof ComputerBlockEntity master) {
                     master.disassembleMainframe();
                 }
             }

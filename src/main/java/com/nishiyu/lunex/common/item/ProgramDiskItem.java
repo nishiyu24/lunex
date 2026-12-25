@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.common.item;
 
 import com.nishiyu.lunex.machine.frame.MainframeComponentRegistry.MainframeConstants;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider;
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.ITranslationGatherer;
 import com.nishiyu.lunex.common.datagen.LunexLanguageProvider.Translatable;
@@ -9,8 +9,8 @@ import com.nishiyu.lunex.common.util.WorkspaceFiles;
 import com.nishiyu.lunex.common.util.WorkspaceManager;
 import com.nishiyu.lunex.network.OperationAccess;
 import com.nishiyu.lunex.network.ProgramSync;
-import com.nishiyu.lunex.script.machine.MachineConsole;
-import com.nishiyu.lunex.script.machine.MachineHost;
+import com.nishiyu.lunex.script.computer.ComputerConsole;
+import com.nishiyu.lunex.script.computer.ComputerHost;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -35,7 +35,7 @@ public class ProgramDiskItem extends Item {
     @Translatable(en = "Program: %s", ja = "プログラム: %s")
     public static final String TOOLTIP_PROGRAM = "tooltip.lunex.program_disk.program";
 
-    @Translatable(en = "Shift+Right-click to install into Machine or Router", ja = "Shift+右クリックでマシンやルーターにインストール")
+    @Translatable(en = "Shift+Right-click to install into a Computer or Router", ja = "Shift+右クリックでコンピューターやルーターにインストール")
     public static final String TOOLTIP_INSTALL_HINT = "tooltip.lunex.program_disk.install_hint";
 
     @Translatable(en = "Empty Disk", ja = "空のディスク")
@@ -44,7 +44,7 @@ public class ProgramDiskItem extends Item {
     @Translatable(en = "This disk is empty.", ja = "このディスクは空です。")
     public static final String MSG_DISK_EMPTY = "message.lunex.program_disk.disk_empty";
 
-    @Translatable(en = "Installed program '%s' to the machine.", ja = "マシンにプログラム '%s' をインストールしました。")
+    @Translatable(en = "Installed program '%s' to the computer.", ja = "コンピューターにプログラム '%s' をインストールしました。")
     public static final String MSG_INSTALLED_MACHINE = "message.lunex.program_disk.installed_machine";
 
     @Translatable(en = "Overwrote router program with '%s'.", ja = "ルーターのプログラムを '%s' に上書きインストールしました。")
@@ -95,19 +95,19 @@ public class ProgramDiskItem extends Item {
         String programCode = customData.copyTag().getString("ProgramCode");
 
         // 拡張子のない名前は Lunex Script（.cs）
-        programName = MachineHost.fileName(programName);
+        programName = ComputerHost.fileName(programName);
 
-        if (!(level.getBlockEntity(pos) instanceof SimpleMachineBlockEntity machine) || !machine.isMainframeMaster) {
+        if (!(level.getBlockEntity(pos) instanceof ComputerBlockEntity computer) || !computer.isMainframeMaster) {
             return failed(player, Component.translatable(MSG_NOT_A_MAINFRAME));
         }
-        if (player instanceof ServerPlayer serverPlayer && !OperationAccess.mayUseOrTell(machine, serverPlayer)) return InteractionResult.FAIL;
+        if (player instanceof ServerPlayer serverPlayer && !OperationAccess.mayUseOrTell(computer, serverPlayer)) return InteractionResult.FAIL;
         // 書くのはこのファイルだけ。書けなければディスクは残す（S-1）
-        String workspace = MachineConsole.ensureWorkspace(machine);
+        String workspace = ComputerConsole.ensureWorkspace(computer);
         WorkspaceFiles.Result result = ProgramSync.files().write(workspace, programName, programCode, null);
         if (!result.ok()) return failed(player, Component.translatable(result.status().translationKey()));
         WorkspaceManager.updateAccessTime(workspace);
 
-        boolean router = machine.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER);
+        boolean router = computer.getCore().hasFeature(MainframeConstants.FEATURE_ROUTER);
         player.displayClientMessage(Component.translatable(router ? MSG_INSTALLED_ROUTER : MSG_INSTALLED_MACHINE, result.name()).withStyle(ChatFormatting.GREEN), true);
         level.playSound(null, pos, SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, SoundSource.BLOCKS, 1.0F, 1.2F);
         if (!player.isCreative()) {
@@ -125,10 +125,10 @@ public class ProgramDiskItem extends Item {
         @Override
         public void gatherTranslations(LunexLanguageProvider provider, String locale) {
             provider.addTranslation(TOOLTIP_PROGRAM, "Program: %s", "プログラム: %s");
-            provider.addTranslation(TOOLTIP_INSTALL_HINT, "Shift+Right-click to install into Machine or Router", "Shift+右クリックでマシンやルーターにインストール");
+            provider.addTranslation(TOOLTIP_INSTALL_HINT, "Shift+Right-click to install into a Computer or Router", "Shift+右クリックでコンピューターやルーターにインストール");
             provider.addTranslation(TOOLTIP_EMPTY_DISK, "Empty Disk", "空のディスク");
             provider.addTranslation(MSG_DISK_EMPTY, "This disk is empty.", "このディスクは空です。");
-            provider.addTranslation(MSG_INSTALLED_MACHINE, "Installed program '%s' to the machine.", "マシンにプログラム '%s' をインストールしました。");
+            provider.addTranslation(MSG_INSTALLED_MACHINE, "Installed program '%s' to the computer.", "コンピューターにプログラム '%s' をインストールしました。");
             provider.addTranslation(MSG_INSTALLED_ROUTER, "Overwrote router program with '%s'.", "ルーターのプログラムを '%s' に上書きインストールしました。");
             provider.addTranslation(MSG_INSTALL_FAILED, "Installation failed. %s", "インストールに失敗しました。%s");
             provider.addTranslation(MSG_NOT_A_MAINFRAME, "Use it on the core of an assembled mainframe.", "組み立てたメインフレームのコアに使ってください。");

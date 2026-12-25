@@ -1,12 +1,11 @@
 package com.nishiyu.lunex.machine.compress;
 
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
-import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
+import com.nishiyu.lunex.common.block.ComputerBlockEntity;
 import com.nishiyu.lunex.common.item.WrenchItem;
 import com.nishiyu.lunex.common.registry.ModRegistries;
 import com.nishiyu.lunex.network.OperationAccess;
 import net.minecraft.ChatFormatting;
-import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -31,8 +30,6 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidUtil;
 
 import java.util.List;
-import java.util.Map;
-import java.util.WeakHashMap;
 
 /** 試運転の間、枠の中を人の手で変えさせない（C3）。見るだけはできる（{@link TrialWatch}、画面を持たない物は {@link TrialViewMenu}）。 */
 final class TrialLock {
@@ -86,7 +83,7 @@ final class TrialLock {
             resync(p);
             Component told = TrialBubble.inside(level, e.getPos(), () -> switch (level.getBlockEntity(e.getPos())) {
                 case ProbeBlockEntity probe when ProbePort.of(probe).trying() -> ProbePort.of(probe).flow();
-                case SimpleMachineBlockEntity m -> CompressText.COMPUTER_PAUSED.with();
+                case ComputerBlockEntity m -> CompressText.COMPUTER_PAUSED.with();
                 case null, default -> null;
             });
             if (told != null) {
@@ -115,7 +112,7 @@ final class TrialLock {
         List<CompressBench> frames = CompressBench.around(e.getLevel(), e.getPos());
         if (frames.isEmpty() || ProbePort.of(probe).facing(frames.getFirst().region()) == null || !swap && !ProbePort.of(probe).isInput()) return false; // 見本が要るのは入力だけ
         if (!(player instanceof ServerPlayer p)) return true;
-        if (swap && e.getHand() != InteractionHand.MAIN_HAND || !OperationAccess.mayUseOrTell(frames.getFirst().machine(), p)) return true;
+        if (swap && e.getHand() != InteractionHand.MAIN_HAND || !OperationAccess.mayUseOrTell(frames.getFirst().computer(), p)) return true;
         ProbePort port = ProbePort.of(probe);
         if (swap) {
             port.setInput(!port.isInput());
@@ -152,19 +149,11 @@ final class TrialLock {
         return false;
     }
 
-    /** 知らせた文を出した時刻。毎秒の経過の表示で、すぐに消さないため。 */
-    private static final Map<Player, Long> SAID = new WeakHashMap<>();
-
-    static boolean justSaid(ServerPlayer p) {
-        return Util.getMillis() - SAID.getOrDefault(p, Long.MIN_VALUE / 2) < 2000;
-    }
-
     private static void say(Player player) {
         say(player, CompressText.LOCKED.with().withStyle(ChatFormatting.YELLOW));
     }
 
     static void say(Player player, Component text) {
-        SAID.put(player, Util.getMillis());
         player.displayClientMessage(text, true);
     }
 

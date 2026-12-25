@@ -18,6 +18,6 @@ Enderframe から切り離した時点の、Enderframe 依存コードの退避�
 
 ## 再統合時の注意
 
-- 画面（スクリーン）のセッションは本体の `network/mcnet/ScreenSessionManager`（持ち主・マシン・`fetch` の受け手を渡す構築子）を使います。
-- 画面のクライアント側のスクリプトは Lunex Script（ホスト `screen`、`void main()`）です。`EnderFrameIntegration` は `script/screen/ClientScreenScripts`（`loadClientScript`・`triggerClientEvent`）を呼びます。画面の操作は `on("action", (name, value) => …)`、マシンからの通知は `on("server_event", (name, json) => …)` に届きます。
+- 画面（スクリーン）のセッションは本体の `network/mcnet/ScreenSessionManager`（持ち主・コンピューター・`fetch` の受け手を渡す構築子）を使います。
+- 画面のクライアント側のスクリプトは Lunex Script（ホスト `screen`、`void main()`）です。`EnderFrameIntegration` は `script/screen/ClientScreenScripts`（`loadClientScript`・`triggerClientEvent`）を呼びます。画面の操作は `on("action", (name, value) => …)`、コンピューターからの通知は `on("server_event", (name, json) => …)` に届きます。
 - 画面の DOM を操作する API はまだありません。足すときは、台帳（`script/ScriptModules` の `screen_client`）に宣言（`ScriptModuleSpec`。説明 `.doc(ja, en)` は必須）を書き、実装を `.implement(…)` か画面のホストの結び付けで渡します。補完・型検査は台帳から自動で作られます。手書きの補完一覧は作りません。

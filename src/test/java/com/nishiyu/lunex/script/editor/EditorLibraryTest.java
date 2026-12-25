@@ -43,9 +43,9 @@ class EditorLibraryTest {
         return LunexScript.format(Source.of("public class Program : " + host + " {\n public override " + main + " {\n" + body + "\n}\n}\n"));
     }
 
-    private static final String USER = program("MachineScript", "Console.WriteLine(Storage.Half(Storage.Max));");
+    private static final String USER = program("ComputerScript", "Console.WriteLine(Storage.Half(Storage.Max));");
     private static final String PANEL = program("ScreenScript", "Console.WriteLine(Storage.Max);");
-    private static final String OTHER = program("MachineScript", "Console.WriteLine(1);");
+    private static final String OTHER = program("ComputerScript", "Console.WriteLine(1);");
 
     private final MemoryStore store = new MemoryStore();
     private final ArrayDeque<Runnable> work = new ArrayDeque<>();
@@ -58,7 +58,7 @@ class EditorLibraryTest {
         editor = new EditorController(new EditorController.Services(ENGINE, store, drafts, work::add, work::add, (task, delay) -> {
             work.add(task);
             return () -> work.remove(task);
-        }, RootLayout.ESTIMATE, 200), new EditorSession(EditorSession.Kind.MACHINE, "ws1", ""), "world");
+        }, RootLayout.ESTIMATE, 200), new EditorSession(EditorSession.Kind.COMPUTER, "ws1", ""), "world");
     }
 
     private <T> T done(CompletableFuture<T> f) {
@@ -99,10 +99,10 @@ class EditorLibraryTest {
     @Test
     void affectedProgramsAreThoseWhoseCompiledContentChanges() {
         Source deep = new Source("Deep.cs", "public static class Deep {\n    public static int Go() => Storage.Half(9);\n}\n");
-        EditorEngine.Target t = target("ws1", HostKind.MACHINE, "lib/Storage.cs", new Source("a.cs", USER), new Source("panel.cs", PANEL), new Source("other.cs", OTHER),
-                new Source("lib/Storage.cs", STORAGE), deep, new Source("deep_user.cs", program("MachineScript", "Console.WriteLine(Deep.Go());")),
+        EditorEngine.Target t = target("ws1", HostKind.COMPUTER, "lib/Storage.cs", new Source("a.cs", USER), new Source("panel.cs", PANEL), new Source("other.cs", OTHER),
+                new Source("lib/Storage.cs", STORAGE), deep, new Source("deep_user.cs", program("ComputerScript", "Console.WriteLine(Deep.Go());")),
                 new Source("bot.cs", program("MobScript", "Console.WriteLine(Storage.Max);")),
-                new Source("wrong.cs", program("MachineScript", "Console.WriteLine(Storage.Missing);")));
+                new Source("wrong.cs", program("ComputerScript", "Console.WriteLine(Storage.Missing);")));
         List<EditorEngine.Affected> all = ENGINE.affected(t, STORAGE.replace("n / 2", "n / 2 + 1"));
         // 使う補助クラスの中身は、使っていないメソッドも含めてプログラムの ID に入る（B2.12）
         assertEquals(List.of("a.cs", "bot.cs", "deep_user.cs", "panel.cs"), names(all), "ほかの補助クラスを通して使うもの・ホストの違うものも。前から動かないものは出さない");
@@ -137,26 +137,26 @@ class EditorLibraryTest {
         String even = "public static class Even {\n    public static bool Is(int n) => n == 0 || Odd.Is(n - 1);\n}\n";
         String odd = "public static class Odd {\n    public static bool Is(int n) => n != 0 && Even.Is(n - 1);\n}\n";
         String next = even.replace("Is(int n)", "Is(int n, bool strict)");
-        EditorEngine.Target t = target("ws1", HostKind.MACHINE, "Even.cs", new Source("Even.cs", even), new Source("Odd.cs", odd));
+        EditorEngine.Target t = target("ws1", HostKind.COMPUTER, "Even.cs", new Source("Even.cs", even), new Source("Odd.cs", odd));
         assertEquals("", ENGINE.check(t, next).reason(), "Odd の誤りは、Even の保存を止めない");
         assertEquals(List.of("library_errors"), ENGINE.analyze(t, next, false).diagnostics().stream().map(d -> d.code().id()).toList(), "知らせはする");
         assertEquals("errors", ENGINE.check(t, next.replace("n == 0", "n == \"\"")).reason());
         // プログラムは、使う補助クラスに誤りがあれば動かないので保存しない
-        EditorEngine.Target user = target("ws1", HostKind.MACHINE, "a.cs", new Source("Even.cs", next), new Source("Odd.cs", odd));
-        assertEquals("errors", ENGINE.check(user, program("MachineScript", "Console.WriteLine(Odd.Is(3));")).reason());
+        EditorEngine.Target user = target("ws1", HostKind.COMPUTER, "a.cs", new Source("Even.cs", next), new Source("Odd.cs", odd));
+        assertEquals("errors", ENGINE.check(user, program("ComputerScript", "Console.WriteLine(Odd.Is(3));")).reason());
     }
 
     @Test
     void newFilesInTheLibraryFolderStartAsHelperClasses() {
         for (String path : List.of("lib/target_rules.cs", "lib/Storage.cs", "lib/a/x-y.cs", "lib/9.cs", "lib/日本.cs")) {
-            String text = ScriptEditorService.template(HostKind.MACHINE, path);
+            String text = ScriptEditorService.template(HostKind.COMPUTER, path);
             if (path.contains("9") || path.contains("日本")) continue; // 名前にできないファイルは、診断で知らせる
-            EditorEngine.Checked c = ENGINE.check(target("ws1", HostKind.MACHINE, path), text);
+            EditorEngine.Checked c = ENGINE.check(target("ws1", HostKind.COMPUTER, path), text);
             assertEquals("", c.reason(), path + ": " + c.analysis().diagnostics());
             assertEquals(text, c.formatted());
         }
         assertTrue(ScriptEditorService.template(HostKind.AI, "lib/target_rules.cs").contains("class TargetRules "));
-        assertEquals(ScriptEditorService.template(HostKind.MACHINE), ScriptEditorService.template(HostKind.MACHINE, "library.cs"));
+        assertEquals(ScriptEditorService.template(HostKind.COMPUTER), ScriptEditorService.template(HostKind.COMPUTER, "library.cs"));
     }
 
     // ==========================================
@@ -300,14 +300,14 @@ class EditorLibraryTest {
         Source walk = new Source("lib/Walk.cs", WALK);
         Source tools = new Source("Tools.cs", "public static class Tools {\n    [Block(\"鳴らす\")]\n    public static void Ring() {\n        Console.WriteLine(\"a\");\n    }\n}\n");
         assertEquals(List.of("Tools:Tools.Ring", "Walk:Walk.Go", "Walk:Walk.Face"), shared(HostKind.MOB, "bot.cs", bot, walk, tools), "まだ使っていない補助クラスも。private とラベルのないものは出さない");
-        assertEquals(List.of("Tools:Tools.Ring"), shared(HostKind.MACHINE, "m.cs", OTHER, walk, tools), "モブの API を使う補助クラスは、マシンでは動かない");
+        assertEquals(List.of("Tools:Tools.Ring"), shared(HostKind.COMPUTER, "m.cs", OTHER, walk, tools), "モブの API を使う補助クラスは、コンピューターでは動かない");
         assertEquals(List.of("Tools:Tools.Ring"), shared(HostKind.MOB, "bot.cs", bot, new Source("lib/Walk.cs", WALK.replace("return true", "return 1")), tools), "誤りのある補助クラス");
         assertEquals(List.of("Tools:Tools.Ring"), shared(HostKind.MOB, "bot.cs", bot, walk, tools, new Source("Walk.cs", WALK)), "2 つある補助クラス");
         assertEquals(List.of("own:Go", "own:Face", "own:Inner", "Tools:Tools.Ring"), shared(HostKind.MOB, "lib/Walk.cs", WALK, walk, tools), "補助クラスを開いたとき、自分のものは 1 度だけ");
         // 使う補助クラスが壊れていれば、それを使うブロックも出さない
         Source via = new Source("Via.cs", "public static class Via {\n    [Block(\"a\")]\n    public static int F() => Bad.G();\n}\n");
-        assertEquals(List.of("Via:Via.F"), shared(HostKind.MACHINE, "m.cs", OTHER, via, new Source("Bad.cs", "public static class Bad {\n    public static int G() => 1;\n}\n")));
-        assertEquals(List.of(), shared(HostKind.MACHINE, "m.cs", OTHER, via, new Source("Bad.cs", "public static class Bad {\n    public static int G() => \"\";\n}\n")));
+        assertEquals(List.of("Via:Via.F"), shared(HostKind.COMPUTER, "m.cs", OTHER, via, new Source("Bad.cs", "public static class Bad {\n    public static int G() => 1;\n}\n")));
+        assertEquals(List.of(), shared(HostKind.COMPUTER, "m.cs", OTHER, via, new Source("Bad.cs", "public static class Bad {\n    public static int G() => \"\";\n}\n")));
 
         List<BlockPalette.Item> own = ENGINE.analyze(target("ws1", HostKind.MOB, "bot.cs", walk), bot, true).own();
         assertEquals("Walk.Go(mob, 0);", own.get(0).statement(), "入口の引数を入れる");
@@ -351,7 +351,7 @@ class EditorLibraryTest {
         assertTrue(other.text().contains("Console.WriteLine(Storage.Half(0));"), other.text());
         assertEquals(List.of(), other.diagnostics());
         assertTrue(done(editor.save("ws1/other.cs")).ok());
-        LunexScript.Analysis a = ENGINE.analyze(target("ws1", HostKind.MACHINE, "other.cs", new Source("lib/Storage.cs", store.files.get("ws1/lib/Storage.cs"))), store.files.get("ws1/other.cs"), false).analysis();
+        LunexScript.Analysis a = ENGINE.analyze(target("ws1", HostKind.COMPUTER, "other.cs", new Source("lib/Storage.cs", store.files.get("ws1/lib/Storage.cs"))), store.files.get("ws1/other.cs"), false).analysis();
         assertFalse(a.hasErrors());
 
         assertEquals("", done(editor.delete("ws1/lib/Storage.cs")));
@@ -382,7 +382,7 @@ class EditorLibraryTest {
         assertEquals(List.of(), store.saves);
         assertFalse(lib.isDirty());
 
-        store.files.put("ws1/b.cs", program("MachineScript", "Func<int, int> f = Storage.Half;\nConsole.WriteLine(f(1));"));
+        store.files.put("ws1/b.cs", program("ComputerScript", "Func<int, int> f = Storage.Half;\nConsole.WriteLine(f(1));"));
         EditorController.Edited value = done(editor.reshapeEverywhere("ws1/lib/Storage.cs", half, add));
         assertEquals("used_as_value", value.reason());
         assertTrue(value.detail().startsWith("b.cs:3:"), value.detail());
@@ -428,7 +428,7 @@ class EditorLibraryTest {
     @Test
     void theBrowserProtocolChangesSignatures() {
         ScriptEditorService service = new ScriptEditorService(() -> LEDGER, store, 300);
-        EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "");
+        EditorSession s = new EditorSession(EditorSession.Kind.COMPUTER, "ws1", "");
         String lib = "ws1/lib/Storage.cs";
         ask(service, s, "script_open", "docId", lib);
         ask(service, s, "script_open", "docId", "ws1/other.cs");
@@ -474,7 +474,7 @@ class EditorLibraryTest {
     @Test
     void theBrowserProtocolCoversHelperClasses() {
         ScriptEditorService service = new ScriptEditorService(() -> LEDGER, store, 300);
-        EditorSession s = new EditorSession(EditorSession.Kind.MACHINE, "ws1", "");
+        EditorSession s = new EditorSession(EditorSession.Kind.COMPUTER, "ws1", "");
         String lib = "ws1/lib/Storage.cs";
         JsonObject opened = ask(service, s, "script_open", "docId", lib);
         assertEquals("script_opened", opened.get("type").getAsString(), opened.toString());

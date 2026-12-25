@@ -1,7 +1,7 @@
 package com.nishiyu.lunex.machine.compress;
 
 import com.nishiyu.lunex.common.block.AdvancedMachineBlockEntity;
-import com.nishiyu.lunex.common.block.CompressedMachineBlock;
+import com.nishiyu.lunex.common.block.MachineBlock;
 import com.nishiyu.lunex.common.util.ItemMoves;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -32,13 +32,13 @@ import java.util.UUID;
 import java.util.function.IntConsumer;
 
 /**
- * 圧縮マシンの稼働（C6）。中の機械は動かさず、工程の数字だけで進める。
+ * マシンの稼働（C6）。中の機械は動かさず、工程の数字だけで進める。
  *
  * <p>1 回分の材料は、区間の個数を回数で割った端数になる。端数は「先に払った残り」（{@link #paid}）と「まだ 1 個に届かない分」
  * （{@link #owed}）として、{@code 1/cycles} 個の単位の整数で持つ。材料はいつも先に 1 個払うので、割り切れなくても得にならない。
  *
  * <p>止める・回数を決める・ためる量を決める・面を選ぶ・自動で出し入れする、という細かい設定も、ここが持つ。どれも、工程の速さと
- * 材料の割合は変えない。変えられるのは {@link AdvancedMachineBlockEntity} だけで、ふつうの圧縮マシンは、初めの設定のまま動く。
+ * 材料の割合は変えない。変えられるのは {@link AdvancedMachineBlockEntity} だけで、ふつうのマシンは、初めの設定のまま動く。
  */
 public final class ProcessEngine {
 
@@ -72,7 +72,7 @@ public final class ProcessEngine {
     private long[] stock = {}, paid = {}, ready = {}, owed = {};
     private long running, startedAt, doneAt, rest;
     private boolean idle;
-    /** 枠を出した SimpleMachine のあった側（枠での面）。置いたときに、人の方を向く。 */
+    /** 枠を出したコンピューターのあった側（枠での面）。置いたときに、人の方を向く。 */
     private Direction front = Direction.NORTH;
     private boolean taken;
     private IntConsumer onFinish = n -> {
@@ -103,7 +103,7 @@ public final class ProcessEngine {
         onFinish = action;
     }
 
-    /** 壊した人に、もう渡したか（{@link CompressedMachineBlock#playerWillDestroy}）。渡した後は、落とさない。 */
+    /** 壊した人に、もう渡したか（{@link MachineBlock#playerWillDestroy}）。渡した後は、落とさない。 */
     public boolean isTaken() {
         return taken;
     }
@@ -166,7 +166,7 @@ public final class ProcessEngine {
 
     /** 今の、正面の向き。 */
     public Direction front() {
-        return CompressedMachineBlock.world(be.getBlockState(), front);
+        return MachineBlock.world(be.getBlockState(), front);
     }
 
     // ==========================================
@@ -350,15 +350,15 @@ public final class ProcessEngine {
 
     /** ワールドでの面 {@code side} に、口を開けているか。 */
     public boolean face(int slot, Direction side) {
-        return open(slot).contains(CompressedMachineBlock.local(be.getBlockState(), side));
+        return open(slot).contains(MachineBlock.local(be.getBlockState(), side));
     }
 
     public void setFace(int slot, Direction side, boolean open) {
-        Direction face = CompressedMachineBlock.local(be.getBlockState(), side);
+        Direction face = MachineBlock.local(be.getBlockState(), side);
         if (!(open ? open(slot).add(face) : open(slot).remove(face))) return;
         changed();
         be.invalidateCapabilities();
-        if (level() != null) CompressedMachineBlock.connect(level(), be.getBlockPos());
+        if (level() != null) MachineBlock.connect(level(), be.getBlockPos());
     }
 
     /** 開けた面の隣と、自動で出し入れするか。 */
@@ -672,9 +672,9 @@ public final class ProcessEngine {
     }
 
     /** 右クリックしたときに出す説明。 */
-    public Component describe() {
+    public Component describe(Component title) {
         if (process == null) return status();
-        MutableComponent out = CompressText.TITLE.with().append("\n").append(process.describe());
+        MutableComponent out = CompressText.TITLE.with(title).append("\n").append(process.describe());
         for (int slot : slots().reversed()) {
             MachineProcess.Entry e = entry(slot);
             out.append("\n").append((slot < 0 ? CompressText.MAKES : CompressText.NEEDS).with(e.key().name(), process.rate(e), faces(slot)));
@@ -704,7 +704,7 @@ public final class ProcessEngine {
         return t.contains(TAG) ? t.getCompound(TAG) : t;
     }
 
-    /** 持ち運ぶアイテムの個体の ID。圧縮マシンでなければ {@code null}。 */
+    /** 持ち運ぶアイテムの個体の ID。マシンでなければ {@code null}。 */
     public static @Nullable UUID idOf(ItemStack s) {
         CompoundTag t = Compression.isMachine(s) ? tagOf(s) : new CompoundTag();
         return t.hasUUID("MachineId") ? t.getUUID("MachineId") : null;
@@ -724,7 +724,7 @@ public final class ProcessEngine {
         return t.contains("Front") ? Direction.from2DDataValue(t.getInt("Front")) : Direction.NORTH;
     }
 
-    /** クライアントへ送る分。工程の数は、画面を開いた人にだけ送る（{@link CompressStates}）。 */
+    /** クライアントへ送る分。工程の数は、画面を開いた人にだけ送る（{@link com.nishiyu.lunex.machine.os.OsStates}）。 */
     public CompoundTag shownTag() {
         CompoundTag t = new CompoundTag();
         t.putString("Look", look);
@@ -829,7 +829,7 @@ public final class ProcessEngine {
         idle = false;
     }
 
-    /** ワールドに置いた圧縮マシンの、持ち運ぶアイテム。中身・工程・設定を、すべて持つ。 */
+    /** ワールドに置いたマシンの、持ち運ぶアイテム。中身・工程・設定を、すべて持つ。 */
     public ItemStack toItem(ItemStack empty, Component name) {
         if (level() == null || id == null) return empty;
         CompoundTag t = be.saveCustomOnly(level().registryAccess()).copy();

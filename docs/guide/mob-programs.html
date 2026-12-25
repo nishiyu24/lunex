@@ -25,7 +25,7 @@
 </ul>
 <strong>Write programs</strong>
 <ul>
-  <li><a href="machines.html">Machines</a></li>
+  <li><a href="machines.html">Computers and machines</a></li>
   <li><a href="mob-programs.html" aria-current="page">Mob programs</a>
     <ul class="toc">
       <li><a href="#setup">Choose a program</a></li>
@@ -36,7 +36,7 @@
       <li><a href="#blocks">Look at blocks and use chests</a></li>
       <li><a href="#fuel">Handle events and refuel</a></li>
       <li><a href="#positions">Read positions and names</a></li>
-      <li><a href="#radio">Report to a machine by radio</a></li>
+      <li><a href="#radio">Report to a computer by radio</a></li>
       <li><a href="#commands">Direct shared AI</a></li>
       <li><a href="#recovery">Diagnose and resume</a></li>
     </ul>
@@ -220,9 +220,9 @@
 
 <p><code>Name</code> belongs to <code>Player</code> only. When you have an <code>Entity</code>, test it first with <code>if (attacker is Player p)</code>. A name stays available after the player logs out if the server knows it. Otherwise it is an empty string.</p>
 
-<h2 id="radio">Report to a machine by radio</h2>
+<h2 id="radio">Report to a computer by radio</h2>
 
-<p>This miner digs forward and reports each step on the channel <code>mine-1</code>. It stops when it hears <code>stop</code>. Put a tool in slot 1. The machine that shows the reports is in <a href="machines.html#radio">Talk to mobs by radio</a>, together with the range and limits.</p>
+<p>This miner digs forward and reports each step on the channel <code>mine-1</code>. It stops when it hears <code>stop</code>. Put a tool in slot 1. The computer that shows the reports is in <a href="machines.html#radio">Talk to mobs by radio</a>, together with the range and limits.</p>
 
 <pre><code class="language-csharp">public class Program : MobScript {
     bool stopped = false;
@@ -278,10 +278,10 @@
 
 <p class="note">If the file changed, disappeared, contained an unsavable value or was saved by an older Lunex version, the program stays stopped. Read <code>LastError</code> before rebooting. A fresh <code>Main</code> can consume fuel or transfer items again.</p>
 
-<p>Individual mob programs run on the main server thread with a separate budget from machines. Each tick allows 200,000 instructions in total, 20,000 per mob and 5,000 per task. Tasks resume on the next tick after using their share. Host calls access the mob directly, so heavy programs can use the full budget.</p>
+<p>Individual mob programs run on the main server thread with a separate budget from computers. Each tick allows 200,000 instructions in total, 20,000 per mob and 5,000 per task. Tasks resume on the next tick after using their share. Host calls access the mob directly, so heavy programs can use the full budget.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page">
-  <a href="machines.html" rel="prev">← Machines</a>
+  <a href="machines.html" rel="prev">← Computers and machines</a>
   <a href="shared-ai.html" rel="next">Shared AI →</a>
 </nav>
 </main>

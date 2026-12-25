@@ -57,7 +57,7 @@ public class RouterBlock extends Block implements EntityBlock {
             if (be instanceof IMainframePart part && part.getMasterPos() != null) {
                 BlockEntity masterBe = level.getBlockEntity(part.getMasterPos());
                 // 構成ブロックが破壊されたらメインフレームを解体する
-                if (masterBe instanceof SimpleMachineBlockEntity master) {
+                if (masterBe instanceof ComputerBlockEntity master) {
                     master.disassembleMainframe();
                 }
             }
