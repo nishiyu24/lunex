@@ -522,11 +522,11 @@ public class CompressAdvancedGameTests {
                 .thenExecute(() -> {
                     at[0] = machine(helper, mp).engine().runs();
                     on[0] = false; // 触り続けると、チャンクが降りない
-                    for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) level.setChunkForced(c.x + x, c.z + z, false);
+                    CompressGameTests.force(level, f.region().origin(), false);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(GameTestArena.loaded(level, c) == null, "読み込みから外れる"))
                 .thenExecute(() -> {
-                    for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) level.setChunkForced(c.x + x, c.z + z, true);
+                    CompressGameTests.force(level, f.region().origin(), true);
                     on[0] = true;
                 })
                 .thenWaitUntil(() -> helper.assertTrue(level.isLoaded(mp) && level.getBlockEntity(mp) instanceof AdvancedMachineBlockEntity m && m.engine().runs() >= at[0] + 3,

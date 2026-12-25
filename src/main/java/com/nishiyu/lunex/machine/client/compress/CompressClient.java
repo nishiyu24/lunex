@@ -25,16 +25,13 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -138,22 +135,15 @@ public final class CompressClient {
         if (mc.level == null) return;
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         VertexConsumer lines = buffers.getBuffer(RenderType.lines());
-        ChunkPos here = new ChunkPos(BlockPos.containing(eye));
         pose.pushPose();
         pose.translate(-eye.x, -eye.y, -eye.z);
-        for (int x = -SEEN; x <= SEEN; x++) for (int z = -SEEN; z <= SEEN; z++) {
-            LevelChunk chunk = mc.level.getChunkSource().getChunkNow(here.x + x, here.z + z);
-            if (chunk != null) for (BlockEntity be : chunk.getBlockEntities().values()) {
-                CompressBench bench = CompressBench.shown(be);
-                if (bench != null) frame(pose, lines, bench);
-            }
-        }
+        for (CompressBench bench : CompressBench.shown(mc.level)) if (bench.pos().closerToCenterThan(eye, SEEN)) frame(pose, lines, bench);
         pose.popPose();
         buffers.endBatch(RenderType.lines());
     }
 
-    /** 枠の線を描く、まわりのチャンクの数。 */
-    private static final int SEEN = 6;
+    /** 枠の線を描く距離。 */
+    private static final int SEEN = 96;
 
     private static void frame(PoseStack pose, VertexConsumer lines, CompressBench bench) {
         CompressRegion region = bench.region();

@@ -2,7 +2,7 @@
 // 「何件動いたか」が見える。GitHub Actions では、実行の画面（GITHUB_STEP_SUMMARY）にも同じ表を書く。
 
 // GameTest がこの件数より少ししか動かなければ失敗にする。試験を足したら上げ、消したときだけ下げる
-def gameTestMinimum = 258
+def gameTestMinimum = 262
 
 abstract class TestCounts extends DefaultTask {
     @Input

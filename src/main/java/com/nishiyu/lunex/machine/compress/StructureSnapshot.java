@@ -15,12 +15,12 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.ticks.ScheduledTick;
@@ -38,7 +38,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
-/** 枠の中の構造（ブロックの状態・BE の NBT・予約された tick）。しまう、消す、戻す（C5）。 */
+/** 枠の中の構造（ブロックの状態・BE の NBT・予約された tick）。しまう、消す、戻す（C5）。どれも、枠の全体にも、チャンクごとに分けた分にも使う。 */
 public final class StructureSnapshot {
 
     /** 隣に知らせない・物を落とさない・動かしている扱い（Create のベルトは、動かしている間は列を壊さない）。 */
@@ -56,7 +56,7 @@ public final class StructureSnapshot {
         CompoundTag out = new CompoundTag();
         ListTag palette = new ListTag(), entities = new ListTag();
         Map<BlockState, Integer> ids = new HashMap<>();
-        int[] cells = new int[CompressRegion.CELLS];
+        int[] cells = new int[region.cells()];
         for (int i = 0; i < cells.length; i++) {
             BlockPos p = region.at(i);
             BlockState s = level.getBlockState(p);
@@ -73,24 +73,27 @@ public final class StructureSnapshot {
         }
         out.putInt("Version", 1);
         out.putString("Dimension", level.dimension().location().toString());
-        out.putLong("Origin", region.origin().asLong());
+        region.save(out);
         out.put("Palette", palette);
         out.putIntArray("Cells", cells);
         out.put("BlockEntities", entities);
-        LevelChunk chunk = level.getChunkAt(region.origin());
         long now = level.getGameTime();
-        out.put("BlockTicks", ticks(chunk.getTicksForSerialization().blocks().save(now, (Block b) -> BuiltInRegistries.BLOCK.getKey(b).toString()), region));
-        out.put("FluidTicks", ticks(chunk.getTicksForSerialization().fluids().save(now, (Fluid f) -> BuiltInRegistries.FLUID.getKey(f).toString()), region));
+        ListTag blockTicks = new ListTag(), fluidTicks = new ListTag();
+        for (ChunkPos c : region.chunks(0)) {
+            ChunkAccess.TicksToSave ticks = level.getChunk(c.x, c.z).getTicksForSerialization();
+            addTicks(blockTicks, ticks.blocks().save(now, (Block b) -> BuiltInRegistries.BLOCK.getKey(b).toString()), region);
+            addTicks(fluidTicks, ticks.fluids().save(now, (Fluid f) -> BuiltInRegistries.FLUID.getKey(f).toString()), region);
+        }
+        out.put("BlockTicks", blockTicks);
+        out.put("FluidTicks", fluidTicks);
         return out;
     }
 
-    private static ListTag ticks(Tag saved, CompressRegion region) {
-        ListTag out = new ListTag();
+    private static void addTicks(ListTag to, Tag saved, CompressRegion region) {
         for (Tag t : (ListTag) saved) {
             CompoundTag c = (CompoundTag) t;
-            if (region.contains(new BlockPos(c.getInt("x"), c.getInt("y"), c.getInt("z")))) out.add(c);
+            if (region.contains(new BlockPos(c.getInt("x"), c.getInt("y"), c.getInt("z")))) to.add(c);
         }
-        return out;
     }
 
     /** 見た目だけ（中身の NBT を含まない）。BE の描画に要る分は、いつもクライアントへ送っている {@code getUpdateTag} だけを足す。 */
@@ -142,13 +145,17 @@ public final class StructureSnapshot {
             for (BlockPos p : cells) level.removeBlockEntity(p);
             for (BlockPos p : cells) level.setBlock(p, Blocks.AIR.defaultBlockState(), QUIET);
         }
-        BoundingBox box = BoundingBox.fromCorners(region.origin(), region.at(15, 15, 15));
-        level.getBlockTicks().clearArea(box);
-        level.getFluidTicks().clearArea(box);
+        level.getBlockTicks().clearArea(region.bounds());
+        level.getFluidTicks().clearArea(region.bounds());
     }
 
-    /** 控えた構造を、同じ場所に戻す。 */
-    static void restore(ServerLevel level, CompressRegion region, CompoundTag saved) {
+    /** 控えた構造を、同じ場所に戻す。枠は空けておく。分けて控えた物は、まとめて渡す（ブロックがすべて並んでから、中身を入れる）。 */
+    static void restore(ServerLevel level, List<CompoundTag> parts) {
+        for (CompoundTag saved : parts) placeBlocks(level, CompressRegion.load(saved), saved);
+        for (CompoundTag saved : parts) fill(level, CompressRegion.load(saved), saved);
+    }
+
+    private static void placeBlocks(ServerLevel level, CompressRegion region, CompoundTag saved) {
         HolderGetter<Block> blocks = level.holderLookup(Registries.BLOCK);
         List<BlockState> palette = palette(saved, blocks);
         int[] cells = saved.getIntArray("Cells");
@@ -156,6 +163,9 @@ public final class StructureSnapshot {
             BlockState s = palette.get(cells[i]);
             if (!s.isAir()) level.setBlock(region.at(i), s, QUIET);
         }
+    }
+
+    private static void fill(ServerLevel level, CompressRegion region, CompoundTag saved) {
         for (Tag t : saved.getList("BlockEntities", Tag.TAG_COMPOUND)) {
             CompoundTag e = (CompoundTag) t;
             BlockPos p = region.at(e.getInt("Cell"));
@@ -229,6 +239,10 @@ public final class StructureSnapshot {
 
     static CompoundTag read(ServerLevel level, UUID id) throws IOException {
         return NbtIo.readCompressed(file(level, id, ".nbt"), NbtAccounter.unlimitedHeap());
+    }
+
+    static boolean exists(ServerLevel level, UUID id) {
+        return Files.exists(file(level, id, ".nbt"));
     }
 
     /** 二度戻せないようにする。中身は、管理者が見つけられるように残しておく。 */

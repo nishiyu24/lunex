@@ -1,5 +1,6 @@
 package com.nishiyu.lunex.machine.compress;
 
+import com.google.common.collect.MapMaker;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.AdvancedMachineBlockEntity;
 import com.nishiyu.lunex.common.block.CompressedMachineBlock;
@@ -21,21 +22,23 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
 import net.neoforged.neoforge.attachment.IAttachmentSerializer;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
  * SimpleMachine の圧縮の機能: 枠を出す・試運転・圧縮・元に戻す（C2・C3・C5）。SimpleMachine にデータを付けるだけで、ふだんの仕組みは変えない。
- * 枠は、画面の裏側の、隣のチャンク（{@link CompressRegion#of}）。試運転は {@link TrialBubble} の中で動き、終わると始める前に戻る。途中で読み込み直したら、
+ * 枠は、背中の側に、1 マス空けて出る（{@link CompressRegion#of}）。試運転は {@link TrialBubble} の中で動き、終わると始める前に戻る。途中で読み込み直したら、
  * 測り直す（記録は保存しない）。
  */
 public final class CompressBench {
@@ -60,8 +63,17 @@ public final class CompressBench {
     /** クライアントで、試運転中か。 */
     private boolean clientRunning;
 
+    /** いまある物。枠はどこにでも出せるので、「この位置を枠に入れている SimpleMachine」を、まわりのブロックを調べずに答えられるようにする。 */
+    private static final Set<CompressBench> ALL = Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
+
     public CompressBench(SimpleMachineBlockEntity be) {
         this.be = be;
+        ALL.add(this);
+    }
+
+    /** {@code level} で、枠を出している物。 */
+    public static List<CompressBench> shown(Level level) {
+        return ALL.stream().filter(b -> b.shown && b.level() == level && !b.gone() && usable(b.be)).sorted(Comparator.comparing(CompressBench::pos)).toList();
     }
 
     public static final IAttachmentSerializer<CompoundTag, CompressBench> SAVED = new IAttachmentSerializer<>() {
@@ -117,8 +129,7 @@ public final class CompressBench {
     public List<Component> show(boolean on) {
         if (running()) return List.of(CompressText.NOT_DURING_TRIAL.with());
         shown = on;
-        ChunkPos c = new ChunkPos(region().origin());
-        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) if (server().hasChunk(c.x + x, c.z + z)) server().invalidateCapabilities(new ChunkPos(c.x + x, c.z + z));
+        for (ChunkPos c : region().chunks(16)) if (server().hasChunk(c.x, c.z)) server().invalidateCapabilities(c);
         message = on ? List.of(CompressText.FRAME_SHOWN.with()) : List.of();
         be.setChanged();
         sync();
@@ -187,18 +198,9 @@ public final class CompressBench {
         return (ServerLevel) level();
     }
 
-    /** {@code pos} を枠に入れている SimpleMachine。枠の隣のチャンクにある。 */
+    /** {@code pos} を枠に入れている SimpleMachine。 */
     static List<CompressBench> around(Level level, BlockPos pos) {
-        List<CompressBench> out = new ArrayList<>();
-        for (Direction d : Direction.Plane.HORIZONTAL) {
-            ChunkPos c = new ChunkPos(pos.relative(d, CompressRegion.SIZE));
-            LevelChunk chunk = level.getChunkSource().getChunkNow(c.x, c.z);
-            if (chunk != null) for (BlockEntity be : chunk.getBlockEntities().values()) {
-                CompressBench b = shown(be);
-                if (b != null && b.region().contains(pos)) out.add(b);
-            }
-        }
-        return out;
+        return shown(level).stream().filter(b -> b.region().contains(pos)).toList();
     }
 
     /** {@code pos} を枠に入れて試運転しているか。クライアントでも分かる。 */
@@ -215,6 +217,7 @@ public final class CompressBench {
         if (!shown) return List.of(CompressText.SHOW_FIRST.with());
         if (overlaps()) return List.of(CompressText.TWO_FRAMES.with());
         CompressRegion region = region();
+        if (!region.loaded(server())) return List.of(CompressText.NOT_LOADED.with());
         if (TrialBubble.busy(server(), region)) return List.of(CompressText.ALREADY_TRYING.with());
         if (!TrialBubble.intact(server())) return List.of(CompressText.NO_WALL.with());
         List<Component> problems = region.problems(server());
@@ -319,6 +322,7 @@ public final class CompressBench {
         if (process == null) return List.of(trial == null ? CompressText.TRY_FIRST.with() : CompressText.NOT_MEASURED.with(trial.problem()));
         ServerLevel server = server();
         CompressRegion region = region();
+        if (server.noSave()) return List.of(CompressText.SAVING_IS_OFF.with());
         List<Component> problems = region.links(server);
         if (!problems.isEmpty()) return problems;
         end(); // しまうのは、始める前の構造
@@ -349,6 +353,16 @@ public final class CompressBench {
             h.engine().init(id, process, look, front());
             CompressedMachineBlock.connect(server, region.output());
         }
+        try {
+            FrameCommit.decide(server, StructureSnapshot.take(server, region), null);
+        } catch (IOException e) {
+            Lunex.LOGGER.error("Compress: the result cannot be written", e);
+            StructureSnapshot.clear(server, region);
+            StructureSnapshot.restore(server, List.of(saved));
+            sync();
+            return List.of(CompressText.CANNOT_SAVE.with(String.valueOf(e.getMessage())));
+        }
+        FrameCommit.finish(server, region);
         message = inside == null ? List.of(CompressText.COMPRESSED.with()) : List.of(CompressText.COMPRESSED_ADVANCED.with(), CompressText.CARRY.with());
         sync();
         return List.of();
@@ -361,8 +375,10 @@ public final class CompressBench {
         if (overlaps()) return List.of(CompressText.TWO_FRAMES.with());
         ServerLevel server = server();
         CompressRegion region = region();
-        List<BlockEntity> machines = server.getChunkAt(region.origin()).getBlockEntities().values().stream()
-                .filter(b -> b instanceof ProcessHolder h && h.engine().id() != null && region.contains(b.getBlockPos())).toList();
+        if (!region.loaded(server)) return List.of(CompressText.NOT_LOADED.with());
+        if (server.noSave()) return List.of(CompressText.SAVING_IS_OFF.with());
+        if (TrialBubble.busy(server, region)) return List.of(CompressText.ALREADY_TRYING.with());
+        List<BlockEntity> machines = region.blockEntities(server).stream().filter(b -> b instanceof ProcessHolder h && h.engine().id() != null).toList();
         if (machines.size() != 1) return List.of(CompressText.PUT_ONE_BACK.with());
         BlockEntity machine = machines.getFirst();
         ProcessEngine engine = ((ProcessHolder) machine).engine();
@@ -373,22 +389,24 @@ public final class CompressBench {
         } catch (IOException e) {
             return List.of(CompressText.NO_ORIGINAL.with());
         }
-        if (saved.getLong("Origin") != region.origin().asLong() || !saved.getString("Dimension").equals(server.dimension().location().toString()))
-            return List.of(CompressText.OTHER_PLACE.with(BlockPos.of(saved.getLong("Origin")).toShortString()));
+        CompressRegion was = CompressRegion.load(saved);
+        if (!was.origin().equals(region.origin()) || !saved.getString("Dimension").equals(server.dimension().location().toString()))
+            return List.of(CompressText.OTHER_PLACE.with(CompressRegion.frameFor(was.origin(), front().getOpposite()).toShortString(), saved.getString("Dimension")));
         if (StructureSnapshot.unknown(saved)) return List.of(CompressText.UNKNOWN_BLOCKS.with());
         boolean[] busy = {false};
         region.forEach(p -> busy[0] |= !p.equals(machine.getBlockPos()) && !server.getBlockState(p).isAir());
         if (busy[0]) return List.of(CompressText.CLEAR_FRAME.with());
+        if (machine instanceof AdvancedMachineBlockEntity a) StructureSnapshot.setComputer(saved, a.computer(server.registryAccess())); // 名前・プログラム・動いている続きは、今の物を返す
         try {
-            StructureSnapshot.markUsed(server, engine.id());
+            FrameCommit.decide(server, saved, engine.id());
         } catch (IOException e) {
             return List.of(CompressText.CANNOT_USE_ORIGINAL.with(String.valueOf(e.getMessage())));
         }
         List<Component> lost = new ArrayList<>();
         List<ItemStack> rest = engine.takeAll(lost);
-        if (machine instanceof AdvancedMachineBlockEntity a) StructureSnapshot.setComputer(saved, a.computer(server.registryAccess())); // 名前・プログラム・動いている続きは、今の物を返す
         server.removeBlock(machine.getBlockPos(), false);
-        StructureSnapshot.restore(server, region, saved);
+        StructureSnapshot.restore(server, List.of(saved));
+        FrameCommit.finish(server, region);
         message = List.of(CompressText.RESTORED.with());
         sync();
         give(rest);
@@ -399,7 +417,7 @@ public final class CompressBench {
     private void give(List<ItemStack> stacks) {
         // 枠の中に落とすと、次の試運転と圧縮の邪魔になる。近くの人に渡し、いなければ枠の外に落とす
         ServerPlayer to = near().stream().findFirst().orElse(null);
-        BlockPos outside = region().origin().offset(-2, 1, -2);
+        BlockPos outside = pos().relative(front());
         for (ItemStack s : stacks) {
             if (to != null) to.getInventory().placeItemBackInInventory(s);
             else Block.popResource(level(), outside, s);
@@ -464,11 +482,9 @@ public final class CompressBench {
         return clientRunning;
     }
 
-    /** ほかの SimpleMachine と枠が重なるか。どれも 1 つのチャンクと同じ広さなので、下の端か上の端が、必ずもう一方に入る。 */
+    /** ほかの SimpleMachine と枠が重なるか。 */
     boolean overlaps() {
-        BlockPos low = region().origin();
-        List<CompressBench> all = around(level(), low);
-        all.addAll(around(level(), low.above(CompressRegion.SIZE - 1)));
-        return all.stream().anyMatch(f -> f != this);
+        CompressRegion mine = region();
+        return shown(level()).stream().anyMatch(b -> b != this && b.region().touches(mine));
     }
 }

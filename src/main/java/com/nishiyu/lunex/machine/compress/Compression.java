@@ -37,6 +37,7 @@ public final class Compression {
 
     public static void register(IEventBus modBus) {
         TrialBubble.register(modBus, NeoForge.EVENT_BUS);
+        FrameCommit.register(NeoForge.EVENT_BUS);
         TrialLock.register(NeoForge.EVENT_BUS);
         TrialWatch.register(NeoForge.EVENT_BUS);
         CompressStates.register(NeoForge.EVENT_BUS);

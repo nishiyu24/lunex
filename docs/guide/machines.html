@@ -428,7 +428,7 @@
 <p>Build a working machine from blocks of Minecraft and other mods, measure it where it stands, and turn it into one block that looks like a small copy of it. The block uses the measured amounts and times. It no longer runs the parts, so many of them cost the server little.</p>
 
 <ol>
-  <li>Place a <strong>Simple Machine</strong> and use it. Press <strong>Show the frame</strong> in the panel next to the terminal. Blue lines show the frame: the 16×16×16 blocks of the chunk behind the machine, starting at the machine’s height.</li>
+  <li>Place a <strong>Simple Machine</strong> and use it. Press <strong>Show the frame</strong> in the panel next to the terminal. Blue lines show the frame: 16×16×16 blocks behind the machine, one block away from its back and centered on it, starting at the machine’s height. Chunk borders do not matter. Two frames must not overlap. To put frames side by side, place the machines 17 blocks apart.</li>
   <li>Build inside the frame. Put a <strong>Probe</strong> on a face of the frame wherever materials go in or products come out. Sneak and use a Probe with empty hands to switch it between input and output.</li>
   <li>Use an input Probe with a material or a filled bucket to add a sample. The item in your hand is not used up. With several samples, the numbers set the mixing ratio. An input Probe without a sample supplies energy (FE) and needs a machine that takes energy next to it.</li>
   <li>Press <strong>Start a trial</strong>. During the trial, every sample is supplied without limit and only the inside of the frame runs, at up to ten times the normal speed. You can open the screens inside, but you cannot change anything.</li>
@@ -438,7 +438,7 @@
 
 <p>When a trial ends or you stop it, the inside of the frame returns to the state before the trial. You lose no materials and keep no products. The Compressed Machine works at the speed you measured, only with the materials you measured, and only while its chunk ticks. A redstone signal stops it.</p>
 
-<p>To change the machine, put the block anywhere inside the frame where you compressed it, clear the rest of the frame and press <strong>Undo</strong>. The original blocks and their contents come back. Items left in the block return to you. Fluids and energy left in it are discarded.</p>
+<p>To change the machine, put the block anywhere inside the frame where you compressed it, clear the rest of the frame and press <strong>Undo</strong>. The original blocks and their contents come back. If the frame has moved, the message tells you where to place the Simple Machine. Items left in the block return to you. Fluids and energy left in it are discarded.</p>
 
 <h3 id="advanced">Advanced Machines</h3>
 

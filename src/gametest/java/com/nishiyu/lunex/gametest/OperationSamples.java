@@ -260,7 +260,7 @@ final class OperationSamples {
         s.helper.assertTrue(s.mob.script().start("mob.cs"), "モブのプログラムが動く: " + s.mob.script().log());
     }
 
-    /** 圧縮の枠に使う場所。隣のチャンクが丸ごと要るので、試験ごとに 1 つを使い回す。 */
+    /** 圧縮の枠に使う場所。広く読み込むので、試験ごとに 1 つを使い回す。プローブは、一緒に片付くように、マシンの近くに置く（{@link Scene#clear}）。 */
     private static final Map<GameTestHelper, BlockPos> FRAMES = new WeakHashMap<>();
 
     private static CompressBench bench(Scene s) {
@@ -278,7 +278,7 @@ final class OperationSamples {
 
     private static void ready(Scene s) {
         frame(s);
-        CompressGameTests.port(s.level, CompressBench.of(s.machine).region().at(13, 0, 15), false);
+        CompressGameTests.port(s.level, CompressBench.of(s.machine).region().at(8, 0, 15), false);
     }
 
     private static void trial(Scene s) {
@@ -289,7 +289,7 @@ final class OperationSamples {
     /** 枠の面のプローブ。 */
     private static void port(Scene s) {
         frame(s);
-        BlockPos p = CompressBench.of(s.machine).region().at(13, 0, 15);
+        BlockPos p = CompressBench.of(s.machine).region().at(8, 0, 15);
         CompressGameTests.port(s.level, p, true).sample(FlowKey.of(Items.IRON_INGOT), 2);
         s.at(p);
     }

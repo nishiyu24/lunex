@@ -3,11 +3,14 @@ package com.nishiyu.lunex.machine.compress;
 import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
+import com.nishiyu.lunex.common.util.LoadedChunks;
 import com.nishiyu.lunex.machine.menu.MachineMenus.SimpleMachineMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ServerLevel;
@@ -25,6 +28,7 @@ import net.minecraft.world.level.block.SpreadingSnowyDirtBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.TickingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.material.FluidState;
@@ -63,8 +67,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * 試運転している枠。建てた場所のまま、<b>専用の時計</b>で動き、外とは<b>仕切られている</b>（C3）。
@@ -74,7 +80,8 @@ import java.util.function.Supplier;
  *     何回か動かす。その間だけ、ゲーム時刻も枠の時刻に見せる。外の時間は進まない</li>
  * <li><b>仕切り</b>: 中が動いている間は中だけ、外が動いている間は外だけが見える。ブロックを変えること、BE・入れ物・エンティティを見ることが、
  *     境目を越えない。材料は見本からいくらでも出すので、1 つでも外へ出ると、物が増えてしまう</li>
- * <li><b>巻き戻し</b>: 終わると、始める前の構造に戻す。始める前の構造は、チャンクの保存に付けておく。途中で落ちても、次に読み込んだときに戻る</li>
+ * <li><b>巻き戻し</b>: 終わると、始める前の構造に戻す。始める前の構造は、チャンクごとに分けて、それぞれの保存に付けておく。途中で落ちても、次に
+ *     読み込んだときに、そのチャンクの分が戻る</li>
  * </ul>
  */
 public final class TrialBubble {
@@ -106,7 +113,8 @@ public final class TrialBubble {
 
     private final ServerLevel level;
     private final CompressRegion region;
-    private final CompoundTag before;
+    /** 始める前の構造。チャンクごとに分けてある。 */
+    private final List<CompoundTag> before;
     /** 読み込んだときに見つけた、やりかけの枠なら {@code null}。 */
     private final @Nullable CompressBench frame;
     private final Set<Entity> entities = new LinkedHashSet<>();
@@ -121,7 +129,7 @@ public final class TrialBubble {
     /** やめる理由。 */
     private @Nullable Component quit;
 
-    private TrialBubble(ServerLevel level, CompressRegion region, CompoundTag before, @Nullable CompressBench frame) {
+    private TrialBubble(ServerLevel level, CompressRegion region, List<CompoundTag> before, @Nullable CompressBench frame) {
         this.level = level;
         this.region = region;
         this.before = before;
@@ -152,17 +160,10 @@ public final class TrialBubble {
         });
         bus.addListener((ChunkEvent.Load e) -> {
             if (!(e.getLevel() instanceof ServerLevel level) || !(e.getChunk() instanceof LevelChunk chunk) || !chunk.hasData(ModRegistries.COMPRESS_TRIAL)) return;
-            CompoundTag before = chunk.getData(ModRegistries.COMPRESS_TRIAL);
-            BlockPos origin = BlockPos.of(before.getLong("Origin"));
-            add(new TrialBubble(level, new CompressRegion(origin, origin), before, null));
+            for (CompoundTag part : kept(chunk)) add(interrupted(level, part));
         });
-        // 途中のまま保存される。次に読み込んだときに戻す
         bus.addListener((ChunkEvent.Unload e) -> {
-            for (TrialBubble b : all) {
-                if (b.level != e.getLevel() || !b.chunkPos().equals(e.getChunk().getPos())) continue;
-                remove(b);
-                if (b.frame != null && !b.frame.gone()) b.frame.stop(CompressText.UNLOADED.with());
-            }
+            for (TrialBubble b : all) if (b.level == e.getLevel() && b.region.chunks(0).contains(e.getChunk().getPos())) b.unloaded(e.getChunk().getPos());
         });
         bus.addListener((ServerStoppingEvent e) -> all.forEach(TrialBubble::end));
         bus.addListener((ServerStoppedEvent e) -> {
@@ -214,7 +215,12 @@ public final class TrialBubble {
     // ==========================================
 
     static boolean busy(ServerLevel level, CompressRegion region) {
-        return all.stream().anyMatch(b -> b.level == level && b.chunkPos().equals(new ChunkPos(region.origin())));
+        return all.stream().anyMatch(b -> b.level == level && b.region.touches(region));
+    }
+
+    /** 途中のまま保存されていた、1 つのチャンクの分。次の tick に戻す。 */
+    private static TrialBubble interrupted(ServerLevel level, CompoundTag part) {
+        return new TrialBubble(level, CompressRegion.load(part), List.of(part), null);
     }
 
     static TrialBubble begin(CompressBench frame, CompressRegion region) {
@@ -224,14 +230,64 @@ public final class TrialBubble {
             boolean own = p.containerMenu instanceof SimpleMachineMenu m && m.blockPos.equals(frame.pos());
             if (p.containerMenu != p.inventoryMenu && !own && region.box().inflate(16).contains(p.position())) p.closeContainer();
         }
-        TrialBubble b = new TrialBubble(level, region, StructureSnapshot.take(level, region), frame);
+        TrialBubble b = new TrialBubble(level, region, region.parts().stream().map(part -> StructureSnapshot.take(level, part)).toList(), frame);
         // 中のコンピューターは止める。プログラムはワールドの側で動くので、戻した後に二重に動いてしまう。続きは、控えた構造と一緒に戻る
         for (SimpleMachineBlockEntity m : region.computers(level)) m.getCore().dispose();
-        b.chunk().setData(ModRegistries.COMPRESS_TRIAL, b.before);
-        b.chunk().setUnsaved(true);
+        for (CompoundTag part : b.before) {
+            LevelChunk chunk = level.getChunkAt(CompressRegion.load(part).origin());
+            List<CompoundTag> parts = kept(chunk); // 1 つのチャンクに、ほかの枠も入っていることがある
+            parts.add(part);
+            keep(chunk, parts);
+        }
         add(b);
-        b.forget();
+        b.askAgain();
         return b;
+    }
+
+    /** チャンクの保存に付けてある、始める前の構造。 */
+    private static List<CompoundTag> kept(LevelChunk chunk) {
+        CompoundTag t = chunk.getExistingData(ModRegistries.COMPRESS_TRIAL).orElseGet(CompoundTag::new);
+        if (t.contains("Palette")) return new ArrayList<>(List.of(t)); // 枠がいつも 1 つのチャンクだった頃の形
+        List<CompoundTag> out = new ArrayList<>();
+        for (Tag part : t.getList("Parts", Tag.TAG_COMPOUND)) out.add((CompoundTag) part);
+        return out;
+    }
+
+    /** 付けた物は書き換えない。別のスレッドが保存していることがあるので、いつも新しく作る。 */
+    private static void keep(LevelChunk chunk, List<CompoundTag> parts) {
+        ListTag list = new ListTag();
+        list.addAll(parts);
+        CompoundTag t = new CompoundTag();
+        t.put("Parts", list);
+        if (parts.isEmpty()) chunk.removeData(ModRegistries.COMPRESS_TRIAL);
+        else chunk.setData(ModRegistries.COMPRESS_TRIAL, t);
+        chunk.setUnsaved(true);
+    }
+
+    /** {@code region} に付けてあった、始める前の構造を外す。 */
+    private static void drop(ServerLevel level, CompressRegion region) {
+        for (ChunkPos c : region.chunks(0)) {
+            LevelChunk chunk = level.getChunk(c.x, c.z);
+            List<CompoundTag> parts = kept(chunk);
+            if (parts.removeIf(part -> CompressRegion.load(part).touches(region))) keep(chunk, parts);
+        }
+    }
+
+    /** {@code region} の、途中のまま保存されていた分を、戻さずに忘れる。 */
+    static void forget(ServerLevel level, CompressRegion region) {
+        set(all.stream().filter(b -> b.level != level || !b.region.touches(region)).toList());
+        drop(level, region);
+    }
+
+    /** 枠のチャンクが 1 つ、途中のまま保存されて消える。その分は、次に読み込んだときに戻る。残りのチャンクの分は、次の tick に戻す。 */
+    private void unloaded(ChunkPos gone) {
+        remove(this);
+        List.copyOf(entities).forEach(Entity::discard);
+        for (CompoundTag part : before) {
+            TrialBubble rest = interrupted(level, part);
+            if (!rest.region.chunks(0).contains(gone)) add(rest);
+        }
+        if (frame != null && !frame.gone()) frame.stop(CompressText.UNLOADED.with());
     }
 
     /** 始める前の構造に戻す。試運転の間に中で起きたことは、何も残らない。 */
@@ -239,28 +295,22 @@ public final class TrialBubble {
         if (!all.contains(this)) return;
         run(() -> {
             StructureSnapshot.clear(level, region);
-            StructureSnapshot.restore(level, region, before);
+            StructureSnapshot.restore(level, before);
         });
         List.copyOf(entities).forEach(Entity::discard);
         for (TickingBlockEntity t : tickers) if (!t.isRemoved()) level.addBlockEntityTicker(t);
-        chunk().removeData(ModRegistries.COMPRESS_TRIAL);
-        chunk().setUnsaved(true);
+        drop(level, region);
         remove(this);
-        forget();
+        askAgain();
     }
 
     /** 入れ物の口を覚えている物に、尋ね直させる。境目を越えて覚えていると、仕切っても通じてしまう。 */
-    private void forget() {
-        ChunkPos c = chunkPos();
-        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) if (level.hasChunk(c.x + x, c.z + z)) level.invalidateCapabilities(new ChunkPos(c.x + x, c.z + z));
+    private void askAgain() {
+        for (ChunkPos c : region.chunks(32)) if (level.hasChunk(c.x, c.z)) level.invalidateCapabilities(c);
     }
 
-    private ChunkPos chunkPos() {
-        return new ChunkPos(region.origin());
-    }
-
-    private LevelChunk chunk() {
-        return level.getChunkAt(region.origin());
+    private List<LevelChunk> chunks() {
+        return region.chunks(0).stream().map(c -> level.getChunk(c.x, c.z)).toList();
     }
 
     CompressRegion region() {
@@ -398,12 +448,14 @@ public final class TrialBubble {
 
     /** 中で変わった分をクライアントへ送る。いつもの送り出しは外の側で動くので、中の BE が見えない。 */
     private void send() {
-        ChunkHolder holder = level.getChunkSource().chunkMap.getVisibleChunkIfPresent(chunkPos().toLong());
-        LevelChunk chunk = level.getChunkSource().getChunkNow(chunkPos().x, chunkPos().z);
-        if (holder == null || chunk == null || !all.contains(this)) return;
+        if (!all.contains(this)) return;
         sending = true;
         try {
-            holder.broadcastChanges(chunk);
+            for (ChunkPos c : region.chunks(0)) {
+                ChunkHolder holder = level.getChunkSource().chunkMap.getVisibleChunkIfPresent(c.toLong());
+                LevelChunk chunk = level.getChunkSource().getChunkNow(c.x, c.z);
+                if (holder != null && chunk != null) holder.broadcastChanges(chunk);
+            }
         } finally {
             sending = false;
         }
@@ -468,13 +520,14 @@ public final class TrialBubble {
     /** ワールドの tick の前に動かす。ワールドの側が、枠の予約された tick を先に取ってしまわないように、枠の時刻はいつもワールドより先にある。 */
     private void serverTick() {
         if (frame == null || frame.gone()) {
-            if (level.getChunkSource().getChunkNow(chunkPos().x, chunkPos().z) != null) end();
+            if (region.chunks(0).stream().allMatch(c -> LoadedChunks.isLoaded(level, c.x, c.z))) end();
             return;
         }
+        // 遠くて止まっている間は、枠の時刻も止まる。測った長さは変わらない。まわりを調べて、降りかけたチャンクを読み込み直すこともしない
+        if (!region.loaded(level)) return;
         if (level.getGameTime() % 20 == 0) region.links(level).stream().findFirst().ifPresent(this::quit);
         for (Entity e : region.movers(level)) quit(CompressText.MOVER_CAME.with(e.getName()));
-        // 遠くて止まっている間は、枠の時刻も止まる。測った長さは変わらない
-        if (quit == null && level.tickRateManager().runsNormally() && level.isPositionEntityTicking(region.origin())) advance(frame.speed());
+        if (quit == null && level.tickRateManager().runsNormally() && region.parts().stream().allMatch(part -> level.isPositionEntityTicking(part.origin()))) advance(frame.speed());
         if (quit != null) frame.stop(quit);
         else if (joint && frame.speed() > 1) frame.slowDown();
     }
@@ -513,10 +566,12 @@ public final class TrialBubble {
 
     private Set<TickingBlockEntity> ownTickers() {
         Set<TickingBlockEntity> out = Collections.newSetFromMap(new IdentityHashMap<>());
-        Map<BlockPos, ? extends TickingBlockEntity> tickers = chunk().tickersInLevel; // 口に場所を尋ねると、休んでいる機械は答えないことがある（Lithium）
-        tickers.forEach((p, t) -> {
-            if (region.contains(p)) out.add(t);
-        });
+        for (LevelChunk chunk : chunks()) {
+            Map<BlockPos, ? extends TickingBlockEntity> here = chunk.tickersInLevel; // 口に場所を尋ねると、休んでいる機械は答えないことがある（Lithium）
+            here.forEach((p, t) -> {
+                if (region.contains(p)) out.add(t);
+            });
+        }
         return out;
     }
 
@@ -538,9 +593,8 @@ public final class TrialBubble {
 
     /** 枠の時刻で、外に予約された tick を捨てる。残すと、外でずっと後に動く。 */
     private void dropOuterTicks(long first) {
-        ChunkPos c = chunkPos();
-        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
-            LevelChunk chunk = level.getChunkSource().getChunkNow(c.x + x, c.z + z);
+        for (ChunkPos c : region.chunks(16)) {
+            LevelChunk chunk = level.getChunkSource().getChunkNow(c.x, c.z);
             if (chunk == null) continue;
             ((LevelChunkTicks<?>) chunk.getTicksForSerialization().blocks()).removeIf(t -> t.subTickOrder() > first && !region.contains(t.pos()));
             ((LevelChunkTicks<?>) chunk.getTicksForSerialization().fluids()).removeIf(t -> t.subTickOrder() > first && !region.contains(t.pos()));
@@ -549,16 +603,16 @@ public final class TrialBubble {
 
     /** {@code ServerLevel.tick} と同じ順に、枠の分だけを 1 回動かす。 */
     private void tick() {
-        LevelChunk chunk = chunk();
-        ticks(level.getBlockTicks(), chunk.getTicksForSerialization().blocks(), (p, block) -> {
+        List<LevelChunk> chunks = chunks();
+        ticks(level.getBlockTicks(), chunks, ChunkAccess.TicksToSave::blocks, (p, block) -> {
             BlockState s = level.getBlockState(p);
             if (s.is(block)) s.tick(level, p, level.random);
         });
-        ticks(level.getFluidTicks(), chunk.getTicksForSerialization().fluids(), (p, fluid) -> {
+        ticks(level.getFluidTicks(), chunks, ChunkAccess.TicksToSave::fluids, (p, fluid) -> {
             FluidState s = level.getFluidState(p);
             if (s.is(fluid)) s.tick(level, p);
         });
-        randomTicks(chunk);
+        chunks.forEach(this::randomTicks);
         level.runBlockEvents();
         for (Entity e : List.copyOf(entities)) {
             if (!e.isRemoved() && !e.isPassenger()) level.guardEntityTick(level::tickNonPassenger, e);
@@ -572,11 +626,17 @@ public final class TrialBubble {
     }
 
     @SuppressWarnings("unchecked")
-    private <T> void ticks(LevelTicks<T> to, SerializableTickContainer<T> from, BiConsumer<BlockPos, T> action) {
-        LevelChunkTicks<T> waiting = (LevelChunkTicks<T>) from;
-        List<ScheduledTick<T>> due = waiting.getAll().filter(t -> t.triggerTick() <= clock && region.contains(t.pos())).sorted(ScheduledTick.DRAIN_ORDER).toList();
+    private <T> void ticks(LevelTicks<T> to, List<LevelChunk> chunks, Function<ChunkAccess.TicksToSave, SerializableTickContainer<T>> kind, BiConsumer<BlockPos, T> action) {
+        List<ScheduledTick<T>> due = new ArrayList<>();
+        for (LevelChunk chunk : chunks) {
+            LevelChunkTicks<T> waiting = (LevelChunkTicks<T>) kind.apply(chunk.getTicksForSerialization());
+            Set<ScheduledTick<T>> here = waiting.getAll().filter(t -> t.triggerTick() <= clock && region.contains(t.pos())).collect(Collectors.toSet());
+            if (here.isEmpty()) continue;
+            waiting.removeIf(here::contains);
+            due.addAll(here);
+        }
         if (due.isEmpty()) return;
-        waiting.removeIf(new HashSet<>(due)::contains);
+        due.sort(ScheduledTick.DRAIN_ORDER);
         to.toRunThisTick.addAll(due); // 「この tick に動く予定か」の問い合わせにも、正しく答えられる
         try {
             to.runCollectedTicks(action);
@@ -594,7 +654,7 @@ public final class TrialBubble {
             LevelChunkSection cells = chunk.getSection(chunk.getSectionIndexFromSectionY(section));
             if (!cells.isRandomlyTicking()) continue;
             for (int i = 0; i < times; i++) {
-                BlockPos p = level.getBlockRandomPos(region.origin().getX(), y, region.origin().getZ(), 15);
+                BlockPos p = level.getBlockRandomPos(chunk.getPos().getMinBlockX(), y, chunk.getPos().getMinBlockZ(), 15);
                 if (!region.contains(p)) continue;
                 BlockState s = cells.getBlockState(p.getX() & 15, p.getY() & 15, p.getZ() & 15);
                 if (s.isRandomlyTicking()) s.randomTick(level, p, level.random);

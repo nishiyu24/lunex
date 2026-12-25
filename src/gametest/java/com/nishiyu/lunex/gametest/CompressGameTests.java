@@ -13,6 +13,7 @@ import com.nishiyu.lunex.machine.compress.CompressBench;
 import com.nishiyu.lunex.machine.compress.CompressRegion;
 import com.nishiyu.lunex.machine.compress.CompressText;
 import com.nishiyu.lunex.machine.compress.FlowKey;
+import com.nishiyu.lunex.machine.compress.FrameCommit;
 import com.nishiyu.lunex.machine.compress.LookStore;
 import com.nishiyu.lunex.machine.compress.MachineProcess;
 import com.nishiyu.lunex.machine.compress.ProbePort;
@@ -34,6 +35,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -91,17 +93,21 @@ import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.PistonType;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.capabilities.BlockCapability;
 import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.energy.IEnergyStorage;
+import net.neoforged.neoforge.event.level.ChunkDataEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
@@ -142,16 +148,33 @@ public class CompressGameTests {
     private static final String TEMPLATE = "grid_floor";
     private static final int Y = 0;
 
-    /** 離れたチャンクを枠にして、その南に、枠を出した SimpleMachine を置く。まわりの 1 マスを調べるので、隣のチャンクも読み込む。 */
+    /** 枠の中の、チャンクの境目。見本の機械とベルトが、どちらにもまたがる。 */
+    private static final int EDGE_X = 4, EDGE_Z = 9;
+
+    /** 離れた所に、枠を出した SimpleMachine を置く。枠はその北に出て、4 つのチャンクにまたがる。 */
     static CompressBench frame(GameTestHelper helper) {
-        ServerLevel level = helper.getLevel();
         ChunkPos c = GameTestArena.farChunk(helper);
-        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) level.setChunkForced(c.x + x, c.z + z, true);
-        BlockPos pos = new BlockPos(c.getMinBlockX() + 14, Y, c.getMinBlockZ() + 16);
-        level.setBlockAndUpdate(pos, ModRegistries.SIMPLE_MACHINE.get().defaultBlockState().setValue(SimpleMachineBlock.FACING, Direction.SOUTH));
-        CompressBench f = CompressBench.of(level.getBlockEntity(pos));
+        BlockPos origin = new BlockPos(c.getMinBlockX() + 16 - EDGE_X, Y, c.getMinBlockZ() + 16 - EDGE_Z);
+        force(helper.getLevel(), origin, true);
+        CompressBench f = bench(helper, origin.offset(7, 0, 17), Direction.SOUTH);
         none(helper, f.show(true), "枠を出す");
+        helper.assertValueEqual(f.region().origin(), origin, "枠の位置");
         return f;
+    }
+
+    static CompressBench bench(GameTestHelper helper, BlockPos pos, Direction front) {
+        helper.getLevel().setBlockAndUpdate(pos, ModRegistries.SIMPLE_MACHINE.get().defaultBlockState().setValue(SimpleMachineBlock.FACING, front));
+        return CompressBench.of(helper.getLevel().getBlockEntity(pos));
+    }
+
+    /** 枠のチャンクと、そのまわりを読み込み続ける・やめる。 */
+    static void force(ServerLevel level, BlockPos origin, boolean on) {
+        ChunkPos.rangeClosed(new ChunkPos(origin.offset(-16, 0, -16)), new ChunkPos(origin.offset(31, 0, 31))).forEach(c -> level.setChunkForced(c.x, c.z, on));
+    }
+
+    /** 枠のチャンク。 */
+    static List<LevelChunk> chunks(ServerLevel level, CompressRegion r) {
+        return ChunkPos.rangeClosed(new ChunkPos(r.origin()), new ChunkPos(r.at(15, 0, 15))).map(c -> level.getChunk(c.x, c.z)).toList();
     }
 
     /** 枠の面に Probe を置く。 */
@@ -365,7 +388,7 @@ public class CompressGameTests {
                     int[] look = shape.getIntArray("Cells");
                     for (int i = 0; i < 256; i++) helper.assertTrue(!shape.getList("Palette", 10).getCompound(look[i]).getString("Name").equals("minecraft:air"), "床に穴がない: " + region.at(i));
                     BlockPos mp = m.getBlockPos();
-                    helper.assertValueEqual(mp, region.frame().north(), "SimpleMachine のとなりの、枠の中に出る");
+                    helper.assertValueEqual(mp, region.frame().north(2), "SimpleMachine の背中の、枠の中に出る");
                     helper.assertTrue(side(level, mp, Direction.SOUTH) == null, "ポートのない面は閉じている");
                     helper.assertValueEqual(insert(level, mp, Direction.EAST, Items.RAW_IRON, 1), 0, "出力の面からは入らない");
                     helper.assertValueEqual(insert(level, mp, Direction.NORTH, Items.DIRT, 1), 0, "測っていない物は入らない");
@@ -714,15 +737,15 @@ public class CompressGameTests {
         helper.assertTrue(!f.running(), "始まっていない");
     }
 
-    /** SimpleMachine は、置いた人の見ている先の、隣のチャンクを枠にする。チャンクのどこに置いてもよい。 */
+    /** 枠は、置いた人の見ている先に、SimpleMachine から 1 マス空けて、左右の中央にそろって出る。チャンクのどこに置いても、同じ形になる。 */
     @GameTest(template = TEMPLATE, timeoutTicks = 60)
     public static void theFrameStandsOutsideWhatItCompresses(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        CompressRegion r = frame(helper).region();
-        level.removeBlock(r.frame(), false);
-        TestPlayer player = TestPlayer.join(helper, r.at(8, 1, 8).getCenter());
-        for (Direction d : Direction.Plane.HORIZONTAL) for (int away : new int[]{1, 9}) {
-            BlockPos p = r.at(8, 0, 8).relative(d.getOpposite(), 7 + away + (d.getAxisDirection() == Direction.AxisDirection.NEGATIVE ? 0 : 1));
+        BlockPos home = GameTestArena.farChunk(helper).getMiddleBlockPosition(Y);
+        force(level, home, true);
+        TestPlayer player = TestPlayer.join(helper, home.getCenter());
+        for (Direction d : Direction.Plane.HORIZONTAL) for (int shift : new int[]{0, 3, 8, 13}) {
+            BlockPos p = home.offset(shift, 0, -shift);
             level.setBlockAndUpdate(p.below(), Blocks.STONE.defaultBlockState());
             player.moveTo(level, p.relative(d.getOpposite(), 2).getCenter());
             player.player.setYRot(d.toYRot());
@@ -731,12 +754,258 @@ public class CompressGameTests {
             CompressBench placed = CompressBench.of(level.getBlockEntity(p));
             helper.assertTrue(placed != null && !placed.isShown(), "置ける。初めは枠を出さない: " + d);
             CompressRegion now = placed.region();
-            helper.assertValueEqual(now.origin(), r.origin(), d + " に " + away + " マス: 見ている先のチャンクが枠");
-            helper.assertTrue(!now.contains(p) && now.contains(now.output()), "SimpleMachine は外、圧縮マシンは中");
-            helper.assertValueEqual(now.output().distManhattan(p), away, "いちばん近い所に出る");
+            String at = d + " " + shift + ": ";
+            Direction right = d.getClockWise();
+            helper.assertTrue(!now.contains(p.relative(d)) && now.contains(p.relative(d, 2)) && now.contains(p.relative(d, 17)) && !now.contains(p.relative(d, 18)), at + "1 マス空けて、16 マス先まで");
+            BlockPos near = p.relative(d, 2);
+            helper.assertTrue(now.contains(near.relative(right, 8)) && !now.contains(near.relative(right, 9)) && now.contains(near.relative(right, -7)) && !now.contains(near.relative(right, -8)), at + "左右の中央");
+            helper.assertTrue(now.contains(near.above(15)) && !now.contains(near.above(16)) && !now.contains(near.below()), at + "SimpleMachine の高さから 16 マス");
+            helper.assertValueEqual(now.output(), near, at + "圧縮マシンは、背中のいちばん近い所に出る");
             level.removeBlock(p, false);
         }
         helper.succeed();
+    }
+
+    /** 枠が少しでも重なれば、どちらでも始められない。離れていれば、同じチャンクに入っていても、別々に試運転できる。 */
+    @GameTest(template = TEMPLATE, timeoutTicks = 200)
+    public static void twoFramesCanShareAChunk(GameTestHelper helper) {
+        CompressBench f = frame(helper);
+        ServerLevel level = helper.getLevel();
+        CompressRegion r = f.region();
+        force(level, r.at(17, 0, 0), true);
+        barrelToPort(level, r, Items.DIAMOND, 27);
+        CompressBench close = bench(helper, f.pos().east(15), Direction.SOUTH);
+        helper.assertTrue(says(close.show(true), CompressText.TWO_FRAMES), "1 列だけ重なる");
+        refused(helper, close, CompressText.TWO_FRAMES);
+        refused(helper, f, CompressText.TWO_FRAMES);
+        level.removeBlock(close.pos(), false);
+        CompressBench g = bench(helper, f.pos().east(17), Direction.SOUTH);
+        none(helper, g.show(true), "離せば出せる");
+        CompressRegion s = g.region();
+        barrelToPort(level, s, Items.EMERALD, 27);
+        LevelChunk shared = level.getChunkAt(s.origin());
+        helper.assertTrue(chunks(level, r).contains(shared), "同じチャンクに入っている");
+        Map<String, String> before = contents(level, r), other = contents(level, s);
+        none(helper, f.start(), "始める");
+        none(helper, g.start(), "もう 1 つも始める");
+        helper.startSequence().thenIdle(20)
+                .thenExecute(() -> {
+                    for (CompressBench b : List.of(f, g)) helper.assertTrue(b.running() && b.ticks() > 100, "どちらも動く: " + b.ticks() + " " + b.message());
+                    helper.assertValueEqual(kept(shared), 2, "どちらの元の構造も、チャンクに付いている");
+                    f.stop(null);
+                    helper.assertValueEqual(contents(level, r), before, "やめたほうだけ戻る"); // この後は、外の機械として、いつもの速さで動く
+                    helper.assertTrue(g.running() && kept(shared) == 1, "もう一方は続く");
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    helper.assertTrue(g.running(), "続いている: " + g.message());
+                    g.stop(null);
+                    helper.assertValueEqual(contents(level, s), other, "戻る");
+                    helper.assertTrue(contents(level, r).keySet().equals(before.keySet()) && held(level, r.at(13, 2, 8)) > 27 * 64 - 3, "先に戻したほうは、いつもの速さで動いているだけ");
+                    helper.assertTrue(!shared.hasData(ModRegistries.COMPRESS_TRIAL), "何も残らない");
+                })
+                .thenSucceed();
+    }
+
+    /** チャンクの保存に付いている、始める前の構造の数。 */
+    private static int kept(LevelChunk chunk) {
+        return chunk.getExistingData(ModRegistries.COMPRESS_TRIAL).map(t -> t.getList("Parts", 10).size()).orElse(0);
+    }
+
+    /** 枠の 4 つのチャンクに 1 つずつある、樽 → ホッパー → 樽。上の樽の位置を返す。 */
+    private static List<BlockPos> fourBarrels(ServerLevel level, CompressRegion r) {
+        List<BlockPos> out = new ArrayList<>();
+        for (int x : new int[]{EDGE_X - 2, EDGE_X + 6}) for (int z : new int[]{EDGE_Z - 3, EDGE_Z + 3}) {
+            BlockPos p = r.at(x, 3, z);
+            level.setBlockAndUpdate(p.below(2), Blocks.BARREL.defaultBlockState());
+            level.setBlockAndUpdate(p.below(), Blocks.HOPPER.defaultBlockState());
+            level.setBlockAndUpdate(p, Blocks.BARREL.defaultBlockState());
+            ((BarrelBlockEntity) level.getBlockEntity(p)).setItem(0, new ItemStack(Items.DIAMOND, 64));
+            out.add(p);
+        }
+        return out;
+    }
+
+    /** 枠のチャンクの 1 つだけが、試運転の途中で読み込みから外れる。残りはすぐに、外れた分は次に読み込んだときに、始める前に戻る。 */
+    @GameTest(template = TEMPLATE, timeoutTicks = 200)
+    public static void eachChunkOfTheFrameComesBackOnItsOwn(GameTestHelper helper) {
+        CompressBench f = frame(helper);
+        ServerLevel level = helper.getLevel();
+        CompressRegion r = f.region();
+        barrelToPort(level, r, Items.EMERALD, 1);
+        List<BlockPos> barrels = fourBarrels(level, r);
+        Map<String, String> before = contents(level, r);
+        LevelChunk first = level.getChunkAt(r.origin());
+        BlockPos in = barrels.getFirst();
+        helper.assertTrue(level.getChunkAt(in) == first && barrels.stream().map(level::getChunkAt).distinct().count() == 4, "4 つのチャンクに 1 つずつ");
+        none(helper, f.start(), "始める");
+        helper.startSequence().thenIdle(20)
+                .thenExecute(() -> {
+                    for (BlockPos p : barrels) helper.assertTrue(inside(f, () -> held(level, p)) < 60, "どのチャンクの分も動いている: " + p);
+                    f.inside(() -> Block.popResource(level, r.at(10, 4, 4), new ItemStack(Items.DIAMOND)));
+                    NeoForge.EVENT_BUS.post(new ChunkEvent.Unload(first));
+                    helper.assertTrue(!f.running() && says(f.message(), CompressText.UNLOADED), "やめる: " + f.message());
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    helper.assertTrue(r.entities(level).isEmpty(), "仮の物は残らない: " + r.entities(level));
+                    for (BlockPos p : barrels) helper.assertTrue(p == in ? held(level, p) < 60 : held(level, p) > 61, "残ったチャンクの分だけが戻る: " + p + " " + held(level, p));
+                    for (LevelChunk c : chunks(level, r)) helper.assertValueEqual(kept(c), c == first ? 1 : 0, "戻していない分だけが付いている: " + c.getPos());
+                    NeoForge.EVENT_BUS.post(new ChunkEvent.Load(first, false));
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    helper.assertValueEqual(contents(level, r).keySet(), before.keySet(), "全部、始める前に戻る");
+                    for (BlockPos p : barrels) helper.assertTrue(held(level, p) > 61 && held(level, p) + held(level, p.below(2)) >= 63, "中身も戻る: " + p + " " + held(level, p)); // ホッパーが 1 つ持っていることがある
+                    helper.assertTrue(diamonds(level, r) <= 4 * 64, "増えない: " + diamonds(level, r));
+                    helper.assertValueEqual(kept(first), 0, "何も残らない");
+                    none(helper, f.start(), "もう一度始められる");
+                    f.stop(null);
+                })
+                .thenSucceed();
+    }
+
+    /** 保存の途中のファイル。ふだんは、すぐに消える。 */
+    private static Path pending(ServerLevel level) {
+        return level.getServer().getWorldPath(LevelResource.ROOT).resolve("lunex_compress/pending.nbt");
+    }
+
+    /** {@code action} が最初のチャンクを保存するときにあった、保存の途中のファイル。 */
+    private static byte[] pendingDuring(ServerLevel level, Runnable action) {
+        List<byte[]> seen = new ArrayList<>();
+        Consumer<ChunkDataEvent.Save> spy = e -> {
+            if (seen.isEmpty() && Files.exists(pending(level))) seen.add(read(pending(level)));
+        };
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ChunkDataEvent.Save.class, spy);
+        try {
+            action.run();
+        } finally {
+            NeoForge.EVENT_BUS.unregister(spy);
+        }
+        return seen.isEmpty() ? null : seen.getFirst();
+    }
+
+    private static byte[] read(Path p) {
+        try {
+            return Files.readAllBytes(p);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** 途中で落ちたときと同じファイルを置いて、ワールドを始めるときの処理を呼ぶ。 */
+    private static void restartWith(GameTestHelper helper, byte[] file) {
+        try {
+            Files.write(pending(helper.getLevel()), file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        FrameCommit.recover(helper.getLevel().getServer());
+        helper.assertTrue(!Files.exists(pending(helper.getLevel())), "ファイルは片付く");
+    }
+
+    /** ディスクに保存された、枠の中の BE の種類。 */
+    private static List<String> onDisk(ServerLevel level, CompressRegion r) {
+        List<String> out = new ArrayList<>();
+        for (LevelChunk c : chunks(level, r)) for (Tag t : level.getChunkSource().chunkMap.read(c.getPos()).join().orElseThrow().getList("block_entities", 10)) {
+            CompoundTag be = (CompoundTag) t;
+            if (r.contains(new BlockPos(be.getInt("x"), be.getInt("y"), be.getInt("z")))) out.add(be.getString("id"));
+        }
+        return out;
+    }
+
+    /**
+     * 圧縮するときも元に戻すときも、枠の 4 つのチャンクは、その場でまとめて保存される。その途中で落ちて、一部のチャンクだけが保存されていても、次に始める
+     * ときに、圧縮マシンか元の構造の、どちらか一方だけになる。
+     */
+    @GameTest(template = TEMPLATE, timeoutTicks = 6000)
+    public static void aFrameAcrossChunksIsSavedAsOne(GameTestHelper helper) {
+        CompressBench f = sample(helper, "power");
+        ServerLevel level = helper.getLevel();
+        CompressRegion r = f.region();
+        List<BlockPos> barrels = fourBarrels(level, r);
+        Map<String, String> before = contents(level, r);
+        List<CompoundTag> trial = new ArrayList<>();
+        byte[][] file = new byte[1][];
+        none(helper, f.start(), "始める");
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(f.result() != null && f.result().exact(), "くり返しを見つける: " + f.message()))
+                .thenExecute(() -> {
+                    for (LevelChunk c : chunks(level, r)) trial.add(c.getData(ModRegistries.COMPRESS_TRIAL));
+                    helper.assertTrue(trial.size() == 4 && trial.stream().allMatch(t -> t.getList("Parts", 10).size() == 1), "4 つのチャンクに、元の構造が付いている");
+                    file[0] = pendingDuring(level, () -> none(helper, f.compress(), "圧縮する"));
+                    helper.assertTrue(file[0] != null && !Files.exists(pending(level)), "決まった結果を書いてから保存し、終われば消す");
+                    helper.assertValueEqual(onDisk(level, r), List.of("lunex:compressed_machine"), "もう保存されている");
+                    Map<String, String> compressed = contents(level, r);
+                    // 落ちたときのディスク: 圧縮マシンのチャンクは試運転の途中のまま、ほかも一部は元の構造のまま
+                    level.removeBlock(r.output(), false);
+                    fourBarrels(level, r);
+                    for (int i = 0; i < 4; i++) chunks(level, r).get(i).setData(ModRegistries.COMPRESS_TRIAL, trial.get(i));
+                    for (LevelChunk c : chunks(level, r)) NeoForge.EVENT_BUS.post(new ChunkEvent.Load(c, false));
+                    restartWith(helper, file[0]);
+                    helper.assertValueEqual(contents(level, r), compressed, "圧縮マシンだけになる");
+                    helper.assertValueEqual(onDisk(level, r), List.of("lunex:compressed_machine"), "それも保存されている");
+                })
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    helper.assertValueEqual(contents(level, r).size(), 1, "後から、元の構造が戻ってこない");
+                    level.setBlockAndUpdate(barrels.getFirst(), Blocks.STONE.defaultBlockState());
+                    restartWith(helper, file[0]);
+                    helper.assertTrue(level.getBlockState(barrels.getFirst()).is(Blocks.STONE), "その後に保存されたワールドは、古いファイルで上書きしない");
+                    level.removeBlock(barrels.getFirst(), false);
+                    // 枠がずれていれば、そろう場所を教える。どの側からでもよい
+                    level.removeBlock(f.pos(), false);
+                    CompressBench away = bench(helper, r.at(5, 0, -1), Direction.NORTH);
+                    away.show(true);
+                    List<Component> told = away.undo();
+                    helper.assertTrue(says(told, CompressText.OTHER_PLACE), "ずれていれば断る: " + told);
+                    int[] at = Arrays.stream(((TranslatableContents) told.getFirst().getContents()).getArgs()[0].toString().split(", ")).mapToInt(Integer::parseInt).toArray();
+                    level.removeBlock(away.pos(), false);
+                    CompressBench g = bench(helper, new BlockPos(at[0], at[1], at[2]), Direction.NORTH);
+                    g.show(true);
+                    UUID id = machine(helper, f).engine().id();
+                    BlockState machine = level.getBlockState(r.output());
+                    file[0] = pendingDuring(level, () -> none(helper, g.undo(), "教えた場所からなら戻せる"));
+                    helper.assertTrue(file[0] != null && !Files.exists(pending(level)), "戻すときも同じ");
+                    helper.assertValueEqual(contents(level, r), before, "元に戻る");
+                    helper.assertTrue(onDisk(level, r).stream().noneMatch(s -> s.equals("lunex:compressed_machine")) && onDisk(level, r).size() > 12, "もう保存されている: " + onDisk(level, r));
+                    // 落ちたときのディスク: 圧縮マシンがまだあり、元の構造は一部だけ
+                    level.setBlockAndUpdate(r.output(), machine);
+                    for (BlockPos p : barrels.subList(0, 2)) level.removeBlock(p, false);
+                    restartWith(helper, file[0]);
+                    helper.assertValueEqual(contents(level, r), before, "元の構造だけになる");
+                    Path files = level.getServer().getWorldPath(LevelResource.ROOT).resolve("lunex_compress/structures");
+                    helper.assertTrue(!Files.exists(files.resolve(id + ".nbt")) && Files.exists(files.resolve(id + ".used.nbt")), "二度は戻せない");
+                })
+                .thenSucceed();
+    }
+
+    /** ワールドの保存が止められている間（バックアップ中など）は、圧縮も元に戻すこともしない。 */
+    @GameTest(template = TEMPLATE, timeoutTicks = 6000)
+    public static void nothingIsCompressedWhileSavingIsOff(GameTestHelper helper) {
+        CompressBench f = sample(helper, "power");
+        ServerLevel level = helper.getLevel();
+        none(helper, f.start(), "始める");
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(f.result() != null, "決まる: " + f.message()))
+                .thenExecute(() -> {
+                    level.noSave = true;
+                    try {
+                        helper.assertTrue(says(f.compress(), CompressText.SAVING_IS_OFF) && f.running(), "断って、試運転は続ける");
+                    } finally {
+                        level.noSave = false;
+                    }
+                    none(helper, f.compress(), "圧縮する");
+                    level.noSave = true;
+                    try {
+                        helper.assertTrue(says(f.undo(), CompressText.SAVING_IS_OFF), "断る");
+                    } finally {
+                        level.noSave = false;
+                    }
+                    machine(helper, f);
+                    none(helper, f.undo(), "元に戻す");
+                })
+                .thenSucceed();
     }
 
     /** 試運転の間も、元の画面で中を見られる。見ても、触っても、機械は変わらない。 */
@@ -1398,13 +1667,13 @@ public class CompressGameTests {
                     f.inside(() -> Block.popResource(level, r.at(6, 4, 4), new ItemStack(Items.DIAMOND)));
                     helper.assertTrue(inside(f, () -> held(level, r.at(13, 2, 8))) < 27 * 64, "中では減っている");
                     GameTestArena.saveChunks(level); // 自動保存
-                    for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) level.setChunkForced(c.x + x, c.z + z, false);
+                    force(level, r.origin(), false);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(GameTestArena.loaded(level, c) == null, "読み込みから外れる"))
                 .thenExecute(() -> {
-                    for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) level.setChunkForced(c.x + x, c.z + z, true);
+                    force(level, r.origin(), true);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(level.getBlockEntity(r.at(13, 2, 8)) != null && level.areEntitiesLoaded(c.toLong()), "もう一度読み込む"))
+                .thenWaitUntil(() -> helper.assertTrue(level.getBlockEntity(r.at(13, 2, 8)) != null && chunks(level, r).stream().allMatch(x -> level.areEntitiesLoaded(x.getPos().toLong())), "もう一度読み込む"))
                 .thenIdle(2)
                 .thenExecute(() -> {
                     helper.assertValueEqual(contents(level, r).keySet(), before.keySet(), "始める前に戻る");

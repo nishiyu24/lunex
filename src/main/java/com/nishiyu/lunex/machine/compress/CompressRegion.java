@@ -4,8 +4,10 @@ import com.nishiyu.lunex.Lunex;
 import com.nishiyu.lunex.common.block.ProbeBlockEntity;
 import com.nishiyu.lunex.common.block.SimpleMachineBlockEntity;
 import com.nishiyu.lunex.common.registry.ModRegistries;
+import com.nishiyu.lunex.common.util.LoadedChunks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -21,6 +23,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
@@ -29,27 +33,89 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * 枠: 枠を出した SimpleMachine の裏側の、隣のチャンク。SimpleMachine の高さから 16×16×16（DESIGN_PLAN.md C2）。1 つのチャンクに
- * 収めるので、元の構造と、置き換えた後の 1 ブロックが、同じ保存に入る。枠を出した SimpleMachine は枠の外にあり、圧縮する物に入らない。
+ * 枠: 枠を出した SimpleMachine の背中の側に、1 マス空けて、左右の中央にそろえた 16×16×16（DESIGN_PLAN.md C2）。チャンクの境目とは関わりがなく、
+ * 4 つのチャンクにまたがることがある。チャンクは別々に保存されるので、保存に付ける物はチャンクごとに分け（{@link #parts}）、入れ替えた結果は
+ * まとめて残す（{@link FrameCommit}）。
+ *
+ * @param frame 枠を出した SimpleMachine。枠の外にあり、圧縮する物に入らない
+ * @param origin 座標のいちばん小さい角
  */
-public record CompressRegion(BlockPos frame, BlockPos origin) {
+public record CompressRegion(BlockPos frame, BlockPos origin, Vec3i size) {
 
     public static final int SIZE = 16;
     public static final int CELLS = SIZE * SIZE * SIZE;
 
+    private static final Vec3i WHOLE = new Vec3i(SIZE, SIZE, SIZE);
+    /** SimpleMachine と枠の間。隣に置いたケーブルや周辺機器が、枠に触れる物として断られないように、空けておく。 */
+    private static final int GAP = 1;
+
+    /** @param toward SimpleMachine の背中の向き */
     public static CompressRegion of(BlockPos frame, Direction toward) {
-        ChunkPos c = new ChunkPos(frame.relative(toward, SIZE));
-        return new CompressRegion(frame.immutable(), new BlockPos(c.getMinBlockX(), frame.getY(), c.getMinBlockZ()));
+        Direction right = toward.getClockWise();
+        BlockPos a = frame.relative(toward, GAP + 1).relative(right, 1 - SIZE / 2), b = a.relative(toward, SIZE - 1).relative(right, SIZE - 1);
+        return new CompressRegion(frame.immutable(), new BlockPos(Math.min(a.getX(), b.getX()), frame.getY(), Math.min(a.getZ(), b.getZ())), WHOLE);
     }
 
-    /** 圧縮マシンを置く所: 枠の中で、枠を出した SimpleMachine にいちばん近い所。枠の外に置くと、元の構造とは別のチャンクの保存に入ってしまう。 */
+    /** 枠が {@code origin} から始まるようにするには、背中が {@code toward} を向いた SimpleMachine を、どこに置けばよいか。 */
+    static BlockPos frameFor(BlockPos origin, Direction toward) {
+        return origin.subtract(of(BlockPos.ZERO, toward).origin);
+    }
+
+    /** 圧縮マシンを置く所: 枠の中で、枠を出した SimpleMachine にいちばん近い所。 */
     public BlockPos output() {
-        return new BlockPos(Math.clamp(frame.getX(), origin.getX(), origin.getX() + SIZE - 1), origin.getY(),
-                Math.clamp(frame.getZ(), origin.getZ(), origin.getZ() + SIZE - 1));
+        return new BlockPos(Math.clamp(frame.getX(), origin.getX(), origin.getX() + size.getX() - 1), origin.getY(),
+                Math.clamp(frame.getZ(), origin.getZ(), origin.getZ() + size.getZ() - 1));
+    }
+
+    // ---- 控え（保存するデータ）との対応
+
+    static CompressRegion load(CompoundTag saved) {
+        BlockPos origin = BlockPos.of(saved.getLong("Origin"));
+        int[] s = saved.getIntArray("Size"); // 枠がいつも 1 つのチャンクだった頃の控えにはない
+        return new CompressRegion(origin, origin, s.length == 3 ? new Vec3i(s[0], s[1], s[2]) : WHOLE);
+    }
+
+    void save(CompoundTag to) {
+        to.putLong("Origin", origin.asLong());
+        to.putIntArray("Size", new int[]{size.getX(), size.getY(), size.getZ()});
+    }
+
+    // ---- チャンク
+
+    /** チャンクごとに分けた物。1 つから 4 つ。 */
+    List<CompressRegion> parts() {
+        List<CompressRegion> out = new ArrayList<>();
+        BlockPos end = origin.offset(size);
+        for (int x = origin.getX(); x < end.getX(); x = (x | 15) + 1) for (int z = origin.getZ(); z < end.getZ(); z = (z | 15) + 1) {
+            BlockPos from = new BlockPos(x, origin.getY(), z);
+            out.add(new CompressRegion(frame, from, new Vec3i(Math.min((x | 15) + 1, end.getX()) - x, size.getY(), Math.min((z | 15) + 1, end.getZ()) - z)));
+        }
+        return out;
+    }
+
+    /** まわり {@code around} マスまでを含むチャンク。 */
+    List<ChunkPos> chunks(int around) {
+        return ChunkPos.rangeClosed(new ChunkPos(origin.offset(-around, 0, -around)), new ChunkPos(origin.offset(size.getX() - 1 + around, 0, size.getZ() - 1 + around))).toList();
+    }
+
+    /** まわりの 1 マスまで、すぐに使えるか。 */
+    boolean loaded(Level level) {
+        return chunks(1).stream().allMatch(c -> LoadedChunks.isLoaded(level, c.x, c.z));
+    }
+
+    boolean touches(CompressRegion r) {
+        return box().intersects(r.box());
+    }
+
+    // ---- マス
+
+    int cells() {
+        return size.getX() * size.getY() * size.getZ();
     }
 
     public BlockPos at(int index) {
-        return origin.offset(index & 15, index >> 8, (index >> 4) & 15);
+        int row = size.getX(), floor = row * size.getZ();
+        return origin.offset(index % row, index / floor, index % floor / row);
     }
 
     public BlockPos at(int x, int y, int z) {
@@ -57,26 +123,34 @@ public record CompressRegion(BlockPos frame, BlockPos origin) {
     }
 
     public int index(BlockPos p) {
-        return (p.getY() - origin.getY()) << 8 | (p.getZ() - origin.getZ()) << 4 | (p.getX() - origin.getX());
+        return ((p.getY() - origin.getY()) * size.getZ() + p.getZ() - origin.getZ()) * size.getX() + p.getX() - origin.getX();
     }
 
     public boolean contains(BlockPos p) {
         int x = p.getX() - origin.getX(), y = p.getY() - origin.getY(), z = p.getZ() - origin.getZ();
-        return x >= 0 && y >= 0 && z >= 0 && x < SIZE && y < SIZE && z < SIZE;
+        return x >= 0 && y >= 0 && z >= 0 && x < size.getX() && y < size.getY() && z < size.getZ();
+    }
+
+    private BlockPos last() {
+        return origin.offset(size.getX() - 1, size.getY() - 1, size.getZ() - 1);
+    }
+
+    BoundingBox bounds() {
+        return BoundingBox.fromCorners(origin, last());
     }
 
     public AABB box() {
-        return AABB.encapsulatingFullBlocks(origin, origin.offset(SIZE - 1, SIZE - 1, SIZE - 1));
+        return AABB.encapsulatingFullBlocks(origin, last());
     }
 
     void forEach(Consumer<BlockPos> action) {
-        BlockPos.betweenClosed(origin, origin.offset(SIZE - 1, SIZE - 1, SIZE - 1)).forEach(action);
+        BlockPos.betweenClosed(origin, last()).forEach(action);
     }
 
     /** ポートになる、枠の面の Probe。 */
     public List<ProbePort> ports(Level level) {
         List<ProbePort> out = new ArrayList<>();
-        for (BlockEntity be : entitiesIn(level)) {
+        for (BlockEntity be : blockEntities(level)) {
             if (!(be instanceof ProbeBlockEntity probe)) continue;
             ProbePort port = ProbePort.of(probe);
             if (port.facing(this) != null) out.add(port);
@@ -88,12 +162,17 @@ public record CompressRegion(BlockPos frame, BlockPos origin) {
     /** 枠の中のコンピューター。一緒に圧縮すると、AdvancedMachine になる。 */
     public List<SimpleMachineBlockEntity> computers(ServerLevel level) {
         List<SimpleMachineBlockEntity> out = new ArrayList<>();
-        for (BlockEntity be : entitiesIn(level)) if (be instanceof SimpleMachineBlockEntity m && be.getType() == ModRegistries.SIMPLE_MACHINE_BE.get()) out.add(m);
+        for (BlockEntity be : blockEntities(level)) if (be instanceof SimpleMachineBlockEntity m && be.getType() == ModRegistries.SIMPLE_MACHINE_BE.get()) out.add(m);
         return out;
     }
 
-    private List<BlockEntity> entitiesIn(Level level) {
-        return level.getChunkAt(origin).getBlockEntities().values().stream().filter(be -> contains(be.getBlockPos())).toList();
+    List<BlockEntity> blockEntities(Level level) {
+        List<BlockEntity> out = new ArrayList<>();
+        for (ChunkPos c : chunks(0)) {
+            LevelChunk chunk = level.getChunkSource().getChunkNow(c.x, c.z);
+            if (chunk != null) for (BlockEntity be : chunk.getBlockEntities().values()) if (contains(be.getBlockPos())) out.add(be);
+        }
+        return out;
     }
 
     public List<Entity> entities(ServerLevel level) {
@@ -129,8 +208,8 @@ public record CompressRegion(BlockPos frame, BlockPos origin) {
     List<Component> links(ServerLevel level) {
         List<Component> out = new ArrayList<>();
         // 角も調べる（Create の大きい歯車は、斜めにもつながる）
-        BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(SIZE, SIZE, SIZE)).forEach(p -> {
-            if (contains(p) || p.equals(frame)) return;
+        BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(size)).forEach(p -> {
+            if (contains(p)) return;
             BlockState s = level.getBlockState(p);
             if (links(s)) out.add(CompressText.LINK.with(s.getBlock().getName(), where(p)));
         });
